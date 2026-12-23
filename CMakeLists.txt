@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.25)
+project(FactoryLensCore LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC)
+  add_compile_options(/W4 /WX /utf-8 /permissive-)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic -Werror)
+endif()
+
+set(CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mod/FactoryLens/Source/FactoryLens/Core")
+add_library(factory_lens_core STATIC "${CORE_DIR}/Diagnosis.cpp")
+target_include_directories(factory_lens_core PUBLIC "${CORE_DIR}")
+
+enable_testing()
+add_executable(core_tests test/FactoryLens/Core/Diagnosis.test.cpp)
+target_include_directories(core_tests PRIVATE test/support)
+target_compile_definitions(core_tests PRIVATE CORE_SOURCE_DIR="${CORE_DIR}")
+target_link_libraries(core_tests PRIVATE factory_lens_core)
+
+add_test(NAME "all" COMMAND core_tests)
+foreach(number RANGE 1 15)
+  add_test(NAME "TC#${number}" COMMAND core_tests "TC#${number}")
+endforeach()

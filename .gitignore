@@ -1,0 +1,3 @@
+build/
+.adk/
+.claude/settings.local.json
