@@ -1,0 +1,36 @@
+param(
+    [string]$Mod = 'FactoryArchitect',
+    [switch]$Package
+)
+
+$ErrorActionPreference = 'Stop'
+
+# 엔진 위치는 PC 마다 다르다 → 모든 워크트리가 공유하는 로컬 git 설정에서 읽는다.
+function Get-LocalPath([string]$Key, [string]$Example) {
+    $value = & git -C $PSScriptRoot config --get $Key
+    if (-not $value) { throw "$Key is not set. Run: git config $Key $Example" }
+    if (-not (Test-Path -LiteralPath $value)) { throw "$Key points to a missing path: $value" }
+    (Resolve-Path -LiteralPath $value).Path
+}
+
+$engine = Get-LocalPath 'satisfactory.engine' 'D:/path/to/UnrealEngine-CSS'
+$project = Get-LocalPath 'satisfactory.project' 'D:/path/to/SatisfactoryModLoader/FactoryGame.uproject'
+$source = Join-Path (Split-Path -Parent $PSScriptRoot) "mod\$Mod"
+if (-not (Test-Path -LiteralPath (Join-Path $source "$Mod.uplugin"))) { throw "Mod not found: $source" }
+
+$link = Join-Path (Split-Path -Parent $project) "Mods\$Mod"
+$existing = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+if ($existing -and $existing.LinkType -ne 'Junction') { throw "Not a junction, left untouched: $link" }
+if (-not $existing -or $existing.Target -ne $source) {
+    # 연결만 지운다. Remove-Item -Recurse 는 연결된 원본까지 지울 수 있다.
+    if ($existing) { [IO.Directory]::Delete($link, $false) }
+    New-Item -ItemType Junction -Path $link -Target $source | Out-Null
+}
+Write-Output "$link -> $source"
+
+$batch = Join-Path $engine 'Engine\Build\BatchFiles'
+& "$batch\Build.bat" FactoryEditor Win64 Development "-project=$project" -waitmutex
+if ($LASTEXITCODE -ne 0 -or -not $Package) { exit $LASTEXITCODE }
+# 패키징은 에디터로 모드를 불러온다 → 에디터 빌드가 먼저 있어야 한다.
+& "$batch\RunUAT.bat" "-ScriptsForProject=$project" PackagePlugin "-project=$project" "-DLCName=$Mod" -build -clientconfig=Shipping -serverconfig=Shipping -platform=Win64 -nocompileeditor -installed -utf8output
+exit $LASTEXITCODE

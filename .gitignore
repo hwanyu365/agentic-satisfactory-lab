@@ -1,6 +1,18 @@
-build/
+# 비공개 설정 — .github/secret-files.regex 와 같은 목록을 유지한다
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.pem
+service-account*.json
+
+# 로컬 agent 상태
 .adk/
 .claude/settings.local.json
+
+# 빌드 산출물
+build/
 mod/*/Binaries/
 mod/*/Intermediate/
 mod/*/Saved/
