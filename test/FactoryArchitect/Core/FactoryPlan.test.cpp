@@ -1,0 +1,676 @@
+#include "FactoryPlan.h"
+#include "TestRunner.h"
+
+#include <algorithm>
+#include <functional>
+#include <limits>
+#include <map>
+#include <numeric>
+#include <set>
+#include <tuple>
+
+using namespace FactoryArchitect;
+using TestRunner::Near;
+
+namespace
+{
+constexpr ItemId Rod = 1;
+constexpr ItemId WireItem = 2;
+constexpr ItemId ReinforcedPlate = 3;
+constexpr ItemId Cable = 4;
+constexpr ItemId Plate = 5;
+constexpr ItemId Cement = 6;
+constexpr ItemId Silica = 7;
+
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw};
+
+std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
+std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
+
+double LineRate(Product product)
+{
+	return product == Product::IronPlate ? 20.0 : product == Product::IronRod ? 15.0 : 40.0;
+}
+
+Catalog FullCatalog()
+{
+	Catalog catalog;
+	catalog.Unlocked.fill(true);
+	const auto cost = [&](Part part, std::vector<ItemAmount> items) { catalog.Cost[Index(part)] = std::move(items); };
+	cost(Part::Smelter, {{Rod, 5}, {WireItem, 8}});
+	cost(Part::Constructor, {{ReinforcedPlate, 2}, {Cable, 8}});
+	cost(Part::Splitter, {{Plate, 2}, {Cable, 2}});
+	cost(Part::Merger, {{Plate, 2}, {Rod, 2}});
+	cost(Part::PowerPole, {{WireItem, 3}, {Rod, 1}, {Cement, 1}});
+	cost(Part::Floor, {{Cement, 5}});
+	cost(Part::Wall, {{Cement, 2}});
+	cost(Part::WindowWall, {{Silica, 2}});
+	cost(Part::BeltWall, {{Cement, 2}});
+	cost(Part::LowWall, {{Cement, 2}});
+	cost(Part::TriangleHighLeft, {{Cement, 2}});
+	cost(Part::TriangleHighRight, {{Cement, 2}});
+	cost(Part::SlopedRoof, {{Cement, 3}});
+	cost(Part::FlatRoof, {{Cement, 3}});
+	cost(Part::Pillar, {{Cement, 5}});
+	catalog.Recipes[Index(RecipeKind::IronIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
+	catalog.SmelterMegawatts = 4.0;
+	catalog.ConstructorMegawatts = 4.0;
+	catalog.BeltPerMinute = 60.0;
+	catalog.BeltMetersPerCost = 2.0;
+	catalog.PowerLineMetersPerCost = 25.0;
+	return catalog;
+}
+
+std::vector<ItemAmount> Plenty()
+{
+	std::vector<ItemAmount> items;
+	for (ItemId item = Rod; item <= Silica; ++item)
+	{
+		items.push_back({item, 100000});
+	}
+	return items;
+}
+
+Catalog Without(std::initializer_list<Part> parts)
+{
+	Catalog catalog = FullCatalog();
+	for (const Part part : parts)
+	{
+		catalog.Unlocked[Index(part)] = false;
+	}
+	return catalog;
+}
+
+Plan Make(Product product, double rate, const Catalog& catalog = FullCatalog(), bool withBuilding = true)
+{
+	const PlanResult result = MakePlan({product, rate, withBuilding}, catalog, Plenty());
+	CHECK(std::holds_alternative<Plan>(result));
+	return std::holds_alternative<Plan>(result) ? std::get<Plan>(result) : Plan{};
+}
+
+int Count(const Plan& plan, Part part)
+{
+	return static_cast<int>(std::count_if(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == part; }));
+}
+
+int Triangles(const Plan& plan) { return Count(plan, Part::TriangleHighLeft) + Count(plan, Part::TriangleHighRight); }
+
+int UpperWalls(const Plan& plan)
+{
+	return static_cast<int>(std::count_if(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return p.Kind == Part::Wall && p.Position.Z >= 12.0; }));
+}
+
+int LowerWalls(const Plan& plan) { return Count(plan, Part::Wall) - UpperWalls(plan); }
+
+int Inlets(const Plan& plan)
+{
+	return static_cast<int>(std::count_if(plan.Connections.begin(), plan.Connections.end(), [](const Connection& c) { return c.Kind == Part::Belt && !c.From.Placement; }));
+}
+
+int Outlets(const Plan& plan)
+{
+	return static_cast<int>(std::count_if(plan.Connections.begin(), plan.Connections.end(), [](const Connection& c) { return c.Kind == Part::Belt && !c.To.Placement; }));
+}
+
+int AmountOf(const std::vector<ItemAmount>& items, ItemId item)
+{
+	int total = 0;
+	for (const ItemAmount& amount : items)
+	{
+		total += amount.Item == item ? amount.Amount : 0;
+	}
+	return total;
+}
+
+Vector Unit(Direction direction)
+{
+	switch (direction)
+	{
+	case Direction::Front: return {-1, 0, 0};
+	case Direction::Back: return {1, 0, 0};
+	case Direction::Left: return {0, -1, 0};
+	default: return {0, 1, 0};
+	}
+}
+
+double Dot(const Vector& a, const Vector& b) { return a.X * b.X + a.Y * b.Y + a.Z * b.Z; }
+
+struct PortSpec
+{
+	Vector Position;
+	Vector Normal;
+	bool Output = false;
+};
+
+std::vector<PortSpec> PortsOf(const Placement& p)
+{
+	const Vector flow = Unit(p.Facing);
+	const Vector side{-flow.Y, flow.X, 0};
+	const auto port = [&](double along, double across, double height, bool output) {
+		const Vector offset{flow.X * along + side.X * across, flow.Y * along + side.Y * across, height};
+		const double length = std::abs(along) + std::abs(across);
+		return PortSpec{{p.Position.X + offset.X, p.Position.Y + offset.Y, p.Position.Z + height}, {offset.X / length, offset.Y / length, 0}, output};
+	};
+	switch (p.Kind)
+	{
+	case Part::Smelter: return {port(-3, 0, 1, false), port(2, 0, 1, true)};
+	case Part::Constructor: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
+	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
+	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
+	default: return {};
+	}
+}
+
+const PortSpec* FindPort(const std::vector<PortSpec>& ports, const Vector& position)
+{
+	for (const PortSpec& port : ports)
+	{
+		if (Near(port.Position.X, position.X) && Near(port.Position.Y, position.Y) && Near(port.Position.Z, position.Z))
+		{
+			return &port;
+		}
+	}
+	return nullptr;
+}
+
+void ForEveryPlan(const std::function<void(const Plan&, Product, int)>& check)
+{
+	for (const Catalog& catalog : {FullCatalog(), Without({Part::Splitter}), Without({Part::Merger}), Without({Part::Splitter, Part::Merger})})
+	{
+		for (const Product product : Products)
+		{
+			for (int lines = 1; lines <= MaxLines; ++lines)
+			{
+				check(Make(product, LineRate(product) * lines, catalog), product, lines);
+			}
+		}
+	}
+}
+
+struct Groups
+{
+	explicit Groups(std::size_t size) : Parent(size) { std::iota(Parent.begin(), Parent.end(), std::size_t{0}); }
+	std::size_t Find(std::size_t i) { return Parent[i] == i ? i : Parent[i] = Find(Parent[i]); }
+	void Join(std::size_t a, std::size_t b) { Parent[Find(a)] = Find(b); }
+	std::vector<std::size_t> Parent;
+};
+
+bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor; }
+
+bool IsBuildingPart(Part part) { return part >= Part::Floor; }
+}
+
+TEST_CASE("TC#23 품목별 한 줄의 생산량과 철광석")
+{
+	const double ore[] = {30.0, 15.0, 10.0};
+	const double megawatts[] = {8.0, 8.0, 12.0};
+	for (std::size_t i = 0; i < 3; ++i)
+	{
+		const Plan plan = Make(Products[i], 1.0);
+		CHECK(plan.Lines == 1);
+		CHECK(Near(plan.MaxPerMinute, LineRate(Products[i])));
+		CHECK(Near(plan.OrePerMinute, ore[i]));
+		CHECK(Near(plan.MaxMegawatts, megawatts[i]));
+	}
+
+	Catalog doubled = FullCatalog();
+	doubled.Recipes[Index(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 6.0, 2.0};
+	const Plan expensive = Make(Product::IronPlate, 1.0, doubled);
+	CHECK(Near(expensive.MaxPerMinute, 10.0));
+	CHECK(Near(expensive.OrePerMinute, 30.0));
+}
+
+TEST_CASE("TC#24 요청량을 채우는 최소 줄 수")
+{
+	CHECK(Make(Product::IronPlate, 20.0).Lines == 1);
+	const Plan two = Make(Product::IronPlate, 21.0);
+	CHECK(two.Lines == 2);
+	CHECK(Near(two.MaxPerMinute, 40.0));
+	CHECK(Make(Product::IronPlate, 160.0).Lines == 8);
+	CHECK(Count(two, Part::Smelter) == 2);
+	CHECK(Count(two, Part::Constructor) == 2);
+}
+
+TEST_CASE("TC#25 최대 줄 수를 넘으면 가능한 최대값을 알린다")
+{
+	const PlanResult result = MakePlan({Product::IronPlate, 161.0, true}, FullCatalog(), Plenty());
+	CHECK(std::holds_alternative<TooLarge>(result));
+	CHECK(std::holds_alternative<TooLarge>(result) && Near(std::get<TooLarge>(result).MaxPerMinute, 160.0));
+}
+
+TEST_CASE("TC#26 올바르지 않은 생산량")
+{
+	for (const double rate : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()})
+	{
+		CHECK(std::holds_alternative<InvalidRate>(MakePlan({Product::IronPlate, rate, true}, FullCatalog(), Plenty())));
+	}
+}
+
+TEST_CASE("TC#27 벨트 한도 안에서 입구와 출구를 묶는다")
+{
+	const Plan plan = Make(Product::IronPlate, 160.0);
+	CHECK(Inlets(plan) == 4);
+	CHECK(Outlets(plan) == 3);
+	CHECK(Count(plan, Part::Splitter) == 8);
+	CHECK(Count(plan, Part::Merger) == 8);
+}
+
+TEST_CASE("TC#28 한 줄만 맡는 출구에는 병합기를 놓지 않는다")
+{
+	const Plan plan = Make(Product::Screw, 240.0);
+	CHECK(Inlets(plan) == 1);
+	CHECK(Outlets(plan) == 6);
+	CHECK(Count(plan, Part::Splitter) == 6);
+	CHECK(Count(plan, Part::Merger) == 0);
+}
+
+TEST_CASE("TC#29 분배기만 미해제")
+{
+	const Plan plan = Make(Product::IronPlate, 40.0, Without({Part::Splitter}));
+	CHECK(Inlets(plan) == 2);
+	CHECK(Outlets(plan) == 1);
+	CHECK(Count(plan, Part::Splitter) == 0);
+	CHECK(Count(plan, Part::Merger) == 2);
+}
+
+TEST_CASE("TC#30 모든 기계가 원료 입구와 제품 출구에 이어지고 연결구를 나눠 쓰지 않는다")
+{
+	ForEveryPlan([](const Plan& plan, Product, int) {
+		const std::size_t size = plan.Placements.size();
+		std::vector<std::vector<std::size_t>> next(size);
+		std::vector<std::vector<std::size_t>> previous(size);
+		std::vector<std::size_t> starts;
+		std::vector<std::size_t> ends;
+		std::set<std::tuple<std::size_t, double, double, double>> used;
+		for (const Connection& belt : plan.Connections)
+		{
+			if (belt.Kind != Part::Belt)
+			{
+				continue;
+			}
+			CHECK(belt.From.Placement || belt.To.Placement);
+			for (const Endpoint& end : {belt.From, belt.To})
+			{
+				CHECK(!end.Placement || used.insert({*end.Placement, end.Position.X, end.Position.Y, end.Position.Z}).second);
+			}
+			if (belt.From.Placement && belt.To.Placement)
+			{
+				next[*belt.From.Placement].push_back(*belt.To.Placement);
+				previous[*belt.To.Placement].push_back(*belt.From.Placement);
+			}
+			else if (belt.To.Placement)
+			{
+				starts.push_back(*belt.To.Placement);
+			}
+			else
+			{
+				ends.push_back(*belt.From.Placement);
+			}
+		}
+		const auto reach = [&](std::vector<std::size_t> open, const std::vector<std::vector<std::size_t>>& edges) {
+			std::set<std::size_t> seen(open.begin(), open.end());
+			while (!open.empty())
+			{
+				const std::size_t at = open.back();
+				open.pop_back();
+				for (const std::size_t to : edges[at])
+				{
+					if (seen.insert(to).second)
+					{
+						open.push_back(to);
+					}
+				}
+			}
+			return seen;
+		};
+		const auto fed = reach(starts, next);
+		const auto drained = reach(ends, previous);
+		int machines = 0;
+		for (std::size_t i = 0; i < size; ++i)
+		{
+			const Part kind = plan.Placements[i].Kind;
+			if (IsMachine(kind) || kind == Part::Splitter || kind == Part::Merger)
+			{
+				++machines;
+				CHECK(fed.contains(i));
+				CHECK(drained.contains(i));
+			}
+			CHECK(IsMachine(kind) == plan.Placements[i].Recipe.has_value());
+		}
+		CHECK(machines > 0);
+	});
+}
+
+TEST_CASE("TC#53 벨트는 출력구에서 마주 보는 투입구로 수평 직선이다")
+{
+	ForEveryPlan([](const Plan& plan, Product, int) {
+		int belts = 0;
+		for (const Connection& belt : plan.Connections)
+		{
+			if (belt.Kind != Part::Belt)
+			{
+				continue;
+			}
+			++belts;
+			const Vector span{belt.To.Position.X - belt.From.Position.X, belt.To.Position.Y - belt.From.Position.Y, belt.To.Position.Z - belt.From.Position.Z};
+			const double length = std::sqrt(Dot(span, span));
+			CHECK(length > 0.5);
+			CHECK(Near(span.Z, 0.0));
+			CHECK(Near(belt.From.Position.Z, 1.0));
+			if (belt.From.Placement)
+			{
+				const auto ports = PortsOf(plan.Placements[*belt.From.Placement]);
+				const PortSpec* port = FindPort(ports, belt.From.Position);
+				CHECK(port != nullptr);
+				CHECK(port != nullptr && port->Output && Near(Dot(port->Normal, span), length));
+			}
+			if (belt.To.Placement)
+			{
+				const auto ports = PortsOf(plan.Placements[*belt.To.Placement]);
+				const PortSpec* port = FindPort(ports, belt.To.Position);
+				CHECK(port != nullptr);
+				CHECK(port != nullptr && !port->Output && Near(Dot(port->Normal, span), -length));
+			}
+			if (!belt.From.Placement)
+			{
+				CHECK(Near(belt.From.Position.X, -2.0));
+			}
+			if (!belt.To.Placement)
+			{
+				CHECK(Near(belt.To.Position.X, plan.DepthTiles * TileMeters + 2.0));
+			}
+		}
+		CHECK(belts > 0);
+	});
+}
+
+TEST_CASE("TC#31 설비는 겹치지 않고 창고 안에 있다")
+{
+	struct Box
+	{
+		double MinX, MaxX, MinY, MaxY;
+	};
+	ForEveryPlan([](const Plan& plan, Product, int lines) {
+		CHECK(plan.WidthTiles == lines + 1);
+		std::vector<Box> boxes;
+		for (const Placement& p : plan.Placements)
+		{
+			if (IsBuildingPart(p.Kind))
+			{
+				continue;
+			}
+			double halfX = 2.0;
+			double halfY = 2.0;
+			if (p.Kind == Part::Smelter)
+			{
+				halfX = 5.0;
+				halfY = 2.5;
+			}
+			else if (p.Kind == Part::Constructor)
+			{
+				halfX = 5.0;
+				halfY = 4.0;
+			}
+			else if (p.Kind == Part::PowerPole)
+			{
+				halfX = halfY = 0.4;
+			}
+			boxes.push_back({p.Position.X - halfX, p.Position.X + halfX, p.Position.Y - halfY, p.Position.Y + halfY});
+		}
+		for (std::size_t i = 0; i < boxes.size(); ++i)
+		{
+			const Box& a = boxes[i];
+			CHECK(a.MinX >= 0.0 && a.MaxX <= plan.DepthTiles * TileMeters && a.MinY >= 0.0 && a.MaxY <= plan.WidthTiles * TileMeters);
+			for (std::size_t j = i + 1; j < boxes.size(); ++j)
+			{
+				const Box& b = boxes[j];
+				CHECK(a.MaxX <= b.MinX || b.MaxX <= a.MinX || a.MaxY <= b.MinY || b.MaxY <= a.MinY);
+			}
+		}
+	});
+}
+
+TEST_CASE("TC#32 하나의 전력망이고 외부 전력 자리가 남는다")
+{
+	ForEveryPlan([](const Plan& plan, Product, int) {
+		Groups groups(plan.Placements.size());
+		std::map<std::size_t, int> links;
+		for (const Connection& wire : plan.Connections)
+		{
+			if (wire.Kind != Part::PowerLine)
+			{
+				continue;
+			}
+			CHECK(wire.From.Placement && wire.To.Placement);
+			++links[*wire.From.Placement];
+			++links[*wire.To.Placement];
+			groups.Join(*wire.From.Placement, *wire.To.Placement);
+		}
+		CHECK(plan.Placements[plan.ExternalPowerPole].Kind == Part::PowerPole);
+		CHECK(links[plan.ExternalPowerPole] <= 3);
+		for (std::size_t i = 0; i < plan.Placements.size(); ++i)
+		{
+			const Part kind = plan.Placements[i].Kind;
+			if (IsMachine(kind))
+			{
+				CHECK(links[i] == 1);
+			}
+			if (kind == Part::PowerPole)
+			{
+				CHECK(links[i] <= 4);
+			}
+			if (IsMachine(kind) || kind == Part::PowerPole)
+			{
+				CHECK(groups.Find(i) == groups.Find(plan.ExternalPowerPole));
+			}
+		}
+	});
+}
+
+TEST_CASE("TC#33 철판 40 의 창고 부품")
+{
+	const Plan plan = Make(Product::IronPlate, 40.0);
+	CHECK(Count(plan, Part::Floor) == 15);
+	CHECK(LowerWalls(plan) == 28);
+	CHECK(UpperWalls(plan) == 0);
+	CHECK(Count(plan, Part::WindowWall) == 16);
+	CHECK(Count(plan, Part::BeltWall) == 2);
+	CHECK(Count(plan, Part::SlopedRoof) == 10);
+	CHECK(Count(plan, Part::FlatRoof) == 5);
+	CHECK(Count(plan, Part::LowWall) == 4);
+	CHECK(Count(plan, Part::TriangleHighLeft) == 2);
+	CHECK(Count(plan, Part::TriangleHighRight) == 2);
+
+	for (const Placement& p : plan.Placements)
+	{
+		if (p.Kind == Part::SlopedRoof)
+		{
+			CHECK(p.Facing == (p.Position.Y < 12.0 ? Direction::Right : Direction::Left));
+		}
+		if (p.Kind == Part::TriangleHighRight)
+		{
+			CHECK((p.Facing == Direction::Front) == (p.Position.Y < 12.0));
+		}
+		if (p.Kind == Part::TriangleHighLeft)
+		{
+			CHECK((p.Facing == Direction::Front) == (p.Position.Y > 12.0));
+		}
+		const bool inDoorway = Near(p.Position.X, 0.0) && Near(p.Position.Y, 20.0) && p.Position.Z < 8.0;
+		CHECK(!inDoorway || p.Kind == Part::Floor);
+	}
+}
+
+TEST_CASE("TC#34 철 막대 60 의 창고 부품")
+{
+	const Plan plan = Make(Product::IronRod, 60.0);
+	CHECK(Count(plan, Part::Floor) == 25);
+	CHECK(Count(plan, Part::WindowWall) == 20);
+	CHECK(Count(plan, Part::SlopedRoof) == 20);
+	CHECK(Count(plan, Part::FlatRoof) == 5);
+	CHECK(UpperWalls(plan) == 2);
+	CHECK(Count(plan, Part::LowWall) == 8);
+	CHECK(Triangles(plan) == 8);
+}
+
+TEST_CASE("TC#35 해제하지 않은 창고 부품은 규칙대로 빠지거나 바뀐다")
+{
+	const Plan full = Make(Product::IronPlate, 40.0);
+
+	const Plan noFloor = Make(Product::IronPlate, 40.0, Without({Part::Floor}));
+	CHECK(std::none_of(noFloor.Placements.begin(), noFloor.Placements.end(), [](const Placement& p) { return IsBuildingPart(p.Kind); }));
+
+	const Plan noWall = Make(Product::IronPlate, 40.0, Without({Part::Wall}));
+	CHECK(std::all_of(noWall.Placements.begin(), noWall.Placements.end(), [](const Placement& p) { return !IsBuildingPart(p.Kind) || p.Kind == Part::Floor; }));
+	CHECK(Count(noWall, Part::Floor) == 15);
+
+	const Plan noWindow = Make(Product::IronPlate, 40.0, Without({Part::WindowWall}));
+	CHECK(Count(noWindow, Part::WindowWall) == 0);
+	CHECK(LowerWalls(noWindow) == 44);
+
+	const Plan noBeltWall = Make(Product::IronPlate, 40.0, Without({Part::BeltWall}));
+	CHECK(Count(noBeltWall, Part::BeltWall) == 0);
+	CHECK(LowerWalls(noBeltWall) == 28);
+
+	const Plan noRoof = Make(Product::IronPlate, 40.0, Without({Part::SlopedRoof}));
+	CHECK(Count(noRoof, Part::SlopedRoof) + Count(noRoof, Part::FlatRoof) + Count(noRoof, Part::LowWall) + Triangles(noRoof) == 0);
+	CHECK(LowerWalls(noRoof) == 28);
+
+	const Plan noFlatRoof = Make(Product::IronPlate, 40.0, Without({Part::FlatRoof}));
+	CHECK(Count(noFlatRoof, Part::FlatRoof) == 0);
+	CHECK(Count(noFlatRoof, Part::SlopedRoof) == 10);
+	CHECK(Triangles(noFlatRoof) == 4);
+
+	for (const Part part : {Part::TriangleHighLeft, Part::TriangleHighRight, Part::LowWall})
+	{
+		const Plan open = Make(Product::IronRod, 60.0, Without({part}));
+		CHECK(Triangles(open) + Count(open, Part::LowWall) + UpperWalls(open) == 0);
+		CHECK(Count(open, Part::SlopedRoof) == 20);
+	}
+	CHECK(!full.WindowsReplaced);
+}
+
+TEST_CASE("TC#36 외관을 빼도 설비 배치는 같다")
+{
+	const Plan with = Make(Product::Screw, 80.0);
+	const Plan without = Make(Product::Screw, 80.0, FullCatalog(), false);
+	std::vector<Placement> equipment;
+	for (const Placement& p : with.Placements)
+	{
+		if (!IsBuildingPart(p.Kind))
+		{
+			equipment.push_back(p);
+		}
+	}
+	CHECK(equipment.size() == without.Placements.size());
+	CHECK(with.Connections.size() == without.Connections.size());
+	for (std::size_t i = 0; i < std::min(equipment.size(), without.Placements.size()); ++i)
+	{
+		const Placement& a = equipment[i];
+		const Placement& b = without.Placements[i];
+		CHECK(a.Kind == b.Kind && a.Facing == b.Facing && Near(a.Position.X, b.Position.X) && Near(a.Position.Y, b.Position.Y) && Near(a.Position.Z, b.Position.Z));
+	}
+	CHECK(!equipment.empty());
+}
+
+TEST_CASE("TC#37 길이는 단위 길이로 나눠 올린다")
+{
+	CHECK(CostUnits(5.0, 2.0) == 3);
+	CHECK(CostUnits(4.0, 2.0) == 2);
+	CHECK(CostUnits(0.1, 2.0) == 1);
+}
+
+TEST_CASE("TC#38 부족한 양")
+{
+	const auto shortage = Shortage({{Cement, 100}, {Rod, 10}}, {{Cement, 30}, {Rod, 50}});
+	CHECK(AmountOf(shortage, Cement) == 70);
+	CHECK(AmountOf(shortage, Rod) == 0);
+	CHECK(AmountOf(Shortage({{Silica, 5}}, {}), Silica) == 5);
+}
+
+TEST_CASE("TC#39 배율이 적용된 재료와 기둥을 합한다")
+{
+	Catalog catalog = FullCatalog();
+	catalog.Cost[Index(Part::Belt)] = {{Plate, 1}};
+	catalog.Cost[Index(Part::PowerLine)] = {{Cable, 1}};
+	const Plan one = Make(Product::IronPlate, 20.0, catalog, false);
+	CHECK(AmountOf(TotalCost(one, catalog, 3), Cement) == 1 + 3 * 5);
+	int beltUnits = 0;
+	int wireUnits = 0;
+	for (const Connection& c : one.Connections)
+	{
+		const Vector d{c.To.Position.X - c.From.Position.X, c.To.Position.Y - c.From.Position.Y, c.To.Position.Z - c.From.Position.Z};
+		(c.Kind == Part::Belt ? beltUnits : wireUnits) += CostUnits(std::sqrt(Dot(d, d)), c.Kind == Part::Belt ? 2.0 : 25.0);
+	}
+	CHECK(beltUnits > 0 && AmountOf(TotalCost(one, catalog, 0), Plate) == beltUnits);
+	CHECK(wireUnits > 0 && AmountOf(TotalCost(one, catalog, 0), Cable) == 8 + wireUnits);
+
+	catalog.Cost[Index(Part::Constructor)] = {{ReinforcedPlate, 4}, {Cable, 16}};
+	CHECK(AmountOf(TotalCost(one, catalog, 0), ReinforcedPlate) == 4);
+}
+
+TEST_CASE("TC#54 창문 재료가 부족하면 모두 기본 벽으로 바꾼다")
+{
+	const auto withSilica = [](int amount) {
+		std::vector<ItemAmount> owned = Plenty();
+		owned.back().Amount = amount;
+		const PlanResult result = MakePlan({Product::IronPlate, 40.0, true}, FullCatalog(), owned);
+		CHECK(std::holds_alternative<Plan>(result));
+		return std::holds_alternative<Plan>(result) ? std::get<Plan>(result) : Plan{};
+	};
+	const Plan replaced = withSilica(31);
+	CHECK(replaced.WindowsReplaced);
+	CHECK(Count(replaced, Part::WindowWall) == 0);
+	CHECK(LowerWalls(replaced) == 44);
+	const Plan kept = withSilica(32);
+	CHECK(!kept.WindowsReplaced);
+	CHECK(Count(kept, Part::WindowWall) == 16);
+
+	Catalog shared = FullCatalog();
+	shared.Cost[Index(Part::PowerPole)] = {{Silica, 1}};
+	std::vector<ItemAmount> owned = Plenty();
+	owned.back().Amount = 33;
+	const PlanResult result = MakePlan({Product::IronPlate, 40.0, true}, shared, owned);
+	CHECK(std::holds_alternative<Plan>(result) && std::get<Plan>(result).WindowsReplaced);
+}
+
+TEST_CASE("TC#55 철판 40 의 재료")
+{
+	const auto cost = TotalCost(Make(Product::IronPlate, 40.0), FullCatalog(), 0);
+	CHECK(AmountOf(cost, Cement) == 198);
+	CHECK(AmountOf(cost, Silica) == 32);
+	CHECK(AmountOf(cost, Rod) == 16);
+	CHECK(AmountOf(cost, Plate) == 8);
+	CHECK(AmountOf(cost, WireItem) == 22);
+	CHECK(AmountOf(cost, Cable) == 20);
+	CHECK(AmountOf(cost, ReinforcedPlate) == 4);
+}
+
+TEST_CASE("TC#40 필수 항목이 잠겨 있으면 이름과 함께 알린다")
+{
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Belt, Part::PowerPole, Part::PowerLine})
+	{
+		const PlanResult result = MakePlan({Product::Screw, 40.0, true}, Without({part}), Plenty());
+		CHECK(std::holds_alternative<Locked>(result));
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){part});
+	}
+	const auto withoutRecipe = [](Product product, RecipeKind recipe) {
+		Catalog catalog = FullCatalog();
+		catalog.Recipes[Index(recipe)].reset();
+		return MakePlan({product, 10.0, true}, catalog, Plenty());
+	};
+	for (const RecipeKind recipe : {RecipeKind::IronIngot, RecipeKind::IronRod, RecipeKind::Screw})
+	{
+		const PlanResult result = withoutRecipe(Product::Screw, recipe);
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){recipe});
+	}
+	CHECK(std::holds_alternative<Plan>(withoutRecipe(Product::IronPlate, RecipeKind::Screw)));
+	CHECK(std::holds_alternative<Locked>(withoutRecipe(Product::IronPlate, RecipeKind::IronPlate)));
+}
+
+int main(int argc, char** argv)
+{
+	return TestRunner::Main(argc, argv);
+}
