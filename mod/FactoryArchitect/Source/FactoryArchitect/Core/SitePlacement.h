@@ -1,0 +1,52 @@
+#pragma once
+
+#include "FactoryPlan.h"
+
+namespace FactoryArchitect
+{
+// 창고 앞면 왼쪽 바닥의 월드 위치(m)와 뒤쪽을 향하는 각도(도).
+struct SitePose
+{
+	double X = 0.0;
+	double Y = 0.0;
+	double Yaw = 0.0;
+};
+
+struct SiteSize
+{
+	double Depth = 0.0;
+	double Width = 0.0;
+};
+
+// 가운데 위치와 윗면 높이.
+struct FloorTile
+{
+	double X = 0.0;
+	double Y = 0.0;
+	double Top = 0.0;
+	double Yaw = 0.0;
+};
+
+struct FloorSnap
+{
+	SitePose Pose;
+	double Top = 0.0;
+};
+
+constexpr double SnapRangeMeters = 2.0;
+constexpr double SnapHeightMeters = 4.0;
+
+SitePose PoseFromFront(double frontX, double frontY, double yaw, const SiteSize& size);
+
+std::optional<FloorSnap> SnapToFloors(const SitePose& pose, double height, const SiteSize& size, const std::vector<FloorTile>& floors);
+
+SitePose SnapToGrid(const SitePose& pose);
+
+// 바라보는 방향에 가장 가까운 공장의 축을 따라 옮긴다.
+SitePose Nudge(const SitePose& pose, double viewYaw, double forward, double right);
+
+// 앞면 가운데에 가까운 칸 모서리를 축으로 돌려야 맞춰 둔 칸이 어긋나지 않는다.
+SitePose TurnInPlace(const SitePose& pose, std::int32_t quarters, const SiteSize& size);
+
+Plan WithoutPlacements(const Plan& plan, const std::vector<std::size_t>& dropped);
+}

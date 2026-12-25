@@ -1,0 +1,162 @@
+#include "SitePlacement.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace FactoryArchitect
+{
+namespace
+{
+constexpr double HalfFloor = TileMeters / 2.0;
+constexpr double Touching = 0.05;
+constexpr double Pi = 3.14159265358979323846;
+
+struct Point
+{
+	double X = 0.0;
+	double Y = 0.0;
+};
+
+// 90도 단위에서 0 과 1 이 정확히 나와야 격자에 맞춘 좌표가 어긋나지 않는다.
+Point Rotate(const Point& point, double yaw)
+{
+	double cosine = std::cos(yaw * Pi / 180.0);
+	double sine = std::sin(yaw * Pi / 180.0);
+	if (std::remainder(yaw, 90.0) == 0.0)
+	{
+		cosine = std::round(cosine);
+		sine = std::round(sine);
+	}
+	return {point.X * cosine - point.Y * sine, point.X * sine + point.Y * cosine};
+}
+
+struct Box
+{
+	Point Min;
+	Point Max;
+};
+
+Box Footprint(const Point& origin, double yaw, const SiteSize& size)
+{
+	const Point far = Rotate({size.Depth, size.Width}, yaw);
+	return {{origin.X + std::min(0.0, far.X), origin.Y + std::min(0.0, far.Y)}, {origin.X + std::max(0.0, far.X), origin.Y + std::max(0.0, far.Y)}};
+}
+
+double QuarterTurn(double yaw) { return std::round(yaw / 90.0) * 90.0; }
+
+// 타일 가운데가 격자의 배수이므로 가장자리는 반 칸 어긋나 있다.
+double ToTileEdge(double value) { return std::round((value - HalfFloor) / TileMeters) * TileMeters + HalfFloor; }
+
+bool Overlaps(const SitePose& pose, const SiteSize& size, const FloorTile& floor)
+{
+	const Point local = Rotate({floor.X - pose.X, floor.Y - pose.Y}, -pose.Yaw);
+	return local.X > -HalfFloor + Touching && local.X < size.Depth + HalfFloor - Touching && local.Y > -HalfFloor + Touching && local.Y < size.Width + HalfFloor - Touching;
+}
+}
+
+SitePose PoseFromFront(double frontX, double frontY, double yaw, const SiteSize& size)
+{
+	const Point corner = Rotate({0.0, -size.Width / 2.0}, yaw);
+	return {frontX + corner.X, frontY + corner.Y, yaw};
+}
+
+std::optional<FloorSnap> SnapToFloors(const SitePose& pose, double height, const SiteSize& size, const std::vector<FloorTile>& floors)
+{
+	const Point half = Rotate({0.0, size.Width / 2.0}, pose.Yaw);
+	std::optional<FloorSnap> best;
+	double bestCost = 0.0;
+	for (const FloorTile& floor : floors)
+	{
+		if (std::abs(floor.Top - height) > SnapHeightMeters)
+		{
+			continue;
+		}
+		const double yaw = floor.Yaw + QuarterTurn(pose.Yaw - floor.Yaw);
+		const double turned = QuarterTurn(pose.Yaw - floor.Yaw);
+		const SitePose facing = PoseFromFront(pose.X + half.X, pose.Y + half.Y, yaw, size);
+		const Point origin = Rotate({facing.X - floor.X, facing.Y - floor.Y}, -floor.Yaw);
+		const Box box = Footprint(origin, turned, size);
+		const Point lattice{ToTileEdge(box.Min.X) - box.Min.X, ToTileEdge(box.Min.Y) - box.Min.Y};
+		const struct
+		{
+			double Gap;
+			bool AlongX;
+		} sides[] = {{HalfFloor - box.Min.X, true}, {-HalfFloor - box.Max.X, true}, {HalfFloor - box.Min.Y, false}, {-HalfFloor - box.Max.Y, false}};
+		for (const auto& side : sides)
+		{
+			if (std::abs(side.Gap) > SnapRangeMeters)
+			{
+				continue;
+			}
+			const Point shift = side.AlongX ? Point{side.Gap, lattice.Y} : Point{lattice.X, side.Gap};
+			const double low = side.AlongX ? box.Min.Y + shift.Y : box.Min.X + shift.X;
+			const double high = side.AlongX ? box.Max.Y + shift.Y : box.Max.X + shift.X;
+			if (low > -HalfFloor + Touching || high < HalfFloor - Touching)
+			{
+				continue;
+			}
+			const double cost = std::hypot(shift.X, shift.Y) + std::abs(floor.Top - height) / 100.0;
+			if (best && cost >= bestCost)
+			{
+				continue;
+			}
+			const Point moved = Rotate({origin.X + shift.X, origin.Y + shift.Y}, floor.Yaw);
+			const SitePose candidate{floor.X + moved.X, floor.Y + moved.Y, yaw};
+			if (std::any_of(floors.begin(), floors.end(), [&](const FloorTile& other) { return Overlaps(candidate, size, other); }))
+			{
+				continue;
+			}
+			best = FloorSnap{candidate, floor.Top};
+			bestCost = cost;
+		}
+	}
+	return best;
+}
+
+SitePose SnapToGrid(const SitePose& pose) { return {ToTileEdge(pose.X), ToTileEdge(pose.Y), QuarterTurn(pose.Yaw)}; }
+
+SitePose Nudge(const SitePose& pose, double viewYaw, double forward, double right)
+{
+	const Point step = Rotate({forward, right}, pose.Yaw + QuarterTurn(viewYaw - pose.Yaw));
+	return {pose.X + step.X, pose.Y + step.Y, pose.Yaw};
+}
+
+SitePose TurnInPlace(const SitePose& pose, std::int32_t quarters, const SiteSize& size)
+{
+	const double pivot = std::floor(size.Width / TileMeters / 2.0) * TileMeters;
+	const double yaw = pose.Yaw + quarters * 90.0;
+	const Point before = Rotate({0.0, pivot}, pose.Yaw);
+	const Point after = Rotate({0.0, pivot}, yaw);
+	return {pose.X + before.X - after.X, pose.Y + before.Y - after.Y, yaw};
+}
+
+Plan WithoutPlacements(const Plan& plan, const std::vector<std::size_t>& dropped)
+{
+	Plan rest = plan;
+	rest.Placements.clear();
+	std::vector<std::size_t> moved(plan.Placements.size(), 0);
+	for (std::size_t index = 0; index < plan.Placements.size(); ++index)
+	{
+		moved[index] = rest.Placements.size();
+		if (std::find(dropped.begin(), dropped.end(), index) == dropped.end())
+		{
+			rest.Placements.push_back(plan.Placements[index]);
+		}
+	}
+	for (Connection& link : rest.Connections)
+	{
+		for (Endpoint* end : {&link.From, &link.To})
+		{
+			if (end->Placement)
+			{
+				end->Placement = moved[*end->Placement];
+			}
+		}
+	}
+	if (plan.ExternalPowerPole < moved.size())
+	{
+		rest.ExternalPowerPole = moved[plan.ExternalPowerPole];
+	}
+	return rest;
+}
+}
