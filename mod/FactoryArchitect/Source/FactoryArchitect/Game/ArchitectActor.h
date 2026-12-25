@@ -1,0 +1,137 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "FactorySpawner.h"
+#include "GameFramework/Actor.h"
+#include "ArchitectActor.generated.h"
+
+class IInputProcessor;
+class SWidget;
+class ULineBatchComponent;
+struct FKey;
+
+UCLASS(NotPlaceable, Transient)
+class AArchitectActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AArchitectActor();
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	void OpenMenu();
+
+	// 처리한 입력은 게임에 넘기지 않는다.
+	bool HandleKey(const FKey& Key, bool bRepeat);
+	bool HandleMouse(const FKey& Button);
+	bool HandleWheel(float Delta);
+
+private:
+	enum class EMode
+	{
+		Idle,
+		Menu,
+		Preview
+	};
+
+	enum class ESnap
+	{
+		None,
+		Floor,
+		Grid
+	};
+
+	// Top 이 없으면 바닥 높이가 땅을 따라간다.
+	struct FSpot
+	{
+		FactoryArchitect::SitePose Pose;
+		TOptional<double> Top;
+		double NearZ = 0.0;
+		ESnap Snap = ESnap::None;
+	};
+
+	enum class ESurface
+	{
+		Ground,
+		Building,
+		Ignored
+	};
+
+	struct FSiteCheck
+	{
+		FTransform Site = FTransform::Identity;
+		TArray<FVector> Pillars;
+		std::vector<std::size_t> CoveredWalls;
+		FString Problem;
+		bool bHasSite = false;
+	};
+
+	bool Prepare();
+	void CloseMenu();
+	void StartPreview();
+	void StopPreview();
+	void UpdatePreview();
+	bool RefreshPreview();
+	void MoveTo(const FSpot& Next);
+	FSpot FindSpot(const FVector& Aim);
+	FactoryArchitect::SiteSize SizeOfSite() const;
+	void Turn(int32 Quarters);
+	void NudgeBy(double Forward, double Right);
+	FactoryArchitect::Plan ChosenPlan() const;
+	void DrawPreview();
+	void BuildHere();
+	void Replan();
+	void Notice(const FString& Text, float Seconds = 8.0f);
+	void UndoBuild(const ArchitectGame::FBuildOutcome& Outcome);
+
+	FString DescribePlan() const;
+	FString DescribeShortage() const;
+	std::vector<FactoryArchitect::ItemAmount> Owned() const;
+	bool CanPlace() const;
+	FString OverlayText() const;
+	FSiteCheck CheckSite(const FSpot& At);
+	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface) const;
+	ESurface Classify(const FHitResult& Hit) const;
+	bool OverlapsBuilding(const FTransform& Site, const FBox& Local) const;
+
+	TSharedRef<SWidget> MakeMenu();
+	TSharedRef<SWidget> MakeOverlay();
+	void SetProduct(FactoryArchitect::Product Product);
+	void SetRate(double Rate);
+	class AFGCharacterPlayer* GetCharacter() const;
+	APlayerController* GetController() const;
+
+	UPROPERTY()
+	TObjectPtr<ULineBatchComponent> Lines;
+
+	// 화면과 배치 목록은 GC 가 모르는 구조체로 클래스를 들고 있다.
+	UPROPERTY()
+	TArray<TObjectPtr<UClass>> KeepAlive;
+
+	ArchitectGame::FGameParts Game;
+	// 월드를 다시 불러와도 마지막에 고른 값을 기억한다.
+	static FactoryArchitect::Request Request;
+	FactoryArchitect::PlanResult Result;
+	FSiteCheck Current;
+	FSpot Spot;
+	bool bLocked = false;
+	std::vector<FactoryArchitect::FloorTile> Floors;
+	FVector FloorsAt = FVector::ZeroVector;
+	double NextFloorScan = 0.0;
+	double BaseYaw = 0.0;
+	int32 Turns = 0;
+	double LineRate = 20.0;
+	EMode Mode = EMode::Idle;
+	bool bReady = false;
+	bool bAiming = false;
+	FString ShortageText;
+	double NextShortageCheck = 0.0;
+	FString NoticeText;
+	double NoticeUntil = 0.0;
+	TSharedPtr<SWidget> Menu;
+	TSharedPtr<SWidget> Overlay;
+	TSharedPtr<IInputProcessor> Input;
+};

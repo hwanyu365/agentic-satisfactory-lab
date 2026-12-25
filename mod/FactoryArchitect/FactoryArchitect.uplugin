@@ -1,0 +1,38 @@
+{
+	"FileVersion": 3,
+	"Version": 0,
+	"VersionName": "0.4.0",
+	"SemVersion": "0.4.0",
+	"GameVersion": ">=520140",
+	"FriendlyName": "FactoryArchitect",
+	"Description": "Builds a connected factory for the item and rate you choose.",
+	"Category": "Modding",
+	"CreatedBy": "hwanyu365",
+	"CreatedByURL": "",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "FactoryArchitect",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "AbstractInstance",
+			"Enabled": true,
+			"BasePlugin": true
+		},
+		{
+			"Name": "SML",
+			"Enabled": true,
+			"SemVersion": "^3.12.1"
+		}
+	]
+}
