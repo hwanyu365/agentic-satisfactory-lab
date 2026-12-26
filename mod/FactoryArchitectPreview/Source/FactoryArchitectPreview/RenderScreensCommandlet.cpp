@@ -69,14 +69,20 @@ FMenuState SampleMenu()
 	State.Constructors = 3;
 	State.MaxPerMinute = 60;
 	State.OrePerMinute = 90;
-	State.Megawatts = 24;
+	State.Megawatts = 32;
+	State.bPiers = true;
+	State.bCanopy = true;
+	State.bSign = true;
 	const FItem Items[] = {
 		{TEXT("Parts/Cement/Desc_Cement"), TEXT("콘크리트"), 214, 1250},
 		{TEXT("Parts/IronPlate/Desc_IronPlate"), TEXT("철판"), 96, 420},
 		{TEXT("Parts/IronRod/Desc_IronRod"), TEXT("철 막대"), 33, 200},
 		{TEXT("Parts/Cable/Desc_Cable"), TEXT("케이블"), 48, 180},
 		{TEXT("Parts/IronPlateReinforced/Desc_IronPlateReinforced"), TEXT("강화 철판"), 6, 40},
-		{TEXT("Parts/Wire/Desc_Wire"), TEXT("전선"), 27, 600},
+		{TEXT("Parts/Wire/Desc_Wire"), TEXT("전선"), 91, 600},
+		{TEXT("Parts/HighSpeedWire/Desc_HighSpeedWire"), TEXT("퀵와이어"), 200, 340},
+		{TEXT("Parts/SteelPlate/Desc_SteelPlate"), TEXT("강철 빔"), 24, 110},
+		{TEXT("Parts/QuartzCrystal/Desc_QuartzCrystal"), TEXT("석영 결정"), 10, 52},
 	};
 	for (const FItem& Item : Items)
 	{
@@ -151,7 +157,9 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Short.Materials[3].Owned = 12;
 	Short.Materials[0].Owned = 0;
 	Short.Materials[0].Needed = 12450;
-	Short.Notes = {FText::FromString(TEXT("창문 재료가 부족해 기본 벽으로 짓습니다.")), FText::FromString(TEXT("해제하지 않아 창고 부품으로 대신합니다: 솟을지붕용 경사 지붕 (1 m), 강철 삼각형 벽 (1 m), 강철 프레임 창문 벽, 컨베이어 구멍 벽"))};
+	Short.Notes = {FText::FromString(TEXT("창문 재료가 부족해 기본 벽으로 짓습니다.")), FText::FromString(TEXT("해제하지 않아 창고 부품으로 대신합니다: 솟을지붕용 경사 지붕 (1 m), 강철 삼각형 벽 (1 m), 강철 프레임 창문 벽, 컨베이어 구멍 벽")), FText::FromString(TEXT("해제하지 않아 빠지는 장식: 품목 간판")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 앞뒤 기둥, 천장 조명"))};
+	Short.bPiers = false;
+	Short.bSign = false;
 	Save(TEXT("menu_short"), Menu(Short), Full);
 
 	FMenuState Locked = Sample;
@@ -161,10 +169,24 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 분배기"));
 	Save(TEXT("menu_locked"), Menu(Locked), Full);
 
+	FMenuState Tall = Sample;
+	Tall.Style = 3;
+	Tall.Shape = 1;
+	Tall.WidthTiles = 6;
+	Tall.Lines = 5;
+	Tall.PerMinute = 100;
+	Tall.Notes = {FText::FromString(TEXT("해제하지 않아 빠지는 장식: 입구 지붕")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 천장 조명"))};
+	Tall.bCanopy = false;
+	Save(TEXT("menu_decor"), Menu(Tall), Full);
+	Save(TEXT("menu_decor_720"), Menu(Tall), FIntPoint(1280, 720));
+
 	FMenuState Free = Sample;
 	Free.bFree = true;
 	Free.bWithBuilding = false;
 	Free.HeightMeters = 0;
+	Free.bPiers = false;
+	Free.bCanopy = false;
+	Free.bSign = false;
 	Free.Style = 2;
 	Save(TEXT("menu_free"), Menu(Free), Full);
 
@@ -179,7 +201,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Placing.Title = FText::FromString(TEXT("철판 분당 60개"));
 	Placing.Placing = EPlacing::Ready;
 	Placing.Snap = FText::FromString(TEXT("기존 토대에 맞춤"));
-	Placing.Advice = FText::FromString(TEXT("입구 앞이 3.2m 낮습니다. 계단이나 경사로가 필요합니다."));
+	Placing.Advice = FText::FromString(TEXT("입구 앞이 3.2m 낮습니다. 계단이나 경사로가 필요합니다.\n자리가 막혀 빠지는 장식: 앞뒤 기둥, 품목 간판"));
 	Save(TEXT("hud_ready"), Hud(Placing, {}, 0), Full);
 	Placing.Placing = EPlacing::Short;
 	Placing.Advice = FText::GetEmpty();

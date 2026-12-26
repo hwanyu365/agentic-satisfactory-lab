@@ -1,5 +1,6 @@
 #include "ArchitectShapes.h"
 
+#include "../Core/Decoration.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -10,7 +11,7 @@ namespace ArchitectUi
 {
 namespace
 {
-constexpr float EavesMeters = 12.0f;
+constexpr float EavesHeight = 12.0f;
 constexpr float TileMetersAcross = 8.0f;
 
 void Stroke(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const TArray<FVector2f>& Points, const FLinearColor& Tint, float Thickness)
@@ -108,7 +109,7 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	const float Parapet = Shape.Parapet ? 1.0f : 0.0f;
 	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
 	const float WidthMeters = Now.WidthTiles * TileMetersAcross;
-	const float HeightMeters = Now.bWithBuilding ? EavesMeters + Tallest + Parapet : 8.0f;
+	const float HeightMeters = Now.bWithBuilding ? EavesHeight + Tallest + Parapet : 8.0f;
 	const float Scale = FMath::Min(Area.X / (WidthMeters + 4.0f), Area.Y / (HeightMeters + 2.0f));
 	const float OriginX = (Area.X - WidthMeters * Scale) / 2.0f;
 	const float Ground = Area.Y - Scale;
@@ -132,8 +133,8 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 		const RoofColumn& Column = Columns[static_cast<std::size_t>(Tile)];
 		const float Left = Tile * TileMetersAcross;
 		const float Right = Left + TileMetersAcross;
-		const float LeftTop = EavesMeters + Column.Left + Parapet;
-		const float RightTop = EavesMeters + Column.Right + Parapet;
+		const float LeftTop = EavesHeight + Column.Left + Parapet;
+		const float RightTop = EavesHeight + Column.Right + Parapet;
 		Quad(Out, Layer + 1, Geometry, {At(Left, LeftTop), At(Right, RightTop), At(Right, 0.0f), At(Left, 0.0f)}, Tint(Colors.Wall));
 		Quad(Out, Layer + 2, Geometry, {At(Left + 0.7f, 11.3f), At(Right - 0.7f, 11.3f), At(Right - 0.7f, 8.7f), At(Left + 0.7f, 8.7f)}, Tint(Colors.Window));
 		if (bDetailed)
@@ -145,7 +146,7 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 			}
 			if (Tile > 0)
 			{
-				Stroke(Out, Layer + 2, Geometry, {At(Left, 0.0f), At(Left, FMath::Min(LeftTop, EavesMeters))}, Tint(Colors.Wall, 0.72f), 1.0f);
+				Stroke(Out, Layer + 2, Geometry, {At(Left, 0.0f), At(Left, FMath::Min(LeftTop, EavesHeight))}, Tint(Colors.Wall, 0.72f), 1.0f);
 			}
 		}
 		if (Tile == Now.WidthTiles - 1)
@@ -157,6 +158,24 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 			Roof.Add(At(Left, LeftTop));
 		}
 		Roof.Add(At(Right, RightTop));
+	}
+	const float Width = Now.WidthTiles * TileMetersAcross;
+	const auto Block = [&](float Left, float Right, float Bottom, float Top, const FLinearColor& Ink) {
+		Quad(Out, Layer + 4, Geometry, {At(Left, Top), At(Right, Top), At(Right, Bottom), At(Left, Bottom)}, Ink);
+	};
+	for (int32 Joint = 0; Now.bPiers && Joint <= Now.WidthTiles; ++Joint)
+	{
+		const float Center = FMath::Clamp(Joint * TileMetersAcross, 1.0f, Width - 1.0f);
+		Block(Center - 1.0f, Center + 1.0f, 0.0f, static_cast<float>(PierLevels(Columns, Joint) * PierMeters), Tint(Colors.Roof, 0.8f));
+	}
+	if (Now.bCanopy)
+	{
+		Block(Width - TileMetersAcross, Width, 7.6f, 8.4f, Tint(Colors.Roof));
+	}
+	if (Now.bSign)
+	{
+		Block(3.0f, 5.0f, 5.0f, 7.0f, Tint(0x15181D));
+		Block(3.5f, 4.5f, 5.5f, 6.5f, Tint(0xE59344));
 	}
 	Stroke(Out, Layer + 4, Geometry, Roof, Tint(Colors.Roof), bDetailed ? 5.0f : 2.5f);
 	return Layer + 4;

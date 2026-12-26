@@ -1,0 +1,580 @@
+#include "Decoration.h"
+#include "SitePlacement.h"
+#include "TestRunner.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <iterator>
+#include <limits>
+#include <map>
+#include <set>
+
+using namespace FactoryArchitect;
+using TestRunner::Near;
+
+namespace
+{
+constexpr ItemId Common = 1;
+constexpr ItemId Base = 100;
+constexpr double LightPower = 2.0;
+
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw};
+const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
+
+double LineRate(Product product)
+{
+	return product == Product::IronPlate ? 20.0 : product == Product::IronRod ? 15.0 : 40.0;
+}
+
+Part PartOf(Decor decor)
+{
+	switch (decor)
+	{
+	case Decor::Piers: return Part::Pier;
+	case Decor::Canopy: return Part::Canopy;
+	case Decor::Sign: return Part::Sign;
+	default: return Part::CeilingLight;
+	}
+}
+
+// 장식마다 자기만의 재료를 쓴다.
+ItemId ItemOf(Decor decor) { return Base + static_cast<ItemId>(decor); }
+
+Catalog FullCatalog()
+{
+	Catalog catalog;
+	std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), true);
+	for (std::vector<ItemAmount>& cost : catalog.Cost)
+	{
+		cost = {{Common, 1}};
+	}
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		for (const Decor decor : Decors)
+		{
+			catalog.Cost[SlotOf(style, PartOf(decor))] = {{ItemOf(decor), 3}};
+		}
+	}
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
+	catalog.SmelterMegawatts = 4.0;
+	catalog.ConstructorMegawatts = 4.0;
+	catalog.LightMegawatts = LightPower;
+	catalog.BeltPerMinute = 60.0;
+	catalog.BeltMetersPerCost = 2.0;
+	catalog.PowerLineMetersPerCost = 25.0;
+	return catalog;
+}
+
+std::vector<ItemAmount> Plenty()
+{
+	std::vector<ItemAmount> items = {{Common, 100000}};
+	for (const Decor decor : Decors)
+	{
+		items.push_back({ItemOf(decor), 100000});
+	}
+	return items;
+}
+
+int AmountOf(const std::vector<ItemAmount>& items, ItemId item)
+{
+	int total = 0;
+	for (const ItemAmount& amount : items)
+	{
+		total += amount.Item == item ? amount.Amount : 0;
+	}
+	return total;
+}
+
+std::vector<ItemAmount> With(std::vector<ItemAmount> items, ItemId item, int amount)
+{
+	for (ItemAmount& each : items)
+	{
+		each.Amount = each.Item == item ? amount : each.Amount;
+	}
+	return items;
+}
+
+Request Ask(Product product, int lines, std::size_t style = 0, std::size_t shape = 0)
+{
+	Request request{product, LineRate(product) * lines, true};
+	request.Style = style;
+	request.Shape = shape;
+	return request;
+}
+
+Plan Bare(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned = Plenty())
+{
+	const PlanResult result = MakePlan(request, catalog, owned);
+	CHECK(std::holds_alternative<Plan>(result));
+	return std::holds_alternative<Plan>(result) ? std::get<Plan>(result) : Plan{};
+}
+
+Plan Make(const Request& request, const Catalog& catalog = FullCatalog(), const std::vector<ItemAmount>& owned = Plenty(), int pillars = 0)
+{
+	return Decorate(Bare(request, catalog, owned), request, catalog, owned, pillars);
+}
+
+int Count(const Plan& plan, Part part)
+{
+	return static_cast<int>(std::count_if(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == part; }));
+}
+
+std::vector<Placement> Of(const Plan& plan, Part part)
+{
+	std::vector<Placement> found;
+	std::copy_if(plan.Placements.begin(), plan.Placements.end(), std::back_inserter(found), [&](const Placement& p) { return p.Kind == part; });
+	return found;
+}
+
+std::optional<DecorState> StateOf(const Plan& plan, Decor decor)
+{
+	const auto found = std::find_if(plan.Decorations.begin(), plan.Decorations.end(), [&](const DecorResult& r) { return r.Kind == decor; });
+	return found == plan.Decorations.end() ? std::nullopt : std::optional<DecorState>(found->State);
+}
+
+// 하나만 빠지고 나머지는 모두 놓였는지 본다.
+void CheckOnlyDropped(const Plan& plan, Decor dropped, DecorState why)
+{
+	CHECK(plan.Decorations.size() == 4);
+	for (const Decor decor : Decors)
+	{
+		CHECK(StateOf(plan, decor) == (decor == dropped ? why : DecorState::Placed));
+		CHECK((Count(plan, PartOf(decor)) > 0) == (decor != dropped));
+	}
+	CHECK(plan.LightWires.empty() == (dropped == Decor::Lights));
+}
+
+struct Box
+{
+	double MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
+};
+
+Box Around(const Placement& p, double halfX, double halfY, double down, double up)
+{
+	return {p.Position.X - halfX, p.Position.X + halfX, p.Position.Y - halfY, p.Position.Y + halfY, p.Position.Z - down, p.Position.Z + up};
+}
+
+bool Overlap(const Box& a, const Box& b)
+{
+	constexpr double Slack = 1e-6;
+	return a.MinX < b.MaxX - Slack && b.MinX < a.MaxX - Slack && a.MinY < b.MaxY - Slack && b.MinY < a.MaxY - Slack && a.MinZ < b.MaxZ - Slack && b.MinZ < a.MaxZ - Slack;
+}
+
+std::optional<Box> DecorBox(const Placement& p)
+{
+	switch (p.Kind)
+	{
+	case Part::Pier: return Around(p, 1.0, 1.0, 2.0, 2.0);
+	case Part::Canopy: return Around(p, 4.0, 4.0, 0.25, 0.25);
+	case Part::Sign: return Around(p, 0.1, 1.0, 1.0, 1.0);
+	case Part::CeilingLight:
+	{
+		Box box = Around(p, 5.5, 6.5, 0.85, 0.0);
+		box.MaxY = p.Position.Y + 5.5;
+		return box;
+	}
+	default: return std::nullopt;
+	}
+}
+
+std::optional<Box> EquipmentBox(const Placement& p)
+{
+	switch (p.Kind)
+	{
+	case Part::Smelter: return Around(p, 5.0, 2.5, 0.0, 9.0);
+	case Part::Constructor: return Around(p, 5.0, 4.0, 0.0, 8.0);
+	case Part::Splitter:
+	case Part::Merger: return Around(p, 2.0, 2.0, 1.0, 1.0);
+	case Part::PowerPole: return Around(p, 0.4, 0.4, 0.0, 7.6);
+	default: return std::nullopt;
+	}
+}
+
+int RiseOf(Part part)
+{
+	switch (part)
+	{
+	case Part::FlatRoof: return 0;
+	case Part::GentleRoof: return 1;
+	case Part::SlopedRoof: return 2;
+	case Part::SteepRoof: return 4;
+	default: return -1;
+	}
+}
+
+double LowestRoof(const Plan& plan, double minX, double maxX, double minY, double maxY)
+{
+	constexpr double HalfTile = TileMeters / 2.0;
+	double lowest = std::numeric_limits<double>::max();
+	for (const Placement& p : plan.Placements)
+	{
+		const int rise = RiseOf(p.Kind);
+		const double fromY = std::max(minY, p.Position.Y - HalfTile);
+		const double toY = std::min(maxY, p.Position.Y + HalfTile);
+		if (rise < 0 || fromY >= toY || p.Position.X + HalfTile <= minX || p.Position.X - HalfTile >= maxX)
+		{
+			continue;
+		}
+		for (const double y : {fromY, toY})
+		{
+			lowest = std::min(lowest, p.Position.Z + (y - p.Position.Y) / TileMeters * rise * (p.Facing == Direction::Right ? 1.0 : -1.0));
+		}
+	}
+	return lowest;
+}
+
+void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style)>& check)
+{
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			for (int lines = 1; lines <= MaxLines; ++lines)
+			{
+				for (const Product product : {Product::IronPlate, Product::Screw})
+				{
+					check(Make(Ask(product, lines, style, shape)), style);
+				}
+			}
+		}
+	}
+}
+
+void ForEveryLine(const std::function<void(const Plan& bare, const Plan& decorated)>& check)
+{
+	for (const Product product : Products)
+	{
+		for (int lines = 1; lines <= MaxLines; ++lines)
+		{
+			const Request request = Ask(product, lines);
+			check(Bare(request, FullCatalog()), Make(request));
+		}
+	}
+}
+
+void CheckLightWires(const Plan& plan)
+{
+	std::map<std::size_t, int> links;
+	std::set<std::size_t> powered = {plan.LightPole};
+	for (const Connection& wire : plan.Connections)
+	{
+		if (wire.Kind == Part::PowerLine)
+		{
+			++links[*wire.From.Placement];
+			++links[*wire.To.Placement];
+		}
+	}
+	const Placement& source = plan.Placements[plan.LightPole];
+	CHECK(source.Kind == Part::PowerPole);
+	for (const Placement& pole : Of(plan, Part::PowerPole))
+	{
+		CHECK(pole.Position.X <= source.Position.X && (pole.Position.X < source.Position.X || pole.Position.Y >= source.Position.Y));
+	}
+	CHECK(plan.LightWires.empty() || *plan.LightWires.front().From.Placement == plan.LightPole);
+	CHECK(static_cast<int>(plan.LightWires.size()) == Count(plan, Part::CeilingLight));
+	for (const Connection& wire : plan.LightWires)
+	{
+		CHECK(wire.Kind == Part::PowerLine && wire.From.Placement && wire.To.Placement);
+		CHECK(powered.contains(*wire.From.Placement) && powered.insert(*wire.To.Placement).second);
+		CHECK(plan.Placements[*wire.To.Placement].Kind == Part::CeilingLight);
+		++links[*wire.From.Placement];
+		++links[*wire.To.Placement];
+	}
+	for (const auto& [index, count] : links)
+	{
+		const Part kind = plan.Placements[index].Kind;
+		CHECK(count <= (kind == Part::PowerPole ? 4 : kind == Part::CeilingLight ? 2 : 1));
+	}
+	CHECK(plan.Placements[plan.ExternalPowerPole].Kind == Part::PowerPole);
+	CHECK(links[plan.ExternalPowerPole] <= 3);
+}
+}
+
+TEST_CASE("TC#88 외부 장식은 앞뒤에 서고 옆면을 넘지 않는다")
+{
+	ForEveryBuilding([](const Plan& plan, std::size_t style) {
+		const double depth = plan.DepthTiles * TileMeters;
+		const double width = plan.WidthTiles * TileMeters;
+		CHECK(plan.Decorations.size() == 4);
+		for (const Decor decor : Decors)
+		{
+			CHECK(StateOf(plan, decor) == DecorState::Placed);
+		}
+		std::map<std::pair<double, double>, std::vector<double>> stacks;
+		for (const Placement& pier : Of(plan, Part::Pier))
+		{
+			CHECK(pier.Style == style);
+			stacks[{pier.Position.X, pier.Position.Y}].push_back(pier.Position.Z);
+		}
+		CHECK(stacks.size() == static_cast<std::size_t>(plan.WidthTiles + 1) * 2);
+		for (int joint = 0; joint <= plan.WidthTiles; ++joint)
+		{
+			const double y = std::clamp(joint * TileMeters, 1.0, width - 1.0);
+			for (const double x : {0.0, depth})
+			{
+				std::vector<double>& levels = stacks[{x, y}];
+				std::sort(levels.begin(), levels.end());
+				for (std::size_t level = 0; level < levels.size(); ++level)
+				{
+					CHECK(Near(levels[level], level * 4.0 + 2.0));
+				}
+				const double inside = x == 0.0 ? 1.0 : depth - 1.0;
+				const double roof = LowestRoof(plan, std::min(x, inside), std::max(x, inside), y - 1.0, y + 1.0);
+				const double top = static_cast<double>(levels.size()) * 4.0;
+				CHECK(top <= roof + 1e-6 && top + 4.0 > roof);
+			}
+		}
+		const std::vector<Placement> canopies = Of(plan, Part::Canopy);
+		CHECK(canopies.size() == 1 && canopies[0].Style == style);
+		CHECK(Near(canopies[0].Position.X, 0.0) && Near(canopies[0].Position.Y, width - TileMeters / 2.0) && Near(canopies[0].Position.Z, 8.0));
+		const std::vector<Placement> signs = Of(plan, Part::Sign);
+		CHECK(signs.size() == 1 && signs[0].Facing == Direction::Front);
+		CHECK(signs[0].Position.X < -0.25 && signs[0].Position.X > -0.6 && Near(signs[0].Position.Y, 4.0) && Near(signs[0].Position.Z, 6.0));
+		for (const Placement& p : plan.Placements)
+		{
+			if (const std::optional<Box> box = DecorBox(p))
+			{
+				CHECK(box->MinY >= -1e-6 && box->MaxY <= width + 1e-6);
+			}
+		}
+	});
+}
+
+TEST_CASE("TC#89 장식은 설비와 벨트와 입구를 막지 않는다")
+{
+	ForEveryLine([](const Plan& bare, const Plan& plan) {
+		CHECK(plan.Placements.size() > bare.Placements.size());
+		CHECK(std::equal(bare.Placements.begin(), bare.Placements.end(), plan.Placements.begin(), [](const Placement& a, const Placement& b) {
+			return a.Kind == b.Kind && a.Facing == b.Facing && Near(a.Position.X, b.Position.X) && Near(a.Position.Y, b.Position.Y) && Near(a.Position.Z, b.Position.Z) && a.Recipe == b.Recipe;
+		}));
+		CHECK(plan.ExternalPowerPole == bare.ExternalPowerPole);
+		CHECK(std::equal(bare.Connections.begin(), bare.Connections.end(), plan.Connections.begin(), plan.Connections.end(), [](const Connection& a, const Connection& b) {
+			return a.Kind == b.Kind && a.From.Placement == b.From.Placement && a.To.Placement == b.To.Placement && Near(a.From.Position.X, b.From.Position.X) && Near(a.From.Position.Y, b.From.Position.Y)
+				&& Near(a.To.Position.X, b.To.Position.X) && Near(a.To.Position.Y, b.To.Position.Y);
+		}));
+
+		std::vector<Box> busy;
+		for (const Placement& p : plan.Placements)
+		{
+			if (const std::optional<Box> box = EquipmentBox(p))
+			{
+				busy.push_back(*box);
+			}
+		}
+		for (const Connection& belt : plan.Connections)
+		{
+			if (belt.Kind == Part::Belt)
+			{
+				const Vector& a = belt.From.Position;
+				const Vector& b = belt.To.Position;
+				busy.push_back({std::min(a.X, b.X) - 1.0, std::max(a.X, b.X) + 1.0, std::min(a.Y, b.Y) - 1.0, std::max(a.Y, b.Y) + 1.0, 0.0, 3.0});
+			}
+		}
+		const double width = plan.WidthTiles * TileMeters;
+		busy.push_back({-4.0, 4.0, width - 7.0, width - 2.0, 0.0, 7.0});
+		for (const Placement& p : plan.Placements)
+		{
+			const std::optional<Box> box = DecorBox(p);
+			CHECK(!box || std::none_of(busy.begin(), busy.end(), [&](const Box& other) { return Overlap(*box, other); }));
+		}
+		for (const Placement& sign : Of(plan, Part::Sign))
+		{
+			for (const Placement& pier : Of(plan, Part::Pier))
+			{
+				CHECK(!Overlap(*DecorBox(sign), *DecorBox(pier)));
+			}
+		}
+	});
+}
+
+TEST_CASE("TC#89 간판은 만드는 품목을 담는다")
+{
+	const std::map<Product, RecipeKind> made = {{Product::IronPlate, RecipeKind::IronPlate}, {Product::IronRod, RecipeKind::IronRod}, {Product::Screw, RecipeKind::Screw}};
+	for (const auto& [product, recipe] : made)
+	{
+		const std::vector<Placement> signs = Of(Make(Ask(product, 2)), Part::Sign);
+		CHECK(signs.size() == 1 && signs[0].Recipe == recipe);
+	}
+}
+
+TEST_CASE("TC#90 조명은 지붕 바로 아래에서 서로 겹치지 않는다")
+{
+	ForEveryBuilding([](const Plan& plan, std::size_t) {
+		std::vector<Box> lights;
+		const int across = plan.WidthTiles / 2;
+		std::set<std::pair<int, int>> spots;
+		for (const Placement& p : Of(plan, Part::CeilingLight))
+		{
+			const Box box = *DecorBox(p);
+			CHECK(box.MinX >= 0.0 && box.MaxX <= plan.DepthTiles * TileMeters && box.MinY >= 0.0 && box.MaxY <= plan.WidthTiles * TileMeters);
+			CHECK(Near(p.Position.Z, LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25));
+			CHECK(box.MinZ > 9.0);
+			const double row = (p.Position.X - 12.0) / 16.0;
+			const double column = p.Position.Y / (plan.WidthTiles * TileMeters) * across - 0.5;
+			CHECK(Near(row, std::round(row)) && Near(column, std::round(column)));
+			CHECK(spots.insert({static_cast<int>(std::round(row)), static_cast<int>(std::round(column))}).second);
+			CHECK(std::none_of(lights.begin(), lights.end(), [&](const Box& other) { return Overlap(box, other); }));
+			lights.push_back(box);
+		}
+		CHECK(static_cast<int>(lights.size()) == plan.DepthTiles / 2 * (plan.WidthTiles / 2));
+	});
+}
+
+TEST_CASE("TC#91 조명은 공장 전력에 이어지고 외부 자리를 남긴다")
+{
+	ForEveryLine([](const Plan& bare, const Plan& plan) {
+		CheckLightWires(plan);
+		CHECK(Near(plan.MaxMegawatts, bare.MaxMegawatts + LightPower * Count(plan, Part::CeilingLight)));
+		CHECK(Count(plan, Part::CeilingLight) > 0);
+	});
+
+	const Request request = Ask(Product::Screw, 3);
+	const Plan bare = Bare(request, FullCatalog());
+	std::vector<std::size_t> dropped;
+	for (std::size_t index = 0; index < bare.Placements.size(); ++index)
+	{
+		if (bare.Placements[index].Kind == Part::Wall && bare.Placements[index].Facing == Direction::Left)
+		{
+			dropped.push_back(index);
+		}
+	}
+	CHECK(!dropped.empty());
+	CheckLightWires(Decorate(WithoutPlacements(bare, dropped), request, FullCatalog(), Plenty(), 0));
+
+	const Plan decorated = Make(request);
+	const Plan rest = WithoutPlacements(decorated, dropped);
+	CHECK(rest.LightWires.size() == decorated.LightWires.size());
+	CheckLightWires(rest);
+}
+
+TEST_CASE("TC#92 해제하지 않은 장식만 빠진다")
+{
+	const std::size_t glass = 2;
+	for (const Decor decor : Decors)
+	{
+		Catalog catalog = FullCatalog();
+		for (std::size_t style = 0; style < Styles().size(); ++style)
+		{
+			catalog.Unlocked[SlotOf(style, PartOf(decor))] = false;
+		}
+		CheckOnlyDropped(Make(Ask(Product::IronPlate, 3, glass), catalog), decor, DecorState::Locked);
+	}
+
+	Catalog noGlassPier = FullCatalog();
+	noGlassPier.Unlocked[SlotOf(glass, Part::Pier)] = false;
+	const Plan replaced = Make(Ask(Product::IronPlate, 3, glass), noGlassPier);
+	CHECK(replaced.Substituted == std::vector<Part>{Part::Pier});
+	CHECK(Make(Ask(Product::IronPlate, 3, glass)).Substituted.empty());
+	CHECK(Decorate(Bare(Ask(Product::IronPlate, 3, glass), noGlassPier), Ask(Product::IronPlate, 3, glass), noGlassPier, Plenty(), 0, {Decor::Piers}).Substituted.empty());
+	const std::vector<Placement> piers = Of(replaced, Part::Pier);
+	CHECK(!piers.empty() && std::all_of(piers.begin(), piers.end(), [](const Placement& p) { return p.Style == 0; }));
+
+	Catalog noWall = FullCatalog();
+	noWall.Unlocked[SlotOf(0, Part::Wall)] = false;
+	Request without = Ask(Product::IronPlate, 3);
+	without.WithBuilding = false;
+	for (const Plan& plan : {Make(Ask(Product::IronPlate, 3), noWall), Make(without)})
+	{
+		CHECK(plan.Decorations.empty() && plan.LightWires.empty());
+		CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return IsDecor(p.Kind); }));
+	}
+
+	Catalog noRoof = FullCatalog();
+	noRoof.Unlocked[SlotOf(0, Part::SlopedRoof)] = false;
+	const Plan open = Make(Ask(Product::IronPlate, 3), noRoof);
+	CheckOnlyDropped(open, Decor::Lights, DecorState::Locked);
+	CHECK(std::all_of(open.Placements.begin(), open.Placements.end(), [](const Placement& p) { return p.Position.Z < 12.0; }));
+
+	Catalog noFlat = FullCatalog();
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		noFlat.Unlocked[SlotOf(style, Part::FlatRoof)] = false;
+	}
+	CheckOnlyDropped(Make(Ask(Product::IronPlate, 2), noFlat), Decor::Lights, DecorState::Locked);
+	CHECK(StateOf(Make(Ask(Product::IronPlate, 3), noFlat), Decor::Lights) == DecorState::Placed);
+}
+
+TEST_CASE("TC#93 재료가 부족한 장식만 빠지고 부족한 양은 늘지 않는다")
+{
+	const Request request = Ask(Product::IronPlate, 3);
+	const Catalog catalog = FullCatalog();
+	const std::vector<ItemAmount> all = TotalCost(Make(request), catalog, 0);
+	for (const Decor decor : Decors)
+	{
+		const int needed = AmountOf(all, ItemOf(decor));
+		CHECK(needed > 0);
+		const std::vector<ItemAmount> lacking = With(Plenty(), ItemOf(decor), needed - 1);
+		const Plan without = Make(request, catalog, lacking);
+		CheckOnlyDropped(without, decor, DecorState::Short);
+		CHECK(Shortage(TotalCost(without, catalog, 0), lacking).empty());
+		CHECK(StateOf(Make(request, catalog, With(Plenty(), ItemOf(decor), needed)), decor) == DecorState::Placed);
+	}
+
+	const Plan bare = Bare(request, catalog);
+	const int common = AmountOf(TotalCost(bare, catalog, 0), Common);
+	const int wires = AmountOf(all, Common) - common;
+	CHECK(wires > 0);
+	CheckOnlyDropped(Make(request, catalog, With(Plenty(), Common, common + wires - 1)), Decor::Lights, DecorState::Short);
+
+	Catalog shared = catalog;
+	shared.Cost[SlotOf(0, Part::Pier)] = {{Common, 1}};
+	const int piers = Count(Make(request, shared), Part::Pier);
+	const std::vector<ItemAmount> justEnough = With(Plenty(), Common, common + piers + wires);
+	CHECK(StateOf(Make(request, shared, justEnough), Decor::Piers) == DecorState::Placed);
+	const Plan sloped = Make(request, shared, justEnough, wires + 1);
+	CheckOnlyDropped(sloped, Decor::Piers, DecorState::Short);
+	CHECK(Shortage(TotalCost(sloped, shared, wires + 1), justEnough).empty());
+
+	const std::vector<ItemAmount> poor = With(Plenty(), Common, common - 5);
+	const Plan missing = Make(request, shared, poor);
+	CHECK(StateOf(missing, Decor::Piers) == DecorState::Short && StateOf(missing, Decor::Lights) == DecorState::Short);
+	CHECK(StateOf(missing, Decor::Canopy) == DecorState::Placed && StateOf(missing, Decor::Sign) == DecorState::Placed);
+	const std::vector<ItemAmount> shortage = Shortage(TotalCost(missing, shared, 0), poor);
+	CHECK(shortage.size() == 1 && shortage[0].Item == Common && shortage[0].Amount == 5);
+}
+
+TEST_CASE("TC#93 앞 순서의 장식이 재료를 먼저 쓴다")
+{
+	constexpr ItemId Contested = 200;
+	const Request request = Ask(Product::IronPlate, 3);
+	for (std::size_t first = 0; first < 4; ++first)
+	{
+		for (std::size_t second = first + 1; second < 4; ++second)
+		{
+			Catalog catalog = FullCatalog();
+			catalog.Cost[SlotOf(0, PartOf(Decors[first]))] = {{Contested, 1}};
+			catalog.Cost[SlotOf(0, PartOf(Decors[second]))] = {{Contested, 1}};
+			std::vector<ItemAmount> owned = Plenty();
+			owned.push_back({Contested, 100000});
+			const Plan all = Make(request, catalog, owned);
+			owned.back().Amount = std::max(Count(all, PartOf(Decors[first])), Count(all, PartOf(Decors[second])));
+			CheckOnlyDropped(Make(request, catalog, owned), Decors[second], DecorState::Short);
+		}
+	}
+}
+
+TEST_CASE("TC#94 자리가 막힌 장식만 빠진다")
+{
+	const Request request = Ask(Product::IronPlate, 3);
+	const Catalog catalog = FullCatalog();
+	for (const Decor decor : {Decor::Piers, Decor::Canopy, Decor::Sign})
+	{
+		CheckOnlyDropped(Decorate(Bare(request, catalog), request, catalog, Plenty(), 0, {decor}), decor, DecorState::Blocked);
+	}
+	const Plan front = Decorate(Bare(request, catalog), request, catalog, Plenty(), 0, {Decor::Piers, Decor::Sign});
+	CHECK(StateOf(front, Decor::Piers) == DecorState::Blocked && StateOf(front, Decor::Sign) == DecorState::Blocked);
+	CHECK(StateOf(front, Decor::Canopy) == DecorState::Placed && StateOf(front, Decor::Lights) == DecorState::Placed);
+
+	Catalog locked = catalog;
+	locked.Unlocked[SlotOf(0, Part::Canopy)] = false;
+	CheckOnlyDropped(Decorate(Bare(request, locked), request, locked, Plenty(), 0, {Decor::Canopy}), Decor::Canopy, DecorState::Locked);
+}
+
+int main(int argc, char** argv)
+{
+	return TestRunner::Main(argc, argv);
+}
