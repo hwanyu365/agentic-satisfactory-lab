@@ -83,7 +83,7 @@ TEST_CASE("TC#140 읽을 수 없는 값만 처음 값으로 둔다")
 
 TEST_CASE("TC#141 저장에 쓰는 번호가 가리키는 품목, 스타일, 형태는 바뀌지 않는다")
 {
-	const Product products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica};
+	const Product products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame};
 	for (std::size_t index = 0; index < std::size(products); ++index)
 	{
 		CHECK(static_cast<std::size_t>(products[index]) == index);

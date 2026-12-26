@@ -1,8 +1,8 @@
 {
 	"FileVersion": 3,
 	"Version": 0,
-	"VersionName": "0.14.3",
-	"SemVersion": "0.14.3",
+	"VersionName": "0.15.1",
+	"SemVersion": "0.15.1",
 	"GameVersion": ">=520140",
 	"FriendlyName": "FactoryArchitect",
 	"Description": "Builds a connected factory for the item and rate you choose.",

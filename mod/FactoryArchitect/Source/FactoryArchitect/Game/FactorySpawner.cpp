@@ -78,6 +78,7 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::Quickwire, TEXT("Constructor/"), TEXT("Recipe_Quickwire")},
 	{RecipeKind::QuartzCrystal, TEXT("Constructor/"), TEXT("Recipe_QuartzCrystal")},
 	{RecipeKind::Silica, TEXT("Constructor/"), TEXT("Recipe_Silica")},
+	{RecipeKind::ModularFrame, TEXT("Assembler/"), TEXT("Recipe_ModularFrame")},
 };
 static_assert(UE_ARRAY_COUNT(RecipeSources) == RecipeCount);
 
@@ -478,17 +479,19 @@ bool FGameParts::Load(UWorld& World)
 	};
 	// 조립 레시피의 재료 순서는 레인 순서와 다를 수 있어 품목으로 맞춘다.
 	const auto InputsOf = [this](RecipeKind Kind, const TArray<FItemAmount>& In) -> std::optional<FInputs> {
-		const auto AmountMadeBy = [&](const std::vector<RecipeKind>& Lane) {
-			const TSubclassOf<UFGItemDescriptor> Item = Made[static_cast<std::size_t>(Lane.back())];
+		const auto AmountMadeBy = [&](RecipeKind Maker) {
+			const TSubclassOf<UFGItemDescriptor> Item = Made[static_cast<std::size_t>(Maker)];
 			const FItemAmount* Found = In.FindByPredicate([&](const FItemAmount& Each) { return Item && Each.ItemClass == Item; });
 			return Found != nullptr ? static_cast<double>(Found->Amount) : 0.0;
 		};
 		for (std::size_t Item = 0; Item < ProductCount; ++Item)
 		{
 			const FactoryArchitect::Production Making = ProductionOf(static_cast<Product>(Item));
-			if (Making.Assembly == Kind)
+			const auto Assembly = std::find(Making.Assemblies.begin(), Making.Assemblies.end(), Kind);
+			if (Assembly != Making.Assemblies.end())
 			{
-				const FInputs Inputs{AmountMadeBy(Making.Lanes.front()), AmountMadeBy(Making.Lanes.back())};
+				const auto [Before, Side] = IngredientsOf(Making, static_cast<std::size_t>(Assembly - Making.Assemblies.begin()));
+				const FInputs Inputs{AmountMadeBy(Before), AmountMadeBy(Side)};
 				return In.Num() == 2 && Inputs.First > 0.0 && Inputs.Second > 0.0 ? std::optional(Inputs) : std::nullopt;
 			}
 		}

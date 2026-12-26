@@ -25,6 +25,7 @@ enum class Product
 	Quickwire,
 	QuartzCrystal,
 	Silica,
+	ModularFrame,
 	Count
 };
 
@@ -47,6 +48,7 @@ enum class RecipeKind
 	Quickwire,
 	QuartzCrystal,
 	Silica,
+	ModularFrame,
 	Count
 };
 
@@ -65,7 +67,7 @@ struct ProductionRecipe
 	double DurationSeconds = 0.0;
 	double InputPerCycle = 0.0;
 	double OutputPerCycle = 0.0;
-	// 조립 레시피에서 둘째 레인의 품목. 다른 레시피는 0 이다.
+	// 조립 레시피에서 뒤에 오는 레인의 품목. 다른 레시피는 0 이다.
 	double SecondInputPerCycle = 0.0;
 };
 
@@ -231,11 +233,13 @@ struct Production
 {
 	// 레인마다 원료를 받는 단계부터의 레시피.
 	std::vector<std::vector<RecipeKind>> Lanes;
-	// 비어 있지 않으면 레인 둘을 모으는 조립 레시피다.
-	std::optional<RecipeKind> Assembly;
+	// 첫째는 레인 둘을 모으고, 그다음은 앞 조립의 제품과 다음 레인을 모은다.
+	std::vector<RecipeKind> Assemblies;
 };
 
 Production ProductionOf(Product product);
+// 조립마다 앞에서 오는 재료와 옆 레인에서 오는 재료를 만드는 레시피.
+std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_t assembly);
 
 RecipeKind RecipeOf(Product product);
 
