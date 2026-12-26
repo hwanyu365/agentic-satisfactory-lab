@@ -22,6 +22,13 @@ FButtonStyle MakeButton(const FSlateBrush& Normal, const FSlateBrush& Hovered, c
 }
 }
 
+FString Tidy(double Value)
+{
+	FString Text = FString::Printf(TEXT("%.1f"), Value);
+	Text.RemoveFromEnd(TEXT(".0"));
+	return Text;
+}
+
 FString Grouped(int32 Value)
 {
 	FString Text = FString::FromInt(Value);

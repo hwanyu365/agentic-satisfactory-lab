@@ -61,11 +61,14 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("전선")), LoadIcon(TEXT("Parts/Wire/Desc_Wire"))},
 		{FText::FromString(TEXT("케이블")), LoadIcon(TEXT("Parts/Cable/Desc_Cable"))},
 		{FText::FromString(TEXT("콘크리트")), LoadIcon(TEXT("Parts/Cement/Desc_Cement"))},
+		{FText::FromString(TEXT("강화 철판")), LoadIcon(TEXT("Parts/IronPlateReinforced/Desc_IronPlateReinforced"))},
+		{FText::FromString(TEXT("회전자")), LoadIcon(TEXT("Parts/Rotor/Desc_Rotor"))},
 	};
 	State.Raw = FText::FromString(TEXT("철광석"));
 	State.PerMinute = 60;
 	State.PerLine = 20;
 	State.Lines = 3;
+	State.MaxLines = 8;
 	State.StyleLocked = {false, false, false, false};
 	State.WidthTiles = 4;
 	State.DepthTiles = 5;
@@ -188,6 +191,24 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Concrete.Notes = {FText::FromString(TEXT("해제하지 않아 빠지는 장식: 입구 지붕")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 천장 조명"))};
 	Save(TEXT("menu_products"), Menu(Concrete), Full);
 	Save(TEXT("menu_products_720"), Menu(Concrete), FIntPoint(1280, 720));
+
+	FMenuState Assembled = Concrete;
+	Assembled.Product = 7;
+	Assembled.Raw = Sample.Raw;
+	Assembled.PerLine = 10.0 / 3.0;
+	Assembled.PerMinute = 20.0 / 3.0;
+	Assembled.Lines = 2;
+	Assembled.MaxLines = 4;
+	Assembled.MaxPerMinute = 20.0 / 3.0;
+	Assembled.OrePerMinute = 80;
+	Assembled.Smelters = 4;
+	Assembled.Constructors = 6;
+	Assembled.Assemblers = 2;
+	Assembled.Megawatts = 70;
+	Assembled.WidthTiles = 5;
+	Assembled.DepthTiles = 9;
+	Save(TEXT("menu_assembled"), Menu(Assembled), Full);
+	Save(TEXT("menu_assembled_720"), Menu(Assembled), FIntPoint(1280, 720));
 
 	FMenuState Tall = Sample;
 	Tall.Style = 3;

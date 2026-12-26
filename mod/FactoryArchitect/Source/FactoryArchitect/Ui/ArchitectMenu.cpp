@@ -36,12 +36,6 @@ TSharedRef<SWidget> FlushRight(const TSharedRef<SWidget>& Grid, float Below = 0.
 	return SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, -8, -Below)[Grid];
 }
 
-FString Tidy(double Value)
-{
-	FString Text = FString::Printf(TEXT("%.1f"), Value);
-	Text.RemoveFromEnd(TEXT(".0"));
-	return Text;
-}
 }
 
 void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTheme, const FMenuState& InState, const FMenuActions& InActions)
@@ -211,18 +205,20 @@ TSharedRef<SWidget> SArchitectMenu::MakeRate()
 					// 줄 하나의 생산량에 맞춘 값으로 오르내린다.
 					const double Current = State.PerMinute / FMath::Max(State.PerLine, 0.001);
 					const double Next = Direction > 0 ? FMath::FloorToDouble(Current + 1e-6) + 1.0 : FMath::Max(1.0, FMath::CeilToDouble(Current - 1e-6) - 1.0);
-					Actions.SetRate(FMath::Min<double>(Next, MaxLines) * State.PerLine);
+					Actions.SetRate(FMath::Min<double>(Next, State.MaxLines) * State.PerLine);
 					return FReply::Handled();
 				})
 				[Label(Say(Sign), 18, Color::Ink, EWeight::Strong)]
 			];
 	};
 	const TSharedRef<SHorizontalBox> Segments = SNew(SHorizontalBox);
-	for (int32 Line = 1; Line <= MaxLines; ++Line)
+	for (int32 Line = 1; Line <= MaxLanes; ++Line)
 	{
-		Segments->AddSlot().FillWidth(1.0f).Padding(0, 0, Line < MaxLines ? 4 : 0, 0)
+		Segments->AddSlot().FillWidth(1.0f)
 		[
 			SNew(SBox).HeightOverride(20)
+			.Padding_Lambda([this, Line] { return FMargin(0, 0, Line < State.MaxLines ? 4 : 0, 0); })
+			.Visibility_Lambda([this, Line] { return Line <= State.MaxLines ? EVisibility::Visible : EVisibility::Collapsed; })
 			[
 				SNew(SButton).ButtonStyle(&Theme->Segment)
 				.ToolTipText_Lambda([this, Line] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(Line * State.PerLine))); })
@@ -246,7 +242,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeRate()
 				.MinValue(1.0f)
 				.MaxValue(TOptional<float>())
 				.MinSliderValue(1.0f)
-				.MaxSliderValue_Lambda([this] { return TOptional<float>(FMath::Max(1.0f, static_cast<float>(State.PerLine * MaxLines))); })
+				.MaxSliderValue_Lambda([this] { return TOptional<float>(FMath::Max(1.0f, static_cast<float>(State.PerLine * State.MaxLines))); })
 				.MinFractionalDigits(0)
 				.MaxFractionalDigits(1)
 				.Value_Lambda([this] { return static_cast<float>(State.PerMinute); })
@@ -261,7 +257,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeRate()
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
 			[
 				SNew(STextBlock).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted)
-				.Text_Lambda([this] { return Say(FString::Printf(TEXT("생산 줄 %d / %d"), State.Lines, MaxLines)); })
+				.Text_Lambda([this] { return Say(FString::Printf(TEXT("생산 줄 %d / %d"), State.Lines, State.MaxLines)); })
 			]
 		]);
 }
@@ -357,8 +353,8 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 	Facts->AddSlot(0, 0)[MakeFact(Say(TEXT("최대 생산")), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.MaxPerMinute))); })];
 	Facts->AddSlot(1, 0)[MakeFact(TAttribute<FText>::CreateLambda([this] { return Say(FString::Printf(TEXT("필요한 %s"), *State.Raw.ToString())); }), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
 	Facts->AddSlot(2, 0)[MakeFact(Say(TEXT("최대 전력")), [this] { return Say(FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
-	Facts->AddSlot(0, 1)[MakeFact(Say(TEXT("제련기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Smelters)); })];
-	Facts->AddSlot(1, 1)[MakeFact(Say(TEXT("제작기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Constructors)); })];
+	Facts->AddSlot(0, 1)[MakeFact(Say(TEXT("제련기 · 제작기")), [this] { return Say(FString::Printf(TEXT("%d대 · %d대"), State.Smelters, State.Constructors)); })];
+	Facts->AddSlot(1, 1)[MakeFact(Say(TEXT("조립기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Assemblers)); })];
 	Facts->AddSlot(2, 1)[MakeFact(Say(TEXT("폭 × 깊이")), [this] { return Say(FString::Printf(TEXT("%.0f × %.0f m"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters)); })];
 
 	return SNew(SVerticalBox)

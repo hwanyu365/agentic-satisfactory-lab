@@ -22,10 +22,12 @@ constexpr ItemId Plate = 5;
 constexpr ItemId Cement = 6;
 constexpr ItemId Silica = 7;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor};
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
+
+bool IsAssembled(Product product) { return product == Product::ReinforcedPlate || product == Product::Rotor; }
 
 double LineRate(Product product)
 {
@@ -35,6 +37,8 @@ double LineRate(Product product)
 	case Product::Screw: return 40.0;
 	case Product::CopperSheet: return 10.0;
 	case Product::Wire: return 30.0;
+	case Product::ReinforcedPlate: return 10.0 / 3.0;
+	case Product::Rotor: return 1.6;
 	default: return 15.0;
 	}
 }
@@ -46,6 +50,7 @@ Catalog FullCatalog()
 	const auto cost = [&](Part part, std::vector<ItemAmount> items) { catalog.Cost[Index(part)] = std::move(items); };
 	cost(Part::Smelter, {{Rod, 5}, {WireItem, 8}});
 	cost(Part::Constructor, {{ReinforcedPlate, 2}, {Cable, 8}});
+	cost(Part::Assembler, {{ReinforcedPlate, 8}, {Cable, 10}});
 	cost(Part::Splitter, {{Plate, 2}, {Cable, 2}});
 	cost(Part::Merger, {{Plate, 2}, {Rod, 2}});
 	cost(Part::PowerPole, {{WireItem, 3}, {Rod, 1}, {Cement, 1}});
@@ -68,8 +73,11 @@ Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::Wire)] = ProductionRecipe{4.0, 1.0, 2.0};
 	catalog.Recipes[Index(RecipeKind::Cable)] = ProductionRecipe{2.0, 2.0, 1.0};
 	catalog.Recipes[Index(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::ReinforcedPlate)] = ProductionRecipe{12.0, 6.0, 1.0, 12.0};
+	catalog.Recipes[Index(RecipeKind::Rotor)] = ProductionRecipe{15.0, 5.0, 1.0, 25.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
+	catalog.AssemblerMegawatts = 15.0;
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
 	catalog.PowerLineMetersPerCost = 25.0;
@@ -166,10 +174,16 @@ std::vector<PortSpec> PortsOf(const Placement& p)
 		const double length = std::abs(along) + std::abs(across);
 		return PortSpec{{p.Position.X + offset.X, p.Position.Y + offset.Y, p.Position.Z + height}, {offset.X / length, offset.Y / length, 0}, output};
 	};
+	// 옆으로 비켜 있어도 앞뒤를 보는 연결구.
+	const auto facing = [&](double along, double across, double height, bool output) {
+		const double sign = along < 0 ? -1.0 : 1.0;
+		return PortSpec{{p.Position.X + flow.X * along + side.X * across, p.Position.Y + flow.Y * along + side.Y * across, p.Position.Z + height}, {flow.X * sign, flow.Y * sign, 0}, output};
+	};
 	switch (p.Kind)
 	{
 	case Part::Smelter: return {port(-3, 0, 1, false), port(2, 0, 1, true)};
 	case Part::Constructor: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
+	case Part::Assembler: return {facing(-6, 2, 1, false), facing(-6, -2, 1, false), facing(5, 0, 1, true)};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
 	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
 	default: return {};
@@ -194,7 +208,11 @@ void ForEveryPlan(const std::function<void(const Plan&, Product, int)>& check)
 	{
 		for (const Product product : Products)
 		{
-			for (int lines = 1; lines <= MaxLines; ++lines)
+			if (IsAssembled(product) && !catalog.Unlocked[Index(Part::Merger)])
+			{
+				continue;
+			}
+			for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
 			{
 				check(Make(product, LineRate(product) * lines, catalog), product, lines);
 			}
@@ -210,7 +228,7 @@ struct Groups
 	std::vector<std::size_t> Parent;
 };
 
-bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor; }
+bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler; }
 
 bool IsBuildingPart(Part part) { return part >= Part::Floor; }
 }
@@ -250,7 +268,7 @@ TEST_CASE("TC#98 구리와 콘크리트 품목 한 줄의 생산량과 원료")
 
 TEST_CASE("TC#99 콘크리트는 제련기 없이 제작기만 놓는다")
 {
-	for (int lines = 1; lines <= MaxLines; ++lines)
+	for (int lines = 1; lines <= MaxLinesOf(Product::Concrete); ++lines)
 	{
 		const Plan plan = Make(Product::Concrete, 15.0 * lines);
 		CHECK(Count(plan, Part::Smelter) == 0);
@@ -271,6 +289,170 @@ TEST_CASE("TC#100 줄에 드는 것만 해제하면 된다")
 	}
 	const PlanResult noSmelter = MakePlan({Product::Cable, 15.0, true}, Without({Part::Smelter}), Plenty());
 	CHECK(std::holds_alternative<Locked>(noSmelter) && std::get<Locked>(noSmelter).Missing == decltype(Locked::Missing){Part::Smelter});
+}
+
+TEST_CASE("TC#103 조립기 품목은 레인 둘과 조립기 한 대가 한 줄이다")
+{
+	const std::tuple<Product, double, double> expected[] = {{Product::ReinforcedPlate, 10.0 / 3.0, 40.0}, {Product::Rotor, 1.6, 18.0}};
+	for (const auto& [product, made, ore] : expected)
+	{
+		CHECK(MaxLinesOf(product) == 4);
+		for (int lines = 1; lines <= 4; ++lines)
+		{
+			const Plan plan = Make(product, made * lines);
+			CHECK(plan.Lines == lines);
+			CHECK(Near(plan.MaxPerMinute, made * lines));
+			CHECK(Near(plan.OrePerMinute, ore * lines));
+			CHECK(Near(plan.MaxMegawatts, 35.0 * lines));
+			CHECK(Count(plan, Part::Smelter) == 2 * lines);
+			CHECK(Count(plan, Part::Constructor) == 3 * lines);
+			CHECK(Count(plan, Part::Assembler) == lines);
+			CHECK(plan.WidthTiles == 2 * lines + 1);
+			CHECK(plan.DepthTiles == 9);
+		}
+	}
+
+	Catalog slow = FullCatalog();
+	slow.Recipes[Index(RecipeKind::ReinforcedPlate)] = ProductionRecipe{30.0, 6.0, 1.0, 12.0};
+	const Plan limited = Make(Product::ReinforcedPlate, 1.0, slow);
+	CHECK(Near(limited.MaxPerMinute, 2.0));
+	CHECK(Near(limited.OrePerMinute, 24.0));
+}
+
+TEST_CASE("TC#104 조립기의 두 투입구에 서로 다른 재료가 하나씩 들어간다")
+{
+	for (const auto& [product, first] : {std::pair{Product::ReinforcedPlate, RecipeKind::IronPlate}, std::pair{Product::Rotor, RecipeKind::IronRod}})
+	{
+		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+		{
+			const Plan plan = Make(product, LineRate(product) * lines);
+			const auto feeders = [&](std::size_t target) {
+				std::vector<std::size_t> from;
+				for (const Connection& belt : plan.Connections)
+				{
+					if (belt.Kind == Part::Belt && belt.To.Placement == target && belt.From.Placement)
+					{
+						from.push_back(*belt.From.Placement);
+					}
+				}
+				return from;
+			};
+			std::set<std::size_t> used;
+			int assemblers = 0;
+			for (std::size_t i = 0; i < plan.Placements.size(); ++i)
+			{
+				if (plan.Placements[i].Kind != Part::Assembler)
+				{
+					continue;
+				}
+				++assemblers;
+				std::multiset<RecipeKind> made;
+				const std::vector<std::size_t> inputs = feeders(i);
+				CHECK(inputs.size() == 2);
+				for (std::size_t at : inputs)
+				{
+					while (plan.Placements[at].Kind == Part::Merger)
+					{
+						const std::vector<std::size_t> before = feeders(at);
+						CHECK(before.size() == 1);
+						if (before.size() != 1)
+						{
+							break;
+						}
+						at = before[0];
+					}
+					CHECK(plan.Placements[at].Kind == Part::Constructor && plan.Placements[at].Recipe);
+					CHECK(used.insert(at).second);
+					made.insert(plan.Placements[at].Recipe.value_or(RecipeKind::Count));
+				}
+				CHECK((made == std::multiset<RecipeKind>{first, RecipeKind::Screw}));
+			}
+			CHECK(assemblers == lines);
+		}
+	}
+}
+
+TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는다")
+{
+	ForEveryPlan([](const Plan& plan, Product product, int) {
+		// 균형 상태에서 레인이 쓰는 원료. 회전자의 막대 레인은 나사 레인보다 남아 일부만 쓴다.
+		const std::map<RecipeKind, double> laneOre = {{RecipeKind::IronPlate, 30.0}, {RecipeKind::IronRod, product == Product::Rotor ? 8.0 : 15.0}, {RecipeKind::Screw, 10.0}, {RecipeKind::CopperSheet, 20.0}, {RecipeKind::Wire, 15.0}, {RecipeKind::Concrete, 45.0}};
+		std::vector<std::vector<std::size_t>> next(plan.Placements.size());
+		std::vector<std::size_t> starts;
+		for (const Connection& belt : plan.Connections)
+		{
+			if (belt.Kind == Part::Belt && belt.To.Placement)
+			{
+				belt.From.Placement ? next[*belt.From.Placement].push_back(*belt.To.Placement) : starts.push_back(*belt.To.Placement);
+			}
+		}
+		const auto lane = [&](std::size_t at) {
+			double ore = 0.0;
+			while (plan.Placements[at].Recipe && plan.Placements[at].Kind != Part::Assembler)
+			{
+				const auto found = laneOre.find(*plan.Placements[at].Recipe);
+				ore = found != laneOre.end() ? found->second : ore;
+				if (next[at].empty())
+				{
+					break;
+				}
+				at = next[at][0];
+			}
+			return ore;
+		};
+		std::size_t lanes = 0;
+		for (const std::size_t start : starts)
+		{
+			double total = 0.0;
+			std::vector<std::size_t> open = {start};
+			while (!open.empty())
+			{
+				const std::size_t at = open.back();
+				open.pop_back();
+				if (plan.Placements[at].Kind == Part::Splitter)
+				{
+					open.insert(open.end(), next[at].begin(), next[at].end());
+					continue;
+				}
+				++lanes;
+				CHECK(lane(at) > 0.0);
+				total += lane(at);
+			}
+			CHECK(total <= 60.0 + 1e-6);
+		}
+		CHECK(lanes == static_cast<std::size_t>(plan.WidthTiles - 1));
+	});
+}
+
+TEST_CASE("TC#106 조립기 품목에만 드는 것을 해제하지 않았으면 그 품목만 막힌다")
+{
+	const auto missing = [](Product product, const Catalog& catalog) {
+		const PlanResult result = MakePlan({product, 1.0, true}, catalog, Plenty());
+		return std::holds_alternative<Locked>(result) ? std::optional(std::get<Locked>(result).Missing) : std::nullopt;
+	};
+	for (const Part part : {Part::Assembler, Part::Merger})
+	{
+		CHECK(missing(Product::ReinforcedPlate, Without({part})) == decltype(Locked::Missing){part});
+		CHECK(!missing(Product::IronPlate, Without({part})));
+	}
+	for (const RecipeKind recipe : {RecipeKind::ReinforcedPlate, RecipeKind::Screw, RecipeKind::IronIngot, RecipeKind::IronPlate})
+	{
+		Catalog catalog = FullCatalog();
+		catalog.Recipes[Index(recipe)].reset();
+		CHECK(missing(Product::ReinforcedPlate, catalog) == decltype(Locked::Missing){recipe});
+	}
+	Catalog noRotor = FullCatalog();
+	noRotor.Recipes[Index(RecipeKind::Rotor)].reset();
+	CHECK(!missing(Product::ReinforcedPlate, noRotor));
+}
+
+TEST_CASE("TC#107 화면에 보이는 자리까지 반올림한 생산량은 그 줄 수로 본다")
+{
+	CHECK(Make(Product::ReinforcedPlate, 6.7).Lines == 2);
+	CHECK(Make(Product::ReinforcedPlate, 13.3).Lines == 4);
+	CHECK(Make(Product::IronPlate, 20.1).Lines == 2);
+	const PlanResult result = MakePlan({Product::ReinforcedPlate, 13.4, true}, FullCatalog(), Plenty());
+	CHECK(std::holds_alternative<TooLarge>(result) && Near(std::get<TooLarge>(result).MaxPerMinute, 40.0 / 3.0));
 }
 
 TEST_CASE("TC#24 요청량을 채우는 최소 줄 수")
@@ -443,8 +625,8 @@ TEST_CASE("TC#31 설비는 겹치지 않고 창고 안에 있다")
 	{
 		double MinX, MaxX, MinY, MaxY;
 	};
-	ForEveryPlan([](const Plan& plan, Product, int lines) {
-		CHECK(plan.WidthTiles == lines + 1);
+	ForEveryPlan([](const Plan& plan, Product product, int lines) {
+		CHECK(plan.WidthTiles == lines * (IsAssembled(product) ? 2 : 1) + 1);
 		std::vector<Box> boxes;
 		for (const Placement& p : plan.Placements)
 		{
@@ -468,7 +650,14 @@ TEST_CASE("TC#31 설비는 겹치지 않고 창고 안에 있다")
 			{
 				halfX = halfY = 0.4;
 			}
-			boxes.push_back({p.Position.X - halfX, p.Position.X + halfX, p.Position.Y - halfY, p.Position.Y + halfY});
+			double back = halfX;
+			if (p.Kind == Part::Assembler)
+			{
+				halfX = 8.5;
+				back = 7.5;
+				halfY = 4.5;
+			}
+			boxes.push_back({p.Position.X - halfX, p.Position.X + back, p.Position.Y - halfY, p.Position.Y + halfY});
 		}
 		for (std::size_t i = 0; i < boxes.size(); ++i)
 		{

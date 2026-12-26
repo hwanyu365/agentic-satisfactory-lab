@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace FactoryArchitect
 {
@@ -12,6 +13,15 @@ constexpr double FirstMachineX = 13.0;
 constexpr double StageMeters = 14.0;
 constexpr double PoleX = 20.0;
 constexpr double MergerGap = 9.0;
+constexpr double TurnX = 48.0;
+constexpr double AssemblerX = 58.5;
+constexpr double CollectorX = 68.0;
+constexpr double AssemblerIn = 6.0;
+constexpr double AssemblerSide = 2.0;
+constexpr double AssemblerOut = 5.0;
+constexpr std::int32_t AssemblyDepthTiles = 9;
+// 화면은 생산량을 소수 한 자리까지 보여 준다.
+constexpr double ShownRateSlack = 0.05;
 constexpr double BeltZ = 1.0;
 constexpr double MachineIn = 3.0;
 constexpr double SmelterOut = 2.0;
@@ -24,12 +34,22 @@ constexpr std::int32_t DoorRows = 2;
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
 
-Part MachineOf(RecipeKind recipe) { return recipe == RecipeKind::IronIngot || recipe == RecipeKind::CopperIngot ? Part::Smelter : Part::Constructor; }
+Part MachineOf(RecipeKind recipe)
+{
+	switch (recipe)
+	{
+	case RecipeKind::IronIngot:
+	case RecipeKind::CopperIngot: return Part::Smelter;
+	case RecipeKind::ReinforcedPlate:
+	case RecipeKind::Rotor: return Part::Assembler;
+	default: return Part::Constructor;
+	}
+}
 
-std::int32_t DepthTilesOf(std::size_t stages)
+std::int32_t DepthTilesOf(const Production& production)
 {
 	constexpr std::int32_t Depths[] = {4, 5, 7};
-	return Depths[stages - 1];
+	return production.Assembly ? AssemblyDepthTiles : Depths[production.Lanes.front().size() - 1];
 }
 
 struct LineRates
@@ -38,7 +58,7 @@ struct LineRates
 	double Ore = 0.0;
 };
 
-LineRates RatesOf(const std::vector<RecipeKind>& stages, const Catalog& catalog)
+LineRates LaneRates(const std::vector<RecipeKind>& stages, const Catalog& catalog)
 {
 	double flow = catalog.BeltPerMinute;
 	double productPerOre = 1.0;
@@ -51,6 +71,31 @@ LineRates RatesOf(const std::vector<RecipeKind>& stages, const Catalog& catalog)
 		productPerOre *= ratio;
 	}
 	return {flow, flow / productPerOre};
+}
+
+LineRates RatesOf(const Production& production, const Catalog& catalog)
+{
+	const LineRates first = LaneRates(production.Lanes.front(), catalog);
+	if (!production.Assembly)
+	{
+		return first;
+	}
+	const LineRates second = LaneRates(production.Lanes.back(), catalog);
+	const ProductionRecipe& recipe = *catalog.Recipes[Index(*production.Assembly)];
+	const double cycles = std::min({60.0 / recipe.DurationSeconds, first.Product / recipe.InputPerCycle, second.Product / recipe.SecondInputPerCycle, catalog.BeltPerMinute / recipe.OutputPerCycle});
+	const double firstUse = cycles * recipe.InputPerCycle / first.Product;
+	const double secondUse = cycles * recipe.SecondInputPerCycle / second.Product;
+	return {cycles * recipe.OutputPerCycle, first.Ore * firstUse + second.Ore * secondUse};
+}
+
+double MegawattsOf(Part machine, const Catalog& catalog)
+{
+	switch (machine)
+	{
+	case Part::Smelter: return catalog.SmelterMegawatts;
+	case Part::Constructor: return catalog.ConstructorMegawatts;
+	default: return catalog.AssemblerMegawatts;
+	}
 }
 
 double Length(const Connection& connection)
@@ -89,31 +134,36 @@ std::int32_t AmountOf(const std::vector<ItemAmount>& items, ItemId id)
 class Builder
 {
 public:
-	Builder(Plan& plan, const Catalog& catalog, const std::vector<RecipeKind>& stages, const Request& request)
-		: mPlan(plan), mCatalog(catalog), mStages(stages), mStyle(request.Style), mShape(Shapes()[request.Shape]), mColumns(mShape.Columns(plan.WidthTiles))
+	Builder(Plan& plan, const Catalog& catalog, const Production& production, const Request& request)
+		: mPlan(plan), mCatalog(catalog), mProduction(production), mStyle(request.Style), mShape(Shapes()[request.Shape]), mColumns(mShape.Columns(plan.WidthTiles))
 	{
 	}
 
 	void AddEquipment(double orePerLine, double productPerLine)
 	{
-		const std::int32_t lines = mPlan.Lines;
-		std::vector<std::vector<std::size_t>> machines(static_cast<std::size_t>(lines));
-		for (std::int32_t line = 0; line < lines; ++line)
+		const std::size_t branches = mProduction.Lanes.size();
+		std::vector<std::vector<std::size_t>> machines(static_cast<std::size_t>(mPlan.Lines) * branches);
+		for (std::size_t lane = 0; lane < machines.size(); ++lane)
 		{
-			for (std::size_t stage = 0; stage < mStages.size(); ++stage)
+			const std::vector<RecipeKind>& stages = mProduction.Lanes[lane % branches];
+			for (std::size_t stage = 0; stage < stages.size(); ++stage)
 			{
-				machines[static_cast<std::size_t>(line)].push_back(Place(MachineOf(mStages[stage]), {MachineX(stage), CenterY(line), 0.0}, Direction::Back, mStages[stage]));
+				machines[lane].push_back(Place(MachineOf(stages[stage]), {MachineX(stage), CenterY(static_cast<std::int32_t>(lane)), 0.0}, Direction::Back, stages[stage]));
+				if (stage > 0)
+				{
+					Belt(OutOf(machines[lane][stage - 1]), Into(machines[lane][stage]));
+				}
 			}
 		}
-		for (const std::vector<std::size_t>& chain : machines)
+		AddInlets(machines, Has(Part::Splitter) ? LinesPerBelt(Part::Splitter, orePerLine) * branches : 1);
+		if (mProduction.Assembly)
 		{
-			for (std::size_t stage = 1; stage < chain.size(); ++stage)
-			{
-				Belt(OutOf(chain[stage - 1]), Into(chain[stage]));
-			}
+			AddAssembly(machines, LinesPerBelt(Part::Merger, productPerLine));
 		}
-		AddInlets(machines, LinesPerBelt(Part::Splitter, orePerLine));
-		AddOutlets(machines, LinesPerBelt(Part::Merger, productPerLine));
+		else
+		{
+			AddOutlets(machines, LinesPerBelt(Part::Merger, productPerLine));
+		}
 		AddPower(machines);
 	}
 
@@ -245,7 +295,7 @@ private:
 
 	void AddOutlets(const std::vector<std::vector<std::size_t>>& machines, std::size_t groupSize)
 	{
-		const double x = MachineX(mStages.size() - 1) + MergerGap;
+		const double x = MachineX(mProduction.Lanes.front().size() - 1) + MergerGap;
 		for (std::size_t first = 0; first < machines.size(); first += groupSize)
 		{
 			const std::size_t end = std::min(first + groupSize, machines.size());
@@ -276,38 +326,106 @@ private:
 		}
 	}
 
+	void AddAssembly(const std::vector<std::vector<std::size_t>>& machines, std::size_t groupSize)
+	{
+		std::size_t previous = 0;
+		for (std::size_t line = 0; line * 2 < machines.size(); ++line)
+		{
+			const std::int32_t lane = static_cast<std::int32_t>(line * 2);
+			const double y = CenterY(lane);
+			const double middle = CenterY(lane + 1) - AssemblerSide;
+			const std::size_t assembler = Place(Part::Assembler, {AssemblerX, middle, 0.0}, Direction::Back, *mProduction.Assembly);
+			mAssemblers.push_back(assembler);
+
+			const std::size_t turn = Place(Part::Merger, {TurnX, y, BeltZ}, Direction::Right);
+			const std::size_t entry = Place(Part::Merger, {TurnX, middle - AssemblerSide, BeltZ}, Direction::Back);
+			Belt(OutOf(machines[line * 2].back()), At(turn, -JunctionPort, 0.0, 0.0));
+			Belt(At(turn, 0.0, JunctionPort, 0.0), At(entry, 0.0, -JunctionPort, 0.0));
+			Belt(At(entry, JunctionPort, 0.0, 0.0), At(assembler, -AssemblerIn, -AssemblerSide, BeltZ));
+			Belt(OutOf(machines[line * 2 + 1].back()), At(assembler, -AssemblerIn, AssemblerSide, BeltZ));
+
+			const std::size_t collector = Place(Part::Merger, {CollectorX, middle, BeltZ}, Direction::Left);
+			Belt(At(assembler, AssemblerOut, 0.0, BeltZ), At(collector, -JunctionPort, 0.0, 0.0));
+			if (line % groupSize == 0)
+			{
+				const std::size_t exit = Place(Part::Merger, {CollectorX, y, BeltZ}, Direction::Back);
+				mOutletTiles.push_back(lane);
+				Belt(At(collector, 0.0, -JunctionPort, 0.0), At(exit, 0.0, JunctionPort, 0.0));
+				Belt(At(exit, JunctionPort, 0.0, 0.0), {std::nullopt, {mPlan.DepthTiles * TileMeters + BeltOverhang, y, BeltZ}});
+			}
+			else
+			{
+				Belt(At(collector, 0.0, -JunctionPort, 0.0), At(previous, 0.0, JunctionPort, 0.0));
+			}
+			previous = collector;
+		}
+	}
+
+	struct PoleRow
+	{
+		double X = 0.0;
+		// 전봇대마다 놓이는 y 와 맡는 기계.
+		std::vector<std::pair<double, std::vector<std::size_t>>> Poles;
+	};
+
+	std::vector<PoleRow> PoleRowsOf(const std::vector<std::vector<std::size_t>>& machines) const
+	{
+		const auto rightOf = [](std::size_t lane) { return static_cast<double>(lane + 1) * TileMeters; };
+		std::vector<PoleRow> rows = {{PoleX, {}}};
+		PoleRow third{PoleX + StageMeters, {}};
+		for (std::size_t lane = 0; lane < machines.size(); ++lane)
+		{
+			const std::vector<std::size_t>& chain = machines[lane];
+			rows[0].Poles.push_back({rightOf(lane), {chain.begin(), chain.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(2, chain.size()))}});
+			if (chain.size() > 2)
+			{
+				third.Poles.push_back({rightOf(lane), {chain[2]}});
+			}
+		}
+		if (!third.Poles.empty())
+		{
+			rows.push_back(third);
+		}
+		if (!mAssemblers.empty())
+		{
+			PoleRow last{TurnX, {}};
+			for (std::size_t line = 0; line < mAssemblers.size(); ++line)
+			{
+				last.Poles.push_back({rightOf(line * 2 + 1), {mAssemblers[line]}});
+			}
+			rows.push_back(last);
+		}
+		return rows;
+	}
+
 	void AddPower(const std::vector<std::vector<std::size_t>>& machines)
 	{
-		std::size_t firstOfRow = 0;
-		const std::size_t rows = std::max<std::size_t>(1, mStages.size() - 1);
-		for (std::size_t row = 0; row < rows; ++row)
+		for (const PoleRow& row : PoleRowsOf(machines))
 		{
+			const bool isFirstRow = row.X == PoleX;
 			std::size_t previous = 0;
-			for (std::size_t line = 0; line < machines.size(); ++line)
+			for (std::size_t i = 0; i < row.Poles.size(); ++i)
 			{
-				const double y = static_cast<double>(line + 1) * TileMeters;
-				const std::size_t pole = Place(Part::PowerPole, {PoleX + static_cast<double>(row) * StageMeters, y, 0.0});
-				if (line > 0)
+				const std::size_t pole = Place(Part::PowerPole, {row.X, row.Poles[i].first, 0.0});
+				if (i > 0)
 				{
 					Wire(Top(previous), Top(pole));
 				}
-				else if (row > 0)
+				else
 				{
-					Wire(Top(firstOfRow), Top(pole));
-				}
-				if (line == 0)
-				{
-					firstOfRow = pole;
+					if (!isFirstRow)
+					{
+						Wire(Top(mPlan.LightPole), Top(pole));
+					}
 					mPlan.LightPole = pole;
 				}
-				if (row == 0)
+				if (isFirstRow)
 				{
-					Wire(Top(pole), At(machines[line][0], 0.0, 0.0, WallMeters));
 					mPlan.ExternalPowerPole = pole;
 				}
-				if (row + 1 < mStages.size())
+				for (const std::size_t machine : row.Poles[i].second)
 				{
-					Wire(Top(pole), At(machines[line][row + 1], 0.0, 0.0, WallMeters));
+					Wire(Top(pole), At(machine, 0.0, 0.0, WallMeters));
 				}
 				previous = pole;
 			}
@@ -494,29 +612,43 @@ private:
 
 	Plan& mPlan;
 	const Catalog& mCatalog;
-	const std::vector<RecipeKind>& mStages;
+	const Production& mProduction;
 	const std::size_t mStyle;
 	const ShapeDefinition& mShape;
 	const std::vector<RoofColumn> mColumns;
 	Part mWindow = Part::Wall;
+	std::vector<std::size_t> mAssemblers;
 	std::vector<std::int32_t> mInletTiles;
 	std::vector<std::int32_t> mOutletTiles;
 };
 }
 
-std::vector<RecipeKind> StagesOf(Product product)
+Production ProductionOf(Product product)
 {
+	const std::vector<RecipeKind> ironPlate = {RecipeKind::IronIngot, RecipeKind::IronPlate};
+	const std::vector<RecipeKind> ironRod = {RecipeKind::IronIngot, RecipeKind::IronRod};
+	const std::vector<RecipeKind> screw = {RecipeKind::IronIngot, RecipeKind::IronRod, RecipeKind::Screw};
 	switch (product)
 	{
-	case Product::IronPlate: return {RecipeKind::IronIngot, RecipeKind::IronPlate};
-	case Product::IronRod: return {RecipeKind::IronIngot, RecipeKind::IronRod};
-	case Product::Screw: return {RecipeKind::IronIngot, RecipeKind::IronRod, RecipeKind::Screw};
-	case Product::CopperSheet: return {RecipeKind::CopperIngot, RecipeKind::CopperSheet};
-	case Product::Wire: return {RecipeKind::CopperIngot, RecipeKind::Wire};
-	case Product::Cable: return {RecipeKind::CopperIngot, RecipeKind::Wire, RecipeKind::Cable};
-	default: return {RecipeKind::Concrete};
+	case Product::IronPlate: return {{ironPlate}, std::nullopt};
+	case Product::IronRod: return {{ironRod}, std::nullopt};
+	case Product::Screw: return {{screw}, std::nullopt};
+	case Product::CopperSheet: return {{{RecipeKind::CopperIngot, RecipeKind::CopperSheet}}, std::nullopt};
+	case Product::Wire: return {{{RecipeKind::CopperIngot, RecipeKind::Wire}}, std::nullopt};
+	case Product::Cable: return {{{RecipeKind::CopperIngot, RecipeKind::Wire, RecipeKind::Cable}}, std::nullopt};
+	case Product::ReinforcedPlate: return {{ironPlate, screw}, RecipeKind::ReinforcedPlate};
+	case Product::Rotor: return {{ironRod, screw}, RecipeKind::Rotor};
+	default: return {{std::vector<RecipeKind>{RecipeKind::Concrete}}, std::nullopt};
 	}
 }
+
+RecipeKind RecipeOf(Product product)
+{
+	const Production production = ProductionOf(product);
+	return production.Assembly.value_or(production.Lanes.front().back());
+}
+
+std::int32_t MaxLinesOf(Product product) { return MaxLanes / static_cast<std::int32_t>(ProductionOf(product).Lanes.size()); }
 
 bool OwnsPart(std::size_t style, Part part)
 {
@@ -539,43 +671,55 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	{
 		return InvalidRate{};
 	}
-	const std::vector<RecipeKind> stages = StagesOf(request.Item);
-	const auto uses = [&](Part machine) { return std::any_of(stages.begin(), stages.end(), [&](RecipeKind stage) { return MachineOf(stage) == machine; }); };
-	for (const Part part : {Part::Smelter, Part::Constructor, Part::Belt, Part::PowerPole, Part::PowerLine})
+	const Production production = ProductionOf(request.Item);
+	std::vector<RecipeKind> recipes;
+	for (const std::vector<RecipeKind>& lane : production.Lanes)
 	{
-		const bool isMachine = part == Part::Smelter || part == Part::Constructor;
-		if (!catalog.Unlocked[Index(part)] && (!isMachine || uses(part)))
+		recipes.insert(recipes.end(), lane.begin(), lane.end());
+	}
+	if (production.Assembly)
+	{
+		recipes.push_back(*production.Assembly);
+	}
+	const auto needs = [&](Part part) {
+		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler;
+		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || production.Assembly.has_value();
+	};
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Merger, Part::Belt, Part::PowerPole, Part::PowerLine})
+	{
+		if (!catalog.Unlocked[Index(part)] && needs(part))
 		{
 			return Locked{part};
 		}
 	}
-	for (const RecipeKind stage : stages)
+	for (const RecipeKind recipe : recipes)
 	{
-		if (!catalog.Recipes[Index(stage)])
+		if (!catalog.Recipes[Index(recipe)])
 		{
-			return Locked{stage};
+			return Locked{recipe};
 		}
 	}
 
-	const LineRates rates = RatesOf(stages, catalog);
-	const double lines = std::max(1.0, std::ceil(request.PerMinute / rates.Product - 1e-9));
-	if (!(lines <= MaxLines))
+	const LineRates rates = RatesOf(production, catalog);
+	const std::int32_t most = MaxLinesOf(request.Item);
+	const double lines = std::max(1.0, std::ceil((request.PerMinute - ShownRateSlack) / rates.Product - 1e-9));
+	if (!(lines <= most))
 	{
-		return TooLarge{rates.Product * MaxLines};
+		return TooLarge{rates.Product * most};
 	}
 
 	Plan plan;
 	plan.Lines = static_cast<std::int32_t>(lines);
 	plan.MaxPerMinute = rates.Product * lines;
 	plan.OrePerMinute = rates.Ore * lines;
-	for (const RecipeKind stage : stages)
+	for (const RecipeKind recipe : recipes)
 	{
-		plan.MaxMegawatts += lines * (MachineOf(stage) == Part::Smelter ? catalog.SmelterMegawatts : catalog.ConstructorMegawatts);
+		plan.MaxMegawatts += lines * MegawattsOf(MachineOf(recipe), catalog);
 	}
-	plan.WidthTiles = plan.Lines + 1;
-	plan.DepthTiles = DepthTilesOf(stages.size());
+	plan.WidthTiles = plan.Lines * static_cast<std::int32_t>(production.Lanes.size()) + 1;
+	plan.DepthTiles = DepthTilesOf(production);
 
-	Builder builder(plan, catalog, stages, request);
+	Builder builder(plan, catalog, production, request);
 	builder.AddEquipment(rates.Ore, rates.Product);
 	if (!request.WithBuilding)
 	{

@@ -111,7 +111,7 @@ public:
 	void AddSign()
 	{
 		Add(Decor::Sign, Part::Sign, true, [this](Plan& plan, std::size_t style) {
-			plan.Placements.push_back({Part::Sign, {SignX, TileMeters / 2.0, SignZ}, Direction::Front, StagesOf(mRequest.Item).back(), style});
+			plan.Placements.push_back({Part::Sign, {SignX, TileMeters / 2.0, SignZ}, Direction::Front, RecipeOf(mRequest.Item), style});
 		});
 	}
 
