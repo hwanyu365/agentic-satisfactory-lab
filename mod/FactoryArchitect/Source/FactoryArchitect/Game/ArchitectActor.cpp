@@ -117,7 +117,7 @@ bool HasFloor(const Plan& Chosen)
 	return std::any_of(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& Item) { return Item.Kind == Part::Floor; });
 }
 
-double HeightOf(const Plan& Chosen) { return HasFloor(Chosen) ? Chosen.HeightMeters * 100.0 : SiteTile / 2.0; }
+double HeightOf(const Plan& Chosen) { return OccupiedHeightMeters(Chosen) * 100.0; }
 
 int32 AmountIn(const std::vector<ItemAmount>& Items, ItemId Id)
 {

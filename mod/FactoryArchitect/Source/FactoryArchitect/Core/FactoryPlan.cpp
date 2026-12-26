@@ -780,6 +780,22 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 	return shortage;
 }
 
+double OccupiedHeightMeters(const Plan& plan)
+{
+	double height = plan.HeightMeters;
+	for (const Placement& placement : plan.Placements)
+	{
+		switch (placement.Kind)
+		{
+		case Part::Smelter:
+		case Part::Constructor: height = std::max(height, 9.0); break;
+		case Part::Assembler: height = std::max(height, 11.0); break;
+		default: break;
+		}
+	}
+	return height;
+}
+
 std::int32_t CostUnits(double meters, double metersPerCost)
 {
 	if (metersPerCost <= 0.0)
