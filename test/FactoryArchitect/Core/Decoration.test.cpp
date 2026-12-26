@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <string>
 
 using namespace FactoryArchitect;
 using TestRunner::Near;
@@ -309,12 +310,13 @@ void CheckLightWires(const Plan& plan)
 		}
 		CHECK(plan.LightWires.empty() || std::any_of(plan.LightWires.begin(), plan.LightWires.end(), [&](const Connection& wire) { return *wire.From.Placement == plan.LightPoles[storey]; }));
 	}
-	CHECK(static_cast<int>(plan.LightWires.size()) == Count(plan, Part::CeilingLight));
+	const auto isLight = [&](const Connection& wire) { return plan.Placements[*wire.To.Placement].Kind == Part::CeilingLight; };
+	CHECK(static_cast<int>(std::count_if(plan.LightWires.begin(), plan.LightWires.end(), isLight)) == Count(plan, Part::CeilingLight));
 	for (const Connection& wire : plan.LightWires)
 	{
 		CHECK(wire.Kind == Part::PowerLine && wire.From.Placement && wire.To.Placement);
 		CHECK(powered.contains(*wire.From.Placement) && powered.insert(*wire.To.Placement).second);
-		CHECK(plan.Placements[*wire.To.Placement].Kind == Part::CeilingLight);
+		CHECK(isLight(wire) || plan.Placements[*wire.To.Placement].Kind == Part::PowerPole);
 		CHECK(StoreyAt(plan, wire.From.Position.Z) == StoreyAt(plan, wire.To.Position.Z));
 		++links[*wire.From.Placement];
 		++links[*wire.To.Placement];
@@ -505,6 +507,71 @@ TEST_CASE("TC#91 조명은 공장 전력에 이어지고 외부 자리를 남긴
 	const Plan rest = WithoutPlacements(decorated, dropped);
 	CHECK(rest.LightWires.size() == decorated.LightWires.size());
 	CheckLightWires(rest);
+}
+
+TEST_CASE("TC#134 조명 전선은 지붕 아래로만 지나간다")
+{
+	const auto check = [](const Plan& bare, const Plan& plan) {
+		constexpr double Sliver = 1e-3;
+		for (const Connection& wire : plan.LightWires)
+		{
+			const Vector& a = wire.From.Position;
+			const Vector& b = wire.To.Position;
+			for (int step = 0; step <= 64; ++step)
+			{
+				const double part = step / 64.0;
+				const double x = a.X + (b.X - a.X) * part;
+				const double y = a.Y + (b.Y - a.Y) * part;
+				const double z = a.Z + (b.Z - a.Z) * part;
+				if (StoreyAt(plan, a.Z) + 1 == plan.Storeys)
+				{
+					CHECK(z < LowestRoof(plan, x - Sliver, x + Sliver, y - Sliver, y + Sliver) - 0.25);
+				}
+			}
+		}
+		std::vector<Box> busy;
+		for (const Placement& p : bare.Placements)
+		{
+			if (const std::optional<Box> box = EquipmentBox(p))
+			{
+				busy.push_back(*box);
+			}
+		}
+		for (const Connection& belt : bare.Connections)
+		{
+			if (belt.Kind == Part::Belt)
+			{
+				const Vector& a = belt.From.Position;
+				const Vector& b = belt.To.Position;
+				busy.push_back({std::min(a.X, b.X) - 1.0, std::max(a.X, b.X) + 1.0, std::min(a.Y, b.Y) - 1.0, std::max(a.Y, b.Y) + 1.0, a.Z - 1.0, a.Z + 2.0});
+			}
+		}
+		const std::vector<Placement> poles = Of(plan, Part::PowerPole);
+		for (std::size_t index = static_cast<std::size_t>(Count(bare, Part::PowerPole)); index < poles.size(); ++index)
+		{
+			const Box box = *EquipmentBox(poles[index]);
+			CHECK(std::none_of(busy.begin(), busy.end(), [&](const Box& other) { return Overlap(box, other); }));
+			busy.push_back(box);
+		}
+	};
+	const auto added = [](const Plan& bare, const Plan& plan) { return Count(plan, Part::PowerPole) - Count(bare, Part::PowerPole); };
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+	{
+		const std::wstring name = Shapes()[shape].Name;
+		for (const Product product : Products)
+		{
+			for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+			{
+				const Request request = Ask(product, lines, 0, shape);
+				const Plan bare = Bare(request, FullCatalog());
+				const Plan plan = Make(request);
+				check(bare, plan);
+				CheckLightWires(plan);
+				CHECK(name == L"솟을지붕" || added(bare, plan) == 0);
+			}
+		}
+	}
+	ForEveryStorey(check);
 }
 
 TEST_CASE("TC#92 해제하지 않은 장식만 빠진다")

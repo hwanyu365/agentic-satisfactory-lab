@@ -20,6 +20,7 @@ constexpr double LightLeft = 6.5;
 constexpr double LightRight = 5.5;
 constexpr double LightPortY = -6.0;
 constexpr double LightPortZ = -0.6;
+constexpr double RelayAside = 1.25;
 
 double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double toY, double eaves)
 {
@@ -127,19 +128,29 @@ public:
 			for (std::int32_t storey = 0; storey < plan.Storeys; ++storey)
 			{
 				const std::size_t first = plan.LightPoles[static_cast<std::size_t>(storey)];
-				const Vector& pole = plan.Placements[first].Position;
+				const Vector pole = plan.Placements[first].Position;
 				Endpoint previous{first, {pole.X, pole.Y, pole.Z + PoleTop}};
 				for (std::int32_t index = 0; index < rows * across; ++index)
 				{
-					const std::int32_t row = index / across;
-					const std::int32_t step = index % across;
-					const std::int32_t column = row % 2 == 0 ? step : across - 1 - step;
+					const std::int32_t column = index / rows;
+					const std::int32_t step = index % rows;
+					const std::int32_t row = column % 2 == 0 ? rows - 1 - step : step;
 					const double x = mDepth / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters;
 					const double y = width * (column + 0.5) / across;
 					const bool isTop = storey + 1 == plan.Storeys;
 					const double z = isTop ? LowestRoof(mColumns, y - LightLeft, y + LightRight, EavesOf(plan)) - RoofHalf : (storey + 1) * plan.StoreyMeters - CeilingThickness;
 					plan.Placements.push_back({Part::CeilingLight, {x, y, z}, Direction::Back, std::nullopt, style});
 					const Endpoint light{plan.Placements.size() - 1, {x, y + LightPortY, z + LightPortZ}};
+					if (isTop && !IsUnderRoof(previous.Position, light.Position))
+					{
+						if (const std::optional<Vector> spot = RelaySpot(plan, pole, previous.Position, light.Position))
+						{
+							plan.Placements.push_back({Part::PowerPole, *spot});
+							const Endpoint relay{plan.Placements.size() - 1, {spot->X, spot->Y, spot->Z + PoleTop}};
+							plan.LightWires.push_back({Part::PowerLine, previous, relay});
+							previous = relay;
+						}
+					}
 					plan.LightWires.push_back({Part::PowerLine, previous, light});
 					plan.MaxMegawatts += mCatalog.LightMegawatts;
 					previous = light;
@@ -151,6 +162,53 @@ public:
 	Plan Take() { return std::move(mPlan); }
 
 private:
+	// 지붕은 칸 안에서 곧으므로 칸 경계만 보면 된다.
+	bool IsUnderRoof(const Vector& from, const Vector& to) const
+	{
+		for (std::size_t edge = 1; edge < mColumns.size(); ++edge)
+		{
+			const double y = static_cast<double>(edge) * TileMeters;
+			if (y <= std::min(from.Y, to.Y) || y >= std::max(from.Y, to.Y))
+			{
+				continue;
+			}
+			const double z = from.Z + (to.Z - from.Z) * (y - from.Y) / (to.Y - from.Y);
+			if (z >= EavesOf(mPlan) + std::min(mColumns[edge - 1].Right, mColumns[edge].Left) - RoofHalf)
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	std::optional<Vector> RelaySpot(const Plan& plan, const Vector& firstPole, const Vector& from, const Vector& to) const
+	{
+		const auto distance = [](const Vector& a, const Vector& b) { return std::hypot(a.X - b.X, a.Y - b.Y, a.Z - b.Z); };
+		std::optional<Vector> best;
+		double shortest = std::numeric_limits<double>::max();
+		for (const Placement& pole : mPlan.Placements)
+		{
+			if (pole.Kind != Part::PowerPole || pole.Position.X != firstPole.X || pole.Position.Z != firstPole.Z)
+			{
+				continue;
+			}
+			for (const double aside : {-RelayAside, RelayAside})
+			{
+				const Vector spot{pole.Position.X, pole.Position.Y + aside, pole.Position.Z};
+				const Vector top{spot.X, spot.Y, spot.Z + PoleTop};
+				const bool isTaken = std::any_of(plan.Placements.begin(), plan.Placements.end(),
+					[&](const Placement& p) { return p.Kind == Part::PowerPole && p.Position.X == spot.X && p.Position.Y == spot.Y && p.Position.Z == spot.Z; });
+				const double length = distance(from, top) + distance(top, to);
+				if (spot.Y > firstPole.Y && !isTaken && length < shortest && IsUnderRoof(from, top) && IsUnderRoof(top, to))
+				{
+					best = spot;
+					shortest = length;
+				}
+			}
+		}
+		return best;
+	}
+
 	std::vector<ItemAmount> ShortageOf(const Plan& plan) const { return Shortage(TotalCost(plan, mCatalog, mPillars), mOwned); }
 
 	Plan mPlan;
