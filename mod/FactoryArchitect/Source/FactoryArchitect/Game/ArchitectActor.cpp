@@ -349,8 +349,51 @@ void AArchitectActor::StopPreview()
 	Mode = EMode::Idle;
 }
 
+void AArchitectActor::ToggleLiftTrial()
+{
+	const AFGCharacterPlayer* Player = GetCharacter();
+	if (Player == nullptr || !Prepare())
+	{
+		return;
+	}
+	if (!Trial.Built.IsEmpty())
+	{
+		ArchitectGame::Remove(*GetWorld(), Trial.Built);
+		Trial = {};
+		Notify(NoticeKind::Success, TEXT("승강기 시험을 치웠습니다"));
+		return;
+	}
+	const FRotator Facing(0.0, FMath::GridSnap(Player->GetControlRotation().Yaw, 90.0), 0.0);
+	const FVector Ahead = Player->GetActorLocation() + Facing.Vector() * 600.0;
+	FVector Ground;
+	ESurface Surface = ESurface::Ignored;
+	if (!TraceSurface(Ahead + FVector(0.0, 0.0, 1000.0), Ahead - FVector(0.0, 0.0, 1000.0), Ground, Surface))
+	{
+		Notify(NoticeKind::Error, TEXT("앞에 땅이 없습니다"));
+		return;
+	}
+	Trial = ArchitectGame::BuildLiftTrial(*GetWorld(), Game, FTransform(Facing, Ground + FVector(0.0, 0.0, 50.0)));
+	if (Trial.bSucceeded)
+	{
+		Notify(NoticeKind::Success, TEXT("승강기 시험을 놓았습니다"), TEXT("첫 분배기에 물건을 넣으면 위로 올라갔다가 내려와야 합니다. F8 로 치웁니다."));
+		return;
+	}
+	const FString Problem = Trial.Problem;
+	ArchitectGame::Remove(*GetWorld(), Trial.Built);
+	Trial = {};
+	Notify(NoticeKind::Error, TEXT("승강기를 놓지 못했습니다"), Problem);
+}
+
 bool AArchitectActor::HandleKey(const FKey& Key, bool bRepeat)
 {
+	if (Mode == EMode::Idle && Key == EKeys::F8 && !GetController()->bShowMouseCursor)
+	{
+		if (!bRepeat)
+		{
+			ToggleLiftTrial();
+		}
+		return true;
+	}
 	if (Mode == EMode::Menu && !bRepeat && (Key == EKeys::Escape || Key == OpenKey))
 	{
 		CloseMenu();

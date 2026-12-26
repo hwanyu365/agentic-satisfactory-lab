@@ -96,6 +96,7 @@ private:
 	FactoryArchitect::Plan ChosenPlan() const;
 	void DrawPreview();
 	void BuildHere();
+	void ToggleLiftTrial();
 	void Replan();
 	void Notify(FactoryArchitect::NoticeKind Kind, const FString& Title, const FString& Body = FString());
 	void UndoBuild(const ArchitectGame::FBuildOutcome& Outcome);
@@ -146,6 +147,7 @@ private:
 	bool bHasCanopy = false;
 	double NextShortageCheck = 0.0;
 	FactoryArchitect::NoticeQueue Notices;
+	ArchitectGame::FBuildOutcome Trial;
 	TSharedPtr<ArchitectUi::FTheme> Theme;
 	TSharedPtr<ArchitectUi::SArchitectMenu> Menu;
 	TSharedPtr<ArchitectUi::SArchitectHud> Hud;

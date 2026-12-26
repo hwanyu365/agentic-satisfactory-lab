@@ -3,6 +3,7 @@
 #include "Buildables/FGBuildableAttachmentMerger.h"
 #include "Buildables/FGBuildableAttachmentSplitter.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
+#include "Buildables/FGBuildableConveyorLift.h"
 #include "Buildables/FGBuildableFoundation.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
@@ -260,6 +261,47 @@ public:
 		{
 			return nullptr;
 		}
+		return Line;
+	}
+
+	// Start 는 물건이 들어오는 끝이고, 물건은 부지의 +X 쪽으로 흐른다.
+	AFGBuildableConveyorLift* Lift(const FPart& What, const FVector& Start, double Rise)
+	{
+		const FStructProperty* Top = FindFProperty<FStructProperty>(What.Class, TEXT("mTopTransform"));
+		const FArrayProperty* Snapped = FindFProperty<FArrayProperty>(What.Class, TEXT("mSnappedPassthroughs"));
+		if (Top == nullptr || Top->Struct != TBaseStructure<FTransform>::Get() || Snapped == nullptr)
+		{
+			Fail(TEXT("lift properties"));
+			return nullptr;
+		}
+		const FTransform Transform = WorldTransform(Start, 180.0);
+		AFGBuildableConveyorLift* Line = Cast<AFGBuildableConveyorLift>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		if (Line == nullptr)
+		{
+			Fail(TEXT("spawn lift"));
+			return nullptr;
+		}
+		Line->SetBuiltWithRecipe(What.Recipe);
+		Outcome.Built.Add({Line, What.Class, What.Recipe, Transform});
+		*Top->ContainerPtrToValuePtr<FTransform>(Line) = FTransform(FRotator(0.0, 180.0, 0.0), FVector(0.0, 0.0, Rise));
+		FScriptArrayHelper Holes(Snapped, Snapped->ContainerPtrToValuePtr<void>(Line));
+		Step(FString::Printf(TEXT("lift passthroughs=%d"), Holes.Num()));
+		if (Holes.Num() < 2)
+		{
+			Holes.Resize(2);
+		}
+		Line->FinishSpawning(Transform);
+		for (const UFGFactoryConnectionComponent* Port : {Line->GetConnection0(), Line->GetConnection1()})
+		{
+			if (Port == nullptr)
+			{
+				Fail(TEXT("lift port"));
+				return nullptr;
+			}
+			Step(FString::Printf(TEXT("lift port %s direction=%d at=%s normal=%s"), *Port->GetName(), static_cast<int32>(Port->GetDirection()), *Site.InverseTransformPosition(Port->GetConnectorLocation()).ToString(),
+				*Site.InverseTransformVectorNoScale(Port->GetConnectorNormal()).ToString()));
+		}
+		Step(FString::Printf(TEXT("lift height=%.0f upwards=%d"), Line->GetHeight(), Line->IsFlowUpwards()));
 		return Line;
 	}
 
@@ -718,6 +760,42 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	}
 	Outcome.bSucceeded = bBuilt;
 	Step(FString::Printf(TEXT("build end success=%d built=%d"), bBuilt, Outcome.Built.Num()));
+	return Outcome;
+}
+
+FBuildOutcome BuildLiftTrial(UWorld& World, const FGameParts& Game, const FTransform& Site)
+{
+	constexpr double Rise = 800.0;
+	FBuildOutcome Outcome;
+	FSpawner Spawner(World, Game, Site, Outcome);
+	Step(TEXT("lift trial start"));
+	const FPart What = LoadPart(TEXT("Recipes/Buildings/Recipe_ConveyorLiftMk1"));
+	if (!What.IsValid() || !What.Class->IsChildOf<AFGBuildableConveyorLift>() || !SizeMatches<AFGBuildableConveyorLift>())
+	{
+		Spawner.Fail(TEXT("lift class"));
+		return Outcome;
+	}
+
+	const auto Place = [&](Part Kind, const Vector& Position) {
+		return Spawner.Spawn(Game.PartOf(Kind), LocalTransform({Kind, Position, Direction::Back, std::nullopt}) * Site, Outcome.Built);
+	};
+	const auto At = [&](double X, double Z) { return Site.TransformPosition(FVector(X, 0.0, Z)); };
+	const auto Run = [&](AFGBuildable* From, const FVector& Start, AFGBuildable* To, const FVector& End, AFGBuildableConveyorLift* After, AFGBuildableConveyorLift* Before) {
+		AFGBuildableConveyorBelt* Line = Spawner.Belt(Start, End, From, To, Outcome.Built);
+		return Line != nullptr && (After == nullptr || Spawner.Join(*After->GetConnection1(), *Line->GetConnection0())) && (Before == nullptr || Spawner.Join(*Line->GetConnection1(), *Before->GetConnection0()));
+	};
+
+	AFGBuildable* First = Place(Part::Splitter, {0.0, 0.0, 1.0});
+	AFGBuildable* Upper = Place(Part::Splitter, {12.0, 0.0, 1.0 + Rise / Meter});
+	AFGBuildable* Last = Place(Part::Merger, {24.0, 0.0, 1.0});
+	AFGBuildableConveyorLift* Up = Spawner.Lift(What, FVector(600.0, 0.0, 100.0), Rise);
+	AFGBuildableConveyorLift* Down = Spawner.Lift(What, FVector(1800.0, 0.0, 100.0 + Rise), -Rise);
+	Outcome.bSucceeded = First != nullptr && Upper != nullptr && Last != nullptr && Up != nullptr && Down != nullptr
+		&& Run(First, At(200.0, 100.0), nullptr, At(600.0, 100.0), nullptr, Up)
+		&& Run(nullptr, At(600.0, 100.0 + Rise), Upper, At(1000.0, 100.0 + Rise), Up, nullptr)
+		&& Run(Upper, At(1400.0, 100.0 + Rise), nullptr, At(1800.0, 100.0 + Rise), nullptr, Down)
+		&& Run(nullptr, At(1800.0, 100.0), Last, At(2200.0, 100.0), Down, nullptr);
+	Step(FString::Printf(TEXT("lift trial end success=%d built=%d"), Outcome.bSucceeded, Outcome.Built.Num()));
 	return Outcome;
 }
 
