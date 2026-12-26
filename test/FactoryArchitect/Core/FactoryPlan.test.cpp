@@ -35,7 +35,7 @@ double LineRate(Product product)
 Catalog FullCatalog()
 {
 	Catalog catalog;
-	catalog.Unlocked.fill(true);
+	std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), true);
 	const auto cost = [&](Part part, std::vector<ItemAmount> items) { catalog.Cost[Index(part)] = std::move(items); };
 	cost(Part::Smelter, {{Rod, 5}, {WireItem, 8}});
 	cost(Part::Constructor, {{ReinforcedPlate, 2}, {Cable, 8}});

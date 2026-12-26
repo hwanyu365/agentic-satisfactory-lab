@@ -1,5 +1,7 @@
 #pragma once
 
+#include "BuildingDesign.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -25,30 +27,6 @@ enum class RecipeKind
 	Count
 };
 
-enum class Part
-{
-	Smelter,
-	Constructor,
-	Splitter,
-	Merger,
-	Belt,
-	PowerPole,
-	PowerLine,
-	Floor,
-	Wall,
-	WindowWall,
-	BeltWall,
-	LowWall,
-	// 건물 밖에서 볼 때 높은 쪽.
-	TriangleHighLeft,
-	TriangleHighRight,
-	SlopedRoof,
-	FlatRoof,
-	Pillar,
-	Count
-};
-
-constexpr std::size_t PartCount = static_cast<std::size_t>(Part::Count);
 constexpr std::size_t RecipeCount = static_cast<std::size_t>(RecipeKind::Count);
 
 using ItemId = std::uint32_t;
@@ -71,12 +49,15 @@ struct Request
 	Product Item = Product::IronPlate;
 	double PerMinute = 0.0;
 	bool WithBuilding = true;
+	std::size_t Style = 0;
+	std::size_t Shape = 0;
 };
 
 struct Catalog
 {
-	std::array<bool, PartCount> Unlocked{};
-	std::array<std::vector<ItemAmount>, PartCount> Cost;
+	// 두 목록 모두 SlotOf 로 찾는다. 기계와 벨트는 첫 스타일 자리에만 있다.
+	std::vector<bool> Unlocked = std::vector<bool>(Styles().size() * PartCount);
+	std::vector<std::vector<ItemAmount>> Cost = std::vector<std::vector<ItemAmount>>(Styles().size() * PartCount);
 	// 해제하지 않은 레시피는 비워 둔다.
 	std::array<std::optional<ProductionRecipe>, RecipeCount> Recipes;
 	double SmelterMegawatts = 0.0;
@@ -109,6 +90,7 @@ struct Placement
 	// 기계·분배기·병합기는 물건이 흐르는 쪽, 벽은 바깥쪽, 경사 지붕은 높은 쪽.
 	Direction Facing = Direction::Back;
 	std::optional<RecipeKind> Recipe;
+	std::size_t Style = 0;
 };
 
 struct Endpoint
@@ -133,7 +115,11 @@ struct Plan
 	double MaxMegawatts = 0.0;
 	std::int32_t WidthTiles = 0;
 	std::int32_t DepthTiles = 0;
+	double HeightMeters = 0.0;
 	bool WindowsReplaced = false;
+	// 고른 건물에 드는 부품 중 첫 스타일로 대신한 것과 대신할 것도 없어 빠진 것.
+	std::vector<Part> Substituted;
+	std::vector<Part> Missing;
 	std::vector<Placement> Placements;
 	std::vector<Connection> Connections;
 	// 외부 전력선을 이을 자리가 남은 전봇대.

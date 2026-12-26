@@ -17,6 +17,7 @@
 #include "FGPlayerState.h"
 #include "FGPowerConnectionComponent.h"
 #include "FGRecipeManager.h"
+#include "Misc/Paths.h"
 #include "Resources/FGBuildingDescriptor.h"
 
 DEFINE_LOG_CATEGORY(LogFactoryArchitect);
@@ -34,30 +35,19 @@ constexpr double PortTolerance = 5.0;
 struct FPartSource
 {
 	Part Kind;
-	const TCHAR* Folder;
 	const TCHAR* Recipe;
 };
 
-const FPartSource PartSources[] = {
-	{Part::Smelter, TEXT(""), TEXT("Recipe_SmelterBasicMk1")},
-	{Part::Constructor, TEXT(""), TEXT("Recipe_ConstructorMk1")},
-	{Part::Splitter, TEXT(""), TEXT("Recipe_ConveyorAttachmentSplitter")},
-	{Part::Merger, TEXT(""), TEXT("Recipe_ConveyorAttachmentMerger")},
-	{Part::Belt, TEXT(""), TEXT("Recipe_ConveyorBeltMk1")},
-	{Part::PowerPole, TEXT(""), TEXT("Recipe_PowerPoleMk1")},
-	{Part::PowerLine, TEXT(""), TEXT("Recipe_PowerLine")},
-	{Part::Floor, TEXT("Foundations/"), TEXT("Recipe_Foundation_8x1_01")},
-	{Part::Wall, TEXT("Walls/"), TEXT("Recipe_Wall_8x4_01")},
-	{Part::WindowWall, TEXT("Walls/"), TEXT("Recipe_Wall_Window_8x4_01")},
-	{Part::BeltWall, TEXT("Walls/"), TEXT("Recipe_Wall_Conveyor_8x4_03")},
-	{Part::LowWall, TEXT("Walls/"), TEXT("Recipe_Wall_Orange_8x1")},
-	{Part::TriangleHighLeft, TEXT("Walls/"), TEXT("Recipe_Wall_Orange_Tris_8x2")},
-	{Part::TriangleHighRight, TEXT("Walls/"), TEXT("Recipe_Wall_Orange_Tris_8x2")},
-	{Part::SlopedRoof, TEXT("Roof/"), TEXT("Recipe_Roof_Orange_03")},
-	{Part::FlatRoof, TEXT("Roof/"), TEXT("Recipe_Roof_Orange_01")},
-	{Part::Pillar, TEXT("Foundations/"), TEXT("Recipe_PillarMiddle_Concrete")},
+const FPartSource EquipmentSources[] = {
+	{Part::Smelter, TEXT("Recipes/Buildings/Recipe_SmelterBasicMk1")},
+	{Part::Constructor, TEXT("Recipes/Buildings/Recipe_ConstructorMk1")},
+	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
+	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
+	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
+	{Part::PowerPole, TEXT("Recipes/Buildings/Recipe_PowerPoleMk1")},
+	{Part::PowerLine, TEXT("Recipes/Buildings/Recipe_PowerLine")},
 };
-static_assert(UE_ARRAY_COUNT(PartSources) == PartCount);
+static_assert(UE_ARRAY_COUNT(EquipmentSources) == static_cast<std::size_t>(Part::Floor));
 
 struct FRecipeSource
 {
@@ -84,21 +74,21 @@ bool SizeMatches()
 }
 
 template <typename T>
-TSubclassOf<T> LoadGameClass(const FString& Folder, const FString& Name)
+TSubclassOf<T> LoadGameClass(const FString& Path)
 {
-	UClass* Class = LoadClass<T>(nullptr, *FString::Printf(TEXT("/Game/FactoryGame/%s%s.%s_C"), *Folder, *Name, *Name));
+	UClass* Class = LoadClass<T>(nullptr, *FString::Printf(TEXT("/Game/FactoryGame/%s.%s_C"), *Path, *FPaths::GetBaseFilename(Path)));
 	if (Class == nullptr)
 	{
-		Step(FString::Printf(TEXT("MISSING CLASS %s%s"), *Folder, *Name));
+		Step(FString::Printf(TEXT("MISSING CLASS %s"), *Path));
 	}
 	return Class;
 }
 
 // 건물 클래스를 레시피의 산출물에서 얻어야 해체할 때 돌려받는 재료가 실제 건물과 어긋나지 않는다.
-FPart LoadPart(const FString& Folder, const FString& RecipeName)
+FPart LoadPart(const FString& RecipePath)
 {
 	FPart Result;
-	Result.Recipe = LoadGameClass<UFGRecipe>(TEXT("Recipes/Buildings/") + Folder, RecipeName);
+	Result.Recipe = LoadGameClass<UFGRecipe>(RecipePath);
 	if (Result.Recipe)
 	{
 		const TArray<FItemAmount> Products = UFGRecipe::GetProducts(Result.Recipe);
@@ -110,7 +100,7 @@ FPart LoadPart(const FString& Folder, const FString& RecipeName)
 	}
 	if (!Result.IsValid())
 	{
-		Step(FString::Printf(TEXT("MISSING PART %s"), *RecipeName));
+		Step(FString::Printf(TEXT("MISSING PART %s"), *RecipePath));
 	}
 	return Result;
 }
@@ -133,8 +123,12 @@ double AssetYaw(Part Kind)
 	{
 	case Part::Smelter:
 	case Part::Constructor: return -90.0;
+	case Part::GentleRoof:
 	case Part::SlopedRoof:
-	case Part::TriangleHighRight: return 180.0;
+	case Part::SteepRoof:
+	case Part::GentleTriangleHighRight:
+	case Part::TriangleHighRight:
+	case Part::SteepTriangleHighRight: return 180.0;
 	default: return 0.0;
 	}
 }
@@ -217,7 +211,7 @@ public:
 			return nullptr;
 		}
 
-		const FPart& What = Game.Parts[static_cast<std::size_t>(Part::Belt)];
+		const FPart& What = Game.PartOf(Part::Belt);
 		const FTransform Transform(Start);
 		AFGBuildableConveyorBelt* Line = Cast<AFGBuildableConveyorBelt>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 		if (Line == nullptr)
@@ -259,7 +253,7 @@ public:
 		{
 			return Fail(FString::Printf(TEXT("no free power connection %s -> %s"), *From.GetName(), *To.GetName()));
 		}
-		const FPart& What = Game.Parts[static_cast<std::size_t>(Part::PowerLine)];
+		const FPart& What = Game.PartOf(Part::PowerLine);
 		const FTransform Transform(First->GetComponentLocation());
 		AFGBuildableWire* Line = Cast<AFGBuildableWire>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 		if (Line == nullptr)
@@ -339,25 +333,39 @@ bool FGameParts::Load(UWorld& World)
 	bool bLoaded = true;
 	const auto ItemIdOf = [&](TSubclassOf<UFGItemDescriptor> Item) { return static_cast<ItemId>(Items.AddUnique(Item)); };
 
-	for (const FPartSource& Source : PartSources)
-	{
-		const std::size_t Index = static_cast<std::size_t>(Source.Kind);
-		Parts[Index] = LoadPart(Source.Folder, Source.Recipe);
-		if (!Parts[Index].IsValid())
+	Parts.Reset();
+	Parts.SetNum(static_cast<int32>(Styles().size() * PartCount));
+	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
+		const std::size_t Slot = SlotOf(Style, Kind);
+		FPart& Target = Parts[static_cast<int32>(Slot)];
+		Target = LoadPart(Recipe);
+		if (!Target.IsValid())
 		{
-			bLoaded = false;
-			continue;
+			Target = FPart();
+			bLoaded &= Style != 0;
+			return;
 		}
-		for (const FItemAmount& Cost : UFGRecipe::GetIngredients(&World, Parts[Index].Recipe))
+		for (const FItemAmount& Cost : UFGRecipe::GetIngredients(&World, Target.Recipe))
 		{
-			Catalog.Cost[Index].push_back({ItemIdOf(Cost.ItemClass), Cost.Amount});
-			Step(FString::Printf(TEXT("cost %s %s x%d"), Source.Recipe, *Cost.ItemClass->GetName(), Cost.Amount));
+			Catalog.Cost[Slot].push_back({ItemIdOf(Cost.ItemClass), Cost.Amount});
+			Step(FString::Printf(TEXT("cost %s %s x%d"), Recipe, *Cost.ItemClass->GetName(), Cost.Amount));
+		}
+	};
+	for (const FPartSource& Source : EquipmentSources)
+	{
+		LoadInto(0, Source.Kind, Source.Recipe);
+	}
+	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
+	{
+		for (const StylePart& Source : Styles()[Style].Parts)
+		{
+			LoadInto(Style, Source.Kind, Source.Recipe);
 		}
 	}
 	for (const FRecipeSource& Source : RecipeSources)
 	{
 		const std::size_t Index = static_cast<std::size_t>(Source.Kind);
-		Recipes[Index] = LoadGameClass<UFGRecipe>(FString(TEXT("Recipes/")) + Source.Folder, Source.Recipe);
+		Recipes[Index] = LoadGameClass<UFGRecipe>(FString(TEXT("Recipes/")) + Source.Folder + Source.Recipe);
 		if (!Recipes[Index])
 		{
 			bLoaded = false;
@@ -379,13 +387,13 @@ bool FGameParts::Load(UWorld& World)
 	}
 
 	const auto MegawattsOf = [&](Part Kind) {
-		const AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(Parts[static_cast<std::size_t>(Kind)].Class.GetDefaultObject());
+		const AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(PartOf(Kind).Class.GetDefaultObject());
 		return Machine != nullptr ? Machine->GetProducingPowerConsumptionBase() : 0.0f;
 	};
 	Catalog.SmelterMegawatts = MegawattsOf(Part::Smelter);
 	Catalog.ConstructorMegawatts = MegawattsOf(Part::Constructor);
-	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(Parts[static_cast<std::size_t>(Part::Belt)].Class.GetDefaultObject());
-	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(Parts[static_cast<std::size_t>(Part::PowerLine)].Class.GetDefaultObject());
+	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
+	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(PartOf(Part::PowerLine).Class.GetDefaultObject());
 	if (Belt == nullptr || Line == nullptr)
 	{
 		return false;
@@ -402,9 +410,9 @@ bool FGameParts::Load(UWorld& World)
 void FGameParts::UpdateUnlocks(UWorld& World)
 {
 	const AFGRecipeManager* Manager = AFGRecipeManager::Get(&World);
-	for (std::size_t Index = 0; Index < PartCount; ++Index)
+	for (int32 Slot = 0; Slot < Parts.Num(); ++Slot)
 	{
-		Catalog.Unlocked[Index] = Manager != nullptr && Manager->IsRecipeAvailable(Parts[Index].Recipe);
+		Catalog.Unlocked[static_cast<std::size_t>(Slot)] = Manager != nullptr && Parts[Slot].IsValid() && Manager->IsRecipeAvailable(Parts[Slot].Recipe);
 	}
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
@@ -454,7 +462,7 @@ FText FGameParts::NameOf(const Locked& Locked) const
 {
 	if (const Part* Kind = std::get_if<Part>(&Locked.Missing))
 	{
-		return Parts[static_cast<std::size_t>(*Kind)].Name;
+		return PartOf(*Kind).Name;
 	}
 	return UFGRecipe::GetRecipeName(Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]);
 }
@@ -505,12 +513,23 @@ std::vector<std::size_t> CoveredWalls(UWorld& World, const FGameParts& Game, con
 			continue;
 		}
 		const FTransform Wanted = LocalTransform(Item) * Site;
-		const auto StandsIn = [&](Part Existing) {
-			const TArray<FRuntimeBuildableInstanceData>* Instances = LightweightsOf(World, Game.Parts[static_cast<std::size_t>(Existing)].Class);
+		const auto StandsWith = [&](Part Existing, std::size_t Style) {
+			const TSubclassOf<AFGBuildable> Class = Game.PartOf(Existing, Style).Class;
+			const TArray<FRuntimeBuildableInstanceData>* Instances = Class ? LightweightsOf(World, Class) : nullptr;
 			return Instances != nullptr && Instances->ContainsByPredicate([&](const FRuntimeBuildableInstanceData& Data) {
 				return Data.BuiltWithRecipe != nullptr && FVector::DistSquared(Data.Transform.GetLocation(), Wanted.GetLocation()) < SamePlace * SamePlace
 					&& FMath::Abs(FVector::DotProduct(Data.Transform.GetUnitAxis(EAxis::X), Wanted.GetUnitAxis(EAxis::X))) > 0.99;
 			});
+		};
+		const auto StandsIn = [&](Part Existing) {
+			for (std::size_t Style = 0; Style < Styles().size(); ++Style)
+			{
+				if (StandsWith(Existing, Style))
+				{
+					return true;
+				}
+			}
+			return false;
 		};
 		if (IsWhole(Item.Kind) ? StandsIn(Part::Wall) || StandsIn(Part::WindowWall) : StandsIn(Item.Kind))
 		{
@@ -535,7 +554,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			{
 				continue;
 			}
-			AFGBuildable* Building = Spawner.Spawn(Game.Parts[static_cast<std::size_t>(Item.Kind)], LocalTransform(Item) * Site, Outcome.Built);
+			AFGBuildable* Building = Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built);
 			if (Building == nullptr)
 			{
 				return false;
@@ -582,7 +601,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	bBuilt = bBuilt && PlaceAll(true);
 	for (int32 Index = 0; bBuilt && Index < Pillars.Num(); ++Index)
 	{
-		bBuilt = Spawner.Spawn(Game.Parts[static_cast<std::size_t>(Part::Pillar)], Spawner.WorldTransform(Pillars[Index], 0.0), Outcome.Built) != nullptr;
+		bBuilt = Spawner.Spawn(Game.PartOf(Part::Pillar), Spawner.WorldTransform(Pillars[Index], 0.0), Outcome.Built) != nullptr;
 	}
 	Outcome.bSucceeded = bBuilt;
 	Step(FString::Printf(TEXT("build end success=%d built=%d"), bBuilt, Outcome.Built.Num()));

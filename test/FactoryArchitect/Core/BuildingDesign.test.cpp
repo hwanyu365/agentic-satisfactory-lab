@@ -1,0 +1,436 @@
+#include "BuildingDesign.h"
+#include "FactoryPlan.h"
+#include "TestRunner.h"
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <tuple>
+
+using namespace FactoryArchitect;
+using TestRunner::Near;
+
+namespace
+{
+constexpr ItemId Cement = 1;
+constexpr ItemId Silica = 2;
+constexpr ItemId Steel = 3;
+
+std::size_t StyleNamed(const wchar_t* name)
+{
+	const auto& styles = Styles();
+	const auto found = std::find_if(styles.begin(), styles.end(), [&](const StyleDefinition& s) { return std::wstring(s.Name) == name; });
+	CHECK(found != styles.end());
+	return static_cast<std::size_t>(found - styles.begin());
+}
+
+std::size_t ShapeNamed(const wchar_t* name)
+{
+	const auto& shapes = Shapes();
+	const auto found = std::find_if(shapes.begin(), shapes.end(), [&](const ShapeDefinition& s) { return std::wstring(s.Name) == name; });
+	CHECK(found != shapes.end());
+	return static_cast<std::size_t>(found - shapes.begin());
+}
+
+bool Owns(std::size_t style, Part part)
+{
+	const auto& parts = Styles()[style].Parts;
+	return std::any_of(parts.begin(), parts.end(), [&](const StylePart& p) { return p.Kind == part; });
+}
+
+Catalog FullCatalog()
+{
+	Catalog catalog;
+	std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), true);
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		for (std::size_t part = static_cast<std::size_t>(Part::Floor); part < PartCount; ++part)
+		{
+			catalog.Cost[SlotOf(style, static_cast<Part>(part))] = {{style == 0 ? Cement : Steel, 2}};
+		}
+		catalog.Cost[SlotOf(style, Part::WindowWall)] = {{Silica, 2}};
+	}
+	catalog.Cost[SlotOf(StyleNamed(L"유리"), Part::Wall)] = {{Silica, 2}};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
+	catalog.BeltPerMinute = 60.0;
+	catalog.BeltMetersPerCost = 2.0;
+	catalog.PowerLineMetersPerCost = 25.0;
+	return catalog;
+}
+
+std::vector<ItemAmount> Plenty() { return {{Cement, 100000}, {Silica, 100000}, {Steel, 100000}}; }
+
+Plan Make(std::size_t style, std::size_t shape, int widthTiles, const Catalog& catalog = FullCatalog(), Product product = Product::IronPlate, const std::vector<ItemAmount>& owned = Plenty())
+{
+	Request request{product, (widthTiles - 1) * (product == Product::Screw ? 40.0 : 20.0), true};
+	request.Style = style;
+	request.Shape = shape;
+	const PlanResult result = MakePlan(request, catalog, owned);
+	CHECK(std::holds_alternative<Plan>(result));
+	return std::holds_alternative<Plan>(result) ? std::get<Plan>(result) : Plan{};
+}
+
+int Count(const Plan& plan, Part part)
+{
+	return static_cast<int>(std::count_if(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == part; }));
+}
+
+int RoofRiseOf(Part part)
+{
+	switch (part)
+	{
+	case Part::FlatRoof: return 0;
+	case Part::GentleRoof: return 1;
+	case Part::SlopedRoof: return 2;
+	case Part::SteepRoof: return 4;
+	default: return -1;
+	}
+}
+
+struct WallShape
+{
+	double Height = 0.0;
+	// 0 이면 네모, 1 이면 바깥에서 볼 때 오른쪽이 높고 -1 이면 왼쪽이 높다.
+	int HighSide = 0;
+};
+
+std::optional<WallShape> WallShapeOf(Part part)
+{
+	switch (part)
+	{
+	case Part::Wall:
+	case Part::WindowWall:
+	case Part::BeltWall: return WallShape{4.0, 0};
+	case Part::LowWall: return WallShape{1.0, 0};
+	case Part::GentleTriangleHighLeft: return WallShape{1.0, -1};
+	case Part::GentleTriangleHighRight: return WallShape{1.0, 1};
+	case Part::TriangleHighLeft: return WallShape{2.0, -1};
+	case Part::TriangleHighRight: return WallShape{2.0, 1};
+	case Part::SteepTriangleHighLeft: return WallShape{4.0, -1};
+	case Part::SteepTriangleHighRight: return WallShape{4.0, 1};
+	default: return std::nullopt;
+	}
+}
+
+double RoofHeightAt(const Placement& roof, double y)
+{
+	const double rise = RoofRiseOf(roof.Kind);
+	const double across = (y - roof.Position.Y) / TileMeters * (roof.Facing == Direction::Right ? 1.0 : -1.0);
+	CHECK(rise == 0.0 || roof.Facing == Direction::Right || roof.Facing == Direction::Left);
+	return roof.Position.Z + across * rise;
+}
+
+using Span = std::pair<double, double>;
+
+bool Fills(std::vector<Span> spans, double from, double to)
+{
+	std::sort(spans.begin(), spans.end());
+	double at = from;
+	for (const Span& span : spans)
+	{
+		if (!Near(span.first, at))
+		{
+			return false;
+		}
+		at = span.second;
+	}
+	return Near(at, to);
+}
+
+std::vector<Span> EndSpans(const Plan& plan, double x, double y)
+{
+	std::vector<Span> spans;
+	for (const Placement& p : plan.Placements)
+	{
+		const auto wall = WallShapeOf(p.Kind);
+		if (!wall || (p.Facing != Direction::Front && p.Facing != Direction::Back) || !Near(p.Position.X, x) || std::abs(p.Position.Y - y) >= TileMeters / 2)
+		{
+			continue;
+		}
+		double top = wall->Height;
+		if (wall->HighSide != 0)
+		{
+			// 앞을 보는 벽을 밖에서 보면 왼쪽에 y 가 작은 쪽이 온다.
+			const double right = (y - p.Position.Y) / TileMeters * (p.Facing == Direction::Front ? 1.0 : -1.0);
+			top *= 0.5 + right * wall->HighSide;
+		}
+		spans.push_back({p.Position.Z, p.Position.Z + top});
+	}
+	return spans;
+}
+
+std::vector<Span> SideSpans(const Plan& plan, double x, double y, std::optional<Direction> facing)
+{
+	std::vector<Span> spans;
+	for (const Placement& p : plan.Placements)
+	{
+		const auto wall = WallShapeOf(p.Kind);
+		if (wall && (p.Facing == Direction::Left || p.Facing == Direction::Right) && Near(p.Position.X, x) && Near(p.Position.Y, y))
+		{
+			CHECK(wall->HighSide == 0);
+			CHECK(!facing || p.Facing == *facing);
+			spans.push_back({p.Position.Z, p.Position.Z + wall->Height});
+		}
+	}
+	return spans;
+}
+
+void CheckClosed(const Plan& plan, bool parapet)
+{
+	const double depth = plan.DepthTiles * TileMeters;
+	const double width = plan.WidthTiles * TileMeters;
+	std::set<std::tuple<double, double>> outside;
+	for (const Connection& belt : plan.Connections)
+	{
+		if (belt.Kind == Part::Belt && !belt.From.Placement)
+		{
+			outside.insert({0.0, belt.From.Position.Y});
+		}
+		if (belt.Kind == Part::Belt && !belt.To.Placement)
+		{
+			outside.insert({depth, belt.To.Position.Y});
+		}
+	}
+	const double extra = parapet ? 1.0 : 0.0;
+	double highest = 0.0;
+	for (int tileX = 0; tileX < plan.DepthTiles; ++tileX)
+	{
+		const double x = (tileX + 0.5) * TileMeters;
+		std::vector<const Placement*> roofs;
+		for (int tileY = 0; tileY < plan.WidthTiles; ++tileY)
+		{
+			const double y = (tileY + 0.5) * TileMeters;
+			const Placement* roof = nullptr;
+			for (const Placement& p : plan.Placements)
+			{
+				if (RoofRiseOf(p.Kind) >= 0 && Near(p.Position.X, x) && Near(p.Position.Y, y))
+				{
+					CHECK(roof == nullptr);
+					roof = &p;
+				}
+			}
+			CHECK(roof != nullptr);
+			if (roof == nullptr)
+			{
+				return;
+			}
+			roofs.push_back(roof);
+		}
+		for (int edge = 0; edge <= plan.WidthTiles; ++edge)
+		{
+			const double y = edge * TileMeters;
+			const auto left = edge > 0 ? std::optional<double>(RoofHeightAt(*roofs[static_cast<std::size_t>(edge - 1)], y)) : std::nullopt;
+			const auto right = edge < plan.WidthTiles ? std::optional<double>(RoofHeightAt(*roofs[static_cast<std::size_t>(edge)], y)) : std::nullopt;
+			highest = std::max({highest, left.value_or(0.0) + extra, right.value_or(0.0) + extra});
+			if (!left)
+			{
+				CHECK(Fills(SideSpans(plan, x, y, Direction::Left), 0.0, *right + extra));
+			}
+			else if (!right)
+			{
+				CHECK(Fills(SideSpans(plan, x, y, Direction::Right), 0.0, *left + extra));
+			}
+			else
+			{
+				CHECK(Fills(SideSpans(plan, x, y, *left > *right ? Direction::Right : Direction::Left), std::min(*left, *right), std::max(*left, *right)));
+			}
+		}
+		if (tileX != 0 && tileX != plan.DepthTiles - 1)
+		{
+			continue;
+		}
+		const double end = tileX == 0 ? 0.0 : depth;
+		for (int tileY = 0; tileY < plan.WidthTiles; ++tileY)
+		{
+			const double center = (tileY + 0.5) * TileMeters;
+			const bool isDoor = tileX == 0 && tileY == plan.WidthTiles - 1;
+			for (const double offset : {-3.0, 0.0, 3.0})
+			{
+				CHECK(Fills(EndSpans(plan, end, center + offset), isDoor ? 8.0 : 0.0, RoofHeightAt(*roofs[static_cast<std::size_t>(tileY)], center + offset) + extra));
+			}
+			const auto holes = std::count_if(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::BeltWall && Near(p.Position.X, end) && Near(p.Position.Y, center) && Near(p.Position.Z, 0.0); });
+			CHECK(holes == (outside.contains({end, center}) ? 1 : 0));
+		}
+	}
+	CHECK(Near(plan.HeightMeters, highest));
+	CHECK(Count(plan, Part::Floor) == plan.DepthTiles * plan.WidthTiles);
+	CHECK(width > 0.0);
+}
+}
+
+TEST_CASE("TC#73 모든 스타일과 형태의 벽과 지붕에 틈과 겹침이 없다")
+{
+	const Catalog catalog = FullCatalog();
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			for (int width = 2; width <= MaxLines + 1; ++width)
+			{
+				for (const Product product : {Product::IronPlate, Product::Screw})
+				{
+					const Plan plan = Make(style, shape, width, catalog, product);
+					CHECK(plan.WidthTiles == width);
+					CheckClosed(plan, Shapes()[shape].Parapet);
+					CHECK(plan.Substituted.empty() && plan.Missing.empty());
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#74 형태마다 정해진 높이")
+{
+	const std::map<std::wstring, std::array<double, 3>> expected = {
+		{L"박공", {14, 16, 20}}, {L"외지붕", {14, 17, 20}}, {L"톱니지붕", {16, 16, 16}}, {L"솟을지붕", {13, 18, 20}}, {L"평지붕", {13, 13, 13}}};
+	for (const auto& [name, heights] : expected)
+	{
+		const std::size_t shape = ShapeNamed(name.c_str());
+		CHECK(Near(Make(0, shape, 2).HeightMeters, heights[0]));
+		CHECK(Near(Make(0, shape, 5).HeightMeters, heights[1]));
+		CHECK(Near(Make(0, shape, 8).HeightMeters, heights[2]));
+	}
+}
+
+TEST_CASE("TC#75 고른 스타일의 부품과 재료를 쓰고 설비는 그대로다")
+{
+	const std::size_t steel = StyleNamed(L"강철");
+	const std::size_t shape = ShapeNamed(L"솟을지붕");
+	const Plan styled = Make(steel, shape, 5);
+	const Plan plain = Make(0, ShapeNamed(L"박공"), 5);
+	int walls = 0;
+	for (const Placement& p : styled.Placements)
+	{
+		CHECK(p.Style == (Owns(steel, p.Kind) ? steel : 0));
+		walls += p.Kind == Part::Wall ? 1 : 0;
+	}
+	CHECK(walls > 0 && Owns(steel, Part::Wall) && !Owns(steel, Part::Floor));
+
+	std::vector<Placement> equipment[2];
+	for (int i = 0; i < 2; ++i)
+	{
+		for (const Placement& p : (i == 0 ? styled : plain).Placements)
+		{
+			if (p.Kind < Part::Floor)
+			{
+				equipment[i].push_back(p);
+			}
+		}
+	}
+	CHECK(!equipment[0].empty() && equipment[0].size() == equipment[1].size());
+	CHECK(std::equal(equipment[0].begin(), equipment[0].end(), equipment[1].begin(), equipment[1].end(), [](const Placement& a, const Placement& b) {
+		return a.Kind == b.Kind && a.Facing == b.Facing && Near(a.Position.X, b.Position.X) && Near(a.Position.Y, b.Position.Y) && Near(a.Position.Z, b.Position.Z);
+	}));
+
+	int steelParts = 0;
+	for (const Placement& p : styled.Placements)
+	{
+		steelParts += p.Style == steel && p.Kind != Part::WindowWall ? 1 : 0;
+	}
+	const auto missing = Shortage(TotalCost(styled, FullCatalog(), 0), {{Cement, 100000}, {Silica, 100000}});
+	CHECK(missing.size() == 1 && missing[0].Item == Steel && missing[0].Amount == steelParts * 2);
+}
+
+TEST_CASE("TC#76 해제하지 않은 스타일 부품은 창고 부품으로 대신하고 알린다")
+{
+	const std::size_t steel = StyleNamed(L"강철");
+	const std::size_t gable = ShapeNamed(L"박공");
+	const Plan full = Make(steel, gable, 5);
+
+	Catalog noWall = FullCatalog();
+	noWall.Unlocked[SlotOf(steel, Part::Wall)] = false;
+	const Plan replaced = Make(steel, gable, 5, noWall);
+	CHECK(replaced.Substituted == std::vector<Part>{Part::Wall});
+	CHECK(replaced.Missing.empty());
+	CHECK(replaced.Placements.size() == full.Placements.size());
+	for (const Placement& p : replaced.Placements)
+	{
+		CHECK(p.Style == (Owns(steel, p.Kind) && p.Kind != Part::Wall ? steel : 0));
+	}
+
+	Catalog noRoof = FullCatalog();
+	noRoof.Unlocked[SlotOf(steel, Part::SlopedRoof)] = false;
+	noRoof.Unlocked[SlotOf(0, Part::SlopedRoof)] = false;
+	const Plan open = Make(steel, gable, 5, noRoof);
+	CHECK(open.Missing == std::vector<Part>{Part::SlopedRoof});
+	CHECK(open.Substituted.empty());
+	CHECK(std::all_of(open.Placements.begin(), open.Placements.end(), [](const Placement& p) { return p.Position.Z < 12.0; }));
+	CHECK(Near(open.HeightMeters, 12.0));
+
+	Catalog noSteep = FullCatalog();
+	noSteep.Unlocked[SlotOf(steel, Part::SteepRoof)] = false;
+	noSteep.Unlocked[SlotOf(0, Part::SteepRoof)] = false;
+	const Plan unaffected = Make(steel, gable, 5, noSteep);
+	CHECK(unaffected.Missing.empty() && unaffected.Substituted.empty());
+	const Plan sawtooth = Make(steel, ShapeNamed(L"톱니지붕"), 5, noSteep);
+	CHECK(sawtooth.Missing == std::vector<Part>{Part::SteepRoof});
+
+	Catalog noFlat = FullCatalog();
+	noFlat.Unlocked[SlotOf(steel, Part::FlatRoof)] = false;
+	noFlat.Unlocked[SlotOf(0, Part::FlatRoof)] = false;
+	CHECK(Near(Make(steel, ShapeNamed(L"평지붕"), 5, noFlat).HeightMeters, 12.0));
+	CHECK(Near(Make(steel, gable, 5, noFlat).HeightMeters, full.HeightMeters));
+}
+
+TEST_CASE("TC#77 창문 재료가 부족하면 벽으로 바꿔 풀릴 때만 바꾼다")
+{
+	const std::vector<ItemAmount> noSilica = {{Cement, 100000}, {Steel, 100000}};
+	const std::size_t steel = StyleNamed(L"강철");
+	const Plan walls = Make(steel, ShapeNamed(L"톱니지붕"), 5, FullCatalog(), Product::IronPlate, noSilica);
+	CHECK(walls.WindowsReplaced);
+	CHECK(Count(walls, Part::WindowWall) == 0);
+	CHECK(std::all_of(walls.Placements.begin(), walls.Placements.end(), [&](const Placement& p) { return p.Kind != Part::Wall || p.Style == steel; }));
+	CheckClosed(walls, false);
+
+	const Plan glass = Make(StyleNamed(L"유리"), ShapeNamed(L"톱니지붕"), 5, FullCatalog(), Product::IronPlate, noSilica);
+	CHECK(!glass.WindowsReplaced);
+	CHECK(Count(glass, Part::WindowWall) > 0);
+	const auto missing = Shortage(TotalCost(glass, FullCatalog(), 0), noSilica);
+	CHECK(missing.size() == 1 && missing[0].Item == Silica);
+}
+
+TEST_CASE("TC#78 등록된 정의가 규칙을 지킨다")
+{
+	std::set<std::wstring> names;
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		const StyleDefinition& definition = Styles()[style];
+		CHECK(!std::wstring(definition.Name).empty() && names.insert(definition.Name).second);
+		std::set<Part> kinds;
+		for (const StylePart& part : definition.Parts)
+		{
+			CHECK(part.Kind >= Part::Floor && part.Kind < Part::Count);
+			CHECK(kinds.insert(part.Kind).second);
+			CHECK(std::wstring(part.Recipe).find(L"/Recipe_") != std::wstring::npos);
+		}
+		CHECK(style != 0 || kinds.size() == PartCount - static_cast<std::size_t>(Part::Floor));
+	}
+	CHECK(names.size() == 4);
+
+	names.clear();
+	for (const ShapeDefinition& shape : Shapes())
+	{
+		CHECK(!std::wstring(shape.Name).empty() && names.insert(shape.Name).second);
+		for (int width = 2; width <= MaxLines + 1; ++width)
+		{
+			const std::vector<RoofColumn> columns = shape.Columns(width);
+			CHECK(columns.size() == static_cast<std::size_t>(width));
+			for (const RoofColumn& column : columns)
+			{
+				const int rise = std::abs(column.Right - column.Left);
+				CHECK(column.Left >= 0 && column.Right >= 0);
+				CHECK(rise == 0 || rise == 1 || rise == 2 || rise == 4);
+			}
+		}
+	}
+	CHECK(names.size() == 5);
+}
+
+int main(int argc, char** argv)
+{
+	return TestRunner::Main(argc, argv);
+}
