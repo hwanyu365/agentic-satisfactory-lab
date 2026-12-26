@@ -35,6 +35,7 @@ struct FGameParts
 	TStaticArray<TSubclassOf<UFGRecipe>, FactoryArchitect::RecipeCount> Recipes;
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;
+	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Used;
 	TArray<TSubclassOf<UFGItemDescriptor>> Items;
 	FactoryArchitect::Catalog Catalog;
 
@@ -47,6 +48,8 @@ struct FGameParts
 	void Consume(const AFGCharacterPlayer& Player, const std::vector<FactoryArchitect::ItemAmount>& Cost) const;
 	FText NameOf(const FactoryArchitect::Locked& Locked) const;
 	TSubclassOf<UFGItemDescriptor> ProductOf(FactoryArchitect::Product Item) const;
+	FText NameOf(FactoryArchitect::Product Item) const;
+	FText RawNameOf(FactoryArchitect::Product Item) const;
 };
 
 struct FBuiltPart

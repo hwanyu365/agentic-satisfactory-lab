@@ -15,8 +15,15 @@ enum class Product
 {
 	IronPlate,
 	IronRod,
-	Screw
+	Screw,
+	CopperSheet,
+	Wire,
+	Cable,
+	Concrete,
+	Count
 };
+
+constexpr std::size_t ProductCount = static_cast<std::size_t>(Product::Count);
 
 enum class RecipeKind
 {
@@ -24,6 +31,11 @@ enum class RecipeKind
 	IronPlate,
 	IronRod,
 	Screw,
+	CopperIngot,
+	CopperSheet,
+	Wire,
+	Cable,
+	Concrete,
 	Count
 };
 
@@ -180,6 +192,9 @@ constexpr double PoleTop = 7.0;
 constexpr std::int32_t MaxLines = 8;
 
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned);
+
+// 원료를 받는 단계부터 그 품목을 만드는 단계까지.
+std::vector<RecipeKind> StagesOf(Product product);
 
 bool OwnsPart(std::size_t style, Part part);
 

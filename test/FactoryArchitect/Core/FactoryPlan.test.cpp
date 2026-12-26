@@ -22,14 +22,21 @@ constexpr ItemId Plate = 5;
 constexpr ItemId Cement = 6;
 constexpr ItemId Silica = 7;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete};
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
 
 double LineRate(Product product)
 {
-	return product == Product::IronPlate ? 20.0 : product == Product::IronRod ? 15.0 : 40.0;
+	switch (product)
+	{
+	case Product::IronPlate: return 20.0;
+	case Product::Screw: return 40.0;
+	case Product::CopperSheet: return 10.0;
+	case Product::Wire: return 30.0;
+	default: return 15.0;
+	}
 }
 
 Catalog FullCatalog()
@@ -56,6 +63,11 @@ Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
 	catalog.Recipes[Index(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
 	catalog.Recipes[Index(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
+	catalog.Recipes[Index(RecipeKind::CopperIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::CopperSheet)] = ProductionRecipe{6.0, 2.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::Wire)] = ProductionRecipe{4.0, 1.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::Cable)] = ProductionRecipe{2.0, 2.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.BeltPerMinute = 60.0;
@@ -221,6 +233,44 @@ TEST_CASE("TC#23 품목별 한 줄의 생산량과 철광석")
 	const Plan expensive = Make(Product::IronPlate, 1.0, doubled);
 	CHECK(Near(expensive.MaxPerMinute, 10.0));
 	CHECK(Near(expensive.OrePerMinute, 30.0));
+}
+
+TEST_CASE("TC#98 구리와 콘크리트 품목 한 줄의 생산량과 원료")
+{
+	const std::tuple<Product, double, double, double> expected[] = {{Product::CopperSheet, 10.0, 20.0, 8.0}, {Product::Wire, 30.0, 15.0, 8.0}, {Product::Cable, 15.0, 15.0, 12.0}, {Product::Concrete, 15.0, 45.0, 4.0}};
+	for (const auto& [product, made, raw, megawatts] : expected)
+	{
+		const Plan plan = Make(product, 1.0);
+		CHECK(plan.Lines == 1);
+		CHECK(Near(plan.MaxPerMinute, made));
+		CHECK(Near(plan.OrePerMinute, raw));
+		CHECK(Near(plan.MaxMegawatts, megawatts));
+	}
+}
+
+TEST_CASE("TC#99 콘크리트는 제련기 없이 제작기만 놓는다")
+{
+	for (int lines = 1; lines <= MaxLines; ++lines)
+	{
+		const Plan plan = Make(Product::Concrete, 15.0 * lines);
+		CHECK(Count(plan, Part::Smelter) == 0);
+		CHECK(Count(plan, Part::Constructor) == lines);
+		CHECK(plan.DepthTiles == 4);
+	}
+}
+
+TEST_CASE("TC#100 줄에 드는 것만 해제하면 된다")
+{
+	CHECK(std::holds_alternative<Plan>(MakePlan({Product::Concrete, 15.0, true}, Without({Part::Smelter}), Plenty())));
+	for (const RecipeKind recipe : {RecipeKind::CopperIngot, RecipeKind::Wire, RecipeKind::Cable})
+	{
+		Catalog catalog = FullCatalog();
+		catalog.Recipes[Index(recipe)].reset();
+		const PlanResult result = MakePlan({Product::Cable, 15.0, true}, catalog, Plenty());
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){recipe});
+	}
+	const PlanResult noSmelter = MakePlan({Product::Cable, 15.0, true}, Without({Part::Smelter}), Plenty());
+	CHECK(std::holds_alternative<Locked>(noSmelter) && std::get<Locked>(noSmelter).Missing == decltype(Locked::Missing){Part::Smelter});
 }
 
 TEST_CASE("TC#24 요청량을 채우는 최소 줄 수")

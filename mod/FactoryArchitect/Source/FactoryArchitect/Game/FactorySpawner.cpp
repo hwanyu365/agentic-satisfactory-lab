@@ -64,6 +64,11 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::IronPlate, TEXT("Constructor/"), TEXT("Recipe_IronPlate")},
 	{RecipeKind::IronRod, TEXT("Constructor/"), TEXT("Recipe_IronRod")},
 	{RecipeKind::Screw, TEXT("Constructor/"), TEXT("Recipe_Screw")},
+	{RecipeKind::CopperIngot, TEXT("Smelter/"), TEXT("Recipe_IngotCopper")},
+	{RecipeKind::CopperSheet, TEXT("Constructor/"), TEXT("Recipe_CopperSheet")},
+	{RecipeKind::Wire, TEXT("Constructor/"), TEXT("Recipe_Wire")},
+	{RecipeKind::Cable, TEXT("Constructor/"), TEXT("Recipe_Cable")},
+	{RecipeKind::Concrete, TEXT("Constructor/"), TEXT("Recipe_Concrete")},
 };
 static_assert(UE_ARRAY_COUNT(RecipeSources) == RecipeCount);
 
@@ -427,6 +432,7 @@ bool FGameParts::Load(UWorld& World)
 			continue;
 		}
 		Made[Index] = Out[0].ItemClass;
+		Used[Index] = In[0].ItemClass;
 		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), static_cast<double>(In[0].Amount), static_cast<double>(Out[0].Amount)};
 	}
 	if (!bLoaded)
@@ -520,9 +526,12 @@ void FGameParts::Consume(const AFGCharacterPlayer& Player, const std::vector<Ite
 
 TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
 {
-	const RecipeKind Recipe = Item == Product::IronPlate ? RecipeKind::IronPlate : Item == Product::IronRod ? RecipeKind::IronRod : RecipeKind::Screw;
-	return Made[static_cast<std::size_t>(Recipe)];
+	return Made[static_cast<std::size_t>(StagesOf(Item).back())];
 }
+
+FText FGameParts::NameOf(Product Item) const { return UFGItemDescriptor::GetItemName(ProductOf(Item)); }
+
+FText FGameParts::RawNameOf(Product Item) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(StagesOf(Item).front())]); }
 
 FText FGameParts::NameOf(const Locked& Locked) const
 {
