@@ -44,6 +44,21 @@ constexpr double TrunkX = 29.0;
 constexpr double TrunkY = 7.0;
 constexpr std::int32_t FirstRampTile = 1;
 constexpr std::int32_t OpenRampTiles = 2;
+// 석탄과 물의 입구가 건물 앞을 보게 돌린 석탄 발전기. 앞의 셋은 기준점에서 잰 거리다.
+constexpr double GeneratorX = 21.0;
+constexpr double GeneratorIn = 11.0;
+constexpr double GeneratorWaterIn = 11.42;
+constexpr double GeneratorPortSide = 2.0;
+constexpr double GeneratorWaterZ = 1.75;
+constexpr double GeneratorPowerX = 13.12;
+constexpr double GeneratorPowerY = -2.67;
+constexpr double GeneratorPowerZ = 9.38;
+constexpr double GeneratorPoleX = 37.0;
+constexpr double ChimneyTop = 32.0;
+constexpr std::int32_t ChimneyTileX = 1;
+// 석탄 벨트 위를 지나는 높이다.
+constexpr double WaterZ = 3.0;
+constexpr std::int32_t PowerDepthTiles = 5;
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
@@ -64,17 +79,24 @@ Part MachineOf(RecipeKind recipe)
 	case RecipeKind::VersatileFramework:
 	case RecipeKind::AutomatedWiring: return Part::Assembler;
 	case RecipeKind::SteelIngot: return Part::Foundry;
+	case RecipeKind::CoalPower: return Part::CoalGenerator;
 	default: return Part::Constructor;
 	}
 }
 
+bool MakesPower(const Production& production) { return production.Lanes.front().front() == RecipeKind::CoalPower; }
+
 bool TakesTwoInputs(const Production& production) { return TakesTwoInputs(production.Lanes.front().front()); }
 
-std::int32_t TilesPerLine(const Production& production) { return TakesTwoInputs(production) ? 2 : static_cast<std::int32_t>(production.Lanes.size()); }
+std::int32_t TilesPerLine(const Production& production) { return TakesTwoInputs(production) || MakesPower(production) ? 2 : static_cast<std::int32_t>(production.Lanes.size()); }
 
 std::int32_t DepthTilesOf(const Production& production)
 {
 	constexpr std::int32_t Depths[] = {4, 5, 7};
+	if (MakesPower(production))
+	{
+		return PowerDepthTiles;
+	}
 	return !production.Assemblies.empty() ? AssemblyDepthTiles[production.Assemblies.size() - 1] : Depths[production.Lanes.front().size() - 1];
 }
 
@@ -108,6 +130,12 @@ LineRates LaneRates(const std::vector<RecipeKind>& stages, const Catalog& catalo
 
 LineRates RatesOf(const Production& production, const Catalog& catalog)
 {
+	if (MakesPower(production))
+	{
+		const ProductionRecipe& recipe = *catalog.Recipes[Index(RecipeKind::CoalPower)];
+		const double cycles = 60.0 / recipe.DurationSeconds;
+		return {recipe.OutputPerCycle, cycles * recipe.InputPerCycle, cycles * recipe.SecondInputPerCycle};
+	}
 	LineRates made = LaneRates(production.Lanes.front(), catalog);
 	for (std::size_t assembly = 0; assembly < production.Assemblies.size(); ++assembly)
 	{
@@ -128,6 +156,7 @@ double MegawattsOf(Part machine, const Catalog& catalog)
 	case Part::Smelter: return catalog.SmelterMegawatts;
 	case Part::Constructor: return catalog.ConstructorMegawatts;
 	case Part::Foundry: return catalog.FoundryMegawatts;
+	case Part::CoalGenerator: return 0.0;
 	default: return catalog.AssemblerMegawatts;
 	}
 }
@@ -173,6 +202,35 @@ public:
 	{
 	}
 
+	void AddPowerPlant(double coalPerLine)
+	{
+		std::vector<std::vector<std::size_t>> generators;
+		for (std::int32_t line = 0; line < mPlan.Lines; ++line)
+		{
+			const double y = (line * 2 + 1) * TileMeters;
+			generators.push_back({Place(Part::CoalGenerator, {GeneratorX, y, 0.0}, Direction::Back, RecipeKind::CoalPower)});
+			mPlan.Openings.push_back({ChimneyTileX, line * 2});
+		}
+		AddCoal(generators, LinesPerBelt(Part::Splitter, coalPerLine));
+		AddWater(generators);
+		std::optional<std::size_t> previous;
+		for (const std::vector<std::size_t>& generator : generators)
+		{
+			const std::size_t pole = Place(Part::PowerPole, {GeneratorPoleX, mPlan.Placements[generator.front()].Position.Y, 0.0});
+			Wire(Top(pole), At(generator.front(), GeneratorPowerX, GeneratorPowerY, GeneratorPowerZ));
+			if (previous)
+			{
+				Wire(Top(*previous), Top(pole));
+			}
+			else
+			{
+				mPlan.LightPoles.push_back(pole);
+			}
+			previous = pole;
+		}
+		mPlan.ExternalPowerPole = *previous;
+	}
+
 	void AddEquipment(double orePerLine, double productPerLine)
 	{
 		for (std::int32_t storey = 0; storey < mPlan.Storeys; ++storey)
@@ -213,6 +271,7 @@ public:
 		mWindow = withWindows && Use(Part::WindowWall) ? Part::WindowWall : Part::Wall;
 		mPlan.HasWalls = true;
 		AddWalls();
+		AddPipeHoles();
 		if (!UseRoof())
 		{
 			return;
@@ -275,6 +334,57 @@ private:
 			AddOutlets(machines, LinesPerBelt(Part::Merger, productPerLine));
 		}
 		AddPower(machines);
+	}
+
+	void AddCoal(const std::vector<std::vector<std::size_t>>& generators, std::size_t groupSize)
+	{
+		const auto in = [this](std::size_t generator) { return At(generator, -GeneratorIn, GeneratorPortSide, BeltZ); };
+		std::size_t previous = 0;
+		for (std::size_t line = 0; line < generators.size(); ++line)
+		{
+			const std::size_t generator = generators[line].front();
+			const double y = mPlan.Placements[generator].Position.Y + GeneratorPortSide;
+			if (generators.size() == 1)
+			{
+				BringIn(y, in(generator));
+				return;
+			}
+			const bool isFirst = line % groupSize == 0;
+			const std::size_t splitter = Place(Part::Splitter, {SplitterX, y, BeltZ}, isFirst ? Direction::Back : Direction::Right);
+			if (isFirst)
+			{
+				BringIn(y, At(splitter, -JunctionPort, 0.0, 0.0));
+			}
+			else
+			{
+				Belt(At(previous, 0.0, JunctionPort, 0.0), At(splitter, 0.0, -JunctionPort, 0.0));
+			}
+			Belt(At(splitter, JunctionPort, 0.0, 0.0), in(generator));
+			previous = splitter;
+		}
+	}
+
+	void AddWater(const std::vector<std::vector<std::size_t>>& generators)
+	{
+		const auto in = [this](std::size_t generator) { return At(generator, -GeneratorWaterIn, -GeneratorPortSide, GeneratorWaterZ); };
+		std::size_t previous = 0;
+		for (std::size_t line = 0; line < generators.size(); ++line)
+		{
+			const std::size_t generator = generators[line].front();
+			const double y = mPlan.Placements[generator].Position.Y - GeneratorPortSide;
+			const Endpoint outside{std::nullopt, {-BeltOverhang, y, WaterZ}};
+			if (generators.size() == 1)
+			{
+				Pipe(outside, in(generator));
+				return;
+			}
+			// 갈라지는 쪽을 본다. 첫 분기는 옆 발전기로, 나머지는 제 발전기로 가른다.
+			const bool isFirst = line == 0;
+			const std::size_t junction = Place(Part::PipeJunction, {SplitterX, y, WaterZ}, isFirst ? Direction::Right : Direction::Back);
+			Pipe(isFirst ? outside : At(previous, 0.0, JunctionPort, 0.0), isFirst ? At(junction, -JunctionPort, 0.0, 0.0) : At(junction, 0.0, -JunctionPort, 0.0));
+			Pipe(At(junction, JunctionPort, 0.0, 0.0), in(generator));
+			previous = junction;
+		}
 	}
 
 	void AddTrunk()
@@ -402,6 +512,7 @@ private:
 	}
 
 	void Belt(const Endpoint& from, const Endpoint& to) { mPlan.Connections.push_back({Part::Belt, from, to}); }
+	void Pipe(const Endpoint& from, const Endpoint& to) { mPlan.Connections.push_back({Part::Pipe, from, to}); }
 	void Wire(const Endpoint& from, const Endpoint& to) { mPlan.Connections.push_back({Part::PowerLine, from, to}); }
 
 	std::size_t LinesPerBelt(Part junction, double perLine) const
@@ -658,6 +769,17 @@ private:
 		}
 	}
 
+	void AddPipeHoles()
+	{
+		for (const Connection& pipe : mPlan.Connections)
+		{
+			if (pipe.Kind == Part::Pipe && !pipe.From.Placement && Use(Part::PipeWallHole))
+			{
+				PlaceShell(Part::PipeWallHole, {0.0, pipe.From.Position.Y, pipe.From.Position.Z});
+			}
+		}
+	}
+
 	void EndWall(Part kind, const Vector& position, Direction facing, std::optional<Part> hole)
 	{
 		if (!hole)
@@ -751,9 +873,18 @@ private:
 			const double middle = mEaves + (column.Left + column.Right) / 2.0;
 			for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
 			{
+				if (IsOpen(x, static_cast<std::int32_t>(y)))
+				{
+					continue;
+				}
 				PlaceShell(kind, {CenterY(x), CenterY(static_cast<std::int32_t>(y)), middle}, RiseOf(column) >= 0 ? Direction::Right : Direction::Left);
 			}
 		}
+	}
+
+	bool IsOpen(std::int32_t x, std::int32_t y) const
+	{
+		return std::any_of(mPlan.Openings.begin(), mPlan.Openings.end(), [&](const RoofOpening& opening) { return opening.X == x && opening.Y == y; });
 	}
 
 	void AddRaisedSides()
@@ -803,7 +934,7 @@ private:
 	void AddCrown(const Crown& crown, bool hasParapet)
 	{
 		// 부지 밖은 난간도 없는 바닥이다.
-		const auto rowOf = [&](std::int32_t x, std::int32_t y) { return x < 0 || y < 0 || x >= mPlan.DepthTiles || y >= mPlan.WidthTiles ? -1 : crown.Rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)]; };
+		const auto rowOf = [&](std::int32_t x, std::int32_t y) { return x < 0 || y < 0 || x >= mPlan.DepthTiles || y >= mPlan.WidthTiles ? -1 : IsOpen(x, y) ? 0 : crown.Rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)]; };
 		const auto addEdge = [&](int before, int after, const Vector& base, Direction towardAfter, Direction towardBefore) {
 			if (before == after)
 			{
@@ -903,6 +1034,7 @@ Production ProductionOf(Product product)
 	case Product::SmartPlating: return {{std::vector<RecipeKind>{RecipeKind::SmartPlating}}, {}};
 	case Product::VersatileFramework: return {{std::vector<RecipeKind>{RecipeKind::VersatileFramework}}, {}};
 	case Product::AutomatedWiring: return {{std::vector<RecipeKind>{RecipeKind::AutomatedWiring}}, {}};
+	case Product::CoalPower: return {{std::vector<RecipeKind>{RecipeKind::CoalPower}}, {}};
 	default: return {{std::vector<RecipeKind>{RecipeKind::Concrete}}, {}};
 	}
 }
@@ -926,6 +1058,12 @@ bool TakesTwoInputs(RecipeKind recipe)
 	default: return false;
 	}
 }
+
+bool MakesPower(Product product) { return MakesPower(ProductionOf(product)); }
+
+std::int32_t MaxStoreysOf(Product product) { return MakesPower(product) ? 1 : MaxStoreys; }
+
+std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor) { return static_cast<std::int32_t>(std::ceil(waterPerMinute / perExtractor - 1e-9)); }
 
 std::int32_t MinutesToMake(std::int32_t amount, double perMinute) { return static_cast<std::int32_t>(std::ceil(amount / perMinute - 1e-9)); }
 
@@ -966,16 +1104,20 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 		recipes.insert(recipes.end(), lane.begin(), lane.end());
 	}
 	recipes.insert(recipes.end(), production.Assemblies.begin(), production.Assemblies.end());
-	const std::int32_t storeys = request.WithBuilding ? std::clamp(request.Storeys, 1, MaxStoreys) : 1;
+	const std::int32_t storeys = request.WithBuilding ? std::clamp(request.Storeys, 1, MaxStoreysOf(request.Item)) : 1;
 	const auto needs = [&](Part part) {
 		if (part == Part::Lift || part == Part::Floor)
 		{
 			return storeys > 1;
 		}
-		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry;
+		if (part == Part::Pipe)
+		{
+			return MakesPower(request.Item);
+		}
+		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::CoalGenerator;
 		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || TakesTwoInputs(production);
 	};
-	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Merger, Part::Belt, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::CoalGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{
 		if (!catalog.Unlocked[Index(part)] && needs(part))
 		{
@@ -998,6 +1140,13 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 		return TooLarge{rates.Product * most * storeys};
 	}
 	const double lines = linesPerStorey * storeys;
+	for (const Part part : {Part::PipeJunction, Part::Splitter})
+	{
+		if (MakesPower(request.Item) && lines > 1.0 && !catalog.Unlocked[Index(part)])
+		{
+			return Locked{part};
+		}
+	}
 
 	Plan plan;
 	plan.Lines = static_cast<std::int32_t>(lines);
@@ -1015,7 +1164,14 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	plan.DepthTiles = DepthTilesOf(production) + (isStacked ? 2 : 0);
 
 	Builder builder(plan, catalog, production, request);
-	builder.AddEquipment(rates.Ore, rates.Product);
+	if (MakesPower(request.Item))
+	{
+		builder.AddPowerPlant(rates.Ore);
+	}
+	else
+	{
+		builder.AddEquipment(rates.Ore, rates.Product);
+	}
 	if (!request.WithBuilding)
 	{
 		return plan;
@@ -1051,8 +1207,9 @@ OutsideBelts OutsideBeltsOf(const Plan& plan)
 			belts.Ore += connection.From.Placement ? 0 : 1;
 			belts.Product += connection.To.Placement ? 0 : 1;
 		}
+		belts.Water += connection.Kind == Part::Pipe && !connection.From.Placement ? 1 : 0;
 	}
-	if (plan.SecondOrePerMinute > 0.0)
+	if (plan.SecondOrePerMinute > 0.0 && belts.Water == 0)
 	{
 		belts.SecondOre = belts.Ore / 2;
 		belts.Ore -= belts.SecondOre;
@@ -1070,7 +1227,8 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 	}
 	for (const Connection& connection : plan.Connections)
 	{
-		const std::int32_t units = connection.Kind == Part::Belt ? RoundedUnits(Length(connection), catalog.BeltMetersPerCost) : RoundedUnits(Length(connection), catalog.PowerLineMetersPerCost);
+		const double meters = Length(connection);
+		const std::int32_t units = connection.Kind == Part::Belt ? RoundedUnits(meters, catalog.BeltMetersPerCost) : connection.Kind == Part::Pipe ? RoundedUnits(meters, catalog.PipeMetersPerCost) : RoundedUnits(meters, catalog.PowerLineMetersPerCost);
 		AddCost(total, catalog.Cost[Index(connection.Kind)], units);
 	}
 	for (const RailTrack& track : plan.Tracks)
@@ -1110,7 +1268,7 @@ std::optional<double> LineRateOf(Product product, const Catalog& catalog)
 double LimitedRate(const Request& request, const Catalog& catalog)
 {
 	const std::optional<double> line = LineRateOf(request.Item, catalog);
-	const std::int32_t storeys = request.WithBuilding ? request.Storeys : 1;
+	const std::int32_t storeys = request.WithBuilding ? std::min(request.Storeys, MaxStoreysOf(request.Item)) : 1;
 	return line ? std::min(request.PerMinute, *line * MaxLinesOf(request.Item) * storeys) : request.PerMinute;
 }
 
@@ -1127,6 +1285,7 @@ double OccupiedHeightMeters(const Plan& plan)
 		case Part::Foundry:
 		case Part::Constructor: height = std::max(height, 9.0); break;
 		case Part::Assembler: height = std::max(height, 11.0); break;
+		case Part::CoalGenerator: height = std::max(height, ChimneyTop); break;
 		default: break;
 		}
 	}

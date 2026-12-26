@@ -114,6 +114,8 @@ FString Duration(int32 Minutes)
 	return Hours == 0 ? FString::Printf(TEXT("%d분"), Rest) : Rest == 0 ? FString::Printf(TEXT("%d시간"), Hours) : FString::Printf(TEXT("%d시간 %d분"), Hours, Rest);
 }
 
+FString AmountText(Product Item, double PerMinute) { return MakesPower(Item) ? Tidy(PerMinute) + TEXT(" MW") : FString::Printf(TEXT("분당 %s개"), *Tidy(PerMinute)); }
+
 FString InletOrder(const FString& First, const FString& Second, int32 Storeys)
 {
 	return Storeys > 1 ? FString::Printf(TEXT("앞에서 볼 때 왼쪽부터 %s %d개, %s %d개씩 번갈아 이어 주세요."), *First, Storeys, *Second, Storeys) : FString::Printf(TEXT("앞에서 볼 때 왼쪽부터 %s, %s 순서로 번갈아 이어 주세요."), *First, *Second);
@@ -308,8 +310,16 @@ bool AArchitectActor::Prepare()
 			Keep(Item);
 			Keep(UFGItemDescriptor::GetSmallIcon(Item));
 		}
+		for (const TSubclassOf<UFGItemDescriptor>& Item : Game.Used)
+		{
+			Keep(Item);
+		}
 		for (const TSubclassOf<UFGItemDescriptor>& Item : Game.Made)
 		{
+			if (!Item)
+			{
+				continue;
+			}
 			Keep(Item);
 			Keep(UFGItemDescriptor::GetSmallIcon(Item));
 		}
@@ -895,6 +905,11 @@ void AArchitectActor::BuildHere()
 	}
 	Game.Consume(*Character, Cost);
 	const OutsideBelts Belts = OutsideBeltsOf(Chosen);
+	if (MakesPower(Request.Item))
+	{
+		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request.Item).ToString(), *Tidy(Chosen.OrePerMinute), *Game.SecondRawNameOf(Request.Item).ToString(), *Tidy(Chosen.SecondOrePerMinute)));
+		return;
+	}
 	const FString ProductBelts = Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString();
 	if (Belts.SecondOre > 0)
 	{
@@ -938,7 +953,7 @@ void AArchitectActor::SetProduct(Product Item)
 	RefreshMenu();
 }
 
-int32 AArchitectActor::StoreysToBuild() const { return Request.WithBuilding ? Request.Storeys : 1; }
+int32 AArchitectActor::StoreysToBuild() const { return Request.WithBuilding ? FMath::Min(Request.Storeys, MaxStoreysOf(Request.Item)) : 1; }
 
 void AArchitectActor::LimitRate() { Request.PerMinute = LimitedRate(Request, Game.Catalog); }
 
@@ -957,13 +972,13 @@ FString AArchitectActor::WhyBlocked() const
 {
 	if (const TooLarge* Limit = std::get_if<TooLarge>(&Result))
 	{
-		return FString::Printf(TEXT("너무 큽니다. 분당 %s개까지 지을 수 있습니다."), *Tidy(Limit->MaxPerMinute));
+		return FString::Printf(TEXT("너무 큽니다. %s까지 지을 수 있습니다."), *AmountText(Request.Item, Limit->MaxPerMinute));
 	}
 	if (const Locked* Missing = std::get_if<Locked>(&Result))
 	{
 		return FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.NameOf(*Missing).ToString());
 	}
-	return std::holds_alternative<InvalidRate>(Result) ? FString(TEXT("올바른 생산량을 넣어 주세요.")) : FString();
+	return std::holds_alternative<InvalidRate>(Result) ? FString(MakesPower(Request.Item) ? TEXT("올바른 발전량을 넣어 주세요.") : TEXT("올바른 생산량을 넣어 주세요.")) : FString();
 }
 
 FMenuState AArchitectActor::MenuState() const
@@ -977,7 +992,7 @@ FMenuState AArchitectActor::MenuState() const
 		One.PerMinute = SmallestRate;
 		One.Storeys = 1;
 		const TSubclassOf<UFGItemDescriptor> Descriptor = Game.ProductOf(Item);
-		State.Products.Add({Game.NameOf(Item), UFGItemDescriptor::GetSmallIcon(Descriptor), std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))});
+		State.Products.Add({Game.NameOf(Item), Descriptor ? UFGItemDescriptor::GetSmallIcon(Descriptor) : nullptr, std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))});
 	}
 	State.Product = static_cast<int32>(Request.Item);
 	State.Raw = Game.RawNameOf(Request.Item);
@@ -987,10 +1002,12 @@ FMenuState AArchitectActor::MenuState() const
 	State.MaxLines = MaxLinesOf(Request.Item);
 	State.bWithBuilding = Request.WithBuilding;
 	State.Storeys = StoreysToBuild();
+	State.MaxStoreys = MaxStoreysOf(Request.Item);
+	State.bPower = MakesPower(Request.Item);
 	State.StoreyMeters = StoreyMetersOf(Request.Item);
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
-	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && Kind != Part::WideBeltWall)); };
+	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || State.bPower))); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
@@ -1034,7 +1051,13 @@ FMenuState AArchitectActor::MenuState() const
 		State.Materials.Add({UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Cost.Item)]), IconOf(Cost.Item), Cost.Amount, AmountIn(Have, Cost.Item)});
 	}
 	const auto Note = [&](const FString& Text) { State.Notes.Add(FText::FromString(Text)); };
-	if (Chosen->SecondOrePerMinute > 0.0)
+	if (State.bPower)
+	{
+		State.Generators = Chosen->Lines;
+		State.Extractors = ExtractorsFor(Chosen->SecondOrePerMinute, Game.ExtractorPerMinute);
+		Note(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."));
+	}
+	else if (Chosen->SecondOrePerMinute > 0.0)
 	{
 		Note(InletOrder(State.Raw.ToString(), State.SecondRaw.ToString(), Chosen->Storeys));
 	}
@@ -1094,7 +1117,7 @@ FHudState AArchitectActor::HudState() const
 	{
 		return State;
 	}
-	State.Title = FText::FromString(FString::Printf(TEXT("%s 분당 %s개"), *Game.NameOf(Request.Item).ToString(), *Tidy(Request.PerMinute)));
+	State.Title = FText::FromString(FString::Printf(TEXT("%s %s"), *Game.NameOf(Request.Item).ToString(), *AmountText(Request.Item, Request.PerMinute)));
 	State.bLocked = bLocked;
 	if (!bAiming)
 	{

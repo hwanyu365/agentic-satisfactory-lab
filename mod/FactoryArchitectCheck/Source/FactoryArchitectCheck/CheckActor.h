@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "CheckActor.generated.h"
 
+class UFGPipeConnectionComponent;
 class AFGBuildableStorage;
 class ACameraActor;
 
@@ -38,6 +39,9 @@ private:
 		TArray<ArchitectGame::FBuiltPart> Built;
 		TArray<FInlet> Inlets;
 		TArray<TWeakObjectPtr<AFGBuildableStorage>> Outlets;
+		TWeakObjectPtr<UFGPipeConnectionComponent> Inlet;
+		double WaterUsed = 0.0;
+		int32 IdleSamples = 0;
 		int32 MadeBefore = 0;
 	};
 
@@ -68,6 +72,10 @@ private:
 	void MeasureRates();
 	void StartRoads();
 	void StartRails();
+	void StartPower();
+	void MeasurePower(const FFactory& Factory);
+	void DescribeFlow(const FFactory& Factory);
+	void PourWater(FFactory& Factory, double DeltaSeconds);
 	void BuildRail(FRoad& Road);
 	void CheckJoined(const FRoad& Before, const FRoad& After);
 	void MeasureRail(const FRoad& Road);

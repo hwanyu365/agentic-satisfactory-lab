@@ -275,6 +275,25 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_elevator"), Menu(Elevator), Full);
 	Save(TEXT("menu_elevator_720"), Menu(Elevator), FIntPoint(1280, 720));
 
+	FMenuState Power = Assembled;
+	Power.bPower = true;
+	Power.Product = 20;
+	Power.Raw = FText::FromString(TEXT("석탄"));
+	Power.SecondRaw = FText::FromString(TEXT("물"));
+	Power.PerLine = 75;
+	Power.PerMinute = Power.MaxPerMinute = 300;
+	Power.Lines = Power.Generators = 4;
+	Power.MaxStoreys = 1;
+	Power.OrePerMinute = 60;
+	Power.SecondOrePerMinute = 180;
+	Power.Extractors = 2;
+	Power.Belts = {1, 0, 0, 1};
+	Power.WidthTiles = 9;
+	Power.DepthTiles = 5;
+	Power.Notes = {FText::FromString(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."))};
+	Save(TEXT("menu_power"), Menu(Power), Full);
+	Save(TEXT("menu_power_720"), Menu(Power), FIntPoint(1280, 720));
+
 	FMenuState Steel = Assembled;
 	Steel.Product = 13;
 	Steel.SecondRaw = FText::FromString(TEXT("석탄"));
