@@ -360,7 +360,8 @@ TEST_CASE("TC#117 여러 층 건물의 바닥과 벽과 지붕에 틈과 겹침�
 TEST_CASE("TC#74 형태마다 정해진 높이")
 {
 	const std::map<std::wstring, std::array<double, 3>> expected = {
-		{L"박공", {14, 16, 20}}, {L"외지붕", {14, 17, 20}}, {L"톱니지붕", {16, 16, 16}}, {L"솟을지붕", {13, 18, 20}}, {L"평지붕", {13, 13, 13}}};
+		{L"박공", {14, 16, 20}}, {L"외지붕", {14, 17, 20}}, {L"톱니지붕", {16, 16, 16}}, {L"솟을지붕", {13, 18, 20}}, {L"평지붕", {13, 13, 13}},
+		{L"나비지붕", {13, 14, 16}}, {L"둥근지붕", {16, 18, 19}}, {L"층진 지붕", {13, 21, 21}}};
 	for (const auto& [name, heights] : expected)
 	{
 		const std::size_t shape = ShapeNamed(name.c_str());
@@ -501,7 +502,41 @@ TEST_CASE("TC#78 등록된 정의가 규칙을 지킨다")
 			}
 		}
 	}
-	CHECK(names.size() == 5);
+	CHECK(names.size() == 8);
+}
+
+TEST_CASE("TC#133 외지붕과 톱니지붕이 아닌 형태는 좌우가 같다")
+{
+	for (const wchar_t* name : {L"박공", L"솟을지붕", L"평지붕", L"나비지붕", L"둥근지붕", L"층진 지붕"})
+	{
+		const std::size_t shape = ShapeNamed(name);
+		if (shape >= Shapes().size())
+		{
+			continue;
+		}
+		const bool isButterfly = std::wstring(name) == L"나비지붕";
+		const bool isTerraced = std::wstring(name) == L"층진 지붕";
+		for (int width = 2; width <= MaxLanes + 2; ++width)
+		{
+			const std::vector<RoofColumn> columns = Shapes()[shape].Columns(width);
+			for (std::size_t tile = 0; tile < columns.size(); ++tile)
+			{
+				const RoofColumn& mirrored = columns[columns.size() - 1 - tile];
+				CHECK(columns[tile].Left == mirrored.Right && columns[tile].Right == mirrored.Left);
+				if (tile * 2 + 1 < columns.size())
+				{
+					CHECK(isButterfly ? columns[tile].Left > columns[tile].Right : columns[tile].Left <= columns[tile].Right);
+				}
+				if (isTerraced && tile > 0)
+				{
+					const int step = std::abs(columns[tile].Left - columns[tile - 1].Right);
+					CHECK(step == 0 || step == 4);
+				}
+			}
+			const RoofColumn& middle = columns[columns.size() / 2];
+			CHECK(isButterfly ? middle.Left == 0 : columns.front().Left == 0);
+		}
+	}
 }
 
 int main(int argc, char** argv)

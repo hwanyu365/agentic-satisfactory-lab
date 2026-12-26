@@ -271,6 +271,15 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_decor"), Menu(Tall), Full);
 	Save(TEXT("menu_decor_720"), Menu(Tall), FIntPoint(1280, 720));
 
+	FMenuState Shaped = Sample;
+	Shaped.WidthTiles = 7;
+	for (std::size_t Shape = 5; Shape < 8; ++Shape)
+	{
+		Shaped.Shape = Shape;
+		Shaped.Style = Shape % 4;
+		Save(*FString::Printf(TEXT("menu_shape_%d_720"), static_cast<int32>(Shape)), Menu(Shaped), FIntPoint(1280, 720));
+	}
+
 	FMenuState Free = Sample;
 	Free.bFree = true;
 	Free.bWithBuilding = false;

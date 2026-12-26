@@ -567,7 +567,13 @@ TEST_CASE("TC#134 조명 전선은 지붕 아래로만 지나간다")
 				const Plan plan = Make(request);
 				check(bare, plan);
 				CheckLightWires(plan);
-				CHECK(name == L"솟을지붕" || added(bare, plan) == 0);
+				int steps = 0;
+				const std::vector<RoofColumn> columns = Shapes()[shape].Columns(plan.WidthTiles);
+				for (std::size_t edge = 1; edge < columns.size(); ++edge)
+				{
+					steps += columns[edge - 1].Right != columns[edge].Left ? 1 : 0;
+				}
+				CHECK(added(bare, plan) <= (name == L"솟을지붕" || name == L"층진 지붕" ? steps : 0));
 			}
 		}
 	}

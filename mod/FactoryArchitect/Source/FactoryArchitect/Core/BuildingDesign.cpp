@@ -1,6 +1,7 @@
 #include "BuildingDesign.h"
 
 #include <algorithm>
+#include <array>
 
 namespace FactoryArchitect
 {
@@ -57,6 +58,45 @@ std::vector<RoofColumn> Monitor(int widthTiles)
 }
 
 std::vector<RoofColumn> Flat(int widthTiles) { return std::vector<RoofColumn>(static_cast<std::size_t>(widthTiles)); }
+
+std::vector<RoofColumn> Butterfly(int widthTiles)
+{
+	const int half = widthTiles / 2;
+	std::vector<RoofColumn> columns;
+	for (int tile = 0; tile < widthTiles; ++tile)
+	{
+		const auto height = [&](int line) { return std::max(0, half - std::min(line, widthTiles - line)); };
+		columns.push_back({height(tile), height(tile + 1)});
+	}
+	return columns;
+}
+
+std::vector<RoofColumn> Barrel(int widthTiles)
+{
+	constexpr std::array<int, 4> Heights = {0, 4, 6, 7};
+	std::vector<RoofColumn> columns;
+	for (int tile = 0; tile < widthTiles; ++tile)
+	{
+		const auto height = [&](int line) { return Heights[static_cast<std::size_t>(std::min({line, widthTiles - line, 3}))]; };
+		columns.push_back({height(tile), height(tile + 1)});
+	}
+	return columns;
+}
+
+std::vector<RoofColumn> Terraced(int widthTiles)
+{
+	constexpr int Steps = 3;
+	constexpr int Rise = 4;
+	const int half = (widthTiles + 1) / 2;
+	std::vector<RoofColumn> columns;
+	for (int tile = 0; tile < widthTiles; ++tile)
+	{
+		const int inward = std::min(tile, widthTiles - 1 - tile);
+		const int height = (half > Steps ? inward * Steps / half : inward) * Rise;
+		columns.push_back({height, height});
+	}
+	return columns;
+}
 
 #define WALLS L"Recipes/Buildings/Walls/"
 #define BUILDINGS L"Recipes/Buildings/"
@@ -167,6 +207,9 @@ const std::vector<ShapeDefinition>& Shapes()
 		{L"톱니지붕", &Sawtooth},
 		{L"솟을지붕", &Monitor},
 		{L"평지붕", &Flat, true},
+		{L"나비지붕", &Butterfly},
+		{L"둥근지붕", &Barrel},
+		{L"층진 지붕", &Terraced, true},
 	};
 	return shapes;
 }
