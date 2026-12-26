@@ -8,10 +8,12 @@
 #include "Buildables/FGBuildableFoundation.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildableRailroadTrack.h"
 #include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "FGBuildableSubsystem.h"
 #include "FGCentralStorageSubsystem.h"
 #include "FGCharacterPlayer.h"
@@ -22,6 +24,7 @@
 #include "FGLightweightBuildableSubsystem.h"
 #include "FGPlayerState.h"
 #include "FGPowerConnectionComponent.h"
+#include "FGRailroadTrackConnectionComponent.h"
 #include "FGRecipeManager.h"
 #include "Misc/Paths.h"
 #include "Resources/FGBuildingDescriptor.h"
@@ -37,6 +40,8 @@ namespace
 constexpr double Meter = 100.0;
 constexpr double FloorHalfHeight = 50.0;
 constexpr double PortTolerance = 5.0;
+constexpr double RailTolerance = 10.0;
+constexpr double RailSpacing = 800.0;
 
 struct FPartSource
 {
@@ -328,6 +333,44 @@ public:
 		return Line;
 	}
 
+	AFGBuildableRailroadTrack* Track(const RailTrack& Plan, TArray<FBuiltPart>& Into)
+	{
+		const FPart& What = Game.PartOf(Part::RailTrack);
+		const FTransform Transform(Site.TransformPosition(ToLocal(Plan.Points.front().At)));
+		AFGBuildableRailroadTrack* Line = Cast<AFGBuildableRailroadTrack>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		if (Line == nullptr)
+		{
+			Fail(TEXT("spawn track"));
+			return nullptr;
+		}
+		Line->SetBuiltWithRecipe(What.Recipe);
+		Into.Add({Line, What.Class, What.Recipe, Transform});
+		TArray<FSplinePointData>& Points = *Line->GetMutableSplinePointData();
+		Points.Reset();
+		for (const RailPoint& Point : Plan.Points)
+		{
+			Points.Add(FSplinePointData(Site.TransformPosition(ToLocal(Point.At)) - Transform.GetLocation(), Site.TransformVector(ToLocal(Point.Arrive)), Site.TransformVector(ToLocal(Point.Leave))));
+		}
+		Line->FinishSpawning(Transform);
+		if (Line->GetConnection(0) == nullptr || Line->GetConnection(1) == nullptr)
+		{
+			Fail(TEXT("track connection"));
+			return nullptr;
+		}
+		return Line;
+	}
+
+	bool JoinRails(UFGRailroadTrackConnectionComponent& From, UFGRailroadTrackConnectionComponent& To)
+	{
+		const double Gap = FVector::Dist(From.GetConnectorLocation(), To.GetConnectorLocation());
+		if (Gap > RailTolerance)
+		{
+			return Fail(FString::Printf(TEXT("track ends are %.1f cm apart"), Gap));
+		}
+		From.AddConnection(&To);
+		return From.IsConnected() && To.IsConnected() ? true : Fail(TEXT("track connection did not hold"));
+	}
+
 	bool Join(UFGFactoryConnectionComponent& From, UFGFactoryConnectionComponent& To)
 	{
 		if (!From.CanConnectTo(&To))
@@ -456,10 +499,11 @@ bool FGameParts::Load(UWorld& World)
 	const bool bUseSign = SignLayoutMatches();
 	const bool bUseLight = SizeMatches<AFGBuildableLightSource>();
 	const bool bUseLift = SizeMatches<AFGBuildableConveyorLift>();
+	const bool bUseRail = SizeMatches<AFGBuildableRailroadTrack>() && SizeMatches<UFGRailroadTrackConnectionComponent>();
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -575,6 +619,16 @@ bool FGameParts::Load(UWorld& World)
 		{
 			Step(TEXT("lift structure is unknown"));
 			Lift = FPart();
+		}
+	}
+	if (FPart& Rail = Parts[static_cast<int32>(SlotOf(0, Part::RailTrack))]; Rail.IsValid())
+	{
+		const AFGBuildableRailroadTrack* Track = Cast<AFGBuildableRailroadTrack>(Rail.Class.GetDefaultObject());
+		Catalog.RailMetersPerCost = Track != nullptr ? Track->GetMeshLength() / Meter : 0.0;
+		if (Catalog.RailMetersPerCost <= 0.0)
+		{
+			Step(TEXT("track structure is unknown"));
+			Rail = FPart();
 		}
 	}
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
@@ -733,6 +787,50 @@ std::vector<FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double
 	return Floors;
 }
 
+// 선로 끝의 방향은 선로 밖을 향한다.
+template <typename T>
+void ForEachOpenRail(UWorld& World, const T& Visit)
+{
+	for (TActorIterator<AFGBuildableRailroadTrack> Track(&World); Track; ++Track)
+	{
+		for (const int32 End : {0, 1})
+		{
+			UFGRailroadTrackConnectionComponent* Rail = Track->GetConnection(End);
+			if (Rail != nullptr && !Rail->IsConnected())
+			{
+				Visit(*Rail);
+			}
+		}
+	}
+}
+
+TOptional<FTransform> OpenRailEnd(UWorld& World, const FVector& Near, double Radius, bool bDouble)
+{
+	constexpr double Level = 0.02;
+	TArray<TPair<FVector, FVector>> Ends;
+	ForEachOpenRail(World, [&](const UFGRailroadTrackConnectionComponent& Rail) {
+		const FVector Out = Rail.GetConnectorNormal();
+		if (FMath::Abs(Out.Z) < Level && FVector::Dist(Rail.GetConnectorLocation(), Near) < Radius + RailSpacing)
+		{
+			Ends.Emplace(Rail.GetConnectorLocation(), Out.GetSafeNormal2D());
+		}
+	});
+	Ends.Sort([&](const TPair<FVector, FVector>& A, const TPair<FVector, FVector>& B) { return FVector::DistSquared(A.Key, Near) < FVector::DistSquared(B.Key, Near); });
+	if (Ends.IsEmpty() || FVector::Dist(Ends[0].Key, Near) > Radius)
+	{
+		return {};
+	}
+	const auto& [At, Out] = Ends[0];
+	FVector Middle = At;
+	if (bDouble)
+	{
+		const FVector Right(-Out.Y, Out.X, 0.0);
+		const auto* Left = Ends.FindByPredicate([&](const TPair<FVector, FVector>& Other) { return FVector::Dist(Other.Key, At - Right * RailSpacing) < RailTolerance && (Other.Value | Out) > 1.0 - Level; });
+		Middle += Right * RailSpacing * (Left != nullptr ? -0.5 : 0.5);
+	}
+	return FTransform(Out.Rotation(), Middle);
+}
+
 std::vector<std::size_t> CoveredWalls(UWorld& World, const FGameParts& Game, const Plan& Plan, const FTransform& Site)
 {
 	constexpr double SamePlace = 10.0;
@@ -841,6 +939,28 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	bBuilt = bBuilt && PlaceAll(true);
 	Step(TEXT("build light wires"));
 	bBuilt = bBuilt && ConnectAll(Plan.LightWires, Part::PowerLine);
+	TArray<UFGRailroadTrackConnectionComponent*> OpenRails;
+	if (bBuilt && !Plan.Tracks.empty())
+	{
+		Step(TEXT("build tracks"));
+		ForEachOpenRail(World, [&](UFGRailroadTrackConnectionComponent& Rail) { OpenRails.Add(&Rail); });
+	}
+	const auto JoinOld = [&](UFGRailroadTrackConnectionComponent& Mine) {
+		UFGRailroadTrackConnectionComponent** Old = OpenRails.FindByPredicate([&](const UFGRailroadTrackConnectionComponent* Rail) {
+			return !Rail->IsConnected() && FVector::Dist(Rail->GetConnectorLocation(), Mine.GetConnectorLocation()) < RailTolerance && (Rail->GetConnectorNormal() | Mine.GetConnectorNormal()) < -0.99;
+		});
+		return Old == nullptr || Spawner.JoinRails(Mine, **Old);
+	};
+	AFGBuildableRailroadTrack* Before = nullptr;
+	for (std::size_t Index = 0; bBuilt && Index < Plan.Tracks.size(); ++Index)
+	{
+		const RailTrack& Item = Plan.Tracks[Index];
+		const bool bFirst = Index == 0 || Plan.Tracks[Index - 1].Line != Item.Line;
+		const bool bLast = Index + 1 == Plan.Tracks.size() || Plan.Tracks[Index + 1].Line != Item.Line;
+		AFGBuildableRailroadTrack* Track = Spawner.Track(Item, Outcome.Built);
+		bBuilt = Track != nullptr && (bFirst ? JoinOld(*Track->GetConnection(0)) : Spawner.JoinRails(*Before->GetConnection(1), *Track->GetConnection(0))) && (!bLast || JoinOld(*Track->GetConnection(1)));
+		Before = Track;
+	}
 	for (int32 Index = 0; bBuilt && Index < Pillars.Num(); ++Index)
 	{
 		bBuilt = Spawner.Spawn(Game.PartOf(Part::Pillar), Spawner.WorldTransform(Pillars[Index], 0.0), Outcome.Built) != nullptr;

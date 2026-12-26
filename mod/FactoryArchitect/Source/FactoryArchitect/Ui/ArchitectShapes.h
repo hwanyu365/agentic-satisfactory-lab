@@ -40,6 +40,7 @@ struct FRoadLook
 	bool bSteep = false;
 	bool bAsphalt = false;
 	bool bBarriers = true;
+	int32 Tracks = 0;
 };
 
 class SRoadView : public SLeafWidget

@@ -82,6 +82,9 @@ bool RoadOverlaps(const UWorld& World, const FTransform& Site, const FactoryArch
 // 이미 있는 평평한 토대. 위치는 m 단위다.
 std::vector<FactoryArchitect::FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double Radius);
 
+// 아직 이어지지 않은 평평한 선로 끝 중 가장 가까운 것에 노반의 시작하는 변을 맞춘 자리와 방향.
+TOptional<FTransform> OpenRailEnd(UWorld& World, const FVector& Near, double Radius, bool bDouble);
+
 // 맞닿은 건물의 벽이 이미 서 있는 자리의 벽 번호.
 std::vector<std::size_t> CoveredWalls(UWorld& World, const FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site);
 

@@ -19,7 +19,7 @@ struct RoadSlice
 	double Y = 0.0;
 	Direction Travel = Direction::Back;
 	// 굽이는 두 방향의 길이 만나므로 평평해야 한다.
-	bool Corner = false;
+	bool Flat = false;
 };
 
 // 시작하는 변의 왼쪽 끝이 원점이고 축은 Plan 과 같다.

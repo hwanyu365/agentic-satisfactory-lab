@@ -174,7 +174,8 @@ void SaveChoice(const Request& From)
 
 Request AArchitectActor::Request{Product::IronPlate, 40.0, true};
 RoadRequest AArchitectActor::Road;
-bool AArchitectActor::bRoadMenu = false;
+RailRequest AArchitectActor::Rail;
+EMenuPage AArchitectActor::Page = EMenuPage::Factory;
 
 AArchitectActor::AArchitectActor()
 {
@@ -1128,12 +1129,13 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 		Actor.Request.Storeys = Storeys;
 		Actor.LimitRate();
 	});
-	Actions.PickRoadMenu = Change([](AArchitectActor&, bool bWanted) { bRoadMenu = bWanted; });
+	Actions.PickPage = Change([](AArchitectActor&, EMenuPage Wanted) { Page = Wanted; });
+	Actions.SetRail = Change([](AArchitectActor&, const RailRequest& Wanted) { Rail = Wanted; });
 	Actions.SetRoad = Change([](AArchitectActor&, const RoadRequest& Wanted) { Road = Wanted; });
 	Actions.Place = [Self] {
 		if (Self.IsValid())
 		{
-			bRoadMenu ? Self->StartRoad() : Self->StartPreview();
+			Page == EMenuPage::Factory ? Self->StartPreview() : Self->StartRoad();
 		}
 	};
 	Actions.Close = [Self] {

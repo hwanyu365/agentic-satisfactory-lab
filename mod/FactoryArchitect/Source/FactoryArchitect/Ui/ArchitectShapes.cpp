@@ -266,6 +266,25 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 			Stroke(Out, Layer + 3, Geometry, {At(From, Across * Tile, Low), At(To, Across * Tile, High)}, Joint, 1.0f);
 		}
 	}
+	for (int32 Track = 0; Track < Now.Tracks; ++Track)
+	{
+		const float Center = Width * 0.5f + (Track * 2 - Now.Tracks + 1) * 4.0f;
+		for (int32 Slice = 0; Slice < Slices; ++Slice)
+		{
+			const float From = Slice * Tile;
+			const float Low = HeightAt(Slice);
+			const float High = HeightAt(Slice + 1);
+			for (const float Tie : {1.0f, 3.0f, 5.0f, 7.0f})
+			{
+				const float Height = FMath::Lerp(Low, High, Tie / Tile);
+				Stroke(Out, Layer + 4, Geometry, {At(From + Tie, Center - 1.7f, Height), At(From + Tie, Center + 1.7f, Height)}, Side, 2.0f);
+			}
+			for (const float Offset : {-1.0f, 1.0f})
+			{
+				Stroke(Out, Layer + 5, Geometry, {At(From, Center + Offset, Low + 0.2f), At(From + Tile, Center + Offset, High + 0.2f)}, Color::Rgb(0xD98A3D), 2.0f);
+			}
+		}
+	}
 	if (Now.bBarriers)
 	{
 		Fence(Width - 0.3f, Layer + 4);

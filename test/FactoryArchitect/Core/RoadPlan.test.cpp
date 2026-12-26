@@ -136,13 +136,13 @@ TEST_CASE("TC#158 도로는 시작점에서 끝점까지 끊김과 겹침 없이
 				const Vector ahead = Step(slices.back().Travel);
 				const double endX = slices.back().X + ahead.X * 4.0;
 				const double endY = slices.back().Y + ahead.Y * 4.0 - half;
-				const bool turns = std::any_of(slices.begin(), slices.end(), [](const RoadSlice& slice) { return slice.Corner; });
+				const bool turns = std::any_of(slices.begin(), slices.end(), [](const RoadSlice& slice) { return slice.Flat; });
 				if (forward >= half && (turns ? true : forward >= TileMeters))
 				{
 					CHECK(std::abs(endX - forward) <= 4.0 + 1e-6);
 					CHECK(std::abs(endY - right) <= (turns ? 4.0 : half + 4.0) + 1e-6);
 				}
-				CHECK(std::count_if(slices.begin(), slices.end(), [](const RoadSlice& slice) { return slice.Corner; }) == (turns ? width : 0));
+				CHECK(std::count_if(slices.begin(), slices.end(), [](const RoadSlice& slice) { return slice.Flat; }) == (turns ? width : 0));
 			}
 		}
 	}
@@ -195,7 +195,7 @@ TEST_CASE("TC#159 도로는 땅을 뚫지 않고 기울기를 지키는 가장 �
 			for (std::size_t slice = 0; slice < layout.Slices.size(); ++slice)
 			{
 				const int rise = std::abs(levels[slice + 1] - levels[slice]);
-				if (rise > (layout.Slices[slice].Corner ? 0 : maxStep) || std::min(levels[slice], levels[slice + 1]) < ground[slice] - 1e-6)
+				if (rise > (layout.Slices[slice].Flat ? 0 : maxStep) || std::min(levels[slice], levels[slice + 1]) < ground[slice] - 1e-6)
 				{
 					return false;
 				}
@@ -208,7 +208,7 @@ TEST_CASE("TC#159 도로는 땅을 뚫지 않고 기울기를 지키는 가장 �
 		{
 			std::vector<std::int32_t> lower = layout.Levels;
 			std::size_t last = first;
-			while (last < layout.Slices.size() && layout.Slices[last].Corner)
+			while (last < layout.Slices.size() && layout.Slices[last].Flat)
 			{
 				++last;
 			}

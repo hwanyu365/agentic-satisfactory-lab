@@ -254,6 +254,11 @@ void ACheckActor::Start()
 		StartRoads();
 		return;
 	}
+	if (Scenario == TEXT("rails"))
+	{
+		StartRails();
+		return;
+	}
 	Fail(TEXT("unknown scenario"));
 }
 
