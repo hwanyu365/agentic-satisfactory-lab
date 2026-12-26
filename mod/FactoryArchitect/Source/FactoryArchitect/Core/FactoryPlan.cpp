@@ -19,7 +19,8 @@ constexpr double CollectorX = 68.0;
 constexpr double AssemblerIn = 6.0;
 constexpr double AssemblerSide = 2.0;
 constexpr double AssemblerOut = 5.0;
-constexpr std::int32_t AssemblyDepthTiles = 9;
+constexpr double AssemblyMeters = 20.0;
+constexpr std::int32_t AssemblyDepthTiles[] = {9, 12};
 // 화면은 생산량을 소수 한 자리까지 보여 준다.
 constexpr double ShownRateSlack = 0.05;
 constexpr double BeltZ = 1.0;
@@ -52,7 +53,8 @@ Part MachineOf(RecipeKind recipe)
 	case RecipeKind::CopperIngot:
 	case RecipeKind::CateriumIngot: return Part::Smelter;
 	case RecipeKind::ReinforcedPlate:
-	case RecipeKind::Rotor: return Part::Assembler;
+	case RecipeKind::Rotor:
+	case RecipeKind::ModularFrame: return Part::Assembler;
 	default: return Part::Constructor;
 	}
 }
@@ -60,7 +62,7 @@ Part MachineOf(RecipeKind recipe)
 std::int32_t DepthTilesOf(const Production& production)
 {
 	constexpr std::int32_t Depths[] = {4, 5, 7};
-	return production.Assembly ? AssemblyDepthTiles : Depths[production.Lanes.front().size() - 1];
+	return !production.Assemblies.empty() ? AssemblyDepthTiles[production.Assemblies.size() - 1] : Depths[production.Lanes.front().size() - 1];
 }
 
 struct LineRates
@@ -86,17 +88,17 @@ LineRates LaneRates(const std::vector<RecipeKind>& stages, const Catalog& catalo
 
 LineRates RatesOf(const Production& production, const Catalog& catalog)
 {
-	const LineRates first = LaneRates(production.Lanes.front(), catalog);
-	if (!production.Assembly)
+	LineRates made = LaneRates(production.Lanes.front(), catalog);
+	for (std::size_t assembly = 0; assembly < production.Assemblies.size(); ++assembly)
 	{
-		return first;
+		const LineRates lane = LaneRates(production.Lanes[assembly + 1], catalog);
+		const ProductionRecipe& recipe = *catalog.Recipes[Index(production.Assemblies[assembly])];
+		const double cycles = std::min({60.0 / recipe.DurationSeconds, made.Product / recipe.InputPerCycle, lane.Product / recipe.SecondInputPerCycle, catalog.BeltPerMinute / recipe.OutputPerCycle});
+		const double madeUse = cycles * recipe.InputPerCycle / made.Product;
+		const double laneUse = cycles * recipe.SecondInputPerCycle / lane.Product;
+		made = {cycles * recipe.OutputPerCycle, made.Ore * madeUse + lane.Ore * laneUse};
 	}
-	const LineRates second = LaneRates(production.Lanes.back(), catalog);
-	const ProductionRecipe& recipe = *catalog.Recipes[Index(*production.Assembly)];
-	const double cycles = std::min({60.0 / recipe.DurationSeconds, first.Product / recipe.InputPerCycle, second.Product / recipe.SecondInputPerCycle, catalog.BeltPerMinute / recipe.OutputPerCycle});
-	const double firstUse = cycles * recipe.InputPerCycle / first.Product;
-	const double secondUse = cycles * recipe.SecondInputPerCycle / second.Product;
-	return {cycles * recipe.OutputPerCycle, first.Ore * firstUse + second.Ore * secondUse};
+	return made;
 }
 
 double MegawattsOf(Part machine, const Catalog& catalog)
@@ -226,7 +228,7 @@ private:
 			}
 		}
 		AddInlets(machines, Has(Part::Splitter) ? LinesPerBelt(Part::Splitter, orePerLine) * branches : 1);
-		if (mProduction.Assembly)
+		if (!mProduction.Assemblies.empty())
 		{
 			AddAssembly(machines, LinesPerBelt(Part::Merger, productPerLine));
 		}
@@ -422,27 +424,38 @@ private:
 
 	void AddAssembly(const std::vector<std::vector<std::size_t>>& machines, std::size_t groupSize)
 	{
+		const std::size_t branches = mProduction.Lanes.size();
+		const double collectorX = CollectorX + static_cast<double>(mProduction.Assemblies.size() - 1) * AssemblyMeters;
 		std::size_t previous = 0;
-		for (std::size_t line = 0; line * 2 < machines.size(); ++line)
+		for (std::size_t line = 0; line * branches < machines.size(); ++line)
 		{
-			const std::int32_t lane = static_cast<std::int32_t>(line * 2);
-			const double y = CenterY(lane);
-			const double middle = CenterY(lane + 1) - AssemblerSide;
-			const std::size_t assembler = Place(Part::Assembler, {AssemblerX, middle, 0.0}, Direction::Back, *mProduction.Assembly);
-			mAssemblers.push_back(assembler);
+			const std::size_t lane = line * branches;
+			const double y = CenterY(static_cast<std::int32_t>(lane));
+			Endpoint made = OutOf(machines[lane].back());
+			double madeY = y;
+			for (std::size_t assembly = 0; assembly < mProduction.Assemblies.size(); ++assembly)
+			{
+				const std::size_t side = lane + assembly + 1;
+				const double shift = static_cast<double>(assembly) * AssemblyMeters;
+				const double middle = CenterY(static_cast<std::int32_t>(side)) - AssemblerSide;
+				const std::size_t assembler = Place(Part::Assembler, {AssemblerX + shift, middle, 0.0}, Direction::Back, mProduction.Assemblies[assembly]);
+				mAssemblers.push_back({assembler, TurnX + shift, side});
 
-			const std::size_t turn = Place(Part::Merger, {TurnX, y, BeltZ}, Direction::Right);
-			const std::size_t entry = Place(Part::Merger, {TurnX, middle - AssemblerSide, BeltZ}, Direction::Back);
-			Belt(OutOf(machines[line * 2].back()), At(turn, -JunctionPort, 0.0, 0.0));
-			Belt(At(turn, 0.0, JunctionPort, 0.0), At(entry, 0.0, -JunctionPort, 0.0));
-			Belt(At(entry, JunctionPort, 0.0, 0.0), At(assembler, -AssemblerIn, -AssemblerSide, BeltZ));
-			Belt(OutOf(machines[line * 2 + 1].back()), At(assembler, -AssemblerIn, AssemblerSide, BeltZ));
+				const std::size_t turn = Place(Part::Merger, {TurnX + shift, madeY, BeltZ}, Direction::Right);
+				const std::size_t entry = Place(Part::Merger, {TurnX + shift, middle - AssemblerSide, BeltZ}, Direction::Back);
+				Belt(made, At(turn, -JunctionPort, 0.0, 0.0));
+				Belt(At(turn, 0.0, JunctionPort, 0.0), At(entry, 0.0, -JunctionPort, 0.0));
+				Belt(At(entry, JunctionPort, 0.0, 0.0), At(assembler, -AssemblerIn, -AssemblerSide, BeltZ));
+				Belt(OutOf(machines[side].back()), At(assembler, -AssemblerIn, AssemblerSide, BeltZ));
+				made = At(assembler, AssemblerOut, 0.0, BeltZ);
+				madeY = middle;
+			}
 
-			const std::size_t collector = Place(Part::Merger, {CollectorX, middle, BeltZ}, Direction::Left);
-			Belt(At(assembler, AssemblerOut, 0.0, BeltZ), At(collector, -JunctionPort, 0.0, 0.0));
+			const std::size_t collector = Place(Part::Merger, {collectorX, madeY, BeltZ}, Direction::Left);
+			Belt(made, At(collector, -JunctionPort, 0.0, 0.0));
 			if (line % groupSize == 0)
 			{
-				const std::size_t exit = Place(Part::Merger, {CollectorX, y, BeltZ}, Direction::Back);
+				const std::size_t exit = Place(Part::Merger, {collectorX, y, BeltZ}, Direction::Back);
 				Belt(At(collector, 0.0, -JunctionPort, 0.0), At(exit, 0.0, JunctionPort, 0.0));
 				SendOut(At(exit, JunctionPort, 0.0, 0.0), y);
 			}
@@ -453,6 +466,13 @@ private:
 			previous = collector;
 		}
 	}
+
+	struct Assembler
+	{
+		std::size_t Placement = 0;
+		double PoleX = 0.0;
+		std::size_t SideLane = 0;
+	};
 
 	struct PoleRow
 	{
@@ -479,14 +499,16 @@ private:
 		{
 			rows.push_back(third);
 		}
-		if (!mAssemblers.empty())
+		for (std::size_t assembly = 0; assembly < mProduction.Assemblies.size(); ++assembly)
 		{
-			PoleRow last{TurnX, {}};
-			for (std::size_t line = 0; line < mAssemblers.size(); ++line)
+			PoleRow row;
+			for (std::size_t index = assembly; index < mAssemblers.size(); index += mProduction.Assemblies.size())
 			{
-				last.Poles.push_back({rightOf(line * 2 + 1), {mAssemblers[line]}});
+				const Assembler& assembler = mAssemblers[index];
+				row.X = assembler.PoleX;
+				row.Poles.push_back({rightOf(assembler.SideLane), {assembler.Placement}});
 			}
-			rows.push_back(last);
+			rows.push_back(row);
 		}
 		return rows;
 	}
@@ -727,7 +749,7 @@ private:
 	Vector mOrigin;
 	std::vector<std::size_t> mTrunk;
 	Part mWindow = Part::Wall;
-	std::vector<std::size_t> mAssemblers;
+	std::vector<Assembler> mAssemblers;
 	std::vector<double> mInletYs;
 	std::vector<double> mOutletYs;
 };
@@ -740,28 +762,34 @@ Production ProductionOf(Product product)
 	const std::vector<RecipeKind> screw = {RecipeKind::IronIngot, RecipeKind::IronRod, RecipeKind::Screw};
 	switch (product)
 	{
-	case Product::IronPlate: return {{ironPlate}, std::nullopt};
-	case Product::IronRod: return {{ironRod}, std::nullopt};
-	case Product::Screw: return {{screw}, std::nullopt};
-	case Product::CopperSheet: return {{{RecipeKind::CopperIngot, RecipeKind::CopperSheet}}, std::nullopt};
-	case Product::Wire: return {{{RecipeKind::CopperIngot, RecipeKind::Wire}}, std::nullopt};
-	case Product::Cable: return {{{RecipeKind::CopperIngot, RecipeKind::Wire, RecipeKind::Cable}}, std::nullopt};
-	case Product::ReinforcedPlate: return {{ironPlate, screw}, RecipeKind::ReinforcedPlate};
-	case Product::Rotor: return {{ironRod, screw}, RecipeKind::Rotor};
-	case Product::Quickwire: return {{{RecipeKind::CateriumIngot, RecipeKind::Quickwire}}, std::nullopt};
-	case Product::QuartzCrystal: return {{std::vector<RecipeKind>{RecipeKind::QuartzCrystal}}, std::nullopt};
-	case Product::Silica: return {{std::vector<RecipeKind>{RecipeKind::Silica}}, std::nullopt};
-	default: return {{std::vector<RecipeKind>{RecipeKind::Concrete}}, std::nullopt};
+	case Product::IronPlate: return {{ironPlate}, {}};
+	case Product::IronRod: return {{ironRod}, {}};
+	case Product::Screw: return {{screw}, {}};
+	case Product::CopperSheet: return {{{RecipeKind::CopperIngot, RecipeKind::CopperSheet}}, {}};
+	case Product::Wire: return {{{RecipeKind::CopperIngot, RecipeKind::Wire}}, {}};
+	case Product::Cable: return {{{RecipeKind::CopperIngot, RecipeKind::Wire, RecipeKind::Cable}}, {}};
+	case Product::ReinforcedPlate: return {{ironPlate, screw}, {RecipeKind::ReinforcedPlate}};
+	case Product::Rotor: return {{ironRod, screw}, {RecipeKind::Rotor}};
+	case Product::Quickwire: return {{{RecipeKind::CateriumIngot, RecipeKind::Quickwire}}, {}};
+	case Product::QuartzCrystal: return {{std::vector<RecipeKind>{RecipeKind::QuartzCrystal}}, {}};
+	case Product::Silica: return {{std::vector<RecipeKind>{RecipeKind::Silica}}, {}};
+	case Product::ModularFrame: return {{ironPlate, screw, ironRod}, {RecipeKind::ReinforcedPlate, RecipeKind::ModularFrame}};
+	default: return {{std::vector<RecipeKind>{RecipeKind::Concrete}}, {}};
 	}
 }
 
 RecipeKind RecipeOf(Product product)
 {
 	const Production production = ProductionOf(product);
-	return production.Assembly.value_or(production.Lanes.front().back());
+	return production.Assemblies.empty() ? production.Lanes.front().back() : production.Assemblies.back();
 }
 
-double StoreyMetersOf(Product product) { return ProductionOf(product).Assembly ? AssemblyStoreyMeters : StoreyMeters; }
+std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_t assembly)
+{
+	return {assembly == 0 ? production.Lanes.front().back() : production.Assemblies[assembly - 1], production.Lanes[assembly + 1].back()};
+}
+
+double StoreyMetersOf(Product product) { return ProductionOf(product).Assemblies.empty() ? StoreyMeters : AssemblyStoreyMeters; }
 
 std::int32_t MaxLinesOf(Product product) { return MaxLanes / static_cast<std::int32_t>(ProductionOf(product).Lanes.size()); }
 
@@ -792,10 +820,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	{
 		recipes.insert(recipes.end(), lane.begin(), lane.end());
 	}
-	if (production.Assembly)
-	{
-		recipes.push_back(*production.Assembly);
-	}
+	recipes.insert(recipes.end(), production.Assemblies.begin(), production.Assemblies.end());
 	const std::int32_t storeys = request.WithBuilding ? std::clamp(request.Storeys, 1, MaxStoreys) : 1;
 	const auto needs = [&](Part part) {
 		if (part == Part::Lift || part == Part::Floor)
@@ -803,7 +828,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 			return storeys > 1;
 		}
 		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler;
-		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || production.Assembly.has_value();
+		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty();
 	};
 	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Merger, Part::Belt, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{

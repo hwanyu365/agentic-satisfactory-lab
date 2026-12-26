@@ -22,12 +22,23 @@ constexpr ItemId Plate = 5;
 constexpr ItemId Cement = 6;
 constexpr ItemId Silica = 7;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame};
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
 
-bool IsAssembled(Product product) { return product == Product::ReinforcedPlate || product == Product::Rotor; }
+int LanesPerLine(Product product)
+{
+	switch (product)
+	{
+	case Product::ModularFrame: return 3;
+	case Product::ReinforcedPlate:
+	case Product::Rotor: return 2;
+	default: return 1;
+	}
+}
+
+bool IsAssembled(Product product) { return LanesPerLine(product) > 1; }
 
 bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica; }
 
@@ -44,6 +55,7 @@ double LineRate(Product product)
 	case Product::Quickwire: return 60.0;
 	case Product::QuartzCrystal: return 22.5;
 	case Product::Silica: return 37.5;
+	case Product::ModularFrame: return 2.0;
 	default: return 15.0;
 	}
 }
@@ -84,6 +96,7 @@ Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::Quickwire)] = ProductionRecipe{5.0, 1.0, 5.0};
 	catalog.Recipes[Index(RecipeKind::QuartzCrystal)] = ProductionRecipe{8.0, 5.0, 3.0};
 	catalog.Recipes[Index(RecipeKind::Silica)] = ProductionRecipe{8.0, 3.0, 5.0};
+	catalog.Recipes[Index(RecipeKind::ModularFrame)] = ProductionRecipe{60.0, 3.0, 2.0, 12.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
@@ -491,11 +504,97 @@ TEST_CASE("TC#104 조립기의 두 투입구에 서로 다른 재료가 하나�
 	}
 }
 
+TEST_CASE("TC#146 모듈식 프레임은 레인 셋과 조립기 두 대가 한 줄이다")
+{
+	CHECK(MaxLinesOf(Product::ModularFrame) == 2);
+	for (int lines = 1; lines <= 2; ++lines)
+	{
+		const Plan plan = Make(Product::ModularFrame, 2.0 * lines);
+		CHECK(plan.Lines == lines);
+		CHECK(Near(plan.MaxPerMinute, 2.0 * lines));
+		CHECK(Near(plan.OrePerMinute, 48.0 * lines));
+		CHECK(Near(plan.MaxMegawatts, 58.0 * lines));
+		CHECK(Count(plan, Part::Smelter) == 3 * lines);
+		CHECK(Count(plan, Part::Constructor) == 4 * lines);
+		CHECK(Count(plan, Part::Assembler) == 2 * lines);
+		CHECK(plan.WidthTiles == 3 * lines + 1);
+		CHECK(plan.DepthTiles == 12);
+	}
+
+	Catalog slow = FullCatalog();
+	slow.Recipes[Index(RecipeKind::ReinforcedPlate)] = ProductionRecipe{40.0, 6.0, 1.0, 12.0};
+	const Plan limited = Make(Product::ModularFrame, 1.0, slow);
+	CHECK(Near(limited.MaxPerMinute, 1.0));
+	CHECK(Near(limited.OrePerMinute, 24.0));
+
+	const PlanResult over = MakePlan({Product::ModularFrame, 4.1, true}, FullCatalog(), Plenty());
+	CHECK(std::holds_alternative<TooLarge>(over) && Near(std::get<TooLarge>(over).MaxPerMinute, 4.0));
+	for (const RecipeKind recipe : {RecipeKind::ModularFrame, RecipeKind::ReinforcedPlate, RecipeKind::Screw, RecipeKind::IronRod, RecipeKind::IronPlate, RecipeKind::IronIngot})
+	{
+		Catalog catalog = FullCatalog();
+		catalog.Recipes[Index(recipe)].reset();
+		const PlanResult result = MakePlan({Product::ModularFrame, 1.0, true}, catalog, Plenty());
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){recipe});
+	}
+	Catalog noFrame = FullCatalog();
+	noFrame.Recipes[Index(RecipeKind::ModularFrame)].reset();
+	CHECK(std::holds_alternative<Plan>(MakePlan({Product::ReinforcedPlate, 1.0, true}, noFrame, Plenty())));
+}
+
+TEST_CASE("TC#147 둘째 조립기는 첫 조립기의 강화 철판과 셋째 레인의 철 막대를 받는다")
+{
+	for (int lines = 1; lines <= MaxLinesOf(Product::ModularFrame); ++lines)
+	{
+		const Plan plan = Make(Product::ModularFrame, 2.0 * lines);
+		const auto isJunction = [&](std::size_t at) { return plan.Placements[at].Kind == Part::Merger || plan.Placements[at].Kind == Part::Splitter; };
+		const auto madeInto = [&](std::size_t target) {
+			std::multiset<RecipeKind> made;
+			std::vector<std::size_t> open = {target};
+			while (!open.empty())
+			{
+				const std::size_t to = open.back();
+				open.pop_back();
+				for (const Connection& belt : plan.Connections)
+				{
+					if (belt.Kind != Part::Belt || belt.To.Placement != to || !belt.From.Placement)
+					{
+						continue;
+					}
+					const std::size_t from = *belt.From.Placement;
+					if (isJunction(from))
+					{
+						open.push_back(from);
+					}
+					else
+					{
+						made.insert(plan.Placements[from].Recipe.value_or(RecipeKind::Count));
+					}
+				}
+			}
+			return made;
+		};
+		int plates = 0;
+		int frames = 0;
+		for (std::size_t i = 0; i < plan.Placements.size(); ++i)
+		{
+			if (plan.Placements[i].Kind != Part::Assembler)
+			{
+				continue;
+			}
+			const bool isFrame = plan.Placements[i].Recipe == RecipeKind::ModularFrame;
+			(isFrame ? frames : plates) += 1;
+			CHECK((madeInto(i) == (isFrame ? std::multiset<RecipeKind>{RecipeKind::ReinforcedPlate, RecipeKind::IronRod} : std::multiset<RecipeKind>{RecipeKind::IronPlate, RecipeKind::Screw})));
+		}
+		CHECK(plates == lines && frames == lines);
+	}
+}
+
 TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는다")
 {
 	ForEveryPlan([](const Plan& plan, Product product, int) {
-		// 균형 상태에서 레인이 쓰는 원료. 회전자의 막대 레인은 나사 레인보다 남아 일부만 쓴다.
-		const std::map<RecipeKind, double> laneOre = {{RecipeKind::IronPlate, 30.0}, {RecipeKind::IronRod, product == Product::Rotor ? 8.0 : 15.0}, {RecipeKind::Screw, 10.0}, {RecipeKind::CopperSheet, 20.0}, {RecipeKind::Wire, 15.0}, {RecipeKind::Concrete, 45.0},
+		// 균형 상태에서 레인이 쓰는 원료. 조립기가 다 쓰지 못하는 레인은 일부만 쓴다.
+		const bool isFrame = product == Product::ModularFrame;
+		const std::map<RecipeKind, double> laneOre = {{RecipeKind::IronPlate, isFrame ? 27.0 : 30.0}, {RecipeKind::IronRod, product == Product::Rotor ? 8.0 : isFrame ? 12.0 : 15.0}, {RecipeKind::Screw, isFrame ? 9.0 : 10.0}, {RecipeKind::CopperSheet, 20.0}, {RecipeKind::Wire, 15.0}, {RecipeKind::Concrete, 45.0},
 			{RecipeKind::Quickwire, 36.0}, {RecipeKind::QuartzCrystal, 37.5}, {RecipeKind::Silica, 22.5}};
 		std::vector<std::vector<std::size_t>> next(plan.Placements.size());
 		std::vector<std::size_t> starts;
@@ -778,7 +877,7 @@ TEST_CASE("TC#31 설비는 겹치지 않고 창고 안에 있다")
 		double MinX, MaxX, MinY, MaxY;
 	};
 	ForEveryPlan([](const Plan& plan, Product product, int lines) {
-		CHECK(plan.WidthTiles == lines * (IsAssembled(product) ? 2 : 1) + 1);
+		CHECK(plan.WidthTiles == lines * LanesPerLine(product) + 1);
 		std::vector<Box> boxes;
 		for (const Placement& p : plan.Placements)
 		{
@@ -1145,7 +1244,7 @@ TEST_CASE("TC#126 계획하지 않고도 층 높이를 안다")
 TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다")
 {
 	const std::map<Product, double> oreOfLine = {{Product::IronPlate, 30.0}, {Product::IronRod, 15.0}, {Product::Screw, 10.0}, {Product::CopperSheet, 20.0}, {Product::Wire, 15.0}, {Product::Cable, 15.0}, {Product::Concrete, 45.0}, {Product::ReinforcedPlate, 40.0}, {Product::Rotor, 18.0},
-		{Product::Quickwire, 36.0}, {Product::QuartzCrystal, 37.5}, {Product::Silica, 22.5}};
+		{Product::Quickwire, 36.0}, {Product::QuartzCrystal, 37.5}, {Product::Silica, 22.5}, {Product::ModularFrame, 48.0}};
 	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
 		const std::size_t size = plan.Placements.size();
 		std::vector<std::vector<std::size_t>> next(size);
@@ -1228,7 +1327,7 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 			{
 				const Placement& p = plan.Placements[at];
 				const bool isFirst = p.Kind == Part::Smelter || (StartsAtConstructor(product) && p.Kind == Part::Constructor);
-				ore += isFirst ? oreOfLine.at(product) / (IsAssembled(product) ? 2.0 : 1.0) : 0.0;
+				ore += isFirst ? oreOfLine.at(product) / LanesPerLine(product) : 0.0;
 			}
 			CHECK(ore > 0.0 && ore <= 60.0 + 1e-6);
 		}
