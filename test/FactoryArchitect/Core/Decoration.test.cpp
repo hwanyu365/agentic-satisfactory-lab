@@ -835,6 +835,7 @@ TEST_CASE("TC#121 여러 층에도 장식이 모두 놓이고 설비와 겹치�
 TEST_CASE("TC#155 첨탑은 탑의 지붕 위에 이어 서고 랜드마크형에만 있다")
 {
 	const Catalog catalog = FullCatalog();
+	constexpr ItemId Contested = 200;
 	CHECK(std::any_of(Shapes().begin(), Shapes().end(), [](const ShapeDefinition& shape) { return shape.CrownOf != nullptr && !shape.CrownOf(4, 5).Spires.empty(); }));
 	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 	{
@@ -872,6 +873,22 @@ TEST_CASE("TC#155 첨탑은 탑의 지붕 위에 이어 서고 랜드마크형�
 			CHECK(StateOf(without, Decor::Spires) == DecorState::Locked && Of(without, Part::Spire).empty());
 			CHECK(StateOf(without, Decor::Piers) == DecorState::Placed && StateOf(without, Decor::Lights) == DecorState::Placed);
 			CHECK(Near(without.HeightMeters, bare.HeightMeters));
+
+			const int needed = static_cast<int>(spires.size());
+			for (const Decor other : Decors)
+			{
+				Catalog shared = catalog;
+				shared.Cost[SlotOf(0, Part::Spire)] = {{Contested, 1}};
+				shared.Cost[SlotOf(0, PartOf(other))] = {{Contested, 1}};
+				std::vector<ItemAmount> owned = Plenty();
+				owned.push_back({Contested, Count(plan, PartOf(other)) + needed - 1});
+				const Plan lacking = Make(request, shared, owned);
+				CHECK(StateOf(lacking, Decor::Spires) == DecorState::Short && Of(lacking, Part::Spire).empty());
+				CHECK(std::all_of(std::begin(Decors), std::end(Decors), [&](Decor decor) { return StateOf(lacking, decor) == DecorState::Placed; }));
+				CHECK(Near(lacking.HeightMeters, bare.HeightMeters));
+				++owned.back().Amount;
+				CHECK(StateOf(Make(request, shared, owned), Decor::Spires) == DecorState::Placed);
+			}
 		}
 	}
 }

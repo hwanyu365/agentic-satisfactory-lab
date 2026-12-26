@@ -624,7 +624,7 @@ TEST_CASE("TC#133 외지붕과 톱니지붕이 아닌 형태는 좌우가 같다
 	}
 }
 
-TEST_CASE("TC#153 랜드마크형의 탑은 좌우와 앞뒤가 같고 창고보다 높다")
+TEST_CASE("TC#153 랜드마크형의 탑은 좌우와 앞뒤가 같고 두 단 이상 솟는다")
 {
 	for (const wchar_t* name : Landmarks)
 	{
