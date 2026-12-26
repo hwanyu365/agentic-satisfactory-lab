@@ -15,21 +15,32 @@ function Get-LocalPath([string]$Key, [string]$Example) {
 
 $engine = Get-LocalPath 'satisfactory.engine' 'D:/path/to/UnrealEngine-CSS'
 $project = Get-LocalPath 'satisfactory.project' 'D:/path/to/SatisfactoryModLoader/FactoryGame.uproject'
-$source = Join-Path (Split-Path -Parent $PSScriptRoot) "mod\$Mod"
-if (-not (Test-Path -LiteralPath (Join-Path $source "$Mod.uplugin"))) { throw "Mod not found: $source" }
+$mods = Join-Path (Split-Path -Parent $project) 'Mods'
 
-$link = Join-Path (Split-Path -Parent $project) "Mods\$Mod"
-$existing = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
-if ($existing -and $existing.LinkType -ne 'Junction') { throw "Not a junction, left untouched: $link" }
-if (-not $existing -or $existing.Target -ne $source) {
-    # 연결만 지운다. Remove-Item -Recurse 는 연결된 원본까지 지울 수 있다.
-    if ($existing) { [IO.Directory]::Delete($link, $false) }
-    New-Item -ItemType Junction -Path $link -Target $source | Out-Null
-    # 언리얼 빌드는 연결된 폴더가 바뀐 것을 모르고 여기 남은 이전 파일 목록을 다시 쓴다.
-    $stale = Join-Path $source 'Intermediate'
-    if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force }
+function Set-ModLink([string]$Name) {
+    $source = Join-Path (Split-Path -Parent $PSScriptRoot) "mod\$Name"
+    if (-not (Test-Path -LiteralPath (Join-Path $source "$Name.uplugin"))) { throw "Mod not found: $source" }
+
+    $link = Join-Path $mods $Name
+    $existing = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+    if ($existing -and $existing.LinkType -ne 'Junction') { throw "Not a junction, left untouched: $link" }
+    if (-not $existing -or $existing.Target -ne $source) {
+        # 연결만 지운다. Remove-Item -Recurse 는 연결된 원본까지 지울 수 있다.
+        if ($existing) { [IO.Directory]::Delete($link, $false) }
+        New-Item -ItemType Junction -Path $link -Target $source | Out-Null
+        # 언리얼 빌드는 연결된 폴더가 바뀐 것을 모르고 여기 남은 이전 파일 목록을 다시 쓴다.
+        $stale = Join-Path $source 'Intermediate'
+        if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force }
+    }
+    Write-Output "$link -> $source"
 }
-Write-Output "$link -> $source"
+
+Set-ModLink $Mod
+# 대상이 없는 연결이 하나라도 있으면 언리얼 빌드가 다른 모드까지 멈춘다.
+foreach ($other in Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'mod') -Directory) {
+    $existing = Get-Item -LiteralPath (Join-Path $mods $other.Name) -Force -ErrorAction SilentlyContinue
+    if ($existing -and $existing.LinkType -eq 'Junction' -and -not (Test-Path -LiteralPath ([string]$existing.Target))) { Set-ModLink $other.Name }
+}
 
 $batch = Join-Path $engine 'Engine\Build\BatchFiles'
 & "$batch\Build.bat" FactoryEditor Win64 Development "-project=$project" -waitmutex
