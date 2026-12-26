@@ -661,7 +661,8 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	{
 		Check.BlockedDecor.push_back(Decor::Sign);
 	}
-	if (OverlapsBuilding(Check.Site, FBox(FVector(-CanopyReach - EdgeInset, Width - SiteTile, CanopyBottom), FVector(0.0, Width, CanopyTop))))
+	const double CanopyLeft = CanopyY(static_cast<std::size_t>(FMath::RoundToInt(Width / SiteTile))) * 100.0 - SiteTile / 2.0;
+	if (OverlapsBuilding(Check.Site, FBox(FVector(-CanopyReach - EdgeInset, CanopyLeft, CanopyBottom), FVector(0.0, CanopyLeft + SiteTile, CanopyTop))))
 	{
 		Check.BlockedDecor.push_back(Decor::Canopy);
 	}
@@ -837,7 +838,7 @@ void AArchitectActor::DrawPreview()
 	const std::vector<Decor>& Blocked = Current.BlockedDecor;
 	if (bHasCanopy && std::find(Blocked.begin(), Blocked.end(), Decor::Canopy) == Blocked.end())
 	{
-		const FVector Center(-CanopyReach / 2.0, Size.Y - SiteTile / 2.0, (CanopyBottom + CanopyTop) / 2.0);
+		const FVector Center(-CanopyReach / 2.0, CanopyY(static_cast<std::size_t>(FMath::RoundToInt(Size.Y / SiteTile))) * 100.0, (CanopyBottom + CanopyTop) / 2.0);
 		Lines->DrawBox(Site.TransformPosition(Center), FVector(CanopyReach / 2.0, SiteTile / 2.0, 25.0), Site.GetRotation(), Color, Life, SDPG_World, Thick / 3);
 	}
 	for (const FVector& Pillar : Current.Pillars)

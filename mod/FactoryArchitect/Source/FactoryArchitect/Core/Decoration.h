@@ -8,6 +8,7 @@ constexpr double PierMeters = 4.0;
 
 // joint 는 칸 경계 번호다.
 double PierY(std::size_t tiles, std::int32_t joint);
+double CanopyY(std::size_t tiles);
 
 // 지붕을 넘지 않는 단 수를 낸다.
 std::int32_t PierLevels(const std::vector<RoofColumn>& columns, std::int32_t joint, double eaves = EavesMeters);

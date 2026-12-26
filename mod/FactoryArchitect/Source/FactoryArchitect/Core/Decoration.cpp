@@ -10,7 +10,8 @@ namespace
 {
 constexpr double PierHalf = 1.0;
 // 옆벽의 절반 두께 0.25 에 틈 0.25 를 더한다.
-constexpr double PierInset = PierHalf + 0.5;
+constexpr double SideInset = 0.5;
+constexpr double PierInset = PierHalf + SideInset;
 constexpr double CanopyZ = 8.0;
 constexpr double SignX = -0.35;
 constexpr double SignZ = 6.0;
@@ -106,7 +107,7 @@ public:
 	void AddCanopy()
 	{
 		Add(Decor::Canopy, Part::Canopy, true, [this](Plan& plan, std::size_t style) {
-			plan.Placements.push_back({Part::Canopy, {0.0, mWidth - TileMeters / 2.0, CanopyZ}, Direction::Back, std::nullopt, style});
+			plan.Placements.push_back({Part::Canopy, {0.0, CanopyY(mColumns.size()), CanopyZ}, Direction::Back, std::nullopt, style});
 		});
 	}
 
@@ -223,6 +224,8 @@ private:
 	const std::vector<ItemAmount> mShortage;
 };
 }
+
+double CanopyY(std::size_t tiles) { return (static_cast<double>(tiles) - 0.5) * TileMeters - SideInset; }
 
 double PierY(std::size_t tiles, std::int32_t joint) { return std::clamp(joint * TileMeters, PierInset, static_cast<double>(tiles) * TileMeters - PierInset); }
 
