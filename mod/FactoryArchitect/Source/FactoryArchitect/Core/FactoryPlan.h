@@ -280,7 +280,7 @@ std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_
 
 RecipeKind RecipeOf(Product product);
 
-// 주조소에서 두 원료를 함께 녹이는 레시피인지.
+// 기계 한 대의 두 투입구가 모두 바깥 벨트에서 받는 레시피인지.
 bool TakesTwoInputs(RecipeKind recipe);
 
 std::int32_t MinutesToMake(std::int32_t amount, double perMinute);

@@ -271,7 +271,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Elevator.Megawatts = 60;
 	Elevator.WidthTiles = 9;
 	Elevator.DepthTiles = 4;
-	Elevator.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 보강된 철판, 회전자가 번갈아 놓입니다.")), FText::FromString(TEXT("우주 엘리베이터에 500개 더 필요합니다. 최대 생산으로 약 1시간 3분 걸립니다."))};
+	Elevator.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 보강된 철판, 회전자 순서로 번갈아 이어 주세요.")), FText::FromString(TEXT("우주 엘리베이터에 500개 더 필요합니다. 최대 생산으로 약 1시간 3분 걸립니다."))};
 	Save(TEXT("menu_elevator"), Menu(Elevator), Full);
 	Save(TEXT("menu_elevator_720"), Menu(Elevator), FIntPoint(1280, 720));
 

@@ -291,7 +291,7 @@ private:
 
 	std::int32_t LanesPerStorey() const { return mPlan.Lines / mPlan.Storeys * TilesPerLine(mProduction); }
 
-	// 원료가 둘인 줄은 두 칸을 쓰고, 주조소의 출력구가 있는 오른쪽 칸에서 이어진다.
+	// 원료가 둘인 줄은 두 칸을 쓰고, 기계의 출력구가 있는 오른쪽 칸에서 이어진다.
 	std::int32_t LaneTile(std::size_t lane) const { return static_cast<std::int32_t>(lane) * (TakesTwoInputs(mProduction) ? 2 : 1) + (TakesTwoInputs(mProduction) ? 1 : 0); }
 	double LaneY(std::size_t lane) const { return CenterY(LaneTile(lane)); }
 

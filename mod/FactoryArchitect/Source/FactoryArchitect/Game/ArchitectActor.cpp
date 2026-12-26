@@ -1040,7 +1040,7 @@ FMenuState AArchitectActor::MenuState() const
 	}
 	if (const int32 Need = Game.ElevatorNeed(*GetWorld(), Request.Item); Need > 0)
 	{
-		Note(FString::Printf(TEXT("우주 엘리베이터에 %d개 더 필요합니다. 최대 생산으로 약 %s 걸립니다."), Need, *Duration(MinutesToMake(Need, Chosen->MaxPerMinute))));
+		Note(FString::Printf(TEXT("우주 엘리베이터에 %s개 더 필요합니다. 최대 생산으로 약 %s 걸립니다."), *Grouped(Need), *Duration(MinutesToMake(Need, Chosen->MaxPerMinute))));
 	}
 	if (Chosen->WindowsReplaced)
 	{
