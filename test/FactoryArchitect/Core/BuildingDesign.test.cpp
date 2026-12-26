@@ -64,6 +64,8 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ReinforcedPlate)] = ProductionRecipe{12.0, 6.0, 1.0, 12.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Rotor)] = ProductionRecipe{15.0, 5.0, 1.0, 25.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ModularFrame)] = ProductionRecipe{60.0, 3.0, 2.0, 12.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelIngot)] = ProductionRecipe{4.0, 3.0, 3.0, 3.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelBeam)] = ProductionRecipe{4.0, 4.0, 1.0};
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
 	catalog.PowerLineMetersPerCost = 25.0;
@@ -72,11 +74,11 @@ Catalog FullCatalog()
 
 std::vector<ItemAmount> Plenty() { return {{Cement, 100000}, {Silica, 100000}, {Steel, 100000}}; }
 
-int LanesPerLine(Product product) { return product == Product::ModularFrame ? 3 : product == Product::ReinforcedPlate ? 2 : 1; }
+int LanesPerLine(Product product) { return product == Product::ModularFrame ? 3 : product == Product::ReinforcedPlate || product == Product::SteelBeam ? 2 : 1; }
 
 Plan Make(std::size_t style, std::size_t shape, int widthTiles, const Catalog& catalog = FullCatalog(), Product product = Product::IronPlate, const std::vector<ItemAmount>& owned = Plenty(), int storeys = 1)
 {
-	Request request{product, (widthTiles - (storeys > 1 ? 2 : 1)) * storeys * (product == Product::Screw ? 40.0 : product == Product::Concrete ? 15.0 : product == Product::ReinforcedPlate ? 5.0 / 3.0 : product == Product::ModularFrame ? 2.0 / 3.0 : 20.0), true};
+	Request request{product, (widthTiles - (storeys > 1 ? 2 : 1)) * storeys * (product == Product::Screw ? 40.0 : product == Product::Concrete ? 15.0 : product == Product::ReinforcedPlate ? 5.0 / 3.0 : product == Product::ModularFrame ? 2.0 / 3.0 : product == Product::SteelBeam ? 11.25 / 2.0 : 20.0), true};
 	request.Style = style;
 	request.Shape = shape;
 	request.Storeys = storeys;
@@ -304,7 +306,7 @@ TEST_CASE("TC#73 모든 스타일과 형태의 벽과 지붕에 틈과 겹침이
 		{
 			for (int width = 2; width <= MaxLanes + 1; ++width)
 			{
-				for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame})
+				for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame, Product::SteelBeam})
 				{
 					if ((width - 1) % LanesPerLine(product) != 0)
 					{
@@ -328,13 +330,13 @@ TEST_CASE("TC#117 여러 층 건물의 바닥과 벽과 지붕에 틈과 겹침�
 		{
 			for (int lanes = 1; lanes <= MaxLanes; ++lanes)
 			{
-				for (const Product product : {Product::IronPlate, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame})
+				for (const Product product : {Product::IronPlate, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame, Product::SteelBeam})
 				{
 					if (lanes % LanesPerLine(product) != 0)
 					{
 						continue;
 					}
-					const double rise = LanesPerLine(product) > 1 ? 16.0 : 12.0;
+					const double rise = LanesPerLine(product) > 1 && product != Product::SteelBeam ? 16.0 : 12.0;
 					for (const int storeys : {2, 3})
 					{
 						const Plan plan = Make(style, shape, lanes + 2, FullCatalog(), product, Plenty(), storeys);

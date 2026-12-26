@@ -36,6 +36,7 @@ struct FGameParts
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Used;
+	TSubclassOf<UFGItemDescriptor> SecondOre;
 	TArray<TSubclassOf<UFGItemDescriptor>> Items;
 	FactoryArchitect::Catalog Catalog;
 
@@ -50,6 +51,8 @@ struct FGameParts
 	TSubclassOf<UFGItemDescriptor> ProductOf(FactoryArchitect::Product Item) const;
 	FText NameOf(FactoryArchitect::Product Item) const;
 	FText RawNameOf(FactoryArchitect::Product Item) const;
+	// 원료가 하나인 품목은 비어 있다.
+	FText SecondRawNameOf(FactoryArchitect::Product Item) const;
 };
 
 struct FBuiltPart

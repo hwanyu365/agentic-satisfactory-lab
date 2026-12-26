@@ -52,10 +52,14 @@ struct FMenuState
 	int32 Smelters = 0;
 	int32 Constructors = 0;
 	int32 Assemblers = 0;
+	int32 Foundries = 0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
+	double SecondOrePerMinute = 0.0;
 	FactoryArchitect::OutsideBelts Belts;
 	FText Raw;
+	// 원료가 하나면 비어 있다.
+	FText SecondRaw;
 	double Megawatts = 0.0;
 	bool bFree = false;
 	TArray<FMaterialRow> Materials;

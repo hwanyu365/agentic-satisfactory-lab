@@ -67,6 +67,8 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("석영 수정")), LoadIcon(TEXT("Parts/QuartzCrystal/Desc_QuartzCrystal"))},
 		{FText::FromString(TEXT("이산화규소")), LoadIcon(TEXT("Parts/Silica/Desc_Silica"))},
 		{FText::FromString(TEXT("모듈식 프레임")), LoadIcon(TEXT("Parts/ModularFrame/Desc_ModularFrame"))},
+		{FText::FromString(TEXT("강철 빔")), LoadIcon(TEXT("Parts/SteelPlate/Desc_SteelPlate"))},
+		{FText::FromString(TEXT("강철 파이프")), LoadIcon(TEXT("Parts/SteelPipe/Desc_SteelPipe"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -227,6 +229,29 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Assembled.DepthTiles = 9;
 	Save(TEXT("menu_assembled"), Menu(Assembled), Full);
 	Save(TEXT("menu_assembled_720"), Menu(Assembled), FIntPoint(1280, 720));
+
+	FMenuState Steel = Assembled;
+	Steel.Product = 13;
+	Steel.SecondRaw = FText::FromString(TEXT("석탄"));
+	Steel.PerLine = 11.25;
+	Steel.PerMinute = 135;
+	Steel.Storeys = 3;
+	Steel.StoreyMeters = 12;
+	Steel.Lines = 12;
+	Steel.MaxPerMinute = 135;
+	Steel.OrePerMinute = Steel.SecondOrePerMinute = 540;
+	Steel.Belts = {12, 3, 12};
+	Steel.Smelters = 0;
+	Steel.Assemblers = 0;
+	Steel.Foundries = 12;
+	Steel.Constructors = 12;
+	Steel.Megawatts = 240;
+	Steel.WidthTiles = 10;
+	Steel.DepthTiles = 7;
+	Steel.HeightMeters = 40;
+	Steel.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 철 광석 3개, 석탄 3개씩 번갈아 이어 주세요."))};
+	Save(TEXT("menu_steel"), Menu(Steel), Full);
+	Save(TEXT("menu_steel_720"), Menu(Steel), FIntPoint(1280, 720));
 
 	FMenuState Stacked = Sample;
 	Stacked.Shape = 3;

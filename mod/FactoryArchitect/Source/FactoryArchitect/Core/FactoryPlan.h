@@ -26,6 +26,8 @@ enum class Product
 	QuartzCrystal,
 	Silica,
 	ModularFrame,
+	SteelBeam,
+	SteelPipe,
 	Count
 };
 
@@ -49,6 +51,9 @@ enum class RecipeKind
 	QuartzCrystal,
 	Silica,
 	ModularFrame,
+	SteelIngot,
+	SteelBeam,
+	SteelPipe,
 	Count
 };
 
@@ -67,7 +72,7 @@ struct ProductionRecipe
 	double DurationSeconds = 0.0;
 	double InputPerCycle = 0.0;
 	double OutputPerCycle = 0.0;
-	// 조립 레시피에서 뒤에 오는 레인의 품목. 다른 레시피는 0 이다.
+	// 조립 레시피에서는 뒤에 오는 레인의 품목, 주조소 레시피에서는 둘째 원료다. 다른 레시피는 0 이다.
 	double SecondInputPerCycle = 0.0;
 };
 
@@ -91,6 +96,7 @@ struct Catalog
 	double SmelterMegawatts = 0.0;
 	double ConstructorMegawatts = 0.0;
 	double AssemblerMegawatts = 0.0;
+	double FoundryMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	double BeltMetersPerCost = 0.0;
@@ -170,6 +176,8 @@ struct Plan
 	double StoreyMeters = 0.0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
+	// 원료가 하나인 품목은 0 이다.
+	double SecondOrePerMinute = 0.0;
 	double MaxMegawatts = 0.0;
 	std::int32_t WidthTiles = 0;
 	std::int32_t DepthTiles = 0;
@@ -243,6 +251,9 @@ std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_
 
 RecipeKind RecipeOf(Product product);
 
+// 주조소에서 두 원료를 함께 녹이는 레시피인지.
+bool MeltsTwoOres(RecipeKind recipe);
+
 bool OwnsPart(std::size_t style, Part part);
 
 // 고른 스타일에서 쓸 수 없으면 첫 스타일로 대신한다.
@@ -253,6 +264,7 @@ struct OutsideBelts
 {
 	std::int32_t Ore = 0;
 	std::int32_t Product = 0;
+	std::int32_t SecondOre = 0;
 };
 
 OutsideBelts OutsideBeltsOf(const Plan& plan);

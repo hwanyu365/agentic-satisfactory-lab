@@ -11,6 +11,7 @@ enum class Part
 	Smelter,
 	Constructor,
 	Assembler,
+	Foundry,
 	Splitter,
 	Merger,
 	Belt,
