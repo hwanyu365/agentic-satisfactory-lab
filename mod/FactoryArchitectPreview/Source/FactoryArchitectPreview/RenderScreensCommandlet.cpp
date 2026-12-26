@@ -173,6 +173,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Short.bPiers = false;
 	Short.bSign = false;
 	Save(TEXT("menu_short"), Menu(Short), Full);
+	Save(TEXT("menu_short_720"), Menu(Short), FIntPoint(1280, 720));
 
 	FMenuState Locked = Sample;
 	Locked.Product = 1;

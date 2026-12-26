@@ -89,7 +89,6 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeStyles()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeShapes()]
-									+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Notes, SVerticalBox)]
 								]
 							]
 						]
@@ -401,6 +400,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[Facts]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Notes, SVerticalBox)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)
 		[
 			SNew(SHorizontalBox)
