@@ -376,7 +376,7 @@ TEST_CASE("TC#88 외부 장식은 앞뒤에 서고 옆면을 넘지 않는다")
 		CHECK(stacks.size() == static_cast<std::size_t>(plan.WidthTiles + 1) * 2);
 		for (int joint = 0; joint <= plan.WidthTiles; ++joint)
 		{
-			const double y = std::clamp(joint * TileMeters, 1.0, width - 1.0);
+			const double y = std::clamp(joint * TileMeters, 1.5, width - 1.5);
 			for (const double x : {0.0, depth})
 			{
 				std::vector<double>& levels = stacks[{x, y}];
@@ -438,7 +438,7 @@ TEST_CASE("TC#89 장식은 설비와 벨트와 입구를 막지 않는다")
 			}
 		}
 		const double width = plan.WidthTiles * TileMeters;
-		busy.push_back({-4.0, 4.0, width - 7.0, width - 2.0, 0.0, 7.0});
+		busy.push_back({-4.0, 4.0, width - 7.0, width - 2.5, 0.0, 7.0});
 		for (const Placement& p : plan.Placements)
 		{
 			const std::optional<Box> box = DecorBox(p);
@@ -819,4 +819,25 @@ TEST_CASE("TC#121 여러 층에도 장식이 모두 놓이고 설비와 겹치�
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);
+}
+
+TEST_CASE("TC#144 앞뒤 기둥은 옆벽에 닿지 않고 좌우 대칭이다")
+{
+	const auto check = [](const Plan& plan) {
+		constexpr double wallInside = 0.25;
+		const double width = plan.WidthTiles * TileMeters;
+		double left = width;
+		double right = 0.0;
+		for (const Placement& pier : Of(plan, Part::Pier))
+		{
+			const Box box = *DecorBox(pier);
+			CHECK(box.MinY >= wallInside + 0.25 - 1e-6);
+			CHECK(box.MaxY <= width - wallInside - 0.25 + 1e-6);
+			left = std::min(left, box.MinY);
+			right = std::max(right, box.MaxY);
+		}
+		CHECK(Near(left, width - right));
+	};
+	ForEveryBuilding([&](const Plan& plan, std::size_t) { check(plan); });
+	ForEveryStorey([&](const Plan&, const Plan& plan) { check(plan); });
 }

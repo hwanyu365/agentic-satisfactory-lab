@@ -173,7 +173,7 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	};
 	for (int32 Joint = 0; Now.bPiers && Joint <= Now.WidthTiles; ++Joint)
 	{
-		const float Center = FMath::Clamp(Joint * TileMetersAcross, 1.0f, Width - 1.0f);
+		const float Center = static_cast<float>(PierY(Columns.size(), Joint));
 		Block(Center - 1.0f, Center + 1.0f, 0.0f, static_cast<float>(PierLevels(Columns, Joint, EavesHeight) * PierMeters), Tint(Colors.Roof, 0.8f));
 	}
 	if (Now.bCanopy)

@@ -9,6 +9,8 @@ namespace FactoryArchitect
 namespace
 {
 constexpr double PierHalf = 1.0;
+// 옆벽의 절반 두께 0.25 에 틈 0.25 를 더한다.
+constexpr double PierInset = PierHalf + 0.5;
 constexpr double CanopyZ = 8.0;
 constexpr double SignX = -0.35;
 constexpr double SignZ = 6.0;
@@ -40,8 +42,6 @@ double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double t
 	}
 	return eaves + lowest;
 }
-
-double PierY(std::size_t tiles, std::int32_t joint) { return std::clamp(joint * TileMeters, PierHalf, static_cast<double>(tiles) * TileMeters - PierHalf); }
 
 class Decorator
 {
@@ -223,6 +223,8 @@ private:
 	const std::vector<ItemAmount> mShortage;
 };
 }
+
+double PierY(std::size_t tiles, std::int32_t joint) { return std::clamp(joint * TileMeters, PierInset, static_cast<double>(tiles) * TileMeters - PierInset); }
 
 std::int32_t PierLevels(const std::vector<RoofColumn>& columns, std::int32_t joint, double eaves)
 {
