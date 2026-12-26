@@ -896,6 +896,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.MaxLines = MaxLinesOf(Request.Item);
 	State.bWithBuilding = Request.WithBuilding;
 	State.Storeys = StoreysToBuild();
+	State.StoreyMeters = StoreyMetersOf(Request.Item);
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
 	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && Kind != Part::WideBeltWall)); };
@@ -929,7 +930,6 @@ FMenuState AArchitectActor::MenuState() const
 	State.WidthTiles = Chosen->WidthTiles;
 	State.DepthTiles = Chosen->DepthTiles;
 	State.HeightMeters = Chosen->HeightMeters;
-	State.StoreyMeters = Chosen->StoreyMeters;
 	const AFGCharacterPlayer* Character = GetCharacter();
 	const std::vector<ItemAmount> Have = Character != nullptr ? Game.Owned(*Character) : std::vector<ItemAmount>();
 	State.bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();

@@ -212,6 +212,8 @@ std::int32_t MaxLinesOf(Product product);
 
 double EavesOf(const Plan& plan);
 
+double StoreyMetersOf(Product product);
+
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned);
 
 struct Production

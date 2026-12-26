@@ -9,6 +9,7 @@
 #include "Widgets/Input/SSpinBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/SBoxPanel.h"
@@ -183,7 +184,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(8, 0, 0, 0)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[Label(Product.Name, 13, Color::Ink)]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill)
+					[
+						SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)[Label(Product.Name, 13, Color::Ink)]
+					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(STextBlock).Text(Say(TEXT("해제 필요"))).Font(Theme->Font(10)).ColorAndOpacity(Color::Warning)
@@ -388,7 +392,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 			SNew(SBorder).BorderImage(&Theme->Surface).Padding(FMargin(16, 14, 16, 14))
 			[
 				SNew(SBuildingView).bDetailed(true).DesiredSize(FVector2D(420, 150))
-				.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, CanPlace() ? State.Storeys : 1, State.StoreyMeters}; })
+				.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters}; })
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[Facts]

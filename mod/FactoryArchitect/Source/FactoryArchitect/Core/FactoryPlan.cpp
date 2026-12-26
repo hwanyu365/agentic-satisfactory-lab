@@ -757,6 +757,8 @@ RecipeKind RecipeOf(Product product)
 	return production.Assembly.value_or(production.Lanes.front().back());
 }
 
+double StoreyMetersOf(Product product) { return ProductionOf(product).Assembly ? AssemblyStoreyMeters : StoreyMeters; }
+
 std::int32_t MaxLinesOf(Product product) { return MaxLanes / static_cast<std::int32_t>(ProductionOf(product).Lanes.size()); }
 
 bool OwnsPart(std::size_t style, Part part)
@@ -826,7 +828,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	Plan plan;
 	plan.Lines = static_cast<std::int32_t>(lines);
 	plan.Storeys = storeys;
-	plan.StoreyMeters = production.Assembly ? AssemblyStoreyMeters : StoreyMeters;
+	plan.StoreyMeters = StoreyMetersOf(request.Item);
 	plan.MaxPerMinute = rates.Product * lines;
 	plan.OrePerMinute = rates.Ore * lines;
 	for (const RecipeKind recipe : recipes)
