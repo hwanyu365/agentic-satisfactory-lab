@@ -1,0 +1,106 @@
+#include "SavedChoice.h"
+#include "TestRunner.h"
+
+#include <limits>
+#include <string>
+#include <utility>
+
+using namespace FactoryArchitect;
+
+namespace
+{
+const Request Fallback{Product::IronPlate, 40.0, true, 0, 0, 1};
+const Request Chosen{Product::Silica, 112.5, false, 2, 5, 3};
+
+bool Same(const Request& a, const Request& b)
+{
+	return a.Item == b.Item && a.PerMinute == b.PerMinute && a.WithBuilding == b.WithBuilding && a.Style == b.Style && a.Shape == b.Shape && a.Storeys == b.Storeys;
+}
+
+std::string Replaced(std::string text, const std::string& from, const std::string& to)
+{
+	const std::size_t at = text.find(from);
+	CHECK(at != std::string::npos);
+	return at == std::string::npos ? text : text.replace(at, from.size(), to);
+}
+}
+
+TEST_CASE("TC#139 저장한 선택을 그대로 읽는다")
+{
+	CHECK(Same(ReadChoice(WriteChoice(Chosen), Fallback), Chosen));
+	for (std::size_t product = 0; product < ProductCount; ++product)
+	{
+		for (std::size_t style = 0; style < Styles().size(); ++style)
+		{
+			for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+			{
+				for (std::int32_t storeys = 1; storeys <= MaxStoreys; ++storeys)
+				{
+					const Request request{static_cast<Product>(product), 100.0 / 3.0 * storeys, storeys != 2, style, shape, storeys};
+					CHECK(Same(ReadChoice(WriteChoice(request), Fallback), request));
+				}
+			}
+		}
+	}
+	CHECK(Same(ReadChoice("storeys=3\r\nshape=5\r\nstyle=2\r\nbuilding=0\r\nrate=112.5\r\nproduct=11", Fallback), Chosen));
+}
+
+TEST_CASE("TC#140 읽을 수 없는 값만 처음 값으로 둔다")
+{
+	const std::string saved = WriteChoice(Chosen);
+	CHECK(Same(ReadChoice("", Fallback), Fallback));
+	CHECK(Same(ReadChoice("=\n\nproduct\n=3\n한글=1\n", Fallback), Fallback));
+	CHECK(Same(ReadChoice(saved + "color=7\n", Fallback), Chosen));
+
+	const auto expectReset = [&](const char* line, std::initializer_list<const char*> values, auto reset) {
+		Request expected = Chosen;
+		reset(expected);
+		const std::string key = std::string(line).substr(0, std::string(line).find('=') + 1);
+		CHECK(Same(ReadChoice(Replaced(saved, line, ""), Fallback), expected));
+		for (const char* value : values)
+		{
+			CHECK(Same(ReadChoice(Replaced(saved, line, key + value), Fallback), expected));
+		}
+	};
+	const std::string pastStyles = std::to_string(Styles().size());
+	const std::string pastShapes = std::to_string(Shapes().size());
+	const std::string pastProducts = std::to_string(ProductCount);
+	const std::string pastStoreys = std::to_string(MaxStoreys + 1);
+	// 생산량은 품목마다 뜻이 달라 품목을 읽지 못하면 함께 되돌린다.
+	expectReset("product=11", {"", "-1", "abc", "1.5", "3x", " 3", "99999999999999999999", pastProducts.c_str()}, [](Request& r) { r.Item = Fallback.Item; r.PerMinute = Fallback.PerMinute; });
+	expectReset("rate=112.5", {"", "0", "-5", "nan", "inf", "-inf", "1e999", "12,5", "60x"}, [](Request& r) { r.PerMinute = Fallback.PerMinute; });
+	expectReset("building=0", {"", "2", "-1", "true"}, [](Request& r) { r.WithBuilding = Fallback.WithBuilding; });
+	expectReset("style=2", {"", "-1", "x", pastStyles.c_str()}, [](Request& r) { r.Style = Fallback.Style; });
+	expectReset("shape=5", {"", "-1", "x", pastShapes.c_str()}, [](Request& r) { r.Shape = Fallback.Shape; });
+	expectReset("storeys=3", {"", "0", "-1", "x", pastStoreys.c_str()}, [](Request& r) { r.Storeys = Fallback.Storeys; });
+
+	for (std::size_t length = 0; length < saved.size(); ++length)
+	{
+		const Request cut = ReadChoice(std::string_view(saved).substr(0, length), Fallback);
+		CHECK(static_cast<std::size_t>(cut.Item) < ProductCount && cut.PerMinute > 0.0 && cut.Style < Styles().size() && cut.Shape < Shapes().size() && cut.Storeys >= 1 && cut.Storeys <= MaxStoreys);
+	}
+}
+
+TEST_CASE("TC#141 저장에 쓰는 번호가 가리키는 품목, 스타일, 형태는 바뀌지 않는다")
+{
+	const Product products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica};
+	for (std::size_t index = 0; index < std::size(products); ++index)
+	{
+		CHECK(static_cast<std::size_t>(products[index]) == index);
+	}
+	const std::wstring styles[] = {L"창고", L"강철", L"유리", L"콘크리트"};
+	for (std::size_t index = 0; index < std::size(styles); ++index)
+	{
+		CHECK(Styles().at(index).Name == styles[index]);
+	}
+	const std::wstring shapes[] = {L"박공", L"외지붕", L"톱니지붕", L"솟을지붕", L"평지붕", L"나비지붕", L"둥근지붕", L"층진 지붕"};
+	for (std::size_t index = 0; index < std::size(shapes); ++index)
+	{
+		CHECK(Shapes().at(index).Name == shapes[index]);
+	}
+}
+
+int main(int argc, char** argv)
+{
+	return TestRunner::Main(argc, argv);
+}
