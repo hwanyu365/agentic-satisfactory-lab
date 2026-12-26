@@ -1070,7 +1070,7 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 	}
 	for (const Connection& connection : plan.Connections)
 	{
-		const std::int32_t units = connection.Kind == Part::Belt ? RoundedUnits(Length(connection), catalog.BeltMetersPerCost) : CostUnits(Length(connection), catalog.PowerLineMetersPerCost);
+		const std::int32_t units = connection.Kind == Part::Belt ? RoundedUnits(Length(connection), catalog.BeltMetersPerCost) : RoundedUnits(Length(connection), catalog.PowerLineMetersPerCost);
 		AddCost(total, catalog.Cost[Index(connection.Kind)], units);
 	}
 	for (const RailTrack& track : plan.Tracks)
@@ -1079,7 +1079,7 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 	}
 	for (const Connection& wire : plan.LightWires)
 	{
-		AddCost(total, catalog.Cost[Index(Part::PowerLine)], CostUnits(Length(wire), catalog.PowerLineMetersPerCost));
+		AddCost(total, catalog.Cost[Index(Part::PowerLine)], RoundedUnits(Length(wire), catalog.PowerLineMetersPerCost));
 	}
 	AddCost(total, catalog.Cost[Index(Part::Pillar)], pillars);
 	return total;

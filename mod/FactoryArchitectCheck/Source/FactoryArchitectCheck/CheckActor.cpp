@@ -481,11 +481,11 @@ void ACheckActor::CheckUnits(const FFactory& Factory)
 	int32 Lifts = 0;
 	for (const Connection& Link : Factory.Plan.Connections)
 	{
-		(Link.Kind == Part::Belt ? Belts : Wires) += Link.Kind == Part::Belt ? RoundedUnits(Meters(Link), Game.Catalog.BeltMetersPerCost) : CostUnits(Meters(Link), Game.Catalog.PowerLineMetersPerCost);
+		(Link.Kind == Part::Belt ? Belts : Wires) += Link.Kind == Part::Belt ? RoundedUnits(Meters(Link), Game.Catalog.BeltMetersPerCost) : RoundedUnits(Meters(Link), Game.Catalog.PowerLineMetersPerCost);
 	}
 	for (const Connection& Wire : Factory.Plan.LightWires)
 	{
-		Wires += CostUnits(Meters(Wire), Game.Catalog.PowerLineMetersPerCost);
+		Wires += RoundedUnits(Meters(Wire), Game.Catalog.PowerLineMetersPerCost);
 	}
 	for (const Placement& One : Factory.Plan.Placements)
 	{

@@ -1292,7 +1292,7 @@ TEST_CASE("TC#39 배율이 적용된 재료와 기둥을 합한다")
 	CHECK(AmountOf(TotalCost(one, catalog, 0), ReinforcedPlate) == 4);
 }
 
-TEST_CASE("TC#195 벨트 재료는 토막마다 길이를 반올림한 합이다")
+TEST_CASE("TC#195 벨트와 전선의 재료는 하나마다 길이를 반올림한 합이다")
 {
 	Catalog catalog = FullCatalog();
 	catalog.Cost[Index(Part::Belt)] = {{Plate, 1}};
@@ -1305,6 +1305,19 @@ TEST_CASE("TC#195 벨트 재료는 토막마다 길이를 반올림한 합이다
 	CHECK(belts(0.5) == 1 && belts(2.0) == 1 && belts(2.9) == 1);
 	CHECK(belts(3.0) == 2 && belts(3.5) == 2 && belts(5.0) == 3);
 	CHECK(belts(8.5) == 4 && belts(10.5) == 5 && belts(42.5) == 21);
+
+	catalog.Cost[Index(Part::PowerLine)] = {{Plate, 1}};
+	catalog.PowerLineMetersPerCost = 25.0;
+	const auto wires = [&](double meters, bool isLight) {
+		Plan plan;
+		(isLight ? plan.LightWires : plan.Connections).push_back({Part::PowerLine, {{}, {0.0, 0.0, 0.0}}, {{}, {meters, 0.0, 0.0}}});
+		return AmountOf(TotalCost(plan, catalog, 0), Plate);
+	};
+	for (const bool isLight : {false, true})
+	{
+		CHECK(wires(3.0, isLight) == 1 && wires(24.0, isLight) == 1 && wires(29.2, isLight) == 1);
+		CHECK(wires(38.0, isLight) == 2 && wires(60.0, isLight) == 2 && wires(80.0, isLight) == 3);
+	}
 }
 
 TEST_CASE("TC#54 창문 재료가 부족하면 모두 기본 벽으로 바꾼다")
