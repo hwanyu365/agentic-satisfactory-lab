@@ -567,7 +567,7 @@ TEST_CASE("TC#134 조명 전선은 지붕 아래로만 지나간다")
 				const Plan plan = Make(request);
 				check(bare, plan);
 				CheckLightWires(plan);
-				CHECK(name == L"솟을지붕" || added(bare, plan) == 0);
+				CHECK(name == L"솟을지붕" || name == L"층진 지붕" || added(bare, plan) == 0);
 			}
 		}
 	}

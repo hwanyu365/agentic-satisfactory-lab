@@ -23,7 +23,7 @@ namespace ArchitectUi
 namespace
 {
 constexpr float PanelWidth = 1160.0f;
-constexpr float PanelHeight = 872.0f;
+constexpr float PanelHeight = 936.0f;
 // 화면 배율이 0.67 배여도 한 픽셀이 남는 굵기.
 constexpr float Hairline = 1.5f;
 constexpr float ChoicesWidth = 640.0f;
@@ -186,7 +186,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill)
 					[
-						SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)[Label(Product.Name, 13, Color::Ink)]
+						SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)[SNew(SBox).Padding(0, 0, 4, 0)[Label(Product.Name, 13, Color::Ink)]]
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
@@ -325,7 +325,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeStyles() const
 
 TSharedRef<SWidget> SArchitectMenu::MakeShapes() const
 {
-	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 0));
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
 	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
 	for (std::size_t Index = 0; Index < Shapes().size(); ++Index)
 	{
@@ -340,7 +340,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapes() const
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Shapes()[Index].Name), 12, Color::Ink)])
 		];
 	}
-	return Section(Say(TEXT("건물 형태")), MakeStoreys(), FlushRight(Grid));
+	return Section(Say(TEXT("건물 형태")), MakeStoreys(), FlushRight(Grid, 8.0f));
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
