@@ -25,6 +25,9 @@ if (-not $existing -or $existing.Target -ne $source) {
     # 연결만 지운다. Remove-Item -Recurse 는 연결된 원본까지 지울 수 있다.
     if ($existing) { [IO.Directory]::Delete($link, $false) }
     New-Item -ItemType Junction -Path $link -Target $source | Out-Null
+    # 언리얼 빌드는 연결된 폴더가 바뀐 것을 모르고 여기 남은 이전 파일 목록을 다시 쓴다.
+    $stale = Join-Path $source 'Intermediate'
+    if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force }
 }
 Write-Output "$link -> $source"
 
