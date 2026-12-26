@@ -851,7 +851,7 @@ FText FGameParts::NameOf(const Locked& Locked) const
 	if (const Part* Kind = std::get_if<Part>(&Locked.Missing))
 	{
 		const FText& Name = PartOf(*Kind).Name;
-		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::Pipe ? TEXT("파이프") : TEXT("파이프 분기");
+		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : TEXT("");
 		return Name.IsEmpty() ? FText::FromString(Unloaded) : Name;
 	}
 	return UFGRecipe::GetRecipeName(Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]);
