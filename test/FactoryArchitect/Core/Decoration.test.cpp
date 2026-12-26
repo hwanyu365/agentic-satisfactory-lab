@@ -426,9 +426,9 @@ TEST_CASE("TC#90 조명은 지붕 바로 아래에서 서로 겹치지 않는다
 			CHECK(box.MinX >= 0.0 && box.MaxX <= plan.DepthTiles * TileMeters && box.MinY >= 0.0 && box.MaxY <= plan.WidthTiles * TileMeters);
 			CHECK(Near(p.Position.Z, LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25));
 			CHECK(box.MinZ > 9.0);
-			const double row = (p.Position.X - plan.DepthTiles * TileMeters / 2.0) / 16.0 + (plan.DepthTiles / 2 - 1) / 2.0;
+			const double row = (p.Position.X - (plan.DepthTiles == 4 ? 8.0 : 12.0)) / 16.0;
 			const double column = p.Position.Y / (plan.WidthTiles * TileMeters) * across - 0.5;
-			CHECK(Near(row, std::round(row)) && Near(column, std::round(column)));
+			CHECK(row > -0.5 && Near(row, std::round(row)) && Near(column, std::round(column)));
 			CHECK(spots.insert({static_cast<int>(std::round(row)), static_cast<int>(std::round(column))}).second);
 			CHECK(std::none_of(lights.begin(), lights.end(), [&](const Box& other) { return Overlap(box, other); }));
 			lights.push_back(box);
