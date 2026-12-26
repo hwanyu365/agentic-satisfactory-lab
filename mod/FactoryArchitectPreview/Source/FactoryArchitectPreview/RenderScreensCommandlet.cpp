@@ -253,6 +253,18 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_steel"), Menu(Steel), Full);
 	Save(TEXT("menu_steel_720"), Menu(Steel), FIntPoint(1280, 720));
 
+	for (std::size_t Shape = 8; Shape < 12; ++Shape)
+	{
+		FMenuState Landmark = Sample;
+		Landmark.Shape = Shape;
+		Landmark.Style = Shape % 4;
+		Landmark.WidthTiles = 7;
+		Landmark.HeightMeters = 76;
+		Landmark.bSpires = true;
+		Save(FString::Printf(TEXT("menu_landmark_%d"), static_cast<int32>(Shape)), Menu(Landmark), Full);
+		Save(FString::Printf(TEXT("menu_landmark_%d_720"), static_cast<int32>(Shape)), Menu(Landmark), FIntPoint(1280, 720));
+	}
+
 	FMenuState Stacked = Sample;
 	Stacked.Shape = 3;
 	Stacked.Storeys = 3;

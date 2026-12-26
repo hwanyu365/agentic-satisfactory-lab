@@ -91,6 +91,7 @@ const TCHAR* NameOf(Decor Kind)
 	case Decor::Piers: return TEXT("앞뒤 기둥");
 	case Decor::Canopy: return TEXT("입구 지붕");
 	case Decor::Sign: return TEXT("품목 간판");
+	case Decor::Spires: return TEXT("첨탑");
 	default: return TEXT("천장 조명");
 	}
 }
@@ -986,6 +987,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.bPiers = Has(Decorated, Decor::Piers);
 	State.bCanopy = Has(Decorated, Decor::Canopy);
 	State.bSign = Has(Decorated, Decor::Sign);
+	State.bSpires = Has(Decorated, Decor::Spires);
 	for (const Placement& Item : Chosen->Placements)
 	{
 		State.Smelters += Item.Kind == Part::Smelter ? 1 : 0;

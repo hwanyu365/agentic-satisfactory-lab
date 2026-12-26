@@ -43,6 +43,7 @@ enum class Part
 	Canopy,
 	Sign,
 	CeilingLight,
+	Spire,
 	Count
 };
 
@@ -79,11 +80,29 @@ struct RoofColumn
 	int Right = 0;
 };
 
+// 단위는 칸이고, 처마 위에 얹은 탑의 꼭대기에 선다.
+struct SpireSpot
+{
+	double X = 0.0;
+	double Y = 0.0;
+	int Row = 0;
+};
+
+// 평지붕 위에 얹는 탑.
+struct Crown
+{
+	// Rows[y][x] 는 그 칸의 처마 위 벽 단 수다.
+	std::vector<std::vector<int>> Rows;
+	std::vector<SpireSpot> Spires;
+};
+
 struct ShapeDefinition
 {
 	const wchar_t* Name;
 	std::vector<RoofColumn> (*Columns)(int widthTiles);
 	bool Parapet = false;
+	// 있으면 랜드마크형이다. Columns 는 평지붕이어야 한다.
+	Crown (*CrownOf)(int widthTiles, int depthTiles) = nullptr;
 };
 
 // 첫 스타일은 모든 역할을 갖고, 다른 스타일에 없거나 해제하지 않은 역할을 대신한다.

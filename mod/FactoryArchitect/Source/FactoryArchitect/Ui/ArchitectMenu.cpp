@@ -12,6 +12,7 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
@@ -322,24 +323,50 @@ TSharedRef<SWidget> SArchitectMenu::MakeStyles() const
 	return Section(Say(TEXT("건물 스타일")), Toggle, FlushRight(Grid));
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeShapes() const
+TSharedRef<SWidget> SArchitectMenu::MakeShapeCards(bool bLandmark) const
 {
 	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
 	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	int32 Count = 0;
 	for (std::size_t Index = 0; Index < Shapes().size(); ++Index)
 	{
-		Grid->AddSlot(static_cast<int32>(Index) % CardsPerRow, static_cast<int32>(Index) / CardsPerRow)
+		if ((Shapes()[Index].CrownOf != nullptr) != bLandmark)
+		{
+			continue;
+		}
+		const int32 Slot = Count++;
+		Grid->AddSlot(Slot % CardsPerRow, Slot / CardsPerRow)
 		[
 			Card([this, Index] { return State.Shape == Index; }, HasBuilding, [this, Index] { Actions.PickShape(Index); },
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0, 0, 0, 8)
 				[
-					SNew(SBuildingView).DesiredSize(FVector2D(88, 54)).Look_Lambda([this, Index] { return FBuildingLook{State.Style, Index, 4, true}; })
+					SNew(SBuildingView).DesiredSize(FVector2D(88, 54)).Look_Lambda([this, Index] { FBuildingLook Look{State.Style, Index, 4, true}; Look.bSpires = true; return Look; })
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Shapes()[Index].Name), 12, Color::Ink)])
 		];
 	}
-	return Section(Say(TEXT("건물 형태")), MakeStoreys(), FlushRight(Grid, 8.0f));
+	return FlushRight(Grid, 8.0f);
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeShapes()
+{
+	bLandmarks = Shapes()[State.Shape].CrownOf != nullptr;
+	const auto Tab = [this](const TCHAR* Name, bool bWanted) {
+		return SNew(SBox).WidthOverride(100)
+			[
+				Card([this, bWanted] { return bLandmarks == bWanted; }, true, [this, bWanted] { bLandmarks = bWanted; Invalidate(EInvalidateWidgetReason::LayoutAndVolatility); },
+					SNew(SBox).HAlign(HAlign_Center)[Label(Say(Name), 12, Color::Ink)])
+			];
+	};
+	const TSharedRef<SWidget> Aside = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[Tab(TEXT("공장형"), false)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 16, 0)[Tab(TEXT("랜드마크형"), true)]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeStoreys()];
+	return Section(Say(TEXT("건물 형태")), Aside,
+		SNew(SWidgetSwitcher).WidgetIndex_Lambda([this] { return bLandmarks ? 1 : 0; })
+		+ SWidgetSwitcher::Slot()[MakeShapeCards(false)]
+		+ SWidgetSwitcher::Slot()[MakeShapeCards(true)]);
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
@@ -400,7 +427,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 			SNew(SBorder).BorderImage(&Theme->Surface).Padding(FMargin(16, 14, 16, 14))
 			[
 				SNew(SBuildingView).bDetailed(true).DesiredSize(FVector2D(420, 150))
-				.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters}; })
+				.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters, FMath::Max(4, State.DepthTiles), State.bSpires}; })
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[Facts]

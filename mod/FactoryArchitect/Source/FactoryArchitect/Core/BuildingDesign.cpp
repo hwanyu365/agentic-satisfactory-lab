@@ -98,6 +98,113 @@ std::vector<RoofColumn> Terraced(int widthTiles)
 	return columns;
 }
 
+Crown EmptyCrown(int widthTiles, int depthTiles) { return {std::vector<std::vector<int>>(static_cast<std::size_t>(widthTiles), std::vector<int>(static_cast<std::size_t>(depthTiles))), {}}; }
+
+struct TileBox
+{
+	int FromX = 0;
+	int ToX = 0;
+	int FromY = 0;
+	int ToY = 0;
+};
+
+void Raise(Crown& crown, const TileBox& box, int rows)
+{
+	for (int y = box.FromY; y < box.ToY; ++y)
+	{
+		for (int x = box.FromX; x < box.ToX; ++x)
+		{
+			crown.Rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] = rows;
+		}
+	}
+}
+
+void AddSpire(Crown& crown, const TileBox& box, int rows) { crown.Spires.push_back({(box.FromX + box.ToX) / 2.0, (box.FromY + box.ToY) / 2.0, rows}); }
+
+// 앞뒤 한가운데에 놓이도록 깊이와 홀짝을 맞춘다.
+int CenteredDepth(int wanted, int depthTiles) { return std::max(depthTiles % 2 == 0 ? 2 : 1, std::min(depthTiles - 2, wanted + (depthTiles - wanted) % 2)); }
+
+Crown Skyscraper(int widthTiles, int depthTiles)
+{
+	constexpr int Tiers = 3;
+	constexpr int TierRows = 4;
+	Crown crown = EmptyCrown(widthTiles, depthTiles);
+	TileBox box;
+	for (int tier = 0; tier < Tiers; ++tier)
+	{
+		const int inset = std::min(tier, (widthTiles - 1) / 2);
+		const int depth = CenteredDepth(std::max(1, std::min(depthTiles, widthTiles) - 2 * tier), depthTiles);
+		box = {(depthTiles - depth) / 2, (depthTiles + depth) / 2, inset, widthTiles - inset};
+		Raise(crown, box, (tier + 1) * TierRows);
+	}
+	AddSpire(crown, box, Tiers * TierRows);
+	return crown;
+}
+
+Crown Pyramid(int widthTiles, int depthTiles)
+{
+	constexpr int StepRows = 2;
+	Crown crown = EmptyCrown(widthTiles, depthTiles);
+	for (int y = 0; y < widthTiles; ++y)
+	{
+		for (int x = 0; x < depthTiles; ++x)
+		{
+			const int along = std::min(x, depthTiles - 1 - x);
+			// 두 칸 폭에는 안쪽 칸이 없어 앞뒤로만 오른다.
+			const int inward = widthTiles > 2 ? std::min({along, y, widthTiles - 1 - y}) : along;
+			Raise(crown, {x, x + 1, y, y + 1}, inward * StepRows);
+		}
+	}
+	return crown;
+}
+
+Crown Fortress(int widthTiles, int depthTiles)
+{
+	constexpr int TowerRows = 3;
+	constexpr int KeepRows = 5;
+	Crown crown = EmptyCrown(widthTiles, depthTiles);
+	const int aside = widthTiles >= 5 ? 2 : widthTiles >= 3 ? 1 : 0;
+	const int back = depthTiles >= 6 ? 2 : 1;
+	const TileBox keep{back, depthTiles - back, aside, widthTiles - aside};
+	Raise(crown, keep, KeepRows);
+	for (const int x : {0, depthTiles - 1})
+	{
+		for (const int y : {0, widthTiles - 1})
+		{
+			Raise(crown, {x, x + 1, y, y + 1}, TowerRows);
+		}
+	}
+	AddSpire(crown, keep, KeepRows);
+	return crown;
+}
+
+Crown TwinTowers(int widthTiles, int depthTiles)
+{
+	constexpr int TowerRows = 10;
+	constexpr int LinkRows = 2;
+	Crown crown = EmptyCrown(widthTiles, depthTiles);
+	std::vector<TileBox> towers;
+	if (widthTiles < 3)
+	{
+		// 두 칸 폭에는 탑 사이를 벌릴 수 없어 앞뒤로 세운다.
+		towers = {{0, 1, 0, widthTiles}, {depthTiles - 1, depthTiles, 0, widthTiles}};
+	}
+	else
+	{
+		const int across = std::max(1, (widthTiles - 1) / 3);
+		const int depth = CenteredDepth(across, depthTiles);
+		const int from = (depthTiles - depth) / 2;
+		Raise(crown, {from, from + depth, 0, widthTiles}, LinkRows);
+		towers = {{from, from + depth, 0, across}, {from, from + depth, widthTiles - across, widthTiles}};
+	}
+	for (const TileBox& tower : towers)
+	{
+		Raise(crown, tower, TowerRows);
+		AddSpire(crown, tower, TowerRows);
+	}
+	return crown;
+}
+
 #define WALLS L"Recipes/Buildings/Walls/"
 #define BUILDINGS L"Recipes/Buildings/"
 #define PILLARS L"Buildable/Building/Pillars/"
@@ -134,6 +241,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::Canopy, ROOF L"Recipe_Roof_Orange_01"},
 				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Square"},
 				{Part::CeilingLight, BUILDINGS L"Recipe_CeilingLight"},
+				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Metal"},
 			}},
 		{L"강철", {0x8E98A4, 0xA9D3E6, 0x3B4149},
 			{
@@ -153,6 +261,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_Tar_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Tar_04"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Frame"},
+				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Frame"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Tar_01"},
 			}},
 		{L"유리", {0x9CCFE6, 0xC4E6F4, 0x6FA9C6},
@@ -173,6 +282,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_Window_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Window_04"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Frame"},
+				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Frame"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Window_01"},
 			}},
 		{L"콘크리트", {0xB7B3A9, 0xA9D3E6, 0x737A82},
@@ -193,6 +303,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_A_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_A_04"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Concrete"},
+				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Concrete"},
 				{Part::Canopy, ROOF L"Recipe_Roof_A_01"},
 			}},
 	};
@@ -210,6 +321,10 @@ const std::vector<ShapeDefinition>& Shapes()
 		{L"나비지붕", &Butterfly},
 		{L"둥근지붕", &Barrel},
 		{L"층진 지붕", &Terraced, true},
+		{L"마천루", &Flat, true, &Skyscraper},
+		{L"계단 피라미드", &Flat, true, &Pyramid},
+		{L"성채", &Flat, true, &Fortress},
+		{L"쌍둥이 탑", &Flat, true, &TwinTowers},
 	};
 	return shapes;
 }
