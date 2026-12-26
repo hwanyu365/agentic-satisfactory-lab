@@ -16,10 +16,13 @@ enum class Part
 	Belt,
 	PowerPole,
 	PowerLine,
+	Lift,
 	Floor,
 	Wall,
 	WindowWall,
 	BeltWall,
+	// 구멍 셋이 가운데와 양옆 2 m 에 있다.
+	WideBeltWall,
 	LowWall,
 	// 건물 밖에서 볼 때 높은 쪽.
 	GentleTriangleHighLeft,
@@ -33,6 +36,7 @@ enum class Part
 	SlopedRoof,
 	SteepRoof,
 	Pillar,
+	Ramp,
 	// 여기부터는 장식이다. 놓지 못해도 공장은 짓는다.
 	Pier,
 	Canopy,

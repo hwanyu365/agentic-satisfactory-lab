@@ -210,6 +210,41 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_assembled"), Menu(Assembled), Full);
 	Save(TEXT("menu_assembled_720"), Menu(Assembled), FIntPoint(1280, 720));
 
+	FMenuState Stacked = Sample;
+	Stacked.Shape = 3;
+	Stacked.Storeys = 3;
+	Stacked.StoreyMeters = 12;
+	Stacked.Lines = 9;
+	Stacked.PerMinute = 180;
+	Stacked.MaxPerMinute = 180;
+	Stacked.OrePerMinute = 270;
+	Stacked.Smelters = 9;
+	Stacked.Constructors = 9;
+	Stacked.Megawatts = 96;
+	Stacked.WidthTiles = 5;
+	Stacked.DepthTiles = 7;
+	Stacked.HeightMeters = 43;
+	Save(TEXT("menu_storeys"), Menu(Stacked), Full);
+	Save(TEXT("menu_storeys_720"), Menu(Stacked), FIntPoint(1280, 720));
+
+	FMenuState Wide = Assembled;
+	Wide.Style = 3;
+	Wide.Shape = 4;
+	Wide.Storeys = 2;
+	Wide.StoreyMeters = 16;
+	Wide.Lines = 8;
+	Wide.PerMinute = 80.0 / 3.0;
+	Wide.MaxPerMinute = 80.0 / 3.0;
+	Wide.OrePerMinute = 320;
+	Wide.Smelters = 16;
+	Wide.Constructors = 24;
+	Wide.Assemblers = 8;
+	Wide.Megawatts = 280;
+	Wide.WidthTiles = 10;
+	Wide.DepthTiles = 11;
+	Wide.HeightMeters = 29;
+	Save(TEXT("menu_storeys_wide"), Menu(Wide), Full);
+
 	FMenuState Tall = Sample;
 	Tall.Style = 3;
 	Tall.Shape = 1;

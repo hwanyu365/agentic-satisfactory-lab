@@ -29,6 +29,7 @@
 | --- | --- |
 | 기계 수·입출구·재료 계산을 고친다 | `spec_factory_plan.md` §6.1·§6.2·§6.5 |
 | 건물 스타일이나 형태를 더한다 | `spec_factory_plan.md` §3 NFR#9, §6.4 |
+| 층수나 층을 잇는 방법을 바꾼다 | `spec_factory_plan.md` §6.3.1 |
 | 장식을 더하거나 바꾼다 | `spec_factory_plan.md` §6.4.1, `spec_factory_build.md` FR#32·§6 |
 | 기계 배치나 창고 모양을 바꾼다 | `spec_factory_plan.md` §6.3·§6.4 |
 | 선택 화면·미리보기·건설을 고친다 | `spec_factory_build.md` §3, §5, §6 |

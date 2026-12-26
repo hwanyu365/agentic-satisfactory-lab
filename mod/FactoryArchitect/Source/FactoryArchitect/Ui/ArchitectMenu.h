@@ -29,8 +29,11 @@ struct FMenuState
 	int32 Product = 0;
 	double PerMinute = 0.0;
 	double PerLine = 0.0;
+	// 모든 층의 합.
 	int32 Lines = 0;
+	// 한 층의 최대.
 	int32 MaxLines = 0;
+	int32 Storeys = 1;
 	bool bWithBuilding = true;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
@@ -42,6 +45,7 @@ struct FMenuState
 	int32 WidthTiles = 0;
 	int32 DepthTiles = 0;
 	double HeightMeters = 0.0;
+	double StoreyMeters = 0.0;
 	bool bPiers = false;
 	bool bCanopy = false;
 	bool bSign = false;
@@ -64,6 +68,7 @@ struct FMenuActions
 	TFunction<void(bool)> SetBuilding;
 	TFunction<void(std::size_t)> PickStyle;
 	TFunction<void(std::size_t)> PickShape;
+	TFunction<void(int32)> PickStoreys;
 	TFunction<void()> Place;
 	TFunction<void()> Close;
 };
@@ -88,6 +93,7 @@ private:
 	TSharedRef<SWidget> MakeRate();
 	TSharedRef<SWidget> MakeStyles() const;
 	TSharedRef<SWidget> MakeShapes() const;
+	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;
 	TSharedRef<SWidget> MakeResult();
 	TSharedRef<SWidget> MakeFooter() const;
@@ -95,6 +101,8 @@ private:
 	const FSlateBrush* IconOf(UTexture2D* Texture);
 	int32 ShortCount() const;
 	bool CanPlace() const { return State.Blocked.IsEmpty(); }
+	// 생산량을 한 단계 바꾸면 층마다 한 줄씩 늘고 준다.
+	double RatePerStep() const { return State.PerLine * State.Storeys; }
 
 	TSharedPtr<FTheme> Theme;
 	FMenuState State;

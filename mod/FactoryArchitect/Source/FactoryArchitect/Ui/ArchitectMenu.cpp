@@ -203,9 +203,9 @@ TSharedRef<SWidget> SArchitectMenu::MakeRate()
 				SNew(SButton).ButtonStyle(&Theme->Step).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				.OnClicked_Lambda([this, Direction] {
 					// 줄 하나의 생산량에 맞춘 값으로 오르내린다.
-					const double Current = State.PerMinute / FMath::Max(State.PerLine, 0.001);
+					const double Current = State.PerMinute / FMath::Max(RatePerStep(), 0.001);
 					const double Next = Direction > 0 ? FMath::FloorToDouble(Current + 1e-6) + 1.0 : FMath::Max(1.0, FMath::CeilToDouble(Current - 1e-6) - 1.0);
-					Actions.SetRate(FMath::Min<double>(Next, State.MaxLines) * State.PerLine);
+					Actions.SetRate(FMath::Min<double>(Next, State.MaxLines) * RatePerStep());
 					return FReply::Handled();
 				})
 				[Label(Say(Sign), 18, Color::Ink, EWeight::Strong)]
@@ -221,9 +221,9 @@ TSharedRef<SWidget> SArchitectMenu::MakeRate()
 			.Visibility_Lambda([this, Line] { return Line <= State.MaxLines ? EVisibility::Visible : EVisibility::Collapsed; })
 			[
 				SNew(SButton).ButtonStyle(&Theme->Segment)
-				.ToolTipText_Lambda([this, Line] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(Line * State.PerLine))); })
-				.ButtonColorAndOpacity_Lambda([this, Line] { return Line <= State.Lines ? Color::Accent : Color::Hovered; })
-				.OnClicked_Lambda([this, Line] { Actions.SetRate(Line * State.PerLine); return FReply::Handled(); })
+				.ToolTipText_Lambda([this, Line] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(Line * RatePerStep()))); })
+				.ButtonColorAndOpacity_Lambda([this, Line] { return Line * State.Storeys <= State.Lines ? Color::Accent : Color::Hovered; })
+				.OnClicked_Lambda([this, Line] { Actions.SetRate(Line * RatePerStep()); return FReply::Handled(); })
 			]
 		];
 	}
@@ -242,7 +242,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeRate()
 				.MinValue(1.0f)
 				.MaxValue(TOptional<float>())
 				.MinSliderValue(1.0f)
-				.MaxSliderValue_Lambda([this] { return TOptional<float>(FMath::Max(1.0f, static_cast<float>(State.PerLine * State.MaxLines))); })
+				.MaxSliderValue_Lambda([this] { return TOptional<float>(FMath::Max(1.0f, static_cast<float>(RatePerStep() * State.MaxLines))); })
 				.MinFractionalDigits(0)
 				.MaxFractionalDigits(1)
 				.Value_Lambda([this] { return static_cast<float>(State.PerMinute); })
@@ -257,7 +257,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeRate()
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
 			[
 				SNew(STextBlock).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted)
-				.Text_Lambda([this] { return Say(FString::Printf(TEXT("생산 줄 %d / %d"), State.Lines, State.MaxLines)); })
+				.Text_Lambda([this] { 
+					const FString Lines = FString::Printf(TEXT("생산 줄 %d / %d"), State.Lines / FMath::Max(1, State.Storeys), State.MaxLines);
+					return Say(State.Storeys > 1 ? FString::Printf(TEXT("층마다 %s · %d층 합계 %d줄"), *Lines, State.Storeys, State.Lines) : Lines);
+				})
 			]
 		]);
 }
@@ -333,7 +336,26 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapes() const
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Shapes()[Index].Name), 12, Color::Ink)])
 		];
 	}
-	return Section(Say(TEXT("건물 형태")), SNullWidget::NullWidget, FlushRight(Grid));
+	return Section(Say(TEXT("건물 형태")), MakeStoreys(), FlushRight(Grid));
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
+{
+	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 4, 0)[Label(Say(TEXT("층수")), 12, Color::Ink)];
+	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	for (int32 Storeys = 1; Storeys <= MaxStoreys; ++Storeys)
+	{
+		Row->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
+		[
+			SNew(SBox).WidthOverride(56)
+			[
+				Card([this, Storeys] { return State.Storeys == Storeys; }, HasBuilding, [this, Storeys] { Actions.PickStoreys(Storeys); },
+					SNew(SBox).HAlign(HAlign_Center)[Label(Say(FString::Printf(TEXT("%d층"), Storeys)), 12, Color::Ink)])
+			]
+		];
+	}
+	return Row;
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const
@@ -355,7 +377,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 	Facts->AddSlot(2, 0)[MakeFact(Say(TEXT("최대 전력")), [this] { return Say(FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
 	Facts->AddSlot(0, 1)[MakeFact(Say(TEXT("제련기 · 제작기")), [this] { return Say(FString::Printf(TEXT("%d대 · %d대"), State.Smelters, State.Constructors)); })];
 	Facts->AddSlot(1, 1)[MakeFact(Say(TEXT("조립기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Assemblers)); })];
-	Facts->AddSlot(2, 1)[MakeFact(Say(TEXT("폭 × 깊이")), [this] { return Say(FString::Printf(TEXT("%.0f × %.0f m"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters)); })];
+	Facts->AddSlot(2, 1)[MakeFact(TAttribute<FText>::CreateLambda([this] { return Say(State.HeightMeters > 0.0 ? TEXT("폭 × 깊이 × 높이") : TEXT("폭 × 깊이")); }), [this] {
+		const FString Ground = FString::Printf(TEXT("%.0f × %.0f"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters);
+		return Say(State.HeightMeters > 0.0 ? FString::Printf(TEXT("%s × %.0f m"), *Ground, State.HeightMeters) : Ground + TEXT(" m"));
+	})];
 
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 20, 28, 16)
@@ -363,7 +388,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 			SNew(SBorder).BorderImage(&Theme->Surface).Padding(FMargin(16, 14, 16, 14))
 			[
 				SNew(SBuildingView).bDetailed(true).DesiredSize(FVector2D(420, 150))
-				.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign}; })
+				.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, CanPlace() ? State.Storeys : 1, State.StoreyMeters}; })
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[Facts]

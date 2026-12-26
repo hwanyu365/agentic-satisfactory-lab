@@ -278,6 +278,7 @@ void AArchitectActor::Replan()
 	Game.UpdateUnlocks(*GetWorld());
 	FactoryArchitect::Request One = Request;
 	One.PerMinute = SmallestRate;
+	One.Storeys = 1;
 	const PlanResult Single = MakePlan(One, Game.Catalog, {});
 	if (const Plan* Line = std::get_if<Plan>(&Single))
 	{
@@ -349,70 +350,8 @@ void AArchitectActor::StopPreview()
 	Mode = EMode::Idle;
 }
 
-void AArchitectActor::WatchLiftTrial()
-{
-	const int32 Arrived = ArchitectGame::LiftTrialArrivals(Trial.Built);
-	Step(FString::Printf(TEXT("lift trial arrived=%d"), Arrived));
-	if (Arrived > 0)
-	{
-		GetWorldTimerManager().ClearTimer(TrialTimer);
-		Notify(NoticeKind::Success, TEXT("승강기로 물건이 도착했습니다"), TEXT("이제 저장하고 다시 불러온 뒤 끝 보관함의 철판이 계속 늘어나는지 봐 주세요."));
-	}
-	else if (GetWorld()->GetTimeSeconds() > TrialDeadline)
-	{
-		GetWorldTimerManager().ClearTimer(TrialTimer);
-		Notify(NoticeKind::Error, TEXT("물건이 도착하지 않았습니다"), TEXT("어디에서 멈췄는지 캡처해 주세요."));
-	}
-}
-
-void AArchitectActor::ToggleLiftTrial()
-{
-	const AFGCharacterPlayer* Player = GetCharacter();
-	if (Player == nullptr || !Prepare())
-	{
-		return;
-	}
-	if (!Trial.Built.IsEmpty())
-	{
-		GetWorldTimerManager().ClearTimer(TrialTimer);
-		ArchitectGame::Remove(*GetWorld(), Trial.Built);
-		Trial = {};
-		Notify(NoticeKind::Success, TEXT("승강기 시험을 치웠습니다"));
-		return;
-	}
-	const FRotator Facing(0.0, FMath::GridSnap(Player->GetControlRotation().Yaw, 90.0), 0.0);
-	const FVector Ahead = Player->GetActorLocation() + Facing.Vector() * 2000.0;
-	FVector Ground;
-	ESurface Surface = ESurface::Ignored;
-	if (!TraceSurface(Ahead + FVector(0.0, 0.0, 1000.0), Ahead - FVector(0.0, 0.0, 1000.0), Ground, Surface))
-	{
-		Notify(NoticeKind::Error, TEXT("앞에 땅이 없습니다"));
-		return;
-	}
-	Trial = ArchitectGame::BuildLiftTrial(*GetWorld(), Game, FTransform(Facing, Ground + FVector(0.0, 0.0, 50.0)));
-	if (Trial.bSucceeded)
-	{
-		Notify(NoticeKind::Success, TEXT("승강기 시험을 놓았습니다"), TEXT("보관함의 철판이 승강기를 지나 끝 보관함까지 갑니다. 1분쯤 걸립니다."));
-		TrialDeadline = GetWorld()->GetTimeSeconds() + 180.0;
-		GetWorldTimerManager().SetTimer(TrialTimer, this, &AArchitectActor::WatchLiftTrial, 5.0, true);
-		return;
-	}
-	const FString Problem = Trial.Problem;
-	ArchitectGame::Remove(*GetWorld(), Trial.Built);
-	Trial = {};
-	Notify(NoticeKind::Error, TEXT("승강기를 놓지 못했습니다"), Problem);
-}
-
 bool AArchitectActor::HandleKey(const FKey& Key, bool bRepeat)
 {
-	if (Mode == EMode::Idle && Key == EKeys::F8 && !GetController()->bShowMouseCursor)
-	{
-		if (!bRepeat)
-		{
-			ToggleLiftTrial();
-		}
-		return true;
-	}
 	if (Mode == EMode::Menu && !bRepeat && (Key == EKeys::Escape || Key == OpenKey))
 	{
 		CloseMenu();
@@ -905,7 +844,7 @@ void AArchitectActor::SetProduct(Product Item)
 {
 	Request.Item = Item;
 	Replan();
-	Request.PerMinute = LineRate * 2.0;
+	Request.PerMinute = LineRate * 2.0 * (Request.WithBuilding ? Request.Storeys : 1);
 	RefreshMenu();
 }
 
@@ -942,6 +881,7 @@ FMenuState AArchitectActor::MenuState() const
 		FactoryArchitect::Request One = Request;
 		One.Item = Item;
 		One.PerMinute = SmallestRate;
+		One.Storeys = 1;
 		const TSubclassOf<UFGItemDescriptor> Descriptor = Game.ProductOf(Item);
 		State.Products.Add({Game.NameOf(Item), UFGItemDescriptor::GetSmallIcon(Descriptor), std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))});
 	}
@@ -951,6 +891,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.PerLine = LineRate;
 	State.MaxLines = MaxLinesOf(Request.Item);
 	State.bWithBuilding = Request.WithBuilding;
+	State.Storeys = Request.WithBuilding ? Request.Storeys : 1;
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
@@ -983,6 +924,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.WidthTiles = Chosen->WidthTiles;
 	State.DepthTiles = Chosen->DepthTiles;
 	State.HeightMeters = Chosen->HeightMeters;
+	State.StoreyMeters = Chosen->StoreyMeters;
 	const AFGCharacterPlayer* Character = GetCharacter();
 	const std::vector<ItemAmount> Have = Character != nullptr ? Game.Owned(*Character) : std::vector<ItemAmount>();
 	State.bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();
@@ -1077,6 +1019,7 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	Actions.SetBuilding = Change([](AArchitectActor& Actor, bool bBuilding) { Actor.Request.WithBuilding = bBuilding; });
 	Actions.PickStyle = Change([](AArchitectActor& Actor, std::size_t Style) { Actor.Request.Style = Style; });
 	Actions.PickShape = Change([](AArchitectActor& Actor, std::size_t Shape) { Actor.Request.Shape = Shape; });
+	Actions.PickStoreys = Change([](AArchitectActor& Actor, int32 Storeys) { Actor.Request.Storeys = Storeys; });
 	Actions.Place = [Self] {
 		if (Self.IsValid())
 		{

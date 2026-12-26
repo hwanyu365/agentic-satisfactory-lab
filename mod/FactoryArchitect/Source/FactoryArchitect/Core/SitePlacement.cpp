@@ -170,12 +170,13 @@ Plan WithoutPlacements(const Plan& plan, const std::vector<std::size_t>& dropped
 			}
 		}
 	}
-	for (std::size_t* pole : {&rest.ExternalPowerPole, &rest.LightPole})
+	if (rest.ExternalPowerPole < moved.size())
 	{
-		if (*pole < moved.size())
-		{
-			*pole = moved[*pole];
-		}
+		rest.ExternalPowerPole = moved[rest.ExternalPowerPole];
+	}
+	for (std::size_t& pole : rest.LightPoles)
+	{
+		pole = moved[pole];
 	}
 	return rest;
 }

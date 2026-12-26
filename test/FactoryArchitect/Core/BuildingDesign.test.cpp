@@ -71,11 +71,12 @@ Catalog FullCatalog()
 
 std::vector<ItemAmount> Plenty() { return {{Cement, 100000}, {Silica, 100000}, {Steel, 100000}}; }
 
-Plan Make(std::size_t style, std::size_t shape, int widthTiles, const Catalog& catalog = FullCatalog(), Product product = Product::IronPlate, const std::vector<ItemAmount>& owned = Plenty())
+Plan Make(std::size_t style, std::size_t shape, int widthTiles, const Catalog& catalog = FullCatalog(), Product product = Product::IronPlate, const std::vector<ItemAmount>& owned = Plenty(), int storeys = 1)
 {
-	Request request{product, (widthTiles - 1) * (product == Product::Screw ? 40.0 : product == Product::Concrete ? 15.0 : product == Product::ReinforcedPlate ? 5.0 / 3.0 : 20.0), true};
+	Request request{product, (widthTiles - (storeys > 1 ? 2 : 1)) * storeys * (product == Product::Screw ? 40.0 : product == Product::Concrete ? 15.0 : product == Product::ReinforcedPlate ? 5.0 / 3.0 : 20.0), true};
 	request.Style = style;
 	request.Shape = shape;
+	request.Storeys = storeys;
 	const PlanResult result = MakePlan(request, catalog, owned);
 	CHECK(std::holds_alternative<Plan>(result));
 	return std::holds_alternative<Plan>(result) ? std::get<Plan>(result) : Plan{};
@@ -111,6 +112,7 @@ std::optional<WallShape> WallShapeOf(Part part)
 	{
 	case Part::Wall:
 	case Part::WindowWall:
+	case Part::WideBeltWall:
 	case Part::BeltWall: return WallShape{4.0, 0};
 	case Part::LowWall: return WallShape{1.0, 0};
 	case Part::GentleTriangleHighLeft: return WallShape{1.0, -1};
@@ -190,16 +192,20 @@ void CheckClosed(const Plan& plan, bool parapet)
 {
 	const double depth = plan.DepthTiles * TileMeters;
 	const double width = plan.WidthTiles * TileMeters;
-	std::set<std::tuple<double, double>> outside;
+	std::multimap<std::pair<double, double>, double> outside;
+	const auto cross = [&](double x, double y) {
+		const double center = (std::floor(y / TileMeters) + 0.5) * TileMeters;
+		outside.insert({{x, center}, y - center});
+	};
 	for (const Connection& belt : plan.Connections)
 	{
 		if (belt.Kind == Part::Belt && !belt.From.Placement)
 		{
-			outside.insert({0.0, belt.From.Position.Y});
+			cross(0.0, belt.From.Position.Y);
 		}
 		if (belt.Kind == Part::Belt && !belt.To.Placement)
 		{
-			outside.insert({depth, belt.To.Position.Y});
+			cross(depth, belt.To.Position.Y);
 		}
 	}
 	const double extra = parapet ? 1.0 : 0.0;
@@ -259,12 +265,29 @@ void CheckClosed(const Plan& plan, bool parapet)
 			{
 				CHECK(Fills(EndSpans(plan, end, center + offset), isDoor ? 8.0 : 0.0, RoofHeightAt(*roofs[static_cast<std::size_t>(tileY)], center + offset) + extra));
 			}
-			const auto holes = std::count_if(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::BeltWall && Near(p.Position.X, end) && Near(p.Position.Y, center) && Near(p.Position.Z, 0.0); });
-			CHECK(holes == (outside.contains({end, center}) ? 1 : 0));
+			const auto holesOf = [&](Part kind) {
+				return std::count_if(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == kind && Near(p.Position.X, end) && Near(p.Position.Y, center) && Near(p.Position.Z, 0.0); });
+			};
+			const auto [first, last] = outside.equal_range({end, center});
+			std::set<double> asides;
+			for (auto at = first; at != last; ++at)
+			{
+				CHECK(Near(at->second, 0.0) || Near(std::abs(at->second), 2.0));
+				CHECK(asides.insert(at->second).second);
+			}
+			const bool isWide = std::any_of(asides.begin(), asides.end(), [](double aside) { return !Near(aside, 0.0); });
+			CHECK(holesOf(Part::BeltWall) == (!asides.empty() && !isWide ? 1 : 0));
+			CHECK(holesOf(Part::WideBeltWall) == (isWide ? 1 : 0));
 		}
 	}
 	CHECK(Near(plan.HeightMeters, highest));
-	CHECK(Count(plan, Part::Floor) == plan.DepthTiles * plan.WidthTiles);
+	std::set<std::tuple<double, double, double>> floors;
+	for (const Placement& p : plan.Placements)
+	{
+		CHECK(p.Kind != Part::Floor || floors.insert({p.Position.X, p.Position.Y, p.Position.Z}).second);
+	}
+	CHECK(floors.size() == static_cast<std::size_t>(plan.DepthTiles * plan.WidthTiles * plan.Storeys - 2 * (plan.Storeys - 1)));
+	CHECK(Count(plan, Part::BeltWall) + Count(plan, Part::WideBeltWall) == static_cast<int>(std::count_if(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return (p.Kind == Part::BeltWall || p.Kind == Part::WideBeltWall) && Near(p.Position.Z, 0.0); })));
 	CHECK(width > 0.0);
 }
 }
@@ -288,6 +311,46 @@ TEST_CASE("TC#73 모든 스타일과 형태의 벽과 지붕에 틈과 겹침이
 					CHECK(plan.WidthTiles == width);
 					CheckClosed(plan, Shapes()[shape].Parapet);
 					CHECK(plan.Substituted.empty() && plan.Missing.empty());
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#117 여러 층 건물의 바닥과 벽과 지붕에 틈과 겹침이 없다")
+{
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			for (int lanes = 1; lanes <= MaxLanes; ++lanes)
+			{
+				for (const Product product : {Product::IronPlate, Product::Concrete, Product::ReinforcedPlate})
+				{
+					if (product == Product::ReinforcedPlate && lanes % 2 != 0)
+					{
+						continue;
+					}
+					const double rise = product == Product::ReinforcedPlate ? 16.0 : 12.0;
+					for (const int storeys : {2, 3})
+					{
+						const Plan plan = Make(style, shape, lanes + 2, FullCatalog(), product, Plenty(), storeys);
+						CHECK(plan.WidthTiles == lanes + 2 && plan.Storeys == storeys);
+						CheckClosed(plan, Shapes()[shape].Parapet);
+						CHECK(plan.Substituted.empty() && plan.Missing.empty());
+						const auto isWindowTop = [&](const Placement& p) {
+							const double local = std::fmod(p.Position.Z, rise);
+							const bool isTop = p.Position.Z >= (storeys - 1) * rise;
+							return isTop ? Near(local, 8.0) : Near(local, rise - 4.0);
+						};
+						const double eaves = (storeys - 1) * rise + 12.0;
+						for (const Placement& p : plan.Placements)
+						{
+							CHECK((p.Kind != Part::Wall && p.Kind != Part::WindowWall) || p.Position.Z >= eaves || (p.Kind == Part::WindowWall) == isWindowTop(p));
+						}
+						const Plan single = Make(style, shape, lanes + 2 <= MaxLanes + 1 ? lanes + 2 : MaxLanes + 1, FullCatalog(), Product::IronPlate);
+						CHECK(lanes + 2 > MaxLanes + 1 || Near(plan.HeightMeters, single.HeightMeters + (storeys - 1) * rise));
+					}
 				}
 			}
 		}
@@ -426,7 +489,7 @@ TEST_CASE("TC#78 등록된 정의가 규칙을 지킨다")
 	for (const ShapeDefinition& shape : Shapes())
 	{
 		CHECK(!std::wstring(shape.Name).empty() && names.insert(shape.Name).second);
-		for (int width = 2; width <= MaxLanes + 1; ++width)
+		for (int width = 2; width <= MaxLanes + 2; ++width)
 		{
 			const std::vector<RoofColumn> columns = shape.Columns(width);
 			CHECK(columns.size() == static_cast<std::size_t>(width));

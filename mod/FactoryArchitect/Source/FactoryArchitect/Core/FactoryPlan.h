@@ -69,6 +69,7 @@ struct Request
 	bool WithBuilding = true;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
+	std::int32_t Storeys = 1;
 };
 
 struct Catalog
@@ -85,6 +86,7 @@ struct Catalog
 	double BeltPerMinute = 0.0;
 	double BeltMetersPerCost = 0.0;
 	double PowerLineMetersPerCost = 0.0;
+	double LiftMetersPerCost = 0.0;
 };
 
 // 창고 앞면 왼쪽 바닥이 원점이고 x 는 뒤, y 는 오른쪽, z 는 위다. 단위는 m.
@@ -107,10 +109,12 @@ struct Placement
 {
 	Part Kind = Part::Smelter;
 	Vector Position;
-	// 기계·분배기·병합기는 물건이 흐르는 쪽, 벽과 간판은 바깥쪽, 경사 지붕은 높은 쪽.
+	// 기계·분배기·병합기·승강기는 물건이 흐르는 쪽, 벽과 간판은 바깥쪽, 경사 지붕과 경사로는 높은 쪽.
 	Direction Facing = Direction::Back;
 	std::optional<RecipeKind> Recipe;
 	std::size_t Style = 0;
+	// 승강기만 쓴다. 자리는 투입구이고, 출력구는 이만큼 위나 아래(음수)에 있다.
+	double Rise = 0.0;
 };
 
 struct Endpoint
@@ -151,7 +155,10 @@ struct DecorResult
 
 struct Plan
 {
+	// 모든 층의 합.
 	std::int32_t Lines = 0;
+	std::int32_t Storeys = 1;
+	double StoreyMeters = 0.0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
 	double MaxMegawatts = 0.0;
@@ -166,7 +173,8 @@ struct Plan
 	std::vector<Connection> Connections;
 	// 외부 전력선을 이을 자리가 남은 전봇대.
 	std::size_t ExternalPowerPole = 0;
-	std::size_t LightPole = 0;
+	// 층마다 하나.
+	std::vector<std::size_t> LightPoles;
 	bool HasWalls = false;
 	// 빈 칸이 하나라도 있으면 거짓이다.
 	bool HasRoof = false;
@@ -197,8 +205,12 @@ constexpr std::int32_t WallRows = 3;
 constexpr double EavesMeters = WallRows * WallMeters;
 constexpr double PoleTop = 7.0;
 constexpr std::int32_t MaxLanes = 8;
+constexpr std::int32_t MaxStoreys = 3;
 
+// 한 층에 놓을 수 있는 줄 수.
 std::int32_t MaxLinesOf(Product product);
+
+double EavesOf(const Plan& plan);
 
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned);
 

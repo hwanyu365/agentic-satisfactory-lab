@@ -11,7 +11,6 @@ namespace ArchitectUi
 {
 namespace
 {
-constexpr float EavesHeight = 12.0f;
 constexpr float TileMetersAcross = 8.0f;
 
 void Stroke(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const TArray<FVector2f>& Points, const FLinearColor& Tint, float Thickness)
@@ -106,6 +105,8 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	{
 		Tallest = FMath::Max(Tallest, static_cast<float>(FMath::Max(Column.Left, Column.Right)));
 	}
+	const float TopStorey = static_cast<float>((Now.Storeys - 1) * Now.StoreyMeters);
+	const float EavesHeight = TopStorey + static_cast<float>(EavesMeters);
 	const float Parapet = Shape.Parapet ? 1.0f : 0.0f;
 	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
 	const float WidthMeters = Now.WidthTiles * TileMetersAcross;
@@ -136,11 +137,18 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 		const float LeftTop = EavesHeight + Column.Left + Parapet;
 		const float RightTop = EavesHeight + Column.Right + Parapet;
 		Quad(Out, Layer + 1, Geometry, {At(Left, LeftTop), At(Right, RightTop), At(Right, 0.0f), At(Left, 0.0f)}, Tint(Colors.Wall));
-		Quad(Out, Layer + 2, Geometry, {At(Left + 0.7f, 11.3f), At(Right - 0.7f, 11.3f), At(Right - 0.7f, 8.7f), At(Left + 0.7f, 8.7f)}, Tint(Colors.Window));
+		for (int32 Storey = 1; Storey <= Now.Storeys; ++Storey)
+		{
+			const float Ceiling = Storey == Now.Storeys ? EavesHeight : static_cast<float>(Storey * Now.StoreyMeters);
+			Quad(Out, Layer + 2, Geometry, {At(Left + 0.7f, Ceiling - 0.7f), At(Right - 0.7f, Ceiling - 0.7f), At(Right - 0.7f, Ceiling - 3.3f), At(Left + 0.7f, Ceiling - 3.3f)}, Tint(Colors.Window));
+			if (bDetailed)
+			{
+				Stroke(Out, Layer + 3, Geometry, {At(Left + 4.0f, Ceiling - 0.7f), At(Left + 4.0f, Ceiling - 3.3f)}, Tint(Colors.Wall, 0.7f), 1.5f);
+			}
+		}
 		if (bDetailed)
 		{
-			Stroke(Out, Layer + 3, Geometry, {At(Left + 4.0f, 11.3f), At(Left + 4.0f, 8.7f)}, Tint(Colors.Wall, 0.7f), 1.5f);
-			for (const float Seam : {4.0f, 8.0f})
+			for (float Seam = 4.0f; Seam < EavesHeight; Seam += 4.0f)
 			{
 				Stroke(Out, Layer + 2, Geometry, {At(Left, Seam), At(Right, Seam)}, Tint(Colors.Wall, 0.72f), 1.0f);
 			}
@@ -166,7 +174,7 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	for (int32 Joint = 0; Now.bPiers && Joint <= Now.WidthTiles; ++Joint)
 	{
 		const float Center = FMath::Clamp(Joint * TileMetersAcross, 1.0f, Width - 1.0f);
-		Block(Center - 1.0f, Center + 1.0f, 0.0f, static_cast<float>(PierLevels(Columns, Joint) * PierMeters), Tint(Colors.Roof, 0.8f));
+		Block(Center - 1.0f, Center + 1.0f, 0.0f, static_cast<float>(PierLevels(Columns, Joint, EavesHeight) * PierMeters), Tint(Colors.Roof, 0.8f));
 	}
 	if (Now.bCanopy)
 	{
