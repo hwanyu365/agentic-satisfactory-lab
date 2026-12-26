@@ -375,9 +375,14 @@ TSharedRef<SWidget> SArchitectMenu::MakeFact(const TAttribute<FText>& Title, TFu
 
 TSharedRef<SWidget> SArchitectMenu::MakeResult()
 {
+	const TAttribute<FText> ProductTitle = TAttribute<FText>::CreateLambda([this] { return Say(CanPlace() ? FString::Printf(TEXT("최대 생산 · 벨트 %d개"), State.Belts.Product) : FString(TEXT("최대 생산"))); });
+	const TAttribute<FText> OreTitle = TAttribute<FText>::CreateLambda([this] {
+		const FString Raw = State.Raw.ToString();
+		return Say(CanPlace() ? FString::Printf(TEXT("%s · 벨트 %d개"), *Raw, State.Belts.Ore) : FString::Printf(TEXT("필요한 %s"), *Raw));
+	});
 	const TSharedRef<SUniformGridPanel> Facts = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 12, 10));
-	Facts->AddSlot(0, 0)[MakeFact(Say(TEXT("최대 생산")), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.MaxPerMinute))); })];
-	Facts->AddSlot(1, 0)[MakeFact(TAttribute<FText>::CreateLambda([this] { return Say(FString::Printf(TEXT("필요한 %s"), *State.Raw.ToString())); }), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
+	Facts->AddSlot(0, 0)[MakeFact(ProductTitle, [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.MaxPerMinute))); })];
+	Facts->AddSlot(1, 0)[MakeFact(OreTitle, [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
 	Facts->AddSlot(2, 0)[MakeFact(Say(TEXT("최대 전력")), [this] { return Say(FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
 	Facts->AddSlot(0, 1)[MakeFact(Say(TEXT("제련기 · 제작기")), [this] { return Say(FString::Printf(TEXT("%d대 · %d대"), State.Smelters, State.Constructors)); })];
 	Facts->AddSlot(1, 1)[MakeFact(Say(TEXT("조립기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Assemblers)); })];

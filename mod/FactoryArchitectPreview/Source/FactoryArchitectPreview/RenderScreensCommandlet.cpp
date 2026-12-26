@@ -64,7 +64,7 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("보강된 철판")), LoadIcon(TEXT("Parts/IronPlateReinforced/Desc_IronPlateReinforced"))},
 		{FText::FromString(TEXT("회전자")), LoadIcon(TEXT("Parts/Rotor/Desc_Rotor"))},
 	};
-	State.Raw = FText::FromString(TEXT("철광석"));
+	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
 	State.PerLine = 20;
 	State.Lines = 3;
@@ -77,6 +77,7 @@ FMenuState SampleMenu()
 	State.Constructors = 3;
 	State.MaxPerMinute = 60;
 	State.OrePerMinute = 90;
+	State.Belts = {2, 1};
 	State.Megawatts = 32;
 	State.bPiers = true;
 	State.bCanopy = true;
@@ -196,6 +197,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Concrete.PerMinute = 45;
 	Concrete.MaxPerMinute = 45;
 	Concrete.OrePerMinute = 135;
+	Concrete.Belts = {3, 1};
 	Concrete.Smelters = 0;
 	Concrete.DepthTiles = 4;
 	Concrete.Notes = {FText::FromString(TEXT("해제하지 않아 빠지는 장식: 입구 지붕")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 천장 조명"))};
@@ -211,6 +213,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Assembled.MaxLines = 4;
 	Assembled.MaxPerMinute = 20.0 / 3.0;
 	Assembled.OrePerMinute = 80;
+	Assembled.Belts = {2, 1};
 	Assembled.Smelters = 4;
 	Assembled.Constructors = 6;
 	Assembled.Assemblers = 2;
@@ -228,6 +231,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Stacked.PerMinute = 180;
 	Stacked.MaxPerMinute = 180;
 	Stacked.OrePerMinute = 270;
+	Stacked.Belts = {6, 3};
 	Stacked.Smelters = 9;
 	Stacked.Constructors = 9;
 	Stacked.Megawatts = 96;
@@ -246,6 +250,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Wide.PerMinute = 80.0 / 3.0;
 	Wide.MaxPerMinute = 80.0 / 3.0;
 	Wide.OrePerMinute = 320;
+	Wide.Belts = {8, 2};
 	Wide.Smelters = 16;
 	Wide.Constructors = 24;
 	Wide.Assemblers = 8;
@@ -295,7 +300,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Placing.Snap = FText::FromString(TEXT("자리 고정됨"));
 	Placing.Reason = FText::FromString(TEXT("콘크리트 1,204개, 케이블 36개, 강화 철판 12개, 전선 340개, 철 막대 25개, 구리판 18개"));
 	const std::vector<Notice> Three = {
-		{1, NoticeKind::Success, L"공장을 지었습니다", L"철광석 벨트(분당 90개)와 전력(24 MW)을 연결해 주세요.", 0.0},
+		{1, NoticeKind::Success, L"공장을 지었습니다", L"철 광석 벨트 6개(합계 분당 270개)와 전력(96 MW)을 연결해 주세요. 제품은 벨트 3개로 나옵니다.", 0.0},
 		{2, NoticeKind::Warning, L"싱글플레이에서만 쓸 수 있습니다", L"", 1.0},
 		{3, NoticeKind::Error, L"되돌리지 못한 건물이 3개 있습니다", L"해체 도구로 직접 치워 주세요.", 2.0}};
 	Save(TEXT("hud_short"), Hud(Placing, Three, 4.0), Full);
