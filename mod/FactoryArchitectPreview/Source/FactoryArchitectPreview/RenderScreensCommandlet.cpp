@@ -175,9 +175,10 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Tall.WidthTiles = 6;
 	Tall.Lines = 5;
 	Tall.PerMinute = 100;
-	Tall.Notes = {FText::FromString(TEXT("해제하지 않아 빠지는 장식: 입구 지붕"))};
+	Tall.Notes = {FText::FromString(TEXT("해제하지 않아 빠지는 장식: 입구 지붕")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 천장 조명"))};
 	Tall.bCanopy = false;
 	Save(TEXT("menu_decor"), Menu(Tall), Full);
+	Save(TEXT("menu_decor_720"), Menu(Tall), FIntPoint(1280, 720));
 
 	FMenuState Free = Sample;
 	Free.bFree = true;
@@ -200,7 +201,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Placing.Title = FText::FromString(TEXT("철판 분당 60개"));
 	Placing.Placing = EPlacing::Ready;
 	Placing.Snap = FText::FromString(TEXT("기존 토대에 맞춤"));
-	Placing.Advice = FText::FromString(TEXT("입구 앞이 3.2m 낮습니다. 계단이나 경사로가 필요합니다.\n입구 위가 막혀 빠지는 장식: 입구 지붕"));
+	Placing.Advice = FText::FromString(TEXT("입구 앞이 3.2m 낮습니다. 계단이나 경사로가 필요합니다.\n자리가 막혀 빠지는 장식: 앞뒤 기둥, 품목 간판"));
 	Save(TEXT("hud_ready"), Hud(Placing, {}, 0), Full);
 	Placing.Placing = EPlacing::Short;
 	Placing.Advice = FText::GetEmpty();

@@ -153,7 +153,7 @@ public:
 		{
 			return;
 		}
-		mPlan.HasRoof = true;
+		mPlan.HasRoof = std::all_of(mColumns.begin(), mColumns.end(), [this](const RoofColumn& column) { return StyleFor(RoofFor(column)).has_value(); });
 		AddRoof();
 		AddRaisedSides();
 		if (UseGable())
@@ -173,16 +173,10 @@ private:
 
 	bool Has(Part part) const { return mCatalog.Unlocked[Index(part)]; }
 
-	bool Owns(Part part) const
-	{
-		const std::vector<StylePart>& own = Styles()[mStyle].Parts;
-		return std::any_of(own.begin(), own.end(), [&](const StylePart& p) { return p.Kind == part; });
-	}
-
 	bool Use(Part part)
 	{
 		const std::optional<std::size_t> style = StyleFor(part);
-		std::vector<Part>* noted = !style ? &mPlan.Missing : Owns(part) && *style != mStyle ? &mPlan.Substituted : nullptr;
+		std::vector<Part>* noted = !style ? &mPlan.Missing : OwnsPart(mStyle, part) && *style != mStyle ? &mPlan.Substituted : nullptr;
 		if (noted != nullptr && std::find(noted->begin(), noted->end(), part) == noted->end())
 		{
 			noted->push_back(part);
@@ -510,11 +504,15 @@ private:
 };
 }
 
-std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style, Part part)
+bool OwnsPart(std::size_t style, Part part)
 {
 	const std::vector<StylePart>& own = Styles()[style].Parts;
-	const bool owns = std::any_of(own.begin(), own.end(), [&](const StylePart& p) { return p.Kind == part; });
-	if (owns && catalog.Unlocked[SlotOf(style, part)])
+	return std::any_of(own.begin(), own.end(), [&](const StylePart& p) { return p.Kind == part; });
+}
+
+std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style, Part part)
+{
+	if (OwnsPart(style, part) && catalog.Unlocked[SlotOf(style, part)])
 	{
 		return style;
 	}

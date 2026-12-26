@@ -33,7 +33,7 @@ struct FMenuState
 	bool bWithBuilding = true;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
-	// 부품 일부를 해제하지 않은 스타일.
+	// 장식 말고 부품 일부를 해제하지 않은 스타일.
 	TArray<bool> StyleLocked;
 
 	// 비어 있지 않으면 지을 수 없는 이유다. 그때는 아래 값을 쓰지 않는다.

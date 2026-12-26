@@ -43,6 +43,7 @@ constexpr double FloorScanSeconds = 0.5;
 constexpr double EdgeInset = 30.0;
 constexpr double BeltReach = 200.0;
 constexpr double OpeningHeight = 330.0;
+constexpr double PierReach = 100.0;
 constexpr double CanopyReach = 400.0;
 constexpr double CanopyBottom = 700.0;
 constexpr double CanopyTop = 900.0;
@@ -114,7 +115,7 @@ FString DroppedDecor(const Plan& Chosen, DecorState Why)
 			Names.Add(NameOf(One.Kind));
 		}
 	}
-	const TCHAR* Reason = Why == DecorState::Locked ? TEXT("해제하지 않아") : Why == DecorState::Short ? TEXT("재료가 부족해") : TEXT("입구 위가 막혀");
+	const TCHAR* Reason = Why == DecorState::Locked ? TEXT("해제하지 않아") : Why == DecorState::Short ? TEXT("재료가 부족해") : TEXT("자리가 막혀");
 	return Names.IsEmpty() ? FString() : FString::Printf(TEXT("%s 빠지는 장식: %s"), Reason, *FString::Join(Names, TEXT(", ")));
 }
 
@@ -597,7 +598,23 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		Check.Problem = FString::Printf(TEXT("바닥과 땅의 높이 차가 %.1fm 입니다. %.0fm 까지 지을 수 있습니다."), (Origin.Z - Clearance - Lowest) / 100.0, Allowed / 100.0);
 	}
 
-	Check.bCanopyBlocked = OverlapsBuilding(Check.Site, FBox(FVector(-CanopyReach, Width - SiteTile, CanopyBottom), FVector(0.0, Width, CanopyTop)));
+	// 겹침 검사는 상자를 EdgeInset 만큼 줄여서 본다.
+	const auto IsStripBlocked = [&](double FromX, double ToX) {
+		return OverlapsBuilding(Check.Site, FBox(FVector(FromX, 0.0, OpeningHeight - EdgeInset * 2.0), FVector(ToX, Width, HeightOf(Chosen))));
+	};
+	const bool bFrontBlocked = IsStripBlocked(-PierReach - EdgeInset, 0.0);
+	if (bFrontBlocked || IsStripBlocked(Depth, Depth + PierReach + EdgeInset))
+	{
+		Check.BlockedDecor.push_back(Decor::Piers);
+	}
+	if (bFrontBlocked)
+	{
+		Check.BlockedDecor.push_back(Decor::Sign);
+	}
+	if (OverlapsBuilding(Check.Site, FBox(FVector(-CanopyReach - EdgeInset, Width - SiteTile, CanopyBottom), FVector(0.0, Width, CanopyTop))))
+	{
+		Check.BlockedDecor.push_back(Decor::Canopy);
+	}
 
 	if (HasFloor(Chosen))
 	{
@@ -628,7 +645,7 @@ SiteSize AArchitectActor::SizeOfSite() const
 
 Plan AArchitectActor::ChosenPlan() const
 {
-	return Decorate(WithoutPlacements(std::get<Plan>(Result), Current.CoveredWalls), Request, Game.Catalog, Owned(), Current.Pillars.Num(), Current.bCanopyBlocked);
+	return Decorate(WithoutPlacements(std::get<Plan>(Result), Current.CoveredWalls), Request, Game.Catalog, Owned(), Current.Pillars.Num(), Current.BlockedDecor);
 }
 
 void AArchitectActor::MoveTo(const FSpot& Next)
@@ -767,7 +784,8 @@ void AArchitectActor::DrawPreview()
 			Lines->DrawLine(Site.TransformPosition(Corners[Index]), Site.TransformPosition(Corners[Index + 1]), FLinearColor::White, SDPG_World, Thick, Life);
 		}
 	}
-	if (bHasCanopy && !Current.bCanopyBlocked)
+	const std::vector<Decor>& Blocked = Current.BlockedDecor;
+	if (bHasCanopy && std::find(Blocked.begin(), Blocked.end(), Decor::Canopy) == Blocked.end())
 	{
 		const FVector Center(-CanopyReach / 2.0, Size.Y - SiteTile / 2.0, (CanopyBottom + CanopyTop) / 2.0);
 		Lines->DrawBox(Site.TransformPosition(Center), FVector(CanopyReach / 2.0, SiteTile / 2.0, 25.0), Site.GetRotation(), Color, Life, SDPG_World, Thick / 3);
@@ -926,9 +944,9 @@ FMenuState AArchitectActor::MenuState() const
 		}
 		return FString::Join(Names, TEXT(", "));
 	};
-	if (!Chosen->Substituted.empty())
+	if (!Decorated.Substituted.empty())
 	{
-		Note(FString::Printf(TEXT("해제하지 않아 %s 부품으로 대신합니다: %s"), Styles().front().Name, *NamesOf(Chosen->Substituted)));
+		Note(FString::Printf(TEXT("해제하지 않아 %s 부품으로 대신합니다: %s"), Styles().front().Name, *NamesOf(Decorated.Substituted)));
 	}
 	if (!Chosen->Missing.empty())
 	{

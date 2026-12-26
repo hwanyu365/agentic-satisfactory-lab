@@ -32,7 +32,7 @@ enum class Part
 	SlopedRoof,
 	SteepRoof,
 	Pillar,
-	// 장식은 해제하지 않았거나 재료가 부족하면 빠진다.
+	// 여기부터는 장식이다. 놓지 못해도 공장은 짓는다.
 	Pier,
 	Canopy,
 	Sign,

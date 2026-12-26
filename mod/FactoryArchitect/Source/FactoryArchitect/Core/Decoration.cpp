@@ -55,8 +55,8 @@ double PierY(std::size_t tiles, std::int32_t joint) { return std::clamp(joint * 
 class Decorator
 {
 public:
-	Decorator(const Plan& plan, const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned, std::int32_t pillars)
-		: mPlan(plan), mRequest(request), mCatalog(catalog), mOwned(owned), mPillars(pillars), mColumns(Shapes()[request.Shape].Columns(plan.WidthTiles)),
+	Decorator(const Plan& plan, const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned, std::int32_t pillars, const std::vector<Decor>& blocked)
+		: mPlan(plan), mRequest(request), mCatalog(catalog), mOwned(owned), mPillars(pillars), mBlocked(blocked), mColumns(Shapes()[request.Shape].Columns(plan.WidthTiles)),
 		  mDepth(plan.DepthTiles * TileMeters), mWidth(plan.WidthTiles * TileMeters), mShortage(ShortageOf(mPlan))
 	{
 		mPlan.Decorations.clear();
@@ -72,6 +72,11 @@ public:
 			Note(kind, DecorState::Locked);
 			return;
 		}
+		if (std::find(mBlocked.begin(), mBlocked.end(), kind) != mBlocked.end())
+		{
+			Note(kind, DecorState::Blocked);
+			return;
+		}
 		Plan candidate = mPlan;
 		addParts(candidate, *style);
 		std::vector<ItemAmount> shortage = ShortageOf(candidate);
@@ -81,6 +86,10 @@ public:
 			return;
 		}
 		mPlan = std::move(candidate);
+		if (*style != mRequest.Style && OwnsPart(mRequest.Style, part))
+		{
+			mPlan.Substituted.push_back(part);
+		}
 		Note(kind, DecorState::Placed);
 	}
 
@@ -103,13 +112,8 @@ public:
 		});
 	}
 
-	void AddCanopy(bool isBlocked)
+	void AddCanopy()
 	{
-		if (isBlocked)
-		{
-			Note(Decor::Canopy, DecorState::Blocked);
-			return;
-		}
 		Add(Decor::Canopy, Part::Canopy, true, [this](Plan& plan, std::size_t style) {
 			plan.Placements.push_back({Part::Canopy, {0.0, mWidth - TileMeters / 2.0, CanopyZ}, Direction::Back, std::nullopt, style});
 		});
@@ -156,6 +160,7 @@ private:
 	const Catalog& mCatalog;
 	const std::vector<ItemAmount>& mOwned;
 	const std::int32_t mPillars;
+	const std::vector<Decor>& mBlocked;
 	const std::vector<RoofColumn> mColumns;
 	const double mDepth;
 	const double mWidth;
@@ -169,15 +174,15 @@ std::int32_t PierLevels(const std::vector<RoofColumn>& columns, std::int32_t joi
 	return static_cast<std::int32_t>(std::floor(LowestRoof(columns, y - PierHalf, y + PierHalf) / PierMeters));
 }
 
-Plan Decorate(const Plan& plan, const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned, std::int32_t pillars, bool isCanopyBlocked)
+Plan Decorate(const Plan& plan, const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned, std::int32_t pillars, const std::vector<Decor>& blocked)
 {
 	if (!plan.HasWalls)
 	{
 		return plan;
 	}
-	Decorator decorator(plan, request, catalog, owned, pillars);
+	Decorator decorator(plan, request, catalog, owned, pillars, blocked);
 	decorator.AddPiers();
-	decorator.AddCanopy(isCanopyBlocked);
+	decorator.AddCanopy();
 	decorator.AddSign();
 	decorator.AddLights();
 	return decorator.Take();

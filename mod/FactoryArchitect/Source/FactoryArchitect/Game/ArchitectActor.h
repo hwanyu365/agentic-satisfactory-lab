@@ -78,7 +78,7 @@ private:
 		std::vector<std::size_t> CoveredWalls;
 		FString Problem;
 		FString Advice;
-		bool bCanopyBlocked = false;
+		std::vector<FactoryArchitect::Decor> BlockedDecor;
 		bool bHasSite = false;
 	};
 

@@ -440,10 +440,17 @@ bool FGameParts::Load(UWorld& World)
 	};
 	Catalog.SmelterMegawatts = MegawattsOf(Part::Smelter);
 	Catalog.ConstructorMegawatts = MegawattsOf(Part::Constructor);
-	if (const FPart& Light = PartOf(Part::CeilingLight); Light.IsValid())
+	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
-		const FFloatProperty* Power = FindFProperty<FFloatProperty>(Light.Class, TEXT("mPowerConsumption"));
-		Catalog.LightMegawatts = Power != nullptr ? Power->GetPropertyValue_InContainer(Light.Class.GetDefaultObject()) : 0.0f;
+		if (const FFloatProperty* Power = FindFProperty<FFloatProperty>(Light.Class, TEXT("mPowerConsumption")))
+		{
+			Catalog.LightMegawatts = Power->GetPropertyValue_InContainer(Light.Class.GetDefaultObject());
+		}
+		else
+		{
+			Step(TEXT("light power is unknown"));
+			Light = FPart();
+		}
 	}
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
 	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(PartOf(Part::PowerLine).Class.GetDefaultObject());
