@@ -1,0 +1,203 @@
+#include "RenderScreensCommandlet.h"
+
+#include "Core/FactoryPlan.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Engine/UserInterfaceSettings.h"
+#include "Fonts/FontCache.h"
+#include "Framework/Application/SlateApplication.h"
+#include "ImageUtils.h"
+#include "Interfaces/ISlateRHIRendererModule.h"
+#include "RenderingThread.h"
+#include "Resources/FGItemDescriptor.h"
+#include "Slate/WidgetRenderer.h"
+#include "TextureCompiler.h"
+#include "TextureResource.h"
+#include "Ui/ArchitectHud.h"
+#include "Ui/ArchitectMenu.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/SOverlay.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogArchitectPreview, Log, All);
+
+using namespace FactoryArchitect;
+using namespace ArchitectUi;
+
+namespace
+{
+struct FItem
+{
+	const TCHAR* Path;
+	const TCHAR* Name;
+	int32 Needed;
+	int32 Owned;
+};
+
+UTexture2D* LoadIcon(const TCHAR* Path)
+{
+	const FString Folder(Path);
+	UClass* Class = LoadClass<UFGItemDescriptor>(nullptr, *FString::Printf(TEXT("/Game/FactoryGame/Resource/%s.%s_C"), *Folder, *FPaths::GetBaseFilename(Folder)));
+	UTexture2D* Icon = Class != nullptr ? UFGItemDescriptor::GetSmallIcon(Class) : nullptr;
+	if (Icon != nullptr)
+	{
+		Icon->AddToRoot();
+		Icon->SetForceMipLevelsToBeResident(30.0f);
+		FTextureCompilingManager::Get().FinishCompilation({Icon});
+	}
+	else
+	{
+		UE_LOG(LogArchitectPreview, Warning, TEXT("PREVIEW icon %s MISSING"), Path);
+	}
+	return Icon;
+}
+
+FMenuState SampleMenu()
+{
+	FMenuState State;
+	State.Products = {
+		{FText::FromString(TEXT("철판")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("철 막대")), LoadIcon(TEXT("Parts/IronRod/Desc_IronRod"))},
+		{FText::FromString(TEXT("나사")), LoadIcon(TEXT("Parts/IronScrew/Desc_IronScrew"))},
+	};
+	State.PerMinute = 60;
+	State.PerLine = 20;
+	State.Lines = 3;
+	State.StyleLocked = {false, false, false, false};
+	State.WidthTiles = 4;
+	State.DepthTiles = 5;
+	State.HeightMeters = 16;
+	State.Smelters = 3;
+	State.Constructors = 3;
+	State.MaxPerMinute = 60;
+	State.OrePerMinute = 90;
+	State.Megawatts = 24;
+	const FItem Items[] = {
+		{TEXT("Parts/Cement/Desc_Cement"), TEXT("콘크리트"), 214, 1250},
+		{TEXT("Parts/IronPlate/Desc_IronPlate"), TEXT("철판"), 96, 420},
+		{TEXT("Parts/IronRod/Desc_IronRod"), TEXT("철 막대"), 33, 200},
+		{TEXT("Parts/Cable/Desc_Cable"), TEXT("케이블"), 48, 180},
+		{TEXT("Parts/IronPlateReinforced/Desc_IronPlateReinforced"), TEXT("강화 철판"), 6, 40},
+		{TEXT("Parts/Wire/Desc_Wire"), TEXT("전선"), 27, 600},
+	};
+	for (const FItem& Item : Items)
+	{
+		State.Materials.Add({FText::FromString(Item.Name), LoadIcon(Item.Path), Item.Needed, Item.Owned});
+	}
+	return State;
+}
+}
+
+int32 URenderScreensCommandlet::Main(const FString& Params)
+{
+	FString Folder;
+	if (!FParse::Value(*Params, TEXT("Out="), Folder))
+	{
+		UE_LOG(LogArchitectPreview, Error, TEXT("PREVIEW -Out= is missing"));
+		return 1;
+	}
+	if (!FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Create();
+		const TSharedRef<FSlateRenderer> Renderer = FModuleManager::Get().LoadModuleChecked<ISlateRHIRendererModule>("SlateRHIRenderer").CreateSlateRHIRenderer();
+		FSlateApplication::Get().InitializeRenderer(Renderer);
+	}
+
+	int32 Failures = 0;
+	const TSharedRef<FTheme> Theme = MakeShared<FTheme>();
+	const auto Save = [&](const FString& Name, const TSharedRef<SWidget>& Widget, FIntPoint Size) {
+		const float Scale = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(Size);
+		const TSharedRef<SWidget> Scene = SNew(SOverlay)
+			// 게임 화면 대신 밝은 들판과 비슷한 색을 깐다.
+			+ SOverlay::Slot()[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Rgb(0x8C9A7A))]
+			+ SOverlay::Slot()[Widget];
+		UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>();
+		Target->AddToRoot();
+		Target->InitCustomFormat(Size.X, Size.Y, PF_B8G8R8A8, true);
+		Target->UpdateResourceImmediate(true);
+		FWidgetRenderer* Renderer = new FWidgetRenderer(true);
+		// 글꼴과 배치가 자리잡도록 두 번 그린다.
+		for (int32 Pass = 0; Pass < 3; ++Pass)
+		{
+			Renderer->DrawWidget(Target, Scene, Scale, FVector2D(Size), 0.1f);
+			FlushRenderingCommands();
+		}
+		FImage Image;
+		const bool bRead = FImageUtils::GetRenderTargetImage(Target, Image);
+		// 렌더러가 이미 화면용 색으로 바꿔 그렸다.
+		Image.GammaSpace = EGammaSpace::sRGB;
+		const bool bSaved = bRead && FImageUtils::SaveImageByExtension(*(Folder / Name + TEXT(".png")), Image);
+		UE_LOG(LogArchitectPreview, Display, TEXT("PREVIEW %s %dx%d scale=%.2f %s"), *Name, Size.X, Size.Y, Scale, bSaved ? TEXT("OK") : TEXT("FAILED"));
+		Failures += bSaved ? 0 : 1;
+		BeginCleanup(Renderer);
+		Target->RemoveFromRoot();
+	};
+
+	FMenuActions Actions;
+	const auto Menu = [&](const FMenuState& State) { return SNew(SArchitectMenu, Theme, State, Actions); };
+	const FIntPoint Full(1920, 1080);
+	const FMenuState Sample = SampleMenu();
+	Save(TEXT("menu_ready"), Menu(Sample), Full);
+	Save(TEXT("menu_ready_720"), Menu(Sample), FIntPoint(1280, 720));
+	Save(TEXT("menu_ready_1440"), Menu(Sample), FIntPoint(2560, 1440));
+	Save(TEXT("menu_ready_2160"), Menu(Sample), FIntPoint(3840, 2160));
+
+	FMenuState Short = Sample;
+	Short.Product = 2;
+	Short.Style = 1;
+	Short.Shape = 3;
+	Short.WidthTiles = 9;
+	Short.Lines = 8;
+	Short.PerMinute = 320;
+	Short.StyleLocked = {false, true, true, false};
+	Short.Materials[3].Owned = 12;
+	Short.Materials[0].Owned = 0;
+	Short.Materials[0].Needed = 12450;
+	Short.Notes = {FText::FromString(TEXT("창문 재료가 부족해 기본 벽으로 짓습니다.")), FText::FromString(TEXT("해제하지 않아 창고 부품으로 대신합니다: 솟을지붕용 경사 지붕 (1 m), 강철 삼각형 벽 (1 m), 강철 프레임 창문 벽, 컨베이어 구멍 벽"))};
+	Save(TEXT("menu_short"), Menu(Short), Full);
+
+	FMenuState Locked = Sample;
+	Locked.Product = 1;
+	Locked.Products[1].bLocked = true;
+	Locked.Lines = 0;
+	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 분배기"));
+	Save(TEXT("menu_locked"), Menu(Locked), Full);
+
+	FMenuState Free = Sample;
+	Free.bFree = true;
+	Free.bWithBuilding = false;
+	Free.HeightMeters = 0;
+	Free.Style = 2;
+	Save(TEXT("menu_free"), Menu(Free), Full);
+
+	const auto Hud = [&](const FHudState& State, const std::vector<Notice>& Notices, double Now) {
+		const TSharedRef<SArchitectHud> Widget = SNew(SArchitectHud, Theme);
+		Widget->Show(State);
+		Widget->ShowNotices(Notices, Now);
+		return Widget;
+	};
+	FHudState Placing;
+	Placing.bPlacing = true;
+	Placing.Title = FText::FromString(TEXT("철판 분당 60개"));
+	Placing.Placing = EPlacing::Ready;
+	Placing.Snap = FText::FromString(TEXT("기존 토대에 맞춤"));
+	Placing.Advice = FText::FromString(TEXT("입구 앞이 3.2m 낮습니다. 계단이나 경사로가 필요합니다."));
+	Save(TEXT("hud_ready"), Hud(Placing, {}, 0), Full);
+	Placing.Placing = EPlacing::Short;
+	Placing.Advice = FText::GetEmpty();
+	Placing.bLocked = true;
+	Placing.Snap = FText::FromString(TEXT("자리 고정됨"));
+	Placing.Reason = FText::FromString(TEXT("콘크리트 1,204개, 케이블 36개, 강화 철판 12개, 전선 340개, 철 막대 25개, 구리판 18개"));
+	const std::vector<Notice> Three = {
+		{1, NoticeKind::Success, L"공장을 지었습니다", L"철광석 벨트(분당 90개)와 전력(24 MW)을 연결해 주세요.", 0.0},
+		{2, NoticeKind::Warning, L"싱글플레이에서만 쓸 수 있습니다", L"", 1.0},
+		{3, NoticeKind::Error, L"되돌리지 못한 건물이 3개 있습니다", L"해체 도구로 직접 치워 주세요.", 2.0}};
+	Save(TEXT("hud_short"), Hud(Placing, Three, 4.0), Full);
+	Placing.Placing = EPlacing::Blocked;
+	Placing.bLocked = false;
+	Placing.Snap = FText::GetEmpty();
+	Placing.Reason = FText::FromString(TEXT("앞이나 뒤가 막혀 벨트를 이을 수 없습니다. 옮기거나 방향을 돌려 보세요."));
+	Save(TEXT("hud_blocked"), Hud(Placing, {}, 0), Full);
+	Save(TEXT("hud_blocked_720"), Hud(Placing, Three, 4.0), FIntPoint(1280, 720));
+	Save(TEXT("hud_blocked_2160"), Hud(Placing, Three, 4.0), FIntPoint(3840, 2160));
+	FlushRenderingCommands();
+	return Failures;
+}

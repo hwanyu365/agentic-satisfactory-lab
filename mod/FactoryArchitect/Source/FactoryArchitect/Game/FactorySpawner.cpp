@@ -379,6 +379,7 @@ bool FGameParts::Load(UWorld& World)
 			bLoaded = false;
 			continue;
 		}
+		Made[Index] = Out[0].ItemClass;
 		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), static_cast<double>(In[0].Amount), static_cast<double>(Out[0].Amount)};
 	}
 	if (!bLoaded)
@@ -456,6 +457,12 @@ void FGameParts::Consume(const AFGCharacterPlayer& Player, const std::vector<Ite
 	{
 		Step(FString::Printf(TEXT("consume %s x%d owned %d -> %d"), *Items[static_cast<int32>(Item.Item)]->GetName(), Item.Amount, Before[Item.Item].Amount, After[Item.Item].Amount));
 	}
+}
+
+TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
+{
+	const RecipeKind Recipe = Item == Product::IronPlate ? RecipeKind::IronPlate : Item == Product::IronRod ? RecipeKind::IronRod : RecipeKind::Screw;
+	return Made[static_cast<std::size_t>(Recipe)];
 }
 
 FText FGameParts::NameOf(const Locked& Locked) const

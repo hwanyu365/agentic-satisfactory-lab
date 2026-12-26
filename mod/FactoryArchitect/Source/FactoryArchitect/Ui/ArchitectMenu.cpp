@@ -1,0 +1,485 @@
+#include "ArchitectMenu.h"
+
+#include "../Core/FactoryPlan.h"
+#include "Algo/StableSort.h"
+#include "Engine/Texture2D.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Input/SSpinBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/Layout/SUniformGridPanel.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
+
+using namespace FactoryArchitect;
+
+namespace ArchitectUi
+{
+namespace
+{
+constexpr float PanelWidth = 1160.0f;
+constexpr float PanelHeight = 806.0f;
+// 화면 배율이 0.67 배여도 한 픽셀이 남는 굵기.
+constexpr float Hairline = 1.5f;
+constexpr float ChoicesWidth = 640.0f;
+constexpr int32 CardsPerRow = 5;
+
+FText Say(const FString& Text) { return FText::FromString(Text); }
+
+// 격자의 칸 간격은 마지막 칸 오른쪽에도 붙는다.
+TSharedRef<SWidget> FlushRight(const TSharedRef<SWidget>& Grid)
+{
+	return SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, -8, 0)[Grid];
+}
+
+FString Tidy(double Value)
+{
+	FString Text = FString::Printf(TEXT("%.1f"), Value);
+	Text.RemoveFromEnd(TEXT(".0"));
+	return Text;
+}
+}
+
+void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTheme, const FMenuState& InState, const FMenuActions& InActions)
+{
+	Theme = InTheme;
+	State = InState;
+	Actions = InActions;
+
+	ChildSlot
+	[
+		SNew(SOverlay)
+		+ SOverlay::Slot()
+		[
+			SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.45f))
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(24)
+		[
+			SNew(SBox).WidthOverride(PanelWidth).HeightOverride(PanelHeight)
+			[
+				SNew(SBorder).BorderImage(&Theme->Panel).Padding(0)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(28, 20, 20, 16)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Say(TEXT("공장 짓기")), 22, Color::Ink)]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(11)).HAlign(HAlign_Center).VAlign(VAlign_Center).ToolTipText(Say(TEXT("닫기")))
+							.OnClicked_Lambda([this] { Actions.Close(); return FReply::Handled(); })
+							[
+								SNew(SGlyph).Glyph(EGlyph::Cross).Size(14).Color(Color::Muted)
+							]
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
+					+ SVerticalBox::Slot().FillHeight(1.0f)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth()
+						[
+							SNew(SBox).WidthOverride(ChoicesWidth)
+							[
+								SNew(SScrollBox).Style(&Theme->Scroll).ScrollBarStyle(&Theme->ScrollBar)
+								+ SScrollBox::Slot().Padding(28, 20, 24, 12)
+								[
+									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight()[MakeProducts()]
+									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
+									+ SVerticalBox::Slot().AutoHeight()[MakeStyles()]
+									+ SVerticalBox::Slot().AutoHeight()[MakeShapes()]
+									+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Notes, SVerticalBox)]
+								]
+							]
+						]
+						+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)[MakeResult()]
+					]
+					+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
+					+ SVerticalBox::Slot().AutoHeight().Padding(28, 16)[MakeFooter()]
+				]
+			]
+		]
+	];
+	FillMaterials();
+}
+
+void SArchitectMenu::Show(const FMenuState& InState)
+{
+	State = InState;
+	FillMaterials();
+	Invalidate(EInvalidateWidgetReason::LayoutAndVolatility);
+}
+
+TSharedRef<SWidget> SArchitectMenu::Label(const FText& Text, int32 Size, const FLinearColor& Tint, EWeight Weight) const
+{
+	return SNew(STextBlock).Text(Text).Font(Theme->Font(Size, Weight)).ColorAndOpacity(Tint);
+}
+
+TSharedRef<SWidget> SArchitectMenu::Section(const FText& Title, const TSharedRef<SWidget>& Aside, const TSharedRef<SWidget>& Body) const
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(Title, 12, Color::Muted)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Aside]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 20)[Body];
+}
+
+TSharedRef<SWidget> SArchitectMenu::Card(TFunction<bool()> IsChosen, TAttribute<bool> IsEnabled, TFunction<void()> Pick, const TSharedRef<SWidget>& Body) const
+{
+	const auto Make = [&](const FButtonStyle& Look, bool bWhenChosen, const TSharedRef<SWidget>& Content) {
+		return SNew(SButton)
+			.ButtonStyle(&Look)
+			.ContentPadding(FMargin(10, 10))
+			.HAlign(HAlign_Fill)
+			.VAlign(VAlign_Center)
+			.IsEnabled(IsEnabled)
+			.Visibility_Lambda([IsChosen, bWhenChosen] { return IsChosen() == bWhenChosen ? EVisibility::Visible : EVisibility::Hidden; })
+			.OnClicked_Lambda([Pick] { Pick(); return FReply::Handled(); })
+			[Content];
+	};
+	// 고른 카드는 테두리가 다른 버튼으로 바꿔 보인다. 내용은 하나를 위에 얹어 함께 쓴다.
+	return SNew(SOverlay)
+		+ SOverlay::Slot()[Make(Theme->Card, false, SNullWidget::NullWidget)]
+		+ SOverlay::Slot()[Make(Theme->CardSelected, true, SNullWidget::NullWidget)]
+		+ SOverlay::Slot().Padding(10)[SNew(SBox).Visibility(EVisibility::HitTestInvisible).IsEnabled(IsEnabled)[Body]];
+}
+
+const FSlateBrush* SArchitectMenu::IconOf(UTexture2D* Texture)
+{
+	if (Texture == nullptr)
+	{
+		return FCoreStyle::Get().GetBrush("NoBrush");
+	}
+	TSharedPtr<FSlateBrush>& Brush = Icons.FindOrAdd(Texture);
+	if (!Brush.IsValid())
+	{
+		Brush = MakeShared<FSlateBrush>();
+		Brush->SetResourceObject(Texture);
+		Brush->ImageSize = FVector2D(64, 64);
+	}
+	return Brush.Get();
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeProducts()
+{
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 0));
+	for (int32 Index = 0; Index < State.Products.Num(); ++Index)
+	{
+		const FProductCard& Product = State.Products[Index];
+		const auto IsLocked = [this, Index] { return State.Products[Index].bLocked; };
+		Grid->AddSlot(Index, 0)
+		[
+			Card([this, Index] { return State.Product == Index; }, true, [this, Index] { Actions.PickProduct(Index); },
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SBox).WidthOverride(50).HeightOverride(50)[SNew(SImage).Image(IconOf(Product.Icon)).ColorAndOpacity_Lambda([IsLocked] { return FLinearColor(1, 1, 1, IsLocked() ? 0.4f : 1.0f); })]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10, 0, 0, 0)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[Label(Product.Name, 15, Color::Ink)]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(STextBlock).Text(Say(TEXT("해제 필요"))).Font(Theme->Font(10)).ColorAndOpacity(Color::Warning)
+						.Visibility_Lambda([IsLocked] { return IsLocked() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					]
+				])
+		];
+	}
+	return Section(Say(TEXT("만들 물건")), SNullWidget::NullWidget, FlushRight(Grid));
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeRate()
+{
+	const auto Step = [this](const TCHAR* Sign, int32 Direction) {
+		return SNew(SBox).WidthOverride(44).HeightOverride(44)
+			[
+				SNew(SButton).ButtonStyle(&Theme->Step).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.OnClicked_Lambda([this, Direction] {
+					// 줄 하나의 생산량에 맞춘 값으로 오르내린다.
+					const double Current = State.PerMinute / FMath::Max(State.PerLine, 0.001);
+					const double Next = Direction > 0 ? FMath::FloorToDouble(Current + 1e-6) + 1.0 : FMath::Max(1.0, FMath::CeilToDouble(Current - 1e-6) - 1.0);
+					Actions.SetRate(FMath::Min<double>(Next, MaxLines) * State.PerLine);
+					return FReply::Handled();
+				})
+				[Label(Say(Sign), 18, Color::Ink, EWeight::Strong)]
+			];
+	};
+	const TSharedRef<SHorizontalBox> Segments = SNew(SHorizontalBox);
+	for (int32 Line = 1; Line <= MaxLines; ++Line)
+	{
+		Segments->AddSlot().FillWidth(1.0f).Padding(0, 0, Line < MaxLines ? 4 : 0, 0)
+		[
+			SNew(SBox).HeightOverride(20)
+			[
+				SNew(SButton).ButtonStyle(&Theme->Segment)
+				.ToolTipText_Lambda([this, Line] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(Line * State.PerLine))); })
+				.ButtonColorAndOpacity_Lambda([this, Line] { return Line <= State.Lines ? Color::Accent : Color::Hovered; })
+				.OnClicked_Lambda([this, Line] { Actions.SetRate(Line * State.PerLine); return FReply::Handled(); })
+			]
+		];
+	}
+	return Section(Say(TEXT("분당 생산량")),
+		SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).Text_Lambda([this] { return Say(FString::Printf(TEXT("한 줄에 %s개"), *Tidy(State.PerLine))); }),
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth()[Step(TEXT("–"), -1)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(8, 0)
+		[
+			SNew(SBox).WidthOverride(120).HeightOverride(44)
+			[
+				SNew(SSpinBox<float>)
+				.Style(&Theme->Number)
+				.Font(Theme->Font(18, EWeight::Strong))
+				.Justification(ETextJustify::Center)
+				.MinValue(1.0f)
+				.MaxValue(TOptional<float>())
+				.MinSliderValue(1.0f)
+				.MaxSliderValue_Lambda([this] { return TOptional<float>(FMath::Max(1.0f, static_cast<float>(State.PerLine * MaxLines))); })
+				.MinFractionalDigits(0)
+				.MaxFractionalDigits(1)
+				.Value_Lambda([this] { return static_cast<float>(State.PerMinute); })
+				.OnValueChanged_Lambda([this](float Value) { Actions.SetRate(Value); })
+			]
+		]
+		+ SHorizontalBox::Slot().AutoWidth()[Step(TEXT("+"), 1)]
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(20, 0, 0, 0)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Segments]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+			[
+				SNew(STextBlock).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted)
+				.Text_Lambda([this] { return Say(FString::Printf(TEXT("생산 줄 %d / %d"), State.Lines, MaxLines)); })
+			]
+		]);
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeStyles() const
+{
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 0));
+	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	for (std::size_t Index = 0; Index < Styles().size(); ++Index)
+	{
+		const TSharedRef<SHorizontalBox> Swatches = SNew(SHorizontalBox);
+		const StyleColors& Colors = Styles()[Index].Colors;
+		for (const uint32 Hex : {Colors.Wall, Colors.Roof, Colors.Window})
+		{
+			Swatches->AddSlot().FillWidth(1.0f).Padding(0, 0, 2, 0)
+			[
+				SNew(SBox).HeightOverride(24)[SNew(SImage).Image(&Theme->Bar).ColorAndOpacity_Lambda([this, Hex] { return Color::Rgb(Hex).CopyWithNewOpacity(State.bWithBuilding ? 1.0f : 0.35f); })]
+			];
+		}
+		Grid->AddSlot(static_cast<int32>(Index) % CardsPerRow, static_cast<int32>(Index) / CardsPerRow)
+		[
+			Card([this, Index] { return State.Style == Index; }, HasBuilding, [this, Index] { Actions.PickStyle(Index); },
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Swatches]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Styles()[Index].Name), 12, Color::Ink)]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Text(Say(TEXT("일부 잠김"))).Font(Theme->Font(10)).ColorAndOpacity(Color::Warning)
+					.Visibility_Lambda([this, Index] { return State.StyleLocked.IsValidIndex(static_cast<int32>(Index)) && State.StyleLocked[static_cast<int32>(Index)] ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				])
+		];
+	}
+	const TSharedRef<SWidget> Toggle = SNew(SCheckBox)
+		.IsChecked_Lambda([this] { return State.bWithBuilding ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+		.OnCheckStateChanged_Lambda([this](ECheckBoxState Next) { Actions.SetBuilding(Next == ECheckBoxState::Checked); })
+		.Style(&Theme->Bare)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)[Label(Say(TEXT("건물도 짓기")), 12, Color::Ink)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(38).HeightOverride(20)
+				[
+					SNew(SBorder).BorderImage(&Theme->Track).Padding(2)
+					.HAlign(HAlign_Fill)
+					.BorderBackgroundColor_Lambda([this] { return FSlateColor(State.bWithBuilding ? Color::Accent : Color::Hovered); })
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this] { return State.bWithBuilding ? 1.0f : 0.0f; }))
+						+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(16).HeightOverride(16)[SNew(SImage).Image(&Theme->Knob)]]
+						+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this] { return State.bWithBuilding ? 0.0f : 1.0f; }))
+					]
+				]
+			]
+		];
+	return Section(Say(TEXT("건물 스타일")), Toggle, FlushRight(Grid));
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeShapes() const
+{
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 0));
+	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	for (std::size_t Index = 0; Index < Shapes().size(); ++Index)
+	{
+		Grid->AddSlot(static_cast<int32>(Index) % CardsPerRow, static_cast<int32>(Index) / CardsPerRow)
+		[
+			Card([this, Index] { return State.Shape == Index; }, HasBuilding, [this, Index] { Actions.PickShape(Index); },
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0, 0, 0, 8)
+				[
+					SNew(SBuildingView).DesiredSize(FVector2D(88, 54)).Look_Lambda([this, Index] { return FBuildingLook{State.Style, Index, 4, true}; })
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Shapes()[Index].Name), 12, Color::Ink)])
+		];
+	}
+	return Section(Say(TEXT("건물 형태")), SNullWidget::NullWidget, FlushRight(Grid));
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeFact(const FText& Title, TFunction<FText()> Value) const
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[Label(Title, 11, Color::Muted)]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(STextBlock).Font(Theme->Font(15)).ColorAndOpacity(Color::Ink)
+			.Text_Lambda([this, Value] { return CanPlace() ? Value() : Say(TEXT("–")); })
+		];
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeResult()
+{
+	const TSharedRef<SUniformGridPanel> Facts = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 12, 10));
+	Facts->AddSlot(0, 0)[MakeFact(Say(TEXT("최대 생산")), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.MaxPerMinute))); })];
+	Facts->AddSlot(1, 0)[MakeFact(Say(TEXT("필요한 철광석")), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
+	Facts->AddSlot(2, 0)[MakeFact(Say(TEXT("최대 전력")), [this] { return Say(FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
+	Facts->AddSlot(0, 1)[MakeFact(Say(TEXT("제련기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Smelters)); })];
+	Facts->AddSlot(1, 1)[MakeFact(Say(TEXT("제작기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Constructors)); })];
+	Facts->AddSlot(2, 1)[MakeFact(Say(TEXT("폭 × 깊이")), [this] { return Say(FString::Printf(TEXT("%.0f × %.0f m"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters)); })];
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 20, 28, 16)
+		[
+			SNew(SBorder).BorderImage(&Theme->Surface).Padding(FMargin(16, 14, 16, 14))
+			[
+				SNew(SBuildingView).bDetailed(true).DesiredSize(FVector2D(420, 150))
+				.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0)}; })
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[Facts]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f)[Label(Say(TEXT("재료")), 12, Color::Muted)]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted)
+				.Text_Lambda([this] { return !CanPlace() ? FText::GetEmpty() : State.bFree ? Say(TEXT("건설 비용 없음")) : Say(TEXT("보유 / 필요")); })
+			]
+		]
+		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(24, 0, 28, 12)
+		[
+			SNew(SScrollBox).Style(&Theme->Scroll).ScrollBarStyle(&Theme->ScrollBar)
+			+ SScrollBox::Slot()[SAssignNew(Materials, SVerticalBox)]
+		];
+}
+
+int32 SArchitectMenu::ShortCount() const
+{
+	int32 Count = 0;
+	for (const FMaterialRow& Row : State.Materials)
+	{
+		Count += !State.bFree && Row.Owned < Row.Needed ? 1 : 0;
+	}
+	return Count;
+}
+
+void SArchitectMenu::FillMaterials()
+{
+	Materials->ClearChildren();
+	Notes->ClearChildren();
+	if (!CanPlace())
+	{
+		return;
+	}
+	const auto MissingOf = [this](const FMaterialRow& Row) { return State.bFree ? 0 : FMath::Max(0, Row.Needed - Row.Owned); };
+	TArray<FMaterialRow> Rows = State.Materials;
+	Algo::StableSortBy(Rows, [&](const FMaterialRow& Row) { return MissingOf(Row) == 0; });
+	for (const FMaterialRow& Row : Rows)
+	{
+		const int32 Missing = MissingOf(Row);
+		Materials->AddSlot().AutoHeight().Padding(0, 0, 0, 6)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(28).HeightOverride(28)[SNew(SImage).Image(IconOf(Row.Icon))]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10, 0)
+			[
+				SNew(STextBlock).Text(Row.Name).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
+			[
+				SNew(STextBlock).Font(Theme->Font(11)).ColorAndOpacity(Color::Bad)
+				.Text(Missing > 0 ? Say(FString::Printf(TEXT("%s개 부족"), *Grouped(Missing))) : FText::GetEmpty())
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(Theme->Font(12, EWeight::Strong)).ColorAndOpacity(Missing > 0 ? Color::Bad : Color::Ink)
+				.Text(State.bFree ? Say(Grouped(Row.Needed)) : Say(FString::Printf(TEXT("%s / %s"), *Grouped(Row.Owned), *Grouped(Row.Needed))))
+			]
+		];
+	}
+	for (const FText& Note : State.Notes)
+	{
+		Notes->AddSlot().AutoHeight().Padding(0, 0, 0, 6)
+		[
+			SNew(SBorder).BorderImage(&Theme->Raised).Padding(FMargin(12, 8))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, 1, 10, 0)[SNew(SGlyph).Glyph(EGlyph::Alert).Size(16).Color(Color::Warning)]
+				+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(STextBlock).Text(Note).Font(Theme->Font(11)).ColorAndOpacity(Color::Ink).AutoWrapText(true)]
+			]
+		];
+	}
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
+{
+	const auto Verdict = [this] { return !CanPlace() ? EGlyph::Lock : ShortCount() > 0 ? EGlyph::Alert : EGlyph::Check; };
+	const auto Tint = [this] { return !CanPlace() ? Color::Bad : ShortCount() > 0 ? Color::Warning : Color::Good; };
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
+		[
+			SNew(SGlyph).Size(20).Glyph_Lambda(Verdict).Color_Lambda(Tint)
+		]
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0, 0, 16, 0)
+		[
+			SNew(STextBlock).Font(Theme->Font(13)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
+			.Text_Lambda([this] {
+				if (!CanPlace())
+				{
+					return State.Blocked;
+				}
+				const int32 Short = ShortCount();
+				return Short > 0 ? Say(FString::Printf(TEXT("재료 %d종류가 부족합니다. 자리는 미리 잡아 볼 수 있습니다."), Short)) : Say(State.bFree ? TEXT("재료를 쓰지 않고 지을 수 있습니다.") : TEXT("재료가 모두 있습니다."));
+			})
+		]
+		+ SHorizontalBox::Slot().AutoWidth()
+		[
+			SNew(SBox).HeightOverride(48).MinDesiredWidth(200)
+			[
+				SNew(SButton).ButtonStyle(&Theme->Primary).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.IsEnabled_Lambda([this] { return CanPlace(); })
+				.OnClicked_Lambda([this] { Actions.Place(); return FReply::Handled(); })
+				[
+					SNew(STextBlock).Text(Say(TEXT("자리 잡기"))).Font(Theme->Font(16))
+				]
+			]
+		];
+}
+}

@@ -68,7 +68,7 @@ std::vector<RoofColumn> Flat(int widthTiles) { return std::vector<RoofColumn>(st
 const std::vector<StyleDefinition>& Styles()
 {
 	static const std::vector<StyleDefinition> styles = {
-		{L"창고",
+		{L"창고", {0xD9823B, 0xA9D3E6, 0x4A4F57},
 			{
 				{Part::Floor, FOUNDATIONS L"Recipe_Foundation_8x1_01"},
 				{Part::Wall, WALLS L"Recipe_Wall_8x4_01"},
@@ -87,7 +87,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Orange_04"},
 				{Part::Pillar, FOUNDATIONS L"Recipe_PillarMiddle_Concrete"},
 			}},
-		{L"강철",
+		{L"강철", {0x8E98A4, 0xA9D3E6, 0x3B4149},
 			{
 				{Part::Wall, WALLS L"Recipe_Wall_8x4_02"},
 				{Part::WindowWall, STEEL_SET L"Recipe_SteelWall_8x4_Window_03"},
@@ -104,7 +104,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_Tar_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Tar_04"},
 			}},
-		{L"유리",
+		{L"유리", {0x9CCFE6, 0xC4E6F4, 0x6FA9C6},
 			{
 				{Part::Wall, WALLS L"Recipe_Wall_Window_Thin_8x4_01"},
 				{Part::WindowWall, WALLS L"Recipe_Wall_Window_Thin_8x4_01"},
@@ -121,7 +121,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_Window_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Window_04"},
 			}},
-		{L"콘크리트",
+		{L"콘크리트", {0xB7B3A9, 0xA9D3E6, 0x737A82},
 			{
 				{Part::Wall, CONCRETE_SET L"Recipe_Wall_Concrete_8x4"},
 				{Part::WindowWall, CONCRETE_SET L"Recipe_Wall_Concrete_8x4_Window_03"},

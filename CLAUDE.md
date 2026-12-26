@@ -89,6 +89,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
     - 막지 못하는 범위: 명령 전체가 확장에서 오는 경우(`$CMD`·`eval "…"`), 앞 명령의 `export GIT_DIR=…`·`export GIT_CONFIG_…=…`·`cd` 로 옮긴 다른 저장소, 게이트가 모르는 감싸는 명령 뒤의 git, git 전역 옵션 값의 따옴표 밖 확장(`git -C $D …`)이 쪼개져 `commit` 이 되는 경우, 위에 적은 설정 밖의 `-c` 설정, 설정 파일에 정의된 git alias(`git ci -n`), `sh -c "git commit -n"`·스크립트 파일 안의 커밋은 명령 문자열로 판정할 수 없어 통과한다. 커밋 명령 직전 hook(`hooks-path.sh --check`)은 명령을 실행하기 전에 세션 작업 트리만 본다 → 한 명령 안에서 권한을 지우고 커밋하는 경우(`chmod -x … && git commit`), `.githooks/pre-commit` 이 없거나 실행할 수 없는 다른 워크트리의 `git -C … commit`, hook 경로가 틀린 클론에서 `env git commit`·`sh -c "git commit"` 처럼 `if` 패턴에 맞지 않는 커밋은 통과한다. rebase·cherry-pick·revert·merge 가 만드는 커밋은 pre-commit 을 거치지 않는다.
 - 검증 명령은 핵심 로직만 확인한다. 게임 연동부나 `.uplugin` 을 바꿨으면 PR 전에 로컬에서 모드도 빌드하고 결과를 PR 본문에 적는다 → CI 에는 언리얼 엔진과 게임 자료가 없다.
   - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-mod.ps1` (배포용은 `-Package`) → 언리얼 프로젝트의 모드 연결을 이 워크트리로 바꾼 뒤 빌드한다.
+  - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
   - 여러 워크트리가 연결 하나를 같이 쓴다 → 모드 빌드는 한 번에 하나만 돌린다.
   - 게임 안에서만 확인되는 항목은 스펙 비고를 `(수동)` 으로 둔다.
 - CI(`.github/workflows/ci.yml`)도 같은 명령과 추적성 검사(`.github/spec-trace.sh`)를 실행한다.

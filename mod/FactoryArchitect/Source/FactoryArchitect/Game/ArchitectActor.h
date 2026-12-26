@@ -1,14 +1,24 @@
 #pragma once
 
+#include "../Core/NoticeQueue.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
 #include "GameFramework/Actor.h"
 #include "ArchitectActor.generated.h"
 
 class IInputProcessor;
-class SWidget;
 class ULineBatchComponent;
+class UTexture2D;
 struct FKey;
+
+namespace ArchitectUi
+{
+class SArchitectHud;
+class SArchitectMenu;
+struct FHudState;
+struct FMenuState;
+struct FTheme;
+}
 
 UCLASS(NotPlaceable, Transient)
 class AArchitectActor : public AActor
@@ -85,23 +95,24 @@ private:
 	void DrawPreview();
 	void BuildHere();
 	void Replan();
-	void Notice(const FString& Text, float Seconds = 8.0f);
+	void Notify(FactoryArchitect::NoticeKind Kind, const FString& Title, const FString& Body = FString());
 	void UndoBuild(const ArchitectGame::FBuildOutcome& Outcome);
 
-	FString DescribePlan() const;
+	FString WhyBlocked() const;
+	ArchitectUi::FMenuState MenuState() const;
+	ArchitectUi::FHudState HudState() const;
+	void RefreshMenu();
+	UTexture2D* IconOf(FactoryArchitect::ItemId Item) const;
 	FString DescribeShortage() const;
 	std::vector<FactoryArchitect::ItemAmount> Owned() const;
 	bool CanPlace() const;
-	FString OverlayText() const;
 	FSiteCheck CheckSite(const FSpot& At);
 	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface) const;
 	ESurface Classify(const FHitResult& Hit) const;
 	bool OverlapsBuilding(const FTransform& Site, const FBox& Local) const;
 
-	TSharedRef<SWidget> MakeMenu();
-	TSharedRef<SWidget> MakeOverlay();
+	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();
 	void SetProduct(FactoryArchitect::Product Product);
-	void SetRate(double Rate);
 	class AFGCharacterPlayer* GetCharacter() const;
 	APlayerController* GetController() const;
 
@@ -110,7 +121,7 @@ private:
 
 	// 화면과 배치 목록은 GC 가 모르는 구조체로 클래스를 들고 있다.
 	UPROPERTY()
-	TArray<TObjectPtr<UClass>> KeepAlive;
+	TArray<TObjectPtr<UObject>> KeepAlive;
 
 	ArchitectGame::FGameParts Game;
 	// 월드를 다시 불러와도 마지막에 고른 값을 기억한다.
@@ -130,9 +141,9 @@ private:
 	bool bAiming = false;
 	FString ShortageText;
 	double NextShortageCheck = 0.0;
-	FString NoticeText;
-	double NoticeUntil = 0.0;
-	TSharedPtr<SWidget> Menu;
-	TSharedPtr<SWidget> Overlay;
+	FactoryArchitect::NoticeQueue Notices;
+	TSharedPtr<ArchitectUi::FTheme> Theme;
+	TSharedPtr<ArchitectUi::SArchitectMenu> Menu;
+	TSharedPtr<ArchitectUi::SArchitectHud> Hud;
 	TSharedPtr<IInputProcessor> Input;
 };

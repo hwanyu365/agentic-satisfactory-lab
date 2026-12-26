@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace FactoryArchitect
@@ -43,9 +44,18 @@ struct StylePart
 	const wchar_t* Recipe;
 };
 
+// 0xRRGGBB. 선택 화면의 건물 그림에 쓴다.
+struct StyleColors
+{
+	std::uint32_t Wall;
+	std::uint32_t Window;
+	std::uint32_t Roof;
+};
+
 struct StyleDefinition
 {
 	const wchar_t* Name;
+	StyleColors Colors;
 	std::vector<StylePart> Parts;
 };
 
