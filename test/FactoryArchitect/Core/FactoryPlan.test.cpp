@@ -1283,7 +1283,7 @@ TEST_CASE("TC#39 배율이 적용된 재료와 기둥을 합한다")
 	for (const Connection& c : one.Connections)
 	{
 		const Vector d{c.To.Position.X - c.From.Position.X, c.To.Position.Y - c.From.Position.Y, c.To.Position.Z - c.From.Position.Z};
-		(c.Kind == Part::Belt ? beltUnits : wireUnits) += c.Kind == Part::Belt ? RoundedUnits(std::sqrt(Dot(d, d)), 2.0) : CostUnits(std::sqrt(Dot(d, d)), 25.0);
+		(c.Kind == Part::Belt ? beltUnits : wireUnits) += c.Kind == Part::Belt ? RoundedUnits(std::sqrt(Dot(d, d)), 2.0) : RoundedUnits(std::sqrt(Dot(d, d)), 25.0);
 	}
 	CHECK(beltUnits > 0 && AmountOf(TotalCost(one, catalog, 0), Plate) == beltUnits);
 	CHECK(wireUnits > 0 && AmountOf(TotalCost(one, catalog, 0), Cable) == 8 + wireUnits);
