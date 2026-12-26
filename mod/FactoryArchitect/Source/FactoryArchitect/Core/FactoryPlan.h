@@ -223,5 +223,7 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 
 std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const std::vector<ItemAmount>& owned);
 
+double OccupiedHeightMeters(const Plan& plan);
+
 std::int32_t CostUnits(double meters, double metersPerCost);
 }

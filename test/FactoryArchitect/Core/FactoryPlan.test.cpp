@@ -455,6 +455,24 @@ TEST_CASE("TC#107 화면에 보이는 자리까지 반올림한 생산량은 그
 	CHECK(std::holds_alternative<TooLarge>(result) && Near(std::get<TooLarge>(result).MaxPerMinute, 40.0 / 3.0));
 }
 
+TEST_CASE("TC#110 공장이 차지하는 높이는 건물과 가장 높은 기계 중 높은 쪽이다")
+{
+	const auto height = [](Product product, bool withBuilding) {
+		const PlanResult result = MakePlan({product, 1.0, withBuilding}, FullCatalog(), Plenty());
+		return OccupiedHeightMeters(std::get<Plan>(result));
+	};
+	CHECK(Near(height(Product::IronPlate, false), 9.0));
+	CHECK(Near(height(Product::Concrete, false), 9.0));
+	CHECK(Near(height(Product::ReinforcedPlate, false), 11.0));
+
+	const Plan building = Make(Product::ReinforcedPlate, 1.0);
+	CHECK(building.HeightMeters > 11.0);
+	CHECK(Near(OccupiedHeightMeters(building), building.HeightMeters));
+
+	const Plan noFloor = Make(Product::IronPlate, 1.0, Without({Part::Floor}));
+	CHECK(Near(OccupiedHeightMeters(noFloor), 9.0));
+}
+
 TEST_CASE("TC#24 요청량을 채우는 최소 줄 수")
 {
 	CHECK(Make(Product::IronPlate, 20.0).Lines == 1);
