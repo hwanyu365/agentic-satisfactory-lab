@@ -125,6 +125,7 @@ Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::SmartPlating)] = ProductionRecipe{30.0, 1.0, 1.0, 1.0};
 	catalog.Recipes[Index(RecipeKind::VersatileFramework)] = ProductionRecipe{24.0, 1.0, 2.0, 12.0};
 	catalog.Recipes[Index(RecipeKind::AutomatedWiring)] = ProductionRecipe{24.0, 1.0, 1.0, 20.0};
+	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;

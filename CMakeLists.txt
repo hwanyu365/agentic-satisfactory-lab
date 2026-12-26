@@ -79,6 +79,15 @@ foreach(number 166 167 168 169 170 171 194)
   add_test(NAME "TC#${number}" COMMAND rail_tests "TC#${number}")
 endforeach()
 
+add_executable(power_tests test/FactoryArchitect/Core/PowerPlant.test.cpp)
+target_include_directories(power_tests PRIVATE test/support)
+target_link_libraries(power_tests PRIVATE factory_architect_core)
+
+add_test(NAME "power all" COMMAND power_tests)
+foreach(number 180 181 182 183 184 185 186 187 188 189 193)
+  add_test(NAME "TC#${number}" COMMAND power_tests "TC#${number}")
+endforeach()
+
 add_executable(road_tests test/FactoryArchitect/Core/RoadPlan.test.cpp)
 target_include_directories(road_tests PRIVATE test/support)
 target_link_libraries(road_tests PRIVATE factory_architect_core)
