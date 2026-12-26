@@ -275,7 +275,7 @@ double LowestRoof(const Plan& plan, double minX, double maxX, double minY, doubl
 	return lowest;
 }
 
-void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style)>& check)
+void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style, std::size_t shape)>& check)
 {
 	for (std::size_t style = 0; style < Styles().size(); ++style)
 	{
@@ -285,7 +285,7 @@ void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style)>&
 			{
 				for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
 				{
-					check(Make(Ask(product, lines, style, shape)), style);
+					check(Make(Ask(product, lines, style, shape)), style, shape);
 				}
 			}
 		}
@@ -373,10 +373,12 @@ void ForEveryStorey(const std::function<void(const Plan& bare, const Plan& decor
 
 TEST_CASE("TC#88 외부 장식은 앞뒤에 서고 옆면을 넘지 않는다")
 {
-	ForEveryBuilding([](const Plan& plan, std::size_t style) {
+	ForEveryBuilding([](const Plan& plan, std::size_t style, std::size_t shape) {
+		const bool hasSpires = Shapes()[shape].CrownOf != nullptr && !Shapes()[shape].CrownOf(plan.WidthTiles, plan.DepthTiles).Spires.empty();
 		const double depth = plan.DepthTiles * TileMeters;
 		const double width = plan.WidthTiles * TileMeters;
-		CHECK(std::count_if(plan.Decorations.begin(), plan.Decorations.end(), [](const DecorResult& r) { return r.Kind != Decor::Spires; }) == 4);
+		CHECK(plan.Decorations.size() == (hasSpires ? 5 : 4));
+		CHECK(!hasSpires || StateOf(plan, Decor::Spires) == DecorState::Placed);
 		for (const Decor decor : Decors)
 		{
 			CHECK(StateOf(plan, decor) == DecorState::Placed);
@@ -483,7 +485,7 @@ TEST_CASE("TC#89 간판은 만드는 품목을 담는다")
 
 TEST_CASE("TC#90 조명은 지붕 바로 아래에서 서로 겹치지 않는다")
 {
-	ForEveryBuilding([](const Plan& plan, std::size_t) {
+	ForEveryBuilding([](const Plan& plan, std::size_t, std::size_t) {
 		std::vector<Box> lights;
 		const int across = plan.WidthTiles / 2;
 		std::set<std::pair<int, int>> spots;
@@ -896,7 +898,7 @@ TEST_CASE("TC#144 앞뒤 기둥은 옆벽에 닿지 않고 좌우 대칭이다")
 		}
 		CHECK(Near(left, width - right));
 	};
-	ForEveryBuilding([&](const Plan& plan, std::size_t) { check(plan); });
+	ForEveryBuilding([&](const Plan& plan, std::size_t, std::size_t) { check(plan); });
 	ForEveryStorey([&](const Plan&, const Plan& plan) { check(plan); });
 }
 

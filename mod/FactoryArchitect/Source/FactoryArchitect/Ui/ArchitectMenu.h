@@ -98,7 +98,7 @@ private:
 	TSharedRef<SWidget> MakeProducts();
 	TSharedRef<SWidget> MakeRate();
 	TSharedRef<SWidget> MakeStyles() const;
-	TSharedRef<SWidget> MakeShapes() const;
+	TSharedRef<SWidget> MakeShapes();
 	TSharedRef<SWidget> MakeShapeCards(bool bLandmark) const;
 	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;
@@ -114,6 +114,7 @@ private:
 	TSharedPtr<FTheme> Theme;
 	FMenuState State;
 	FMenuActions Actions;
+	bool bLandmarks = false;
 	TMap<UTexture2D*, TSharedPtr<FSlateBrush>> Icons;
 	TSharedPtr<SVerticalBox> Materials;
 	TSharedPtr<SVerticalBox> Notes;

@@ -12,6 +12,7 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
+#include "Widgets/Layout/SWidgetSwitcher.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
@@ -348,11 +349,24 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapeCards(bool bLandmark) const
 	return FlushRight(Grid, 8.0f);
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeShapes() const
+TSharedRef<SWidget> SArchitectMenu::MakeShapes()
 {
-	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[Section(Say(TEXT("건물 형태")), MakeStoreys(), MakeShapeCards(false))]
-		+ SVerticalBox::Slot().AutoHeight()[Section(Say(TEXT("랜드마크형 건물")), SNullWidget::NullWidget, MakeShapeCards(true))];
+	bLandmarks = Shapes()[State.Shape].CrownOf != nullptr;
+	const auto Tab = [this](const TCHAR* Name, bool bWanted) {
+		return SNew(SBox).WidthOverride(100)
+			[
+				Card([this, bWanted] { return bLandmarks == bWanted; }, true, [this, bWanted] { bLandmarks = bWanted; Invalidate(EInvalidateWidgetReason::LayoutAndVolatility); },
+					SNew(SBox).HAlign(HAlign_Center)[Label(Say(Name), 12, Color::Ink)])
+			];
+	};
+	const TSharedRef<SWidget> Aside = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[Tab(TEXT("공장형"), false)]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 16, 0)[Tab(TEXT("랜드마크형"), true)]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeStoreys()];
+	return Section(Say(TEXT("건물 형태")), Aside,
+		SNew(SWidgetSwitcher).WidgetIndex_Lambda([this] { return bLandmarks ? 1 : 0; })
+		+ SWidgetSwitcher::Slot()[MakeShapeCards(false)]
+		+ SWidgetSwitcher::Slot()[MakeShapeCards(true)]);
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
