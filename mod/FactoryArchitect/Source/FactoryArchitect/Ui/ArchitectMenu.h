@@ -41,6 +41,9 @@ struct FMenuState
 	int32 WidthTiles = 0;
 	int32 DepthTiles = 0;
 	double HeightMeters = 0.0;
+	bool bPiers = false;
+	bool bCanopy = false;
+	bool bSign = false;
 	int32 Smelters = 0;
 	int32 Constructors = 0;
 	double MaxPerMinute = 0.0;

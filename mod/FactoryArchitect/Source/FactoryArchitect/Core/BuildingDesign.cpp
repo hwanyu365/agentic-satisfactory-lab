@@ -59,6 +59,8 @@ std::vector<RoofColumn> Monitor(int widthTiles)
 std::vector<RoofColumn> Flat(int widthTiles) { return std::vector<RoofColumn>(static_cast<std::size_t>(widthTiles)); }
 
 #define WALLS L"Recipes/Buildings/Walls/"
+#define BUILDINGS L"Recipes/Buildings/"
+#define PILLARS L"Buildable/Building/Pillars/"
 #define ROOF L"Recipes/Buildings/Roof/"
 #define FOUNDATIONS L"Recipes/Buildings/Foundations/"
 #define STEEL_SET L"Buildable/Building/Wall/SteelWallSet/"
@@ -86,6 +88,10 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_Orange_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Orange_04"},
 				{Part::Pillar, FOUNDATIONS L"Recipe_PillarMiddle_Concrete"},
+				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Metal"},
+				{Part::Canopy, ROOF L"Recipe_Roof_Orange_01"},
+				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Square"},
+				{Part::CeilingLight, BUILDINGS L"Recipe_CeilingLight"},
 			}},
 		{L"강철", {0x8E98A4, 0xA9D3E6, 0x3B4149},
 			{
@@ -103,6 +109,8 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::GentleRoof, ROOF L"Recipe_Roof_Tar_02"},
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_Tar_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Tar_04"},
+				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Frame"},
+				{Part::Canopy, ROOF L"Recipe_Roof_Tar_01"},
 			}},
 		{L"유리", {0x9CCFE6, 0xC4E6F4, 0x6FA9C6},
 			{
@@ -120,6 +128,8 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::GentleRoof, ROOF L"Recipe_Roof_Window_02"},
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_Window_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Window_04"},
+				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Frame"},
+				{Part::Canopy, ROOF L"Recipe_Roof_Window_01"},
 			}},
 		{L"콘크리트", {0xB7B3A9, 0xA9D3E6, 0x737A82},
 			{
@@ -137,6 +147,8 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::GentleRoof, ROOF L"Recipe_Roof_A_02"},
 				{Part::SlopedRoof, ROOF L"Recipe_Roof_A_03"},
 				{Part::SteepRoof, ROOF L"Recipe_Roof_A_04"},
+				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Concrete"},
+				{Part::Canopy, ROOF L"Recipe_Roof_A_01"},
 			}},
 	};
 	return styles;
@@ -155,6 +167,8 @@ const std::vector<ShapeDefinition>& Shapes()
 }
 }
 #undef WALLS
+#undef BUILDINGS
+#undef PILLARS
 #undef ROOF
 #undef FOUNDATIONS
 #undef STEEL_SET

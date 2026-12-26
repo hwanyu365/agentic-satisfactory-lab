@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Core/Decoration.h"
 #include "../Core/NoticeQueue.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
@@ -77,6 +78,7 @@ private:
 		std::vector<std::size_t> CoveredWalls;
 		FString Problem;
 		FString Advice;
+		bool bCanopyBlocked = false;
 		bool bHasSite = false;
 	};
 
@@ -103,7 +105,7 @@ private:
 	ArchitectUi::FHudState HudState() const;
 	void RefreshMenu();
 	UTexture2D* IconOf(FactoryArchitect::ItemId Item) const;
-	FString DescribeShortage() const;
+	FString DescribeShortage(const FactoryArchitect::Plan& Chosen) const;
 	std::vector<FactoryArchitect::ItemAmount> Owned() const;
 	bool CanPlace() const;
 	FSiteCheck CheckSite(const FSpot& At);
@@ -140,6 +142,8 @@ private:
 	bool bReady = false;
 	bool bAiming = false;
 	FString ShortageText;
+	FString DecorText;
+	bool bHasCanopy = false;
 	double NextShortageCheck = 0.0;
 	FactoryArchitect::NoticeQueue Notices;
 	TSharedPtr<ArchitectUi::FTheme> Theme;

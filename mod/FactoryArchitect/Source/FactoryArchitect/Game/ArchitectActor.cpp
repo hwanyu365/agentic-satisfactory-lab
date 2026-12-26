@@ -43,6 +43,9 @@ constexpr double FloorScanSeconds = 0.5;
 constexpr double EdgeInset = 30.0;
 constexpr double BeltReach = 200.0;
 constexpr double OpeningHeight = 330.0;
+constexpr double CanopyReach = 400.0;
+constexpr double CanopyBottom = 700.0;
+constexpr double CanopyTop = 900.0;
 constexpr double SmallestRate = 0.001;
 constexpr double ShortageCheckSeconds = 0.5;
 const FKey OpenKey = EKeys::F7;
@@ -82,6 +85,37 @@ std::vector<ItemAmount> PlentyOf(const FGameParts& Game)
 		Items.push_back({static_cast<ItemId>(Index), MAX_int32 / 2});
 	}
 	return Items;
+}
+
+const TCHAR* NameOf(Decor Kind)
+{
+	switch (Kind)
+	{
+	case Decor::Piers: return TEXT("앞뒤 기둥");
+	case Decor::Canopy: return TEXT("입구 지붕");
+	case Decor::Sign: return TEXT("품목 간판");
+	default: return TEXT("천장 조명");
+	}
+}
+
+bool Has(const Plan& Chosen, Decor Kind)
+{
+	return std::any_of(Chosen.Decorations.begin(), Chosen.Decorations.end(), [&](const DecorResult& One) { return One.Kind == Kind && One.State == DecorState::Placed; });
+}
+
+// 빠지는 장식이 없으면 비어 있다.
+FString DroppedDecor(const Plan& Chosen, DecorState Why)
+{
+	TArray<FString> Names;
+	for (const DecorResult& One : Chosen.Decorations)
+	{
+		if (One.State == Why)
+		{
+			Names.Add(NameOf(One.Kind));
+		}
+	}
+	const TCHAR* Reason = Why == DecorState::Locked ? TEXT("해제하지 않아") : Why == DecorState::Short ? TEXT("재료가 부족해") : TEXT("입구 위가 막혀");
+	return Names.IsEmpty() ? FString() : FString::Printf(TEXT("%s 빠지는 장식: %s"), Reason, *FString::Join(Names, TEXT(", ")));
 }
 
 bool HasFloor(const Plan& Chosen)
@@ -563,6 +597,8 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		Check.Problem = FString::Printf(TEXT("바닥과 땅의 높이 차가 %.1fm 입니다. %.0fm 까지 지을 수 있습니다."), (Origin.Z - Clearance - Lowest) / 100.0, Allowed / 100.0);
 	}
 
+	Check.bCanopyBlocked = OverlapsBuilding(Check.Site, FBox(FVector(-CanopyReach, Width - SiteTile, CanopyBottom), FVector(0.0, Width, CanopyTop)));
+
 	if (HasFloor(Chosen))
 	{
 		double Z = 0.0;
@@ -590,7 +626,10 @@ SiteSize AArchitectActor::SizeOfSite() const
 	return {Chosen.DepthTiles * TileMeters, Chosen.WidthTiles * TileMeters};
 }
 
-Plan AArchitectActor::ChosenPlan() const { return WithoutPlacements(std::get<Plan>(Result), Current.CoveredWalls); }
+Plan AArchitectActor::ChosenPlan() const
+{
+	return Decorate(WithoutPlacements(std::get<Plan>(Result), Current.CoveredWalls), Request, Game.Catalog, Owned(), Current.Pillars.Num(), Current.bCanopyBlocked);
+}
 
 void AArchitectActor::MoveTo(const FSpot& Next)
 {
@@ -684,7 +723,12 @@ bool AArchitectActor::RefreshPreview()
 		return false;
 	}
 	MoveTo(Spot);
-	ShortageText = DescribeShortage();
+	const Plan Chosen = ChosenPlan();
+	ShortageText = DescribeShortage(Chosen);
+	TArray<FString> Dropped = {DroppedDecor(Chosen, DecorState::Short), DroppedDecor(Chosen, DecorState::Blocked)};
+	Dropped.RemoveAll([](const FString& Line) { return Line.IsEmpty(); });
+	DecorText = FString::Join(Dropped, TEXT("\n"));
+	bHasCanopy = Has(Chosen, Decor::Canopy);
 	return true;
 }
 
@@ -722,6 +766,11 @@ void AArchitectActor::DrawPreview()
 		{
 			Lines->DrawLine(Site.TransformPosition(Corners[Index]), Site.TransformPosition(Corners[Index + 1]), FLinearColor::White, SDPG_World, Thick, Life);
 		}
+	}
+	if (bHasCanopy && !Current.bCanopyBlocked)
+	{
+		const FVector Center(-CanopyReach / 2.0, Size.Y - SiteTile / 2.0, (CanopyBottom + CanopyTop) / 2.0);
+		Lines->DrawBox(Site.TransformPosition(Center), FVector(CanopyReach / 2.0, SiteTile / 2.0, 25.0), Site.GetRotation(), Color, Life, SDPG_World, Thick / 3);
 	}
 	for (const FVector& Pillar : Current.Pillars)
 	{
@@ -831,15 +880,20 @@ FMenuState AArchitectActor::MenuState() const
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
-		State.StyleLocked.Add(std::any_of(Parts.begin(), Parts.end(), [&](const StylePart& One) { return !Game.Catalog.Unlocked[SlotOf(Style, One.Kind)]; }));
+		State.StyleLocked.Add(std::any_of(Parts.begin(), Parts.end(), [&](const StylePart& One) { return !IsDecor(One.Kind) && !Game.Catalog.Unlocked[SlotOf(Style, One.Kind)]; }));
 	}
 	State.Blocked = FText::FromString(WhyBlocked());
-	const Plan* Chosen = std::get_if<Plan>(&Result);
-	if (Chosen == nullptr)
+	const Plan* Bare = std::get_if<Plan>(&Result);
+	if (Bare == nullptr)
 	{
 		return State;
 	}
 
+	const Plan Decorated = Decorate(*Bare, Request, Game.Catalog, Owned(), 0);
+	const Plan* Chosen = &Decorated;
+	State.bPiers = Has(Decorated, Decor::Piers);
+	State.bCanopy = Has(Decorated, Decor::Canopy);
+	State.bSign = Has(Decorated, Decor::Sign);
 	for (const Placement& Item : Chosen->Placements)
 	{
 		State.Smelters += Item.Kind == Part::Smelter ? 1 : 0;
@@ -880,13 +934,20 @@ FMenuState AArchitectActor::MenuState() const
 	{
 		Note(FString::Printf(TEXT("%s: %s"), HasFloor(*Chosen) ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *NamesOf(Chosen->Missing)));
 	}
+	for (const DecorState Why : {DecorState::Locked, DecorState::Short})
+	{
+		if (const FString Text = DroppedDecor(Decorated, Why); !Text.IsEmpty())
+		{
+			Note(Text);
+		}
+	}
 	return State;
 }
 
-FString AArchitectActor::DescribeShortage() const
+FString AArchitectActor::DescribeShortage(const Plan& Chosen) const
 {
 	FString Text;
-	for (const ItemAmount& Item : Shortage(TotalCost(ChosenPlan(), Game.Catalog, Current.Pillars.Num()), Owned()))
+	for (const ItemAmount& Item : Shortage(TotalCost(Chosen, Game.Catalog, Current.Pillars.Num()), Owned()))
 	{
 		Text += FString::Printf(TEXT("%s%s %s개"), Text.IsEmpty() ? TEXT("") : TEXT(", "), *UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Item.Item)]).ToString(), *Grouped(Item.Amount));
 	}
@@ -910,7 +971,8 @@ FHudState AArchitectActor::HudState() const
 	State.Snap = FText::FromString(bLocked ? TEXT("자리 고정됨") : Spot.Snap == ESnap::Floor ? TEXT("기존 토대에 맞춤") : Spot.Snap == ESnap::Grid ? TEXT("전체 격자에 맞춤") : TEXT(""));
 	State.Placing = !Current.Problem.IsEmpty() ? EPlacing::Blocked : !ShortageText.IsEmpty() ? EPlacing::Short : EPlacing::Ready;
 	State.Reason = FText::FromString(State.Placing == EPlacing::Blocked ? Current.Problem : ShortageText);
-	State.Advice = FText::FromString(State.Placing == EPlacing::Blocked ? FString() : Current.Advice);
+	const TCHAR* Break = Current.Advice.IsEmpty() || DecorText.IsEmpty() ? TEXT("") : TEXT("\n");
+	State.Advice = FText::FromString(State.Placing == EPlacing::Blocked ? FString() : Current.Advice + Break + DecorText);
 	return State;
 }
 

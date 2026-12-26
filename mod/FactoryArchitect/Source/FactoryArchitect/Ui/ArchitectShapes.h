@@ -40,6 +40,9 @@ struct FBuildingLook
 	std::size_t Shape = 0;
 	int32 WidthTiles = 4;
 	bool bWithBuilding = true;
+	bool bPiers = false;
+	bool bCanopy = false;
+	bool bSign = false;
 };
 
 // 건물을 앞에서 본 그림. 형태 정의의 높이를 그대로 그린다.

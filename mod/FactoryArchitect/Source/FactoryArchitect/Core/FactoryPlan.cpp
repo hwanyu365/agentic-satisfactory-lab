@@ -19,12 +19,8 @@ constexpr double SmelterOut = 2.0;
 constexpr double ConstructorOut = 3.0;
 constexpr double JunctionPort = 1.0;
 constexpr double BeltOverhang = 2.0;
-constexpr double PoleTop = 7.0;
-constexpr double WallMeters = 4.0;
 constexpr double LowWallMeters = 1.0;
-constexpr std::int32_t WallRows = 3;
 constexpr std::int32_t DoorRows = 2;
-constexpr double EavesMeters = WallRows * WallMeters;
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
@@ -125,20 +121,15 @@ public:
 		AddPower(machines);
 	}
 
-	std::optional<std::size_t> StyleFor(Part part) const
-	{
-		if (Owns(part) && mCatalog.Unlocked[SlotOf(mStyle, part)])
-		{
-			return mStyle;
-		}
-		return Has(part) ? std::optional<std::size_t>(0) : std::nullopt;
-	}
+	std::optional<std::size_t> StyleFor(Part part) const { return UsableStyle(mCatalog, mStyle, part); }
 
 	void AddShell(bool withWindows)
 	{
 		mPlan.HeightMeters = 0.0;
 		mPlan.Substituted.clear();
 		mPlan.Missing.clear();
+		mPlan.HasWalls = false;
+		mPlan.HasRoof = false;
 		if (!Use(Part::Floor))
 		{
 			return;
@@ -156,11 +147,13 @@ public:
 			return;
 		}
 		mWindow = withWindows && Use(Part::WindowWall) ? Part::WindowWall : Part::Wall;
+		mPlan.HasWalls = true;
 		AddWalls();
 		if (!UseRoof())
 		{
 			return;
 		}
+		mPlan.HasRoof = true;
 		AddRoof();
 		AddRaisedSides();
 		if (UseGable())
@@ -314,6 +307,7 @@ private:
 				if (line == 0)
 				{
 					firstOfRow = pole;
+					mPlan.LightPole = pole;
 				}
 				if (row == 0)
 				{
@@ -516,6 +510,17 @@ private:
 };
 }
 
+std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style, Part part)
+{
+	const std::vector<StylePart>& own = Styles()[style].Parts;
+	const bool owns = std::any_of(own.begin(), own.end(), [&](const StylePart& p) { return p.Kind == part; });
+	if (owns && catalog.Unlocked[SlotOf(style, part)])
+	{
+		return style;
+	}
+	return catalog.Unlocked[Index(part)] ? std::optional<std::size_t>(0) : std::nullopt;
+}
+
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned)
 {
 	if (!std::isfinite(request.PerMinute) || request.PerMinute <= 0.0)
@@ -591,6 +596,10 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 	{
 		const double unit = connection.Kind == Part::Belt ? catalog.BeltMetersPerCost : catalog.PowerLineMetersPerCost;
 		AddCost(total, catalog.Cost[Index(connection.Kind)], CostUnits(Length(connection), unit));
+	}
+	for (const Connection& wire : plan.LightWires)
+	{
+		AddCost(total, catalog.Cost[Index(Part::PowerLine)], CostUnits(Length(wire), catalog.PowerLineMetersPerCost));
 	}
 	AddCost(total, catalog.Cost[Index(Part::Pillar)], pillars);
 	return total;

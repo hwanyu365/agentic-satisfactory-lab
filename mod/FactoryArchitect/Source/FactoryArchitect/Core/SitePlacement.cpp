@@ -157,19 +157,25 @@ Plan WithoutPlacements(const Plan& plan, const std::vector<std::size_t>& dropped
 			rest.Placements.push_back(plan.Placements[index]);
 		}
 	}
-	for (Connection& link : rest.Connections)
+	for (std::vector<Connection>* links : {&rest.Connections, &rest.LightWires})
 	{
-		for (Endpoint* end : {&link.From, &link.To})
+		for (Connection& link : *links)
 		{
-			if (end->Placement)
+			for (Endpoint* end : {&link.From, &link.To})
 			{
-				end->Placement = moved[*end->Placement];
+				if (end->Placement)
+				{
+					end->Placement = moved[*end->Placement];
+				}
 			}
 		}
 	}
-	if (plan.ExternalPowerPole < moved.size())
+	for (std::size_t* pole : {&rest.ExternalPowerPole, &rest.LightPole})
 	{
-		rest.ExternalPowerPole = moved[plan.ExternalPowerPole];
+		if (*pole < moved.size())
+		{
+			*pole = moved[*pole];
+		}
 	}
 	return rest;
 }

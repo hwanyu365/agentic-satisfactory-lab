@@ -32,10 +32,17 @@ enum class Part
 	SlopedRoof,
 	SteepRoof,
 	Pillar,
+	// 장식은 해제하지 않았거나 재료가 부족하면 빠진다.
+	Pier,
+	Canopy,
+	Sign,
+	CeilingLight,
 	Count
 };
 
 constexpr std::size_t PartCount = static_cast<std::size_t>(Part::Count);
+
+constexpr bool IsDecor(Part part) { return part >= Part::Pier && part < Part::Count; }
 
 struct StylePart
 {

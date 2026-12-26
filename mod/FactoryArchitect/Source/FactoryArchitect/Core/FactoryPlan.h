@@ -62,6 +62,7 @@ struct Catalog
 	std::array<std::optional<ProductionRecipe>, RecipeCount> Recipes;
 	double SmelterMegawatts = 0.0;
 	double ConstructorMegawatts = 0.0;
+	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	double BeltMetersPerCost = 0.0;
 	double PowerLineMetersPerCost = 0.0;
@@ -107,6 +108,28 @@ struct Connection
 	Endpoint To;
 };
 
+enum class Decor
+{
+	Piers,
+	Canopy,
+	Sign,
+	Lights
+};
+
+enum class DecorState
+{
+	Placed,
+	Locked,
+	Short,
+	Blocked
+};
+
+struct DecorResult
+{
+	Decor Kind = Decor::Piers;
+	DecorState State = DecorState::Placed;
+};
+
 struct Plan
 {
 	std::int32_t Lines = 0;
@@ -124,6 +147,12 @@ struct Plan
 	std::vector<Connection> Connections;
 	// 외부 전력선을 이을 자리가 남은 전봇대.
 	std::size_t ExternalPowerPole = 0;
+	std::size_t LightPole = 0;
+	bool HasWalls = false;
+	bool HasRoof = false;
+	// Decorate 가 채운다.
+	std::vector<DecorResult> Decorations;
+	std::vector<Connection> LightWires;
 };
 
 struct InvalidRate
@@ -143,9 +172,16 @@ struct Locked
 using PlanResult = std::variant<Plan, InvalidRate, TooLarge, Locked>;
 
 constexpr double TileMeters = 8.0;
+constexpr double WallMeters = 4.0;
+constexpr std::int32_t WallRows = 3;
+constexpr double EavesMeters = WallRows * WallMeters;
+constexpr double PoleTop = 7.0;
 constexpr std::int32_t MaxLines = 8;
 
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned);
+
+// 고른 스타일에서 쓸 수 없으면 첫 스타일로 대신한다.
+std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style, Part part);
 
 std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std::int32_t pillars);
 

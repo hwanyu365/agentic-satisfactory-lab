@@ -4,13 +4,16 @@
 #include "Buildables/FGBuildableAttachmentSplitter.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
 #include "Buildables/FGBuildableFoundation.h"
+#include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
 #include "Engine/World.h"
 #include "FGBuildableSubsystem.h"
 #include "FGCentralStorageSubsystem.h"
 #include "FGCharacterPlayer.h"
 #include "FGFactoryConnectionComponent.h"
+#include "FGIconDatabaseSubsystem.h"
 #include "FGInventoryComponent.h"
 #include "FGInventoryLibrary.h"
 #include "FGLightweightBuildableSubsystem.h"
@@ -73,6 +76,21 @@ bool SizeMatches()
 	return Expected == Actual;
 }
 
+bool StructMatches(const UScriptStruct& Struct, int32 Expected)
+{
+	const int32 Actual = Struct.GetStructureSize();
+	Step(FString::Printf(TEXT("layout %s header=%d game=%d %s"), *Struct.GetName(), Expected, Actual, Expected == Actual ? TEXT("OK") : TEXT("MISMATCH")));
+	return Expected == Actual;
+}
+
+bool SignLayoutMatches()
+{
+	bool bMatches = SizeMatches<AFGBuildableWidgetSign>();
+	bMatches &= SizeMatches<UFGSignTypeDescriptor>();
+	bMatches &= SizeMatches<AFGIconDatabaseSubsystem>();
+	return bMatches && StructMatches(*FPrefabSignData::StaticStruct(), static_cast<int32>(sizeof(FPrefabSignData)));
+}
+
 template <typename T>
 TSubclassOf<T> LoadGameClass(const FString& Path)
 {
@@ -122,7 +140,8 @@ double AssetYaw(Part Kind)
 	switch (Kind)
 	{
 	case Part::Smelter:
-	case Part::Constructor: return -90.0;
+	case Part::Constructor:
+	case Part::Sign: return -90.0;
 	case Part::GentleRoof:
 	case Part::SlopedRoof:
 	case Part::SteepRoof:
@@ -273,6 +292,34 @@ public:
 	FBuildOutcome& Outcome;
 };
 
+// 아이콘 번호는 세이브마다 다를 수 있어 그림으로 찾는다.
+void WriteSign(UWorld& World, AFGBuildable& Building, TSubclassOf<UFGItemDescriptor> Item)
+{
+	AFGBuildableWidgetSign* Sign = Cast<AFGBuildableWidgetSign>(&Building);
+	const AFGIconDatabaseSubsystem* Icons = AFGIconDatabaseSubsystem::Get(static_cast<const UWorld*>(&World));
+	const TSubclassOf<UFGSignTypeDescriptor> Type = Sign != nullptr ? IFGSignInterface::Execute_GetSignTypeDescriptor(Sign) : nullptr;
+	const int32 Icon = Icons != nullptr ? Icons->GetIconIDForTexture(UFGItemDescriptor::GetBigIcon(Item)) : INDEX_NONE;
+	const TArray<TSoftClassPtr<UFGSignPrefabWidget>> Layouts = Type ? Type.GetDefaultObject()->GetPrefabArray() : TArray<TSoftClassPtr<UFGSignPrefabWidget>>();
+	if (Icon == INDEX_NONE || Layouts.IsEmpty())
+	{
+		Step(FString::Printf(TEXT("sign not written icon=%d layouts=%d"), Icon, Layouts.Num()));
+		return;
+	}
+	const UFGSignTypeDescriptor* Defaults = Type.GetDefaultObject();
+	FPrefabSignData Data;
+	Sign->GetSignPrefabData(Data);
+	Data.PrefabLayout = Layouts[0];
+	Data.SignTypeDesc = Type;
+	Data.TextElementData.Add(TEXT("Name"), UFGItemDescriptor::GetItemName(Item).ToString());
+	Data.TextElementData.Add(TEXT("Other_Text"), FString());
+	Data.IconElementData.Add(TEXT("Icon"), Icon);
+	Data.ForegroundColor = Defaults->GetDefaultForegroundColor();
+	Data.BackgroundColor = Defaults->GetDefaultBackgroundColor();
+	Data.AuxiliaryColor = Defaults->GetDefaultAuxiliaryColor();
+	Sign->SetPrefabSignData(Data);
+	Step(FString::Printf(TEXT("sign written icon=%d layout=%s"), Icon, *Data.PrefabLayout.ToString()));
+}
+
 const TArray<FRuntimeBuildableInstanceData>* LightweightsOf(UWorld& World, TSubclassOf<AFGBuildable> Class)
 {
 	const AFGLightweightBuildableSubsystem* Subsystem = AFGLightweightBuildableSubsystem::Get(&World);
@@ -311,10 +358,7 @@ bool LayoutMatches()
 	bMatches &= SizeMatches<AFGBuildableFoundation>();
 	bMatches &= SizeMatches<AFGBuildableSubsystem>();
 	bMatches &= SizeMatches<AFGLightweightBuildableSubsystem>();
-	const int32 InstanceSize = FRuntimeBuildableInstanceData::StaticStruct()->GetStructureSize();
-	const bool bInstanceMatches = InstanceSize == static_cast<int32>(sizeof(FRuntimeBuildableInstanceData));
-	Step(FString::Printf(TEXT("layout RuntimeBuildableInstanceData header=%d game=%d %s"), static_cast<int32>(sizeof(FRuntimeBuildableInstanceData)), InstanceSize, bInstanceMatches ? TEXT("OK") : TEXT("MISMATCH")));
-	bMatches &= bInstanceMatches;
+	bMatches &= StructMatches(*FRuntimeBuildableInstanceData::StaticStruct(), static_cast<int32>(sizeof(FRuntimeBuildableInstanceData)));
 	bMatches &= SizeMatches<UFGFactoryConnectionComponent>();
 	bMatches &= SizeMatches<UFGPowerConnectionComponent>();
 	bMatches &= SizeMatches<UFGInventoryComponent>();
@@ -335,14 +379,17 @@ bool FGameParts::Load(UWorld& World)
 
 	Parts.Reset();
 	Parts.SetNum(static_cast<int32>(Styles().size() * PartCount));
+	const bool bUseSign = SignLayoutMatches();
+	const bool bUseLight = SizeMatches<AFGBuildableLightSource>();
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		Target = LoadPart(Recipe);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight);
+		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
 			Target = FPart();
-			bLoaded &= Style != 0;
+			bLoaded &= Style != 0 || IsDecor(Kind);
 			return;
 		}
 		for (const FItemAmount& Cost : UFGRecipe::GetIngredients(&World, Target.Recipe))
@@ -393,6 +440,11 @@ bool FGameParts::Load(UWorld& World)
 	};
 	Catalog.SmelterMegawatts = MegawattsOf(Part::Smelter);
 	Catalog.ConstructorMegawatts = MegawattsOf(Part::Constructor);
+	if (const FPart& Light = PartOf(Part::CeilingLight); Light.IsValid())
+	{
+		const FFloatProperty* Power = FindFProperty<FFloatProperty>(Light.Class, TEXT("mPowerConsumption"));
+		Catalog.LightMegawatts = Power != nullptr ? Power->GetPropertyValue_InContainer(Light.Class.GetDefaultObject()) : 0.0f;
+	}
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
 	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(PartOf(Part::PowerLine).Class.GetDefaultObject());
 	if (Belt == nullptr || Line == nullptr)
@@ -403,7 +455,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.BeltPerMinute = Belt->GetSpeed() / 2.0;
 	Catalog.BeltMetersPerCost = Belt->GetMeshLength() / Meter;
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
-	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.BeltPerMinute,
+	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost));
 	return true;
 }
@@ -567,7 +619,14 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 				return false;
 			}
 			Actors[Index] = Building;
-			if (Item.Recipe)
+			if (Item.Kind == Part::Sign)
+			{
+				if (Item.Recipe)
+				{
+					WriteSign(World, *Building, Game.Made[static_cast<std::size_t>(*Item.Recipe)]);
+				}
+			}
+			else if (Item.Recipe)
 			{
 				AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Building);
 				if (Machine == nullptr)
@@ -580,8 +639,8 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 		return true;
 	};
 	const auto ActorOf = [&](const Endpoint& End) { return End.Placement ? Actors[*End.Placement] : nullptr; };
-	const auto ConnectAll = [&](Part Kind) {
-		for (const Connection& Link : Plan.Connections)
+	const auto ConnectAll = [&](const std::vector<Connection>& Links, Part Kind) {
+		for (const Connection& Link : Links)
 		{
 			if (Link.Kind != Kind)
 			{
@@ -601,11 +660,13 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	Step(TEXT("build equipment"));
 	bool bBuilt = PlaceAll(false);
 	Step(TEXT("build belts"));
-	bBuilt = bBuilt && ConnectAll(Part::Belt);
+	bBuilt = bBuilt && ConnectAll(Plan.Connections, Part::Belt);
 	Step(TEXT("build wires"));
-	bBuilt = bBuilt && ConnectAll(Part::PowerLine);
+	bBuilt = bBuilt && ConnectAll(Plan.Connections, Part::PowerLine);
 	Step(TEXT("build shell"));
 	bBuilt = bBuilt && PlaceAll(true);
+	Step(TEXT("build light wires"));
+	bBuilt = bBuilt && ConnectAll(Plan.LightWires, Part::PowerLine);
 	for (int32 Index = 0; bBuilt && Index < Pillars.Num(); ++Index)
 	{
 		bBuilt = Spawner.Spawn(Game.PartOf(Part::Pillar), Spawner.WorldTransform(Pillars[Index], 0.0), Outcome.Built) != nullptr;
