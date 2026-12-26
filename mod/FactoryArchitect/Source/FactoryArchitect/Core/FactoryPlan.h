@@ -22,6 +22,9 @@ enum class Product
 	Concrete,
 	ReinforcedPlate,
 	Rotor,
+	Quickwire,
+	QuartzCrystal,
+	Silica,
 	Count
 };
 
@@ -40,6 +43,10 @@ enum class RecipeKind
 	Concrete,
 	ReinforcedPlate,
 	Rotor,
+	CateriumIngot,
+	Quickwire,
+	QuartzCrystal,
+	Silica,
 	Count
 };
 

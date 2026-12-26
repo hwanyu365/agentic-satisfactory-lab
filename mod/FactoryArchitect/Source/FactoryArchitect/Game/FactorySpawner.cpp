@@ -74,6 +74,10 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::Concrete, TEXT("Constructor/"), TEXT("Recipe_Concrete")},
 	{RecipeKind::ReinforcedPlate, TEXT("Assembler/"), TEXT("Recipe_IronPlateReinforced")},
 	{RecipeKind::Rotor, TEXT("Assembler/"), TEXT("Recipe_Rotor")},
+	{RecipeKind::CateriumIngot, TEXT("Smelter/"), TEXT("Recipe_IngotCaterium")},
+	{RecipeKind::Quickwire, TEXT("Constructor/"), TEXT("Recipe_Quickwire")},
+	{RecipeKind::QuartzCrystal, TEXT("Constructor/"), TEXT("Recipe_QuartzCrystal")},
+	{RecipeKind::Silica, TEXT("Constructor/"), TEXT("Recipe_Silica")},
 };
 static_assert(UE_ARRAY_COUNT(RecipeSources) == RecipeCount);
 

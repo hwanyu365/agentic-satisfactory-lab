@@ -63,6 +63,9 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("콘크리트")), LoadIcon(TEXT("Parts/Cement/Desc_Cement"))},
 		{FText::FromString(TEXT("보강된 철판")), LoadIcon(TEXT("Parts/IronPlateReinforced/Desc_IronPlateReinforced"))},
 		{FText::FromString(TEXT("회전자")), LoadIcon(TEXT("Parts/Rotor/Desc_Rotor"))},
+		{FText::FromString(TEXT("고속 전선")), LoadIcon(TEXT("Parts/HighSpeedWire/Desc_HighSpeedWire"))},
+		{FText::FromString(TEXT("석영 수정")), LoadIcon(TEXT("Parts/QuartzCrystal/Desc_QuartzCrystal"))},
+		{FText::FromString(TEXT("이산화규소")), LoadIcon(TEXT("Parts/Silica/Desc_Silica"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
