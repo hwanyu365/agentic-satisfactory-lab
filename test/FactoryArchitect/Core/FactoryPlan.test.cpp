@@ -22,12 +22,14 @@ constexpr ItemId Plate = 5;
 constexpr ItemId Cement = 6;
 constexpr ItemId Silica = 7;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica};
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
 
 bool IsAssembled(Product product) { return product == Product::ReinforcedPlate || product == Product::Rotor; }
+
+bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica; }
 
 double LineRate(Product product)
 {
@@ -39,6 +41,9 @@ double LineRate(Product product)
 	case Product::Wire: return 30.0;
 	case Product::ReinforcedPlate: return 10.0 / 3.0;
 	case Product::Rotor: return 1.6;
+	case Product::Quickwire: return 60.0;
+	case Product::QuartzCrystal: return 22.5;
+	case Product::Silica: return 37.5;
 	default: return 15.0;
 	}
 }
@@ -75,6 +80,10 @@ Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
 	catalog.Recipes[Index(RecipeKind::ReinforcedPlate)] = ProductionRecipe{12.0, 6.0, 1.0, 12.0};
 	catalog.Recipes[Index(RecipeKind::Rotor)] = ProductionRecipe{15.0, 5.0, 1.0, 25.0};
+	catalog.Recipes[Index(RecipeKind::CateriumIngot)] = ProductionRecipe{4.0, 3.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::Quickwire)] = ProductionRecipe{5.0, 1.0, 5.0};
+	catalog.Recipes[Index(RecipeKind::QuartzCrystal)] = ProductionRecipe{8.0, 5.0, 3.0};
+	catalog.Recipes[Index(RecipeKind::Silica)] = ProductionRecipe{8.0, 3.0, 5.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
@@ -355,6 +364,52 @@ TEST_CASE("TC#100 줄에 드는 것만 해제하면 된다")
 	CHECK(std::holds_alternative<Locked>(noSmelter) && std::get<Locked>(noSmelter).Missing == decltype(Locked::Missing){Part::Smelter});
 }
 
+TEST_CASE("TC#137 카테리움과 석영 품목 한 줄의 생산량과 원료")
+{
+	const std::tuple<Product, double, double, double> expected[] = {{Product::Quickwire, 60.0, 36.0, 8.0}, {Product::QuartzCrystal, 22.5, 37.5, 4.0}, {Product::Silica, 37.5, 22.5, 4.0}};
+	for (const auto& [product, made, raw, megawatts] : expected)
+	{
+		const Plan plan = Make(product, 1.0);
+		CHECK(plan.Lines == 1);
+		CHECK(Near(plan.MaxPerMinute, made));
+		CHECK(Near(plan.OrePerMinute, raw));
+		CHECK(Near(plan.MaxMegawatts, megawatts));
+		CHECK(Count(plan, Part::Smelter) == (product == Product::Quickwire ? 1 : 0));
+		CHECK(Count(plan, Part::Constructor) == 1);
+		CHECK(plan.DepthTiles == (product == Product::Quickwire ? 5 : 4));
+
+		const PlanResult noSmelter = MakePlan({product, 1.0, true}, Without({Part::Smelter}), Plenty());
+		CHECK(std::holds_alternative<Plan>(noSmelter) == (product != Product::Quickwire));
+	}
+
+	const std::pair<Product, RecipeKind> needed[] = {{Product::Quickwire, RecipeKind::CateriumIngot}, {Product::Quickwire, RecipeKind::Quickwire}, {Product::QuartzCrystal, RecipeKind::QuartzCrystal}, {Product::Silica, RecipeKind::Silica}};
+	for (const auto& [product, recipe] : needed)
+	{
+		Catalog catalog = FullCatalog();
+		catalog.Recipes[Index(recipe)].reset();
+		const PlanResult result = MakePlan({product, 1.0, true}, catalog, Plenty());
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){recipe});
+	}
+}
+
+TEST_CASE("TC#138 한 줄이 벨트 하나를 다 쓰는 품목은 줄마다 벨트가 나간다")
+{
+	const auto check = [](const Plan& plan, std::int32_t ore, std::int32_t product) {
+		const OutsideBelts belts = OutsideBeltsOf(plan);
+		CHECK(belts.Ore == ore);
+		CHECK(belts.Product == product);
+	};
+	const Plan full = Make(Product::Quickwire, 480.0);
+	check(full, 8, 8);
+	CHECK(Count(full, Part::Splitter) == 0 && Count(full, Part::Merger) == 0);
+	check(MakeStoreys(Product::Quickwire, 2, 3), 6, 6);
+	check(Make(Product::QuartzCrystal, 180.0), 8, 4);
+	check(Make(Product::Silica, 300.0), 4, 8);
+
+	const PlanResult over = MakePlan({Product::Quickwire, 481.0, true}, FullCatalog(), Plenty());
+	CHECK(std::holds_alternative<TooLarge>(over) && Near(std::get<TooLarge>(over).MaxPerMinute, 480.0));
+}
+
 TEST_CASE("TC#103 조립기 품목은 레인 둘과 조립기 한 대가 한 줄이다")
 {
 	const std::tuple<Product, double, double> expected[] = {{Product::ReinforcedPlate, 10.0 / 3.0, 40.0}, {Product::Rotor, 1.6, 18.0}};
@@ -440,7 +495,8 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 {
 	ForEveryPlan([](const Plan& plan, Product product, int) {
 		// 균형 상태에서 레인이 쓰는 원료. 회전자의 막대 레인은 나사 레인보다 남아 일부만 쓴다.
-		const std::map<RecipeKind, double> laneOre = {{RecipeKind::IronPlate, 30.0}, {RecipeKind::IronRod, product == Product::Rotor ? 8.0 : 15.0}, {RecipeKind::Screw, 10.0}, {RecipeKind::CopperSheet, 20.0}, {RecipeKind::Wire, 15.0}, {RecipeKind::Concrete, 45.0}};
+		const std::map<RecipeKind, double> laneOre = {{RecipeKind::IronPlate, 30.0}, {RecipeKind::IronRod, product == Product::Rotor ? 8.0 : 15.0}, {RecipeKind::Screw, 10.0}, {RecipeKind::CopperSheet, 20.0}, {RecipeKind::Wire, 15.0}, {RecipeKind::Concrete, 45.0},
+			{RecipeKind::Quickwire, 36.0}, {RecipeKind::QuartzCrystal, 37.5}, {RecipeKind::Silica, 22.5}};
 		std::vector<std::vector<std::size_t>> next(plan.Placements.size());
 		std::vector<std::size_t> starts;
 		for (const Connection& belt : plan.Connections)
@@ -1088,7 +1144,8 @@ TEST_CASE("TC#126 계획하지 않고도 층 높이를 안다")
 
 TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다")
 {
-	const std::map<Product, double> oreOfLine = {{Product::IronPlate, 30.0}, {Product::IronRod, 15.0}, {Product::Screw, 10.0}, {Product::CopperSheet, 20.0}, {Product::Wire, 15.0}, {Product::Cable, 15.0}, {Product::Concrete, 45.0}, {Product::ReinforcedPlate, 40.0}, {Product::Rotor, 18.0}};
+	const std::map<Product, double> oreOfLine = {{Product::IronPlate, 30.0}, {Product::IronRod, 15.0}, {Product::Screw, 10.0}, {Product::CopperSheet, 20.0}, {Product::Wire, 15.0}, {Product::Cable, 15.0}, {Product::Concrete, 45.0}, {Product::ReinforcedPlate, 40.0}, {Product::Rotor, 18.0},
+		{Product::Quickwire, 36.0}, {Product::QuartzCrystal, 37.5}, {Product::Silica, 22.5}};
 	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
 		const std::size_t size = plan.Placements.size();
 		std::vector<std::vector<std::size_t>> next(size);
@@ -1170,7 +1227,7 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 			for (const std::size_t at : reach({start}, next))
 			{
 				const Placement& p = plan.Placements[at];
-				const bool isFirst = p.Kind == Part::Smelter || (product == Product::Concrete && p.Kind == Part::Constructor);
+				const bool isFirst = p.Kind == Part::Smelter || (StartsAtConstructor(product) && p.Kind == Part::Constructor);
 				ore += isFirst ? oreOfLine.at(product) / (IsAssembled(product) ? 2.0 : 1.0) : 0.0;
 			}
 			CHECK(ore > 0.0 && ore <= 60.0 + 1e-6);

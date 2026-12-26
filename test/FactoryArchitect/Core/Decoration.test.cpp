@@ -20,7 +20,7 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica};
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
 
 double LineRate(Product product)
@@ -33,6 +33,9 @@ double LineRate(Product product)
 	case Product::Wire: return 30.0;
 	case Product::ReinforcedPlate: return 10.0 / 3.0;
 	case Product::Rotor: return 1.6;
+	case Product::Quickwire: return 60.0;
+	case Product::QuartzCrystal: return 22.5;
+	case Product::Silica: return 37.5;
 	default: return 15.0;
 	}
 }
@@ -77,6 +80,10 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ReinforcedPlate)] = ProductionRecipe{12.0, 6.0, 1.0, 12.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Rotor)] = ProductionRecipe{15.0, 5.0, 1.0, 25.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CateriumIngot)] = ProductionRecipe{4.0, 3.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Quickwire)] = ProductionRecipe{5.0, 1.0, 5.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::QuartzCrystal)] = ProductionRecipe{8.0, 5.0, 3.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Silica)] = ProductionRecipe{8.0, 3.0, 5.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
@@ -451,7 +458,8 @@ TEST_CASE("TC#89 간판은 만드는 품목을 담는다")
 {
 	const std::map<Product, RecipeKind> made = {{Product::IronPlate, RecipeKind::IronPlate}, {Product::IronRod, RecipeKind::IronRod}, {Product::Screw, RecipeKind::Screw},
 		{Product::CopperSheet, RecipeKind::CopperSheet}, {Product::Wire, RecipeKind::Wire}, {Product::Cable, RecipeKind::Cable}, {Product::Concrete, RecipeKind::Concrete},
-		{Product::ReinforcedPlate, RecipeKind::ReinforcedPlate}, {Product::Rotor, RecipeKind::Rotor}};
+		{Product::ReinforcedPlate, RecipeKind::ReinforcedPlate}, {Product::Rotor, RecipeKind::Rotor}, {Product::Quickwire, RecipeKind::Quickwire},
+		{Product::QuartzCrystal, RecipeKind::QuartzCrystal}, {Product::Silica, RecipeKind::Silica}};
 	for (const auto& [product, recipe] : made)
 	{
 		const std::vector<Placement> signs = Of(Make(Ask(product, 2)), Part::Sign);

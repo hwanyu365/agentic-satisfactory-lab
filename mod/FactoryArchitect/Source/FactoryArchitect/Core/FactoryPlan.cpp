@@ -49,7 +49,8 @@ Part MachineOf(RecipeKind recipe)
 	switch (recipe)
 	{
 	case RecipeKind::IronIngot:
-	case RecipeKind::CopperIngot: return Part::Smelter;
+	case RecipeKind::CopperIngot:
+	case RecipeKind::CateriumIngot: return Part::Smelter;
 	case RecipeKind::ReinforcedPlate:
 	case RecipeKind::Rotor: return Part::Assembler;
 	default: return Part::Constructor;
@@ -747,6 +748,9 @@ Production ProductionOf(Product product)
 	case Product::Cable: return {{{RecipeKind::CopperIngot, RecipeKind::Wire, RecipeKind::Cable}}, std::nullopt};
 	case Product::ReinforcedPlate: return {{ironPlate, screw}, RecipeKind::ReinforcedPlate};
 	case Product::Rotor: return {{ironRod, screw}, RecipeKind::Rotor};
+	case Product::Quickwire: return {{{RecipeKind::CateriumIngot, RecipeKind::Quickwire}}, std::nullopt};
+	case Product::QuartzCrystal: return {{std::vector<RecipeKind>{RecipeKind::QuartzCrystal}}, std::nullopt};
+	case Product::Silica: return {{std::vector<RecipeKind>{RecipeKind::Silica}}, std::nullopt};
 	default: return {{std::vector<RecipeKind>{RecipeKind::Concrete}}, std::nullopt};
 	}
 }
