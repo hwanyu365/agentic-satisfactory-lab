@@ -46,6 +46,8 @@ const FPartSource EquipmentSources[] = {
 	{Part::Smelter, TEXT("Recipes/Buildings/Recipe_SmelterBasicMk1")},
 	{Part::Constructor, TEXT("Recipes/Buildings/Recipe_ConstructorMk1")},
 	{Part::Assembler, TEXT("Recipes/Buildings/Recipe_AssemblerMk1")},
+	// 게임은 주조소의 레시피를 이 이름으로 둔다.
+	{Part::Foundry, TEXT("Recipes/Buildings/Recipe_SmelterMk1")},
 	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
 	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
@@ -79,6 +81,9 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::QuartzCrystal, TEXT("Constructor/"), TEXT("Recipe_QuartzCrystal")},
 	{RecipeKind::Silica, TEXT("Constructor/"), TEXT("Recipe_Silica")},
 	{RecipeKind::ModularFrame, TEXT("Assembler/"), TEXT("Recipe_ModularFrame")},
+	{RecipeKind::SteelIngot, TEXT("Smelter/"), TEXT("Recipe_IngotSteel")},
+	{RecipeKind::SteelBeam, TEXT("Constructor/"), TEXT("Recipe_SteelBeam")},
+	{RecipeKind::SteelPipe, TEXT("Constructor/"), TEXT("Recipe_SteelPipe")},
 };
 static_assert(UE_ARRAY_COUNT(RecipeSources) == RecipeCount);
 
@@ -157,6 +162,7 @@ double AssetYaw(Part Kind)
 	case Part::Smelter:
 	case Part::Constructor:
 	case Part::Assembler:
+	case Part::Foundry:
 	case Part::Sign: return -90.0;
 	case Part::GentleRoof:
 	case Part::SlopedRoof:
@@ -495,6 +501,10 @@ bool FGameParts::Load(UWorld& World)
 				return In.Num() == 2 && Inputs.First > 0.0 && Inputs.Second > 0.0 ? std::optional(Inputs) : std::nullopt;
 			}
 		}
+		if (MeltsTwoOres(Kind))
+		{
+			return In.Num() == 2 ? std::optional(FInputs{static_cast<double>(In[0].Amount), static_cast<double>(In[1].Amount)}) : std::nullopt;
+		}
 		return In.Num() == 1 ? std::optional(FInputs{static_cast<double>(In[0].Amount), 0.0}) : std::nullopt;
 	};
 	for (const FRecipeSource& Source : RecipeSources)
@@ -517,6 +527,10 @@ bool FGameParts::Load(UWorld& World)
 		}
 		Made[Index] = Out[0].ItemClass;
 		Used[Index] = In[0].ItemClass;
+		if (MeltsTwoOres(Source.Kind))
+		{
+			SecondOre = In[1].ItemClass;
+		}
 		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), Inputs->First, static_cast<double>(Out[0].Amount), Inputs->Second};
 	}
 	if (!bLoaded)
@@ -531,6 +545,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.SmelterMegawatts = MegawattsOf(Part::Smelter);
 	Catalog.ConstructorMegawatts = MegawattsOf(Part::Constructor);
 	Catalog.AssemblerMegawatts = MegawattsOf(Part::Assembler);
+	Catalog.FoundryMegawatts = MegawattsOf(Part::Foundry);
 	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
 		if (const FFloatProperty* Power = FindFProperty<FFloatProperty>(Light.Class, TEXT("mPowerConsumption")))
@@ -566,7 +581,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.BeltPerMinute = Belt->GetSpeed() / 2.0;
 	Catalog.BeltMetersPerCost = Belt->GetMeshLength() / Meter;
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
-	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
+	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
 	return true;
 }
@@ -630,6 +645,8 @@ TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
 FText FGameParts::NameOf(Product Item) const { return UFGItemDescriptor::GetItemName(ProductOf(Item)); }
 
 FText FGameParts::RawNameOf(Product Item) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(ProductionOf(Item).Lanes.front().front())]); }
+
+FText FGameParts::SecondRawNameOf(Product Item) const { return MeltsTwoOres(ProductionOf(Item).Lanes.front().front()) ? UFGItemDescriptor::GetItemName(SecondOre) : FText::GetEmpty(); }
 
 FText FGameParts::NameOf(const Locked& Locked) const
 {

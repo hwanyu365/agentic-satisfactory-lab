@@ -20,7 +20,7 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe};
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
 
 double LineRate(Product product)
@@ -37,6 +37,8 @@ double LineRate(Product product)
 	case Product::QuartzCrystal: return 22.5;
 	case Product::Silica: return 37.5;
 	case Product::ModularFrame: return 2.0;
+	case Product::SteelBeam: return 11.25;
+	case Product::SteelPipe: return 20.0;
 	default: return 15.0;
 	}
 }
@@ -86,9 +88,13 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::QuartzCrystal)] = ProductionRecipe{8.0, 5.0, 3.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Silica)] = ProductionRecipe{8.0, 3.0, 5.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ModularFrame)] = ProductionRecipe{60.0, 3.0, 2.0, 12.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelIngot)] = ProductionRecipe{4.0, 3.0, 3.0, 3.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelBeam)] = ProductionRecipe{4.0, 4.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelPipe)] = ProductionRecipe{6.0, 3.0, 2.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
+	catalog.FoundryMegawatts = 16.0;
 	catalog.LightMegawatts = LightPower;
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
@@ -221,6 +227,12 @@ std::optional<Box> EquipmentBox(const Placement& p)
 		box.MaxX = p.Position.X + 7.5;
 		return box;
 	}
+	case Part::Foundry:
+	{
+		Box box = Around(p, 5.5, 5.0, 0.0, 9.0);
+		box.MaxX = p.Position.X + 4.5;
+		return box;
+	}
 	case Part::Splitter:
 	case Part::Merger: return Around(p, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return Around(p, 0.4, 0.4, 0.0, 7.6);
@@ -269,7 +281,7 @@ void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style)>&
 	{
 		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 		{
-			for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame})
+			for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame, Product::SteelBeam})
 			{
 				for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
 				{
@@ -461,7 +473,7 @@ TEST_CASE("TC#89 간판은 만드는 품목을 담는다")
 	const std::map<Product, RecipeKind> made = {{Product::IronPlate, RecipeKind::IronPlate}, {Product::IronRod, RecipeKind::IronRod}, {Product::Screw, RecipeKind::Screw},
 		{Product::CopperSheet, RecipeKind::CopperSheet}, {Product::Wire, RecipeKind::Wire}, {Product::Cable, RecipeKind::Cable}, {Product::Concrete, RecipeKind::Concrete},
 		{Product::ReinforcedPlate, RecipeKind::ReinforcedPlate}, {Product::Rotor, RecipeKind::Rotor}, {Product::Quickwire, RecipeKind::Quickwire},
-		{Product::QuartzCrystal, RecipeKind::QuartzCrystal}, {Product::Silica, RecipeKind::Silica}, {Product::ModularFrame, RecipeKind::ModularFrame}};
+		{Product::QuartzCrystal, RecipeKind::QuartzCrystal}, {Product::Silica, RecipeKind::Silica}, {Product::ModularFrame, RecipeKind::ModularFrame}, {Product::SteelBeam, RecipeKind::SteelBeam}, {Product::SteelPipe, RecipeKind::SteelPipe}};
 	for (const auto& [product, recipe] : made)
 	{
 		const std::vector<Placement> signs = Of(Make(Ask(product, 2)), Part::Sign);
@@ -746,7 +758,7 @@ TEST_CASE("TC#116 모든 층의 기계와 조명이 전력망 하나다")
 		for (std::size_t index = 0; index < plan.Placements.size(); ++index)
 		{
 			const Part kind = plan.Placements[index].Kind;
-			const bool isPowered = kind == Part::Smelter || kind == Part::Constructor || kind == Part::Assembler || kind == Part::PowerPole || kind == Part::CeilingLight;
+			const bool isPowered = kind == Part::Smelter || kind == Part::Constructor || kind == Part::Assembler || kind == Part::Foundry || kind == Part::PowerPole || kind == Part::CeilingLight;
 			CHECK(!isPowered || seen.contains(index));
 		}
 		CHECK(Near(plan.Placements[plan.ExternalPowerPole].Position.Z, 0.0));
