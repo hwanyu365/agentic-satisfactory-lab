@@ -1,0 +1,75 @@
+#pragma once
+
+#include "Core/Decoration.h"
+#include "CoreMinimal.h"
+#include "Game/FactorySpawner.h"
+#include "GameFramework/Actor.h"
+#include "CheckActor.generated.h"
+
+class AFGBuildableStorage;
+class ACameraActor;
+
+UCLASS(NotPlaceable, Transient)
+class ACheckActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ACheckActor();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	FString Scenario;
+
+private:
+	struct FFactory
+	{
+		FString Name;
+		FactoryArchitect::Request Request;
+		FactoryArchitect::Plan Plan;
+		FTransform Site;
+		TArray<ArchitectGame::FBuiltPart> Built;
+		TArray<TWeakObjectPtr<AFGBuildableStorage>> Outlets;
+		int32 MadeBefore = 0;
+	};
+
+	struct FStep
+	{
+		double Wait = 0.0;
+		TFunction<void()> Run;
+	};
+
+	void Start();
+	void Then(double Wait, TFunction<void()> Run);
+	void Finish();
+	void Report(const FString& Line);
+	void Fail(const FString& Line);
+	void Add(const FString& Name, const FactoryArchitect::Request& Request);
+	void BuildAll();
+	void Supply(FFactory& Factory);
+	int32 MadeBy(const FFactory& Factory) const;
+	void Look(const FFactory& Factory, const FString& View, const FVector& From, const FVector& To);
+	void Photograph(const FFactory& Factory);
+	void MeasureRates();
+	void CheckPower(const FFactory& Factory);
+
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> KeepAlive;
+
+	UPROPERTY()
+	TObjectPtr<ACameraActor> Camera;
+
+	ArchitectGame::FGameParts Game;
+	TArray<FFactory> Factories;
+	TArray<FStep> Steps;
+	int32 NextStep = 0;
+	double Due = 0.0;
+	double MeasuredFrom = 0.0;
+	double Offset = 0.0;
+	double NextHeartbeat = 0.0;
+	FString Folder;
+	TArray<FString> Lines;
+	int32 Failures = 0;
+	bool bStarted = false;
+	bool bFinished = false;
+};
