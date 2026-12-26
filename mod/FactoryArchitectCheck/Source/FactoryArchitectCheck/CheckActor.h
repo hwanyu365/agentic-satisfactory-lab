@@ -23,6 +23,12 @@ public:
 	FString Scenario;
 
 private:
+	struct FInlet
+	{
+		TWeakObjectPtr<AFGBuildableStorage> Box;
+		TSubclassOf<UFGItemDescriptor> Item;
+	};
+
 	struct FFactory
 	{
 		FString Name;
@@ -30,6 +36,7 @@ private:
 		FactoryArchitect::Plan Plan;
 		FTransform Site;
 		TArray<ArchitectGame::FBuiltPart> Built;
+		TArray<FInlet> Inlets;
 		TArray<TWeakObjectPtr<AFGBuildableStorage>> Outlets;
 		int32 MadeBefore = 0;
 	};
@@ -54,6 +61,7 @@ private:
 	void Add(const FString& Name, const FactoryArchitect::Request& Request);
 	void BuildAll();
 	void Supply(FFactory& Factory);
+	void Refill(const FFactory& Factory) const;
 	int32 MadeBy(const FFactory& Factory) const;
 	void Look(const FFactory& Factory, const FString& View, const FVector& From, const FVector& To);
 	void Photograph(const FFactory& Factory);
@@ -62,6 +70,7 @@ private:
 	void MeasureRoad(const FRoad& Road);
 	void CheckSpace(const FRoad& Before, const FTransform& Next, double Headroom);
 	void CheckPower(const FFactory& Factory);
+	void CheckUnits(const FFactory& Factory);
 
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> KeepAlive;

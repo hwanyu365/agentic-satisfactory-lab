@@ -1,6 +1,7 @@
 #include "CheckActor.h"
 
 #include "Buildables/FGBuildableConveyorBelt.h"
+#include "Buildables/FGBuildableConveyorLift.h"
 #include "Buildables/FGBuildableGenerator.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
@@ -18,6 +19,7 @@
 #include "FGTimeSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -41,8 +43,10 @@ constexpr double WarmSeconds = 300.0;
 constexpr double MeasureSeconds = 240.0;
 // 이보다 느린 공장은 짧게 재면 한두 개 차이로 판정이 갈린다.
 constexpr double SlowPerMinute = 10.0;
-constexpr double SlowWarmSeconds = 600.0;
+// 분배기 뒤쪽 줄은 앞 기계의 재고가 다 찬 뒤에야 제 속도가 난다.
+constexpr double SlowWarmSeconds = 2700.0;
 constexpr double SlowMeasureSeconds = 900.0;
+constexpr float SpeedUp = 4.0f;
 constexpr double PictureSeconds = 1.0;
 constexpr double GeneratorMegawatts = 1000.0;
 constexpr float NoonSeconds = 12.0f * 3600.0f;
@@ -111,6 +115,10 @@ void ACheckActor::Tick(float DeltaSeconds)
 	if (Now >= NextHeartbeat)
 	{
 		NextHeartbeat = Now + HeartbeatSeconds;
+		for (const FFactory& Factory : Factories)
+		{
+			Refill(Factory);
+		}
 		FFileHelper::SaveStringToFile(FString::Printf(TEXT("step %d of %d, %.0f s"), NextStep, Steps.Num(), Now), *(FPaths::ProjectSavedDir() / TEXT("FactoryArchitectCheck/heartbeat.txt")));
 	}
 	if (Camera != nullptr && Controller->GetViewTarget() != Camera)
@@ -203,6 +211,7 @@ void ACheckActor::Start()
 				for (const FFactory& Factory : Factories)
 				{
 					CheckPower(Factory);
+					CheckUnits(Factory);
 				}
 			});
 		});
@@ -224,7 +233,10 @@ void ACheckActor::Start()
 		AskRate(Product::IronPlate, 4, 0, 0, 2);
 		AskRate(Product::IronPlate, 6, 0, 0, 3);
 		AskRate(Product::Rotor, 2, 0, 0, 2);
-		Then(0.0, [this] { BuildAll(); });
+		Then(0.0, [this] {
+			BuildAll();
+			UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
+		});
 		const FVector Eye = Factories.IsEmpty() ? FirstSite : Factories[0].Site.TransformPosition(FVector(-6000.0, -4000.0, 4000.0));
 		Camera->SetActorLocationAndRotation(Eye, FRotator(-20.0, 45.0, 0.0));
 		Then(bSlow ? SlowWarmSeconds : WarmSeconds, [this] {
@@ -336,11 +348,7 @@ void ACheckActor::Supply(FFactory& Factory)
 		if (bInlet)
 		{
 			const TSubclassOf<UFGItemDescriptor> Item = RawFor(*Belt);
-			UFGInventoryComponent* Inventory = Box->GetStorageInventory();
-			for (int32 Slot = 0; Slot < Inventory->GetSizeLinear(); ++Slot)
-			{
-				Inventory->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Item), Item));
-			}
+			Factory.Inlets.Add({Box, Item});
 			Port->SetConnection(Belt->GetConnection0());
 		}
 		else
@@ -349,6 +357,8 @@ void ACheckActor::Supply(FFactory& Factory)
 			Factory.Outlets.Add(Box);
 		}
 	}
+
+	Refill(Factory);
 
 	AFGBuildableGenerator* Generator = SpawnBuilding<AFGBuildableGenerator>(World, TEXT("/Game/FactoryGame/Buildable/Factory/GeneratorBiomass/Build_GeneratorBiomass_Automated.Build_GeneratorBiomass_Automated_C"), FTransform(Hidden + FVector(0.0, 1500.0, 0.0)));
 	UFGPowerConnectionComponent* Source = Generator != nullptr ? Generator->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
@@ -375,6 +385,23 @@ void ACheckActor::Supply(FFactory& Factory)
 		Fail(Factory.Name + TEXT(" power wire"));
 	}
 	Source->GetPowerInfo()->SetBaseProduction(GeneratorMegawatts);
+}
+
+void ACheckActor::Refill(const FFactory& Factory) const
+{
+	for (const FInlet& Inlet : Factory.Inlets)
+	{
+		if (!Inlet.Box.IsValid())
+		{
+			continue;
+		}
+		UFGInventoryComponent* Inventory = Inlet.Box->GetStorageInventory();
+		const int32 Stack = UFGItemDescriptor::GetStackSize(Inlet.Item);
+		for (int32 Room = Inventory->GetSizeLinear() * Stack - Inventory->GetNumItems(Inlet.Item); Room > 0; Room -= Stack)
+		{
+			Inventory->AddStack(FInventoryStack(FMath::Min(Room, Stack), Inlet.Item), true);
+		}
+	}
 }
 
 int32 ACheckActor::MadeBy(const FFactory& Factory) const
@@ -413,7 +440,54 @@ void ACheckActor::MeasureRates()
 			Report(TEXT("ok ") + Line);
 		}
 		CheckPower(Factory);
+		CheckUnits(Factory);
 	}
+}
+
+// 길이로 재료를 세는 부품은 게임이 해체할 때 돌려주는 몫과 받은 몫이 같아야 한다.
+void ACheckActor::CheckUnits(const FFactory& Factory)
+{
+	int32 RealBelts = 0;
+	int32 RealWires = 0;
+	int32 RealLifts = 0;
+	for (const FBuiltPart& One : Factory.Built)
+	{
+		if (const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(One.Actor.Get()))
+		{
+			RealBelts += Belt->GetDismantleRefundReturnsMultiplier();
+		}
+		else if (const AFGBuildableConveyorLift* Lift = Cast<AFGBuildableConveyorLift>(One.Actor.Get()))
+		{
+			RealLifts += Lift->GetDismantleRefundReturnsMultiplier();
+		}
+		else if (const AFGBuildableWire* Wire = Cast<AFGBuildableWire>(One.Actor.Get()))
+		{
+			RealWires += Wire->GetDismantleRefundReturnsMultiplier();
+		}
+	}
+	const auto Compare = [&](const TCHAR* Name, int32 Real, int32 Planned) {
+		const FString Line = FString::Printf(TEXT("%s %s units %d planned %d"), *Factory.Name, Name, Real, Planned);
+		Real == Planned ? Report(TEXT("ok ") + Line) : Fail(Line);
+	};
+	const auto Meters = [](const Connection& Link) { return FVector(Link.To.Position.X - Link.From.Position.X, Link.To.Position.Y - Link.From.Position.Y, Link.To.Position.Z - Link.From.Position.Z).Size(); };
+	int32 Belts = 0;
+	int32 Wires = 0;
+	int32 Lifts = 0;
+	for (const Connection& Link : Factory.Plan.Connections)
+	{
+		(Link.Kind == Part::Belt ? Belts : Wires) += Link.Kind == Part::Belt ? CostUnits(Meters(Link), Game.Catalog.BeltMetersPerCost) : CostUnits(Meters(Link), Game.Catalog.PowerLineMetersPerCost);
+	}
+	for (const Connection& Wire : Factory.Plan.LightWires)
+	{
+		Wires += CostUnits(Meters(Wire), Game.Catalog.PowerLineMetersPerCost);
+	}
+	for (const Placement& One : Factory.Plan.Placements)
+	{
+		Lifts += One.Kind == Part::Lift ? CostUnits(FMath::Abs(One.Rise), Game.Catalog.LiftMetersPerCost) : 0;
+	}
+	Compare(TEXT("belt"), RealBelts, Belts);
+	Compare(TEXT("wire"), RealWires, Wires);
+	Compare(TEXT("lift"), RealLifts, Lifts);
 }
 
 void ACheckActor::CheckPower(const FFactory& Factory)
