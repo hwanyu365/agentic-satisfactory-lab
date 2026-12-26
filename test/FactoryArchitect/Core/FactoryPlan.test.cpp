@@ -1062,6 +1062,16 @@ TEST_CASE("TC#113 층마다 설비가 한 층짜리 공장과 같다")
 	}
 }
 
+TEST_CASE("TC#126 계획하지 않고도 층 높이를 안다")
+{
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		const Product product = static_cast<Product>(index);
+		CHECK(Near(StoreyMetersOf(product), StoreyHeight(product)));
+		CHECK(Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf(product)));
+	}
+}
+
 TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다")
 {
 	const std::map<Product, double> oreOfLine = {{Product::IronPlate, 30.0}, {Product::IronRod, 15.0}, {Product::Screw, 10.0}, {Product::CopperSheet, 20.0}, {Product::Wire, 15.0}, {Product::Cable, 15.0}, {Product::Concrete, 45.0}, {Product::ReinforcedPlate, 40.0}, {Product::Rotor, 18.0}};

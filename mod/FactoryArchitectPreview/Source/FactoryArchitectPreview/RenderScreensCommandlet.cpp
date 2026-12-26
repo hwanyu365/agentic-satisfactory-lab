@@ -55,13 +55,13 @@ FMenuState SampleMenu()
 	FMenuState State;
 	State.Products = {
 		{FText::FromString(TEXT("철판")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
-		{FText::FromString(TEXT("철 막대")), LoadIcon(TEXT("Parts/IronRod/Desc_IronRod"))},
+		{FText::FromString(TEXT("철봉")), LoadIcon(TEXT("Parts/IronRod/Desc_IronRod"))},
 		{FText::FromString(TEXT("나사")), LoadIcon(TEXT("Parts/IronScrew/Desc_IronScrew"))},
 		{FText::FromString(TEXT("구리판")), LoadIcon(TEXT("Parts/CopperSheet/Desc_CopperSheet"))},
 		{FText::FromString(TEXT("전선")), LoadIcon(TEXT("Parts/Wire/Desc_Wire"))},
 		{FText::FromString(TEXT("케이블")), LoadIcon(TEXT("Parts/Cable/Desc_Cable"))},
 		{FText::FromString(TEXT("콘크리트")), LoadIcon(TEXT("Parts/Cement/Desc_Cement"))},
-		{FText::FromString(TEXT("강화 철판")), LoadIcon(TEXT("Parts/IronPlateReinforced/Desc_IronPlateReinforced"))},
+		{FText::FromString(TEXT("보강된 철판")), LoadIcon(TEXT("Parts/IronPlateReinforced/Desc_IronPlateReinforced"))},
 		{FText::FromString(TEXT("회전자")), LoadIcon(TEXT("Parts/Rotor/Desc_Rotor"))},
 	};
 	State.Raw = FText::FromString(TEXT("철광석"));
@@ -176,6 +176,16 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Locked.Lines = 0;
 	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 분배기"));
 	Save(TEXT("menu_locked"), Menu(Locked), Full);
+	Locked.Product = 0;
+	Locked.Products[7].bLocked = true;
+	Locked.Storeys = 2;
+	Locked.StoreyMeters = 12;
+	Locked.WidthTiles = 0;
+	Locked.HeightMeters = 0;
+	Locked.bPiers = Locked.bCanopy = Locked.bSign = false;
+	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 리프트 Mk.1"));
+	Save(TEXT("menu_locked_storeys"), Menu(Locked), Full);
+	Save(TEXT("menu_locked_storeys_720"), Menu(Locked), FIntPoint(1280, 720));
 
 	FMenuState Concrete = Sample;
 	Concrete.Product = 6;
