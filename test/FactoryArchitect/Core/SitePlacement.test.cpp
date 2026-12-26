@@ -133,3 +133,29 @@ int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);
 }
+
+TEST_CASE("TC#69 받칠 수 있는 만큼만 높이 차를 허용한다")
+{
+	CHECK(Close(MaxDropMeters(true, true), 20.0));
+	CHECK(Close(MaxDropMeters(true, false), 4.0));
+	CHECK(Close(MaxDropMeters(false, true), 1.0));
+	CHECK(Close(MaxDropMeters(false, false), 1.0));
+}
+
+TEST_CASE("TC#70 기둥은 땅에 닿을 때까지 쌓는다")
+{
+	CHECK(PillarLevels(-1.0) == 0);
+	CHECK(PillarLevels(0.0) == 0);
+	CHECK(PillarLevels(0.1) == 1);
+	CHECK(PillarLevels(4.0) == 1);
+	CHECK(PillarLevels(4.1) == 2);
+	CHECK(PillarLevels(19.4) == 5);
+}
+
+TEST_CASE("TC#71 입구가 걸어 오르기 어렵게 높을 때만 계단이 필요하다")
+{
+	CHECK(!NeedsSteps(10.0, 9.0));
+	CHECK(NeedsSteps(10.0, 8.9));
+	CHECK(!NeedsSteps(10.0, 12.0));
+	CHECK(NeedsSteps(10.0, std::nullopt));
+}

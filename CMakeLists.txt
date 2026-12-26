@@ -45,6 +45,6 @@ target_include_directories(site_tests PRIVATE test/support)
 target_link_libraries(site_tests PRIVATE factory_architect_core)
 
 add_test(NAME "site all" COMMAND site_tests)
-foreach(number 60 61 62 63 64 65 66 68)
+foreach(number 60 61 62 63 64 65 66 68 69 70 71)
   add_test(NAME "TC#${number}" COMMAND site_tests "TC#${number}")
 endforeach()

@@ -35,6 +35,7 @@ struct FloorSnap
 
 constexpr double SnapRangeMeters = 2.0;
 constexpr double SnapHeightMeters = 4.0;
+constexpr double PillarMeters = 4.0;
 
 SitePose PoseFromFront(double frontX, double frontY, double yaw, const SiteSize& size);
 
@@ -47,6 +48,14 @@ SitePose Nudge(const SitePose& pose, double viewYaw, double forward, double righ
 
 // 앞면 가운데에 가까운 칸 모서리를 축으로 돌려야 맞춰 둔 칸이 어긋나지 않는다.
 SitePose TurnInPlace(const SitePose& pose, std::int32_t quarters, const SiteSize& size);
+
+// 바닥이 가장 낮은 땅에서 떨어져도 되는 높이.
+double MaxDropMeters(bool hasFloor, bool hasPillar);
+
+std::int32_t PillarLevels(double gap);
+
+// 땅을 찾지 못하면 ground 가 없다.
+bool NeedsSteps(double floor, std::optional<double> ground);
 
 Plan WithoutPlacements(const Plan& plan, const std::vector<std::size_t>& dropped);
 }
