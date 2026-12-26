@@ -915,6 +915,6 @@ TEST_CASE("TC#145 입구 지붕은 옆벽에 닿지 않고 입구 칸을 덮는�
 			CHECK(box.MinY <= width - TileMeters + 1e-6);
 		}
 	};
-	ForEveryBuilding([&](const Plan& plan, std::size_t) { check(plan); });
+	ForEveryBuilding([&](const Plan& plan, std::size_t, std::size_t) { check(plan); });
 	ForEveryStorey([&](const Plan&, const Plan& plan) { check(plan); });
 }
