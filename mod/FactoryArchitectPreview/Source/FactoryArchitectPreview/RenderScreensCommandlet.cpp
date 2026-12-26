@@ -294,6 +294,10 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Placing.Snap = FText::FromString(TEXT("기존 토대에 맞춤"));
 	Placing.Advice = FText::FromString(TEXT("입구 앞이 3.2m 낮습니다. 계단이나 경사로가 필요합니다.\n자리가 막혀 빠지는 장식: 앞뒤 기둥, 품목 간판"));
 	Save(TEXT("hud_ready"), Hud(Placing, {}, 0), Full);
+	FHudState Raised = Placing;
+	Raised.bLocked = true;
+	Raised.Snap = FText::FromString(TEXT("자리 고정됨 · 4 m 올림"));
+	Save(TEXT("hud_raised_720"), Hud(Raised, {}, 0), FIntPoint(1280, 720));
 	Placing.Placing = EPlacing::Short;
 	Placing.Advice = FText::GetEmpty();
 	Placing.bLocked = true;
