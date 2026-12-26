@@ -791,10 +791,10 @@ FBuildOutcome BuildLiftTrial(UWorld& World, const FGameParts& Game, const FTrans
 	AFGBuildableConveyorLift* Up = Spawner.Lift(What, FVector(600.0, 0.0, 100.0), Rise);
 	AFGBuildableConveyorLift* Down = Spawner.Lift(What, FVector(1800.0, 0.0, 100.0 + Rise), -Rise);
 	Outcome.bSucceeded = First != nullptr && Upper != nullptr && Last != nullptr && Up != nullptr && Down != nullptr
-		&& Run(First, At(200.0, 100.0), nullptr, At(600.0, 100.0), nullptr, Up)
-		&& Run(nullptr, At(600.0, 100.0 + Rise), Upper, At(1000.0, 100.0 + Rise), Up, nullptr)
-		&& Run(Upper, At(1400.0, 100.0 + Rise), nullptr, At(1800.0, 100.0 + Rise), nullptr, Down)
-		&& Run(nullptr, At(1800.0, 100.0), Last, At(2200.0, 100.0), Down, nullptr);
+		&& Run(First, At(100.0, 100.0), nullptr, At(600.0, 100.0), nullptr, Up)
+		&& Run(nullptr, At(600.0, 100.0 + Rise), Upper, At(1100.0, 100.0 + Rise), Up, nullptr)
+		&& Run(Upper, At(1300.0, 100.0 + Rise), nullptr, At(1800.0, 100.0 + Rise), nullptr, Down)
+		&& Run(nullptr, At(1800.0, 100.0), Last, At(2300.0, 100.0), Down, nullptr);
 	Step(FString::Printf(TEXT("lift trial end success=%d built=%d"), Outcome.bSucceeded, Outcome.Built.Num()));
 	return Outcome;
 }
