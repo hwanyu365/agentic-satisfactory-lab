@@ -1,5 +1,6 @@
 #include "ArchitectActor.h"
 
+#include "../Core/SavedChoice.h"
 #include "../Ui/ArchitectHud.h"
 #include "../Ui/ArchitectMenu.h"
 #include "AbstractInstanceManager.h"
@@ -16,6 +17,9 @@
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "TimerManager.h"
 
 #include <algorithm>
@@ -128,6 +132,47 @@ int32 AmountIn(const std::vector<ItemAmount>& Items, ItemId Id)
 	return Amount;
 }
 
+FString ChoicePath() { return FPaths::ProjectSavedDir() / TEXT("FactoryArchitect/LastChoice.txt"); }
+
+FString& SavedChoiceText()
+{
+	static FString Text;
+	return Text;
+}
+
+void LoadChoice(Request& Into)
+{
+	static bool bLoaded = false;
+	if (bLoaded)
+	{
+		return;
+	}
+	bLoaded = true;
+	FString Text;
+	if (IFileManager::Get().FileExists(*ChoicePath()) && FFileHelper::LoadFileToString(Text, *ChoicePath()))
+	{
+		SavedChoiceText() = Text;
+		Into = ReadChoice(TCHAR_TO_UTF8(*Text), Into);
+	}
+}
+
+void SaveChoice(const Request& From)
+{
+	const FString Text = UTF8_TO_TCHAR(WriteChoice(From).c_str());
+	if (Text == SavedChoiceText())
+	{
+		return;
+	}
+	if (FFileHelper::SaveStringToFile(Text, *ChoicePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		SavedChoiceText() = Text;
+	}
+	else
+	{
+		UE_LOG(LogFactoryArchitect, Warning, TEXT("could not save the last choice to %s"), *ChoicePath());
+	}
+}
+
 }
 
 Request AArchitectActor::Request{Product::IronPlate, 40.0, true};
@@ -146,6 +191,7 @@ void AArchitectActor::BeginPlay()
 	{
 		return;
 	}
+	LoadChoice(Request);
 	Theme = MakeShared<FTheme>();
 	Input = MakeShared<FArchitectInput>(this);
 	FSlateApplication::Get().RegisterInputPreProcessor(Input);
@@ -275,14 +321,7 @@ std::vector<ItemAmount> AArchitectActor::Owned() const
 void AArchitectActor::Replan()
 {
 	Game.UpdateUnlocks(*GetWorld());
-	FactoryArchitect::Request One = Request;
-	One.PerMinute = SmallestRate;
-	One.Storeys = 1;
-	const PlanResult Single = MakePlan(One, Game.Catalog, {});
-	if (const Plan* Line = std::get_if<Plan>(&Single))
-	{
-		LineRate = Line->MaxPerMinute;
-	}
+	LineRate = LineRateOf(Request.Item, Game.Catalog).value_or(LineRate);
 	Result = MakePlan(Request, Game.Catalog, Owned());
 }
 
@@ -317,6 +356,7 @@ void AArchitectActor::CloseMenu()
 		GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Menu.ToSharedRef());
 	}
 	Menu.Reset();
+	SaveChoice(Request);
 	if (APlayerController* Controller = GetController())
 	{
 		Controller->SetInputMode(FInputModeGameOnly());
@@ -864,7 +904,7 @@ void AArchitectActor::SetProduct(Product Item)
 
 int32 AArchitectActor::StoreysToBuild() const { return Request.WithBuilding ? Request.Storeys : 1; }
 
-void AArchitectActor::LimitRate() { Request.PerMinute = FMath::Min(Request.PerMinute, LineRate * MaxLinesOf(Request.Item) * StoreysToBuild()); }
+void AArchitectActor::LimitRate() { Request.PerMinute = LimitedRate(Request, Game.Catalog); }
 
 void AArchitectActor::RefreshMenu()
 {

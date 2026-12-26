@@ -1,0 +1,101 @@
+#include "SavedChoice.h"
+
+#include <charconv>
+#include <cmath>
+#include <optional>
+
+namespace FactoryArchitect
+{
+namespace
+{
+template <typename Number>
+std::optional<Number> NumberIn(std::string_view text)
+{
+	Number value{};
+	const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+	return error == std::errc() && end == text.data() + text.size() ? std::optional<Number>(value) : std::nullopt;
+}
+
+std::optional<std::size_t> IndexIn(std::string_view text, std::size_t count)
+{
+	const std::optional<std::size_t> index = NumberIn<std::size_t>(text);
+	return index && *index < count ? index : std::nullopt;
+}
+
+template <typename Number>
+void AddLine(std::string& text, std::string_view name, Number value)
+{
+	char digits[32];
+	const auto [end, error] = std::to_chars(std::begin(digits), std::end(digits), value);
+	text.append(name).append("=").append(digits, end).append("\n");
+}
+}
+
+std::string WriteChoice(const Request& request)
+{
+	std::string text;
+	AddLine(text, "product", static_cast<std::size_t>(request.Item));
+	AddLine(text, "rate", request.PerMinute);
+	AddLine(text, "building", request.WithBuilding ? 1 : 0);
+	AddLine(text, "style", request.Style);
+	AddLine(text, "shape", request.Shape);
+	AddLine(text, "storeys", request.Storeys);
+	return text;
+}
+
+Request ReadChoice(std::string_view text, const Request& fallback)
+{
+	std::optional<std::size_t> product;
+	std::optional<double> rate;
+	Request request = fallback;
+	while (!text.empty())
+	{
+		const std::size_t end = text.find('\n');
+		std::string_view line = text.substr(0, end);
+		text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
+		if (line.ends_with('\r'))
+		{
+			line.remove_suffix(1);
+		}
+		const std::size_t equals = line.find('=');
+		if (equals == std::string_view::npos)
+		{
+			continue;
+		}
+		const std::string_view name = line.substr(0, equals);
+		const std::string_view value = line.substr(equals + 1);
+		if (name == "product")
+		{
+			product = IndexIn(value, ProductCount);
+		}
+		else if (name == "rate")
+		{
+			rate = NumberIn<double>(value);
+		}
+		else if (name == "building")
+		{
+			const std::optional<std::size_t> building = IndexIn(value, 2);
+			request.WithBuilding = building ? *building == 1 : fallback.WithBuilding;
+		}
+		else if (name == "style")
+		{
+			request.Style = IndexIn(value, Styles().size()).value_or(fallback.Style);
+		}
+		else if (name == "shape")
+		{
+			request.Shape = IndexIn(value, Shapes().size()).value_or(fallback.Shape);
+		}
+		else if (name == "storeys")
+		{
+			const std::optional<std::int32_t> storeys = NumberIn<std::int32_t>(value);
+			request.Storeys = storeys && *storeys >= 1 && *storeys <= MaxStoreys ? *storeys : fallback.Storeys;
+		}
+	}
+	if (product)
+	{
+		request.Item = static_cast<Product>(*product);
+		request.PerMinute = rate && std::isfinite(*rate) && *rate > 0.0 ? *rate : fallback.PerMinute;
+	}
+	return request;
+}
+}

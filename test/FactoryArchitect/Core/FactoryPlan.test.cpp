@@ -1352,6 +1352,24 @@ TEST_CASE("TC#120 승강기의 재료는 높이만큼 든다")
 	CHECK(AmountOf(TotalCost(plan, catalog, 0), Rod) - before == 2 * 6 + 2 * 12);
 }
 
+TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하지 않은 품목은 줄이지 않는다")
+{
+	for (const Product product : Products)
+	{
+		const double most = LineRate(product) * MaxLinesOf(product);
+		CHECK(LineRateOf(product, FullCatalog()).has_value() && Near(*LineRateOf(product, FullCatalog()), LineRate(product)));
+		for (std::int32_t storeys = 1; storeys <= MaxStoreys; ++storeys)
+		{
+			CHECK(Near(LimitedRate({product, most * MaxStoreys * 2.0, true, 0, 0, storeys}, FullCatalog()), most * storeys));
+			CHECK(LimitedRate({product, 1.5, true, 0, 0, storeys}, FullCatalog()) == 1.5);
+		}
+		CHECK(Near(LimitedRate({product, most * MaxStoreys, false, 0, 0, MaxStoreys}, FullCatalog()), most));
+
+		CHECK(!LineRateOf(product, Without({Part::Constructor})).has_value());
+		CHECK(LimitedRate({product, most * MaxStoreys, true, 0, 0, 1}, Without({Part::Constructor})) == most * MaxStoreys);
+	}
+}
+
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);
