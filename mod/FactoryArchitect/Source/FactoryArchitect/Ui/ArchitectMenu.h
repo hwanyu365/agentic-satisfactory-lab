@@ -54,6 +54,7 @@ struct FMenuState
 	int32 Assemblers = 0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
+	FactoryArchitect::OutsideBelts Belts;
 	FText Raw;
 	double Megawatts = 0.0;
 	bool bFree = false;

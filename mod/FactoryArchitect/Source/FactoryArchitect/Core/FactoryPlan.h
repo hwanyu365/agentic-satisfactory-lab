@@ -233,6 +233,15 @@ bool OwnsPart(std::size_t style, Part part);
 // 고른 스타일에서 쓸 수 없으면 첫 스타일로 대신한다.
 std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style, Part part);
 
+// 플레이어가 바깥에서 이을 벨트 수.
+struct OutsideBelts
+{
+	std::int32_t Ore = 0;
+	std::int32_t Product = 0;
+};
+
+OutsideBelts OutsideBeltsOf(const Plan& plan);
+
 std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std::int32_t pillars);
 
 std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const std::vector<ItemAmount>& owned);

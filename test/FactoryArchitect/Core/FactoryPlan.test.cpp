@@ -572,6 +572,20 @@ TEST_CASE("TC#27 벨트 한도 안에서 입구와 출구를 묶는다")
 	CHECK(Count(plan, Part::Merger) == 8);
 }
 
+TEST_CASE("TC#127 플레이어가 이을 벨트를 센다")
+{
+	const auto check = [](const Plan& plan, std::int32_t ore, std::int32_t product) {
+		const OutsideBelts belts = OutsideBeltsOf(plan);
+		CHECK(belts.Ore == ore);
+		CHECK(belts.Product == product);
+	};
+	check(Make(Product::IronPlate, 20.0), 1, 1);
+	check(Make(Product::IronPlate, 160.0), 4, 3);
+	check(Make(Product::Screw, 240.0), 1, 6);
+	check(MakeStoreys(Product::IronPlate, 1, 2), 2, 2);
+	check(MakeStoreys(Product::IronPlate, 3, 3), 6, 3);
+}
+
 TEST_CASE("TC#28 한 줄만 맡는 출구에는 병합기를 놓지 않는다")
 {
 	const Plan plan = Make(Product::Screw, 240.0);

@@ -815,7 +815,10 @@ void AArchitectActor::BuildHere()
 		return;
 	}
 	Game.Consume(*Character, Cost);
-	Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 전력(%s MW)을 연결해 주세요."), *Game.RawNameOf(Request.Item).ToString(), *Tidy(Chosen.OrePerMinute), *Tidy(Chosen.MaxMegawatts)));
+	const OutsideBelts Belts = OutsideBeltsOf(Chosen);
+	const FString OreBelts = Belts.Ore > 1 ? FString::Printf(TEXT(" %d개(합계 분당 %s개)"), Belts.Ore, *Tidy(Chosen.OrePerMinute)) : FString::Printf(TEXT("(분당 %s개)"), *Tidy(Chosen.OrePerMinute));
+	const FString ProductBelts = Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString();
+	Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("%s 벨트%s와 전력(%s MW)을 연결해 주세요.%s"), *Game.RawNameOf(Request.Item).ToString(), *OreBelts, *Tidy(Chosen.MaxMegawatts), *ProductBelts));
 }
 
 void AArchitectActor::UndoBuild(const FBuildOutcome& Outcome)
@@ -926,6 +929,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.Lines = Chosen->Lines;
 	State.MaxPerMinute = Chosen->MaxPerMinute;
 	State.OrePerMinute = Chosen->OrePerMinute;
+	State.Belts = OutsideBeltsOf(*Chosen);
 	State.Megawatts = Chosen->MaxMegawatts;
 	State.WidthTiles = Chosen->WidthTiles;
 	State.DepthTiles = Chosen->DepthTiles;

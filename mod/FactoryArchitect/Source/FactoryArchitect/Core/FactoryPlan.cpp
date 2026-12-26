@@ -866,6 +866,20 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	return plan;
 }
 
+OutsideBelts OutsideBeltsOf(const Plan& plan)
+{
+	OutsideBelts belts;
+	for (const Connection& connection : plan.Connections)
+	{
+		if (connection.Kind == Part::Belt)
+		{
+			belts.Ore += connection.From.Placement ? 0 : 1;
+			belts.Product += connection.To.Placement ? 0 : 1;
+		}
+	}
+	return belts;
+}
+
 std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std::int32_t pillars)
 {
 	std::vector<ItemAmount> total;
