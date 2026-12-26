@@ -919,6 +919,21 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 	return shortage;
 }
 
+std::optional<double> LineRateOf(Product product, const Catalog& catalog)
+{
+	constexpr double smallest = 0.001;
+	const PlanResult single = MakePlan({product, smallest}, catalog, {});
+	const Plan* line = std::get_if<Plan>(&single);
+	return line != nullptr ? std::optional<double>(line->MaxPerMinute) : std::nullopt;
+}
+
+double LimitedRate(const Request& request, const Catalog& catalog)
+{
+	const std::optional<double> line = LineRateOf(request.Item, catalog);
+	const std::int32_t storeys = request.WithBuilding ? request.Storeys : 1;
+	return line ? std::min(request.PerMinute, *line * MaxLinesOf(request.Item) * storeys) : request.PerMinute;
+}
+
 double EavesOf(const Plan& plan) { return (plan.Storeys - 1) * plan.StoreyMeters + EavesMeters; }
 
 double OccupiedHeightMeters(const Plan& plan)

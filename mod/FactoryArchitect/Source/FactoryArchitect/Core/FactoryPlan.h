@@ -216,6 +216,10 @@ constexpr std::int32_t MaxStoreys = 3;
 
 // 한 층에 놓을 수 있는 줄 수.
 std::int32_t MaxLinesOf(Product product);
+// 줄 하나의 생산량. 해제하지 않은 품목은 알 수 없다.
+std::optional<double> LineRateOf(Product product, const Catalog& catalog);
+// 고른 층수의 최대 생산량으로 줄인 값.
+double LimitedRate(const Request& request, const Catalog& catalog);
 
 double EavesOf(const Plan& plan);
 

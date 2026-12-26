@@ -321,15 +321,7 @@ std::vector<ItemAmount> AArchitectActor::Owned() const
 void AArchitectActor::Replan()
 {
 	Game.UpdateUnlocks(*GetWorld());
-	FactoryArchitect::Request One = Request;
-	One.PerMinute = SmallestRate;
-	One.Storeys = 1;
-	const PlanResult Single = MakePlan(One, Game.Catalog, {});
-	bKnowsLineRate = std::holds_alternative<Plan>(Single);
-	if (const Plan* Line = std::get_if<Plan>(&Single))
-	{
-		LineRate = Line->MaxPerMinute;
-	}
+	LineRate = LineRateOf(Request.Item, Game.Catalog).value_or(LineRate);
 	Result = MakePlan(Request, Game.Catalog, Owned());
 }
 
@@ -912,13 +904,7 @@ void AArchitectActor::SetProduct(Product Item)
 
 int32 AArchitectActor::StoreysToBuild() const { return Request.WithBuilding ? Request.Storeys : 1; }
 
-void AArchitectActor::LimitRate()
-{
-	if (bKnowsLineRate)
-	{
-		Request.PerMinute = FMath::Min(Request.PerMinute, LineRate * MaxLinesOf(Request.Item) * StoreysToBuild());
-	}
-}
+void AArchitectActor::LimitRate() { Request.PerMinute = LimitedRate(Request, Game.Catalog); }
 
 void AArchitectActor::RefreshMenu()
 {

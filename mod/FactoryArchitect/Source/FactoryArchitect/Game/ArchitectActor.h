@@ -142,8 +142,6 @@ private:
 	double BaseYaw = 0.0;
 	int32 Turns = 0;
 	double LineRate = 20.0;
-	// 해제하지 않은 품목은 줄 하나의 생산량을 알 수 없다.
-	bool bKnowsLineRate = false;
 	EMode Mode = EMode::Idle;
 	bool bReady = false;
 	bool bAiming = false;
