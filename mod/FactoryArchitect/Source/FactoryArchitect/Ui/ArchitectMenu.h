@@ -30,6 +30,7 @@ struct FMenuState
 	double PerMinute = 0.0;
 	double PerLine = 0.0;
 	int32 Lines = 0;
+	int32 MaxLines = 0;
 	bool bWithBuilding = true;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
@@ -46,6 +47,7 @@ struct FMenuState
 	bool bSign = false;
 	int32 Smelters = 0;
 	int32 Constructors = 0;
+	int32 Assemblers = 0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
 	FText Raw;

@@ -20,6 +20,8 @@ enum class Product
 	Wire,
 	Cable,
 	Concrete,
+	ReinforcedPlate,
+	Rotor,
 	Count
 };
 
@@ -36,6 +38,8 @@ enum class RecipeKind
 	Wire,
 	Cable,
 	Concrete,
+	ReinforcedPlate,
+	Rotor,
 	Count
 };
 
@@ -54,6 +58,8 @@ struct ProductionRecipe
 	double DurationSeconds = 0.0;
 	double InputPerCycle = 0.0;
 	double OutputPerCycle = 0.0;
+	// 조립 레시피에서 둘째 레인의 품목. 다른 레시피는 0 이다.
+	double SecondInputPerCycle = 0.0;
 };
 
 struct Request
@@ -74,6 +80,7 @@ struct Catalog
 	std::array<std::optional<ProductionRecipe>, RecipeCount> Recipes;
 	double SmelterMegawatts = 0.0;
 	double ConstructorMegawatts = 0.0;
+	double AssemblerMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	double BeltMetersPerCost = 0.0;
@@ -189,12 +196,23 @@ constexpr double WallMeters = 4.0;
 constexpr std::int32_t WallRows = 3;
 constexpr double EavesMeters = WallRows * WallMeters;
 constexpr double PoleTop = 7.0;
-constexpr std::int32_t MaxLines = 8;
+constexpr std::int32_t MaxLanes = 8;
+
+std::int32_t MaxLinesOf(Product product);
 
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned);
 
-// 원료를 받는 단계부터 그 품목을 만드는 단계까지.
-std::vector<RecipeKind> StagesOf(Product product);
+struct Production
+{
+	// 레인마다 원료를 받는 단계부터의 레시피.
+	std::vector<std::vector<RecipeKind>> Lanes;
+	// 비어 있지 않으면 레인 둘을 모으는 조립 레시피다.
+	std::optional<RecipeKind> Assembly;
+};
+
+Production ProductionOf(Product product);
+
+RecipeKind RecipeOf(Product product);
 
 bool OwnsPart(std::size_t style, Part part);
 

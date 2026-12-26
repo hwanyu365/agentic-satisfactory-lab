@@ -814,7 +814,7 @@ void AArchitectActor::BuildHere()
 		return;
 	}
 	Game.Consume(*Character, Cost);
-	Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %.0f개)와 전력(%.0f MW)을 연결해 주세요."), *Game.RawNameOf(Request.Item).ToString(), Chosen.OrePerMinute, Chosen.MaxMegawatts));
+	Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 전력(%s MW)을 연결해 주세요."), *Game.RawNameOf(Request.Item).ToString(), *Tidy(Chosen.OrePerMinute), *Tidy(Chosen.MaxMegawatts)));
 }
 
 void AArchitectActor::UndoBuild(const FBuildOutcome& Outcome)
@@ -862,7 +862,7 @@ FString AArchitectActor::WhyBlocked() const
 {
 	if (const TooLarge* Limit = std::get_if<TooLarge>(&Result))
 	{
-		return FString::Printf(TEXT("너무 큽니다. 분당 %.0f개까지 지을 수 있습니다."), Limit->MaxPerMinute);
+		return FString::Printf(TEXT("너무 큽니다. 분당 %s개까지 지을 수 있습니다."), *Tidy(Limit->MaxPerMinute));
 	}
 	if (const Locked* Missing = std::get_if<Locked>(&Result))
 	{
@@ -887,6 +887,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.Raw = Game.RawNameOf(Request.Item);
 	State.PerMinute = Request.PerMinute;
 	State.PerLine = LineRate;
+	State.MaxLines = MaxLinesOf(Request.Item);
 	State.bWithBuilding = Request.WithBuilding;
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
@@ -911,6 +912,7 @@ FMenuState AArchitectActor::MenuState() const
 	{
 		State.Smelters += Item.Kind == Part::Smelter ? 1 : 0;
 		State.Constructors += Item.Kind == Part::Constructor ? 1 : 0;
+		State.Assemblers += Item.Kind == Part::Assembler ? 1 : 0;
 	}
 	State.Lines = Chosen->Lines;
 	State.MaxPerMinute = Chosen->MaxPerMinute;
@@ -975,7 +977,7 @@ FHudState AArchitectActor::HudState() const
 	{
 		return State;
 	}
-	State.Title = FText::FromString(FString::Printf(TEXT("%s 분당 %.0f개"), *Game.NameOf(Request.Item).ToString(), Request.PerMinute));
+	State.Title = FText::FromString(FString::Printf(TEXT("%s 분당 %s개"), *Game.NameOf(Request.Item).ToString(), *Tidy(Request.PerMinute)));
 	State.bLocked = bLocked;
 	if (!bAiming)
 	{

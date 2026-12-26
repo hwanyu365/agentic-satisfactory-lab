@@ -10,6 +10,7 @@ enum class Part
 {
 	Smelter,
 	Constructor,
+	Assembler,
 	Splitter,
 	Merger,
 	Belt,

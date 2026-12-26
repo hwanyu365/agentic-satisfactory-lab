@@ -44,6 +44,7 @@ struct FPartSource
 const FPartSource EquipmentSources[] = {
 	{Part::Smelter, TEXT("Recipes/Buildings/Recipe_SmelterBasicMk1")},
 	{Part::Constructor, TEXT("Recipes/Buildings/Recipe_ConstructorMk1")},
+	{Part::Assembler, TEXT("Recipes/Buildings/Recipe_AssemblerMk1")},
 	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
 	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
@@ -69,6 +70,8 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::Wire, TEXT("Constructor/"), TEXT("Recipe_Wire")},
 	{RecipeKind::Cable, TEXT("Constructor/"), TEXT("Recipe_Cable")},
 	{RecipeKind::Concrete, TEXT("Constructor/"), TEXT("Recipe_Concrete")},
+	{RecipeKind::ReinforcedPlate, TEXT("Assembler/"), TEXT("Recipe_IronPlateReinforced")},
+	{RecipeKind::Rotor, TEXT("Assembler/"), TEXT("Recipe_Rotor")},
 };
 static_assert(UE_ARRAY_COUNT(RecipeSources) == RecipeCount);
 
@@ -146,6 +149,7 @@ double AssetYaw(Part Kind)
 	{
 	case Part::Smelter:
 	case Part::Constructor:
+	case Part::Assembler:
 	case Part::Sign: return -90.0;
 	case Part::GentleRoof:
 	case Part::SlopedRoof:
@@ -414,6 +418,29 @@ bool FGameParts::Load(UWorld& World)
 			LoadInto(Style, Source.Kind, Source.Recipe);
 		}
 	}
+	struct FInputs
+	{
+		double First = 0.0;
+		double Second = 0.0;
+	};
+	// 조립 레시피의 재료 순서는 레인 순서와 다를 수 있어 품목으로 맞춘다.
+	const auto InputsOf = [this](RecipeKind Kind, const TArray<FItemAmount>& In) -> std::optional<FInputs> {
+		const auto AmountMadeBy = [&](const std::vector<RecipeKind>& Lane) {
+			const TSubclassOf<UFGItemDescriptor> Item = Made[static_cast<std::size_t>(Lane.back())];
+			const FItemAmount* Found = In.FindByPredicate([&](const FItemAmount& Each) { return Item && Each.ItemClass == Item; });
+			return Found != nullptr ? static_cast<double>(Found->Amount) : 0.0;
+		};
+		for (std::size_t Item = 0; Item < ProductCount; ++Item)
+		{
+			const FactoryArchitect::Production Making = ProductionOf(static_cast<Product>(Item));
+			if (Making.Assembly == Kind)
+			{
+				const FInputs Inputs{AmountMadeBy(Making.Lanes.front()), AmountMadeBy(Making.Lanes.back())};
+				return In.Num() == 2 && Inputs.First > 0.0 && Inputs.Second > 0.0 ? std::optional(Inputs) : std::nullopt;
+			}
+		}
+		return In.Num() == 1 ? std::optional(FInputs{static_cast<double>(In[0].Amount), 0.0}) : std::nullopt;
+	};
 	for (const FRecipeSource& Source : RecipeSources)
 	{
 		const std::size_t Index = static_cast<std::size_t>(Source.Kind);
@@ -425,7 +452,8 @@ bool FGameParts::Load(UWorld& World)
 		}
 		const TArray<FItemAmount> In = UFGRecipe::GetIngredients(&World, Recipes[Index]);
 		const TArray<FItemAmount> Out = UFGRecipe::GetProducts(Recipes[Index]);
-		if (In.Num() != 1 || Out.Num() != 1)
+		const std::optional<FInputs> Inputs = InputsOf(Source.Kind, In);
+		if (!Inputs || Out.Num() != 1)
 		{
 			Step(FString::Printf(TEXT("unexpected recipe %s"), Source.Recipe));
 			bLoaded = false;
@@ -433,7 +461,7 @@ bool FGameParts::Load(UWorld& World)
 		}
 		Made[Index] = Out[0].ItemClass;
 		Used[Index] = In[0].ItemClass;
-		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), static_cast<double>(In[0].Amount), static_cast<double>(Out[0].Amount)};
+		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), Inputs->First, static_cast<double>(Out[0].Amount), Inputs->Second};
 	}
 	if (!bLoaded)
 	{
@@ -446,6 +474,7 @@ bool FGameParts::Load(UWorld& World)
 	};
 	Catalog.SmelterMegawatts = MegawattsOf(Part::Smelter);
 	Catalog.ConstructorMegawatts = MegawattsOf(Part::Constructor);
+	Catalog.AssemblerMegawatts = MegawattsOf(Part::Assembler);
 	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
 		if (const FFloatProperty* Power = FindFProperty<FFloatProperty>(Light.Class, TEXT("mPowerConsumption")))
@@ -468,7 +497,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.BeltPerMinute = Belt->GetSpeed() / 2.0;
 	Catalog.BeltMetersPerCost = Belt->GetMeshLength() / Meter;
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
-	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
+	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost));
 	return true;
 }
@@ -526,12 +555,12 @@ void FGameParts::Consume(const AFGCharacterPlayer& Player, const std::vector<Ite
 
 TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
 {
-	return Made[static_cast<std::size_t>(StagesOf(Item).back())];
+	return Made[static_cast<std::size_t>(RecipeOf(Item))];
 }
 
 FText FGameParts::NameOf(Product Item) const { return UFGItemDescriptor::GetItemName(ProductOf(Item)); }
 
-FText FGameParts::RawNameOf(Product Item) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(StagesOf(Item).front())]); }
+FText FGameParts::RawNameOf(Product Item) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(ProductionOf(Item).Lanes.front().front())]); }
 
 FText FGameParts::NameOf(const Locked& Locked) const
 {

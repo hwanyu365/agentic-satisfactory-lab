@@ -19,7 +19,7 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor};
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
 
 double LineRate(Product product)
@@ -30,6 +30,8 @@ double LineRate(Product product)
 	case Product::Screw: return 40.0;
 	case Product::CopperSheet: return 10.0;
 	case Product::Wire: return 30.0;
+	case Product::ReinforcedPlate: return 10.0 / 3.0;
+	case Product::Rotor: return 1.6;
 	default: return 15.0;
 	}
 }
@@ -72,8 +74,11 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Wire)] = ProductionRecipe{4.0, 1.0, 2.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Cable)] = ProductionRecipe{2.0, 2.0, 1.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ReinforcedPlate)] = ProductionRecipe{12.0, 6.0, 1.0, 12.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Rotor)] = ProductionRecipe{15.0, 5.0, 1.0, 25.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
+	catalog.AssemblerMegawatts = 15.0;
 	catalog.LightMegawatts = LightPower;
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
@@ -199,6 +204,12 @@ std::optional<Box> EquipmentBox(const Placement& p)
 	{
 	case Part::Smelter: return Around(p, 5.0, 2.5, 0.0, 9.0);
 	case Part::Constructor: return Around(p, 5.0, 4.0, 0.0, 8.0);
+	case Part::Assembler:
+	{
+		Box box = Around(p, 8.5, 4.5, 0.0, 10.75);
+		box.MaxX = p.Position.X + 7.5;
+		return box;
+	}
 	case Part::Splitter:
 	case Part::Merger: return Around(p, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return Around(p, 0.4, 0.4, 0.0, 7.6);
@@ -245,9 +256,9 @@ void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style)>&
 	{
 		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 		{
-			for (int lines = 1; lines <= MaxLines; ++lines)
+			for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete, Product::ReinforcedPlate})
 			{
-				for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete})
+				for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
 				{
 					check(Make(Ask(product, lines, style, shape)), style);
 				}
@@ -260,7 +271,7 @@ void ForEveryLine(const std::function<void(const Plan& bare, const Plan& decorat
 {
 	for (const Product product : Products)
 	{
-		for (int lines = 1; lines <= MaxLines; ++lines)
+		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
 		{
 			const Request request = Ask(product, lines);
 			check(Bare(request, FullCatalog()), Make(request));
@@ -406,7 +417,8 @@ TEST_CASE("TC#89 장식은 설비와 벨트와 입구를 막지 않는다")
 TEST_CASE("TC#89 간판은 만드는 품목을 담는다")
 {
 	const std::map<Product, RecipeKind> made = {{Product::IronPlate, RecipeKind::IronPlate}, {Product::IronRod, RecipeKind::IronRod}, {Product::Screw, RecipeKind::Screw},
-		{Product::CopperSheet, RecipeKind::CopperSheet}, {Product::Wire, RecipeKind::Wire}, {Product::Cable, RecipeKind::Cable}, {Product::Concrete, RecipeKind::Concrete}};
+		{Product::CopperSheet, RecipeKind::CopperSheet}, {Product::Wire, RecipeKind::Wire}, {Product::Cable, RecipeKind::Cable}, {Product::Concrete, RecipeKind::Concrete},
+		{Product::ReinforcedPlate, RecipeKind::ReinforcedPlate}, {Product::Rotor, RecipeKind::Rotor}};
 	for (const auto& [product, recipe] : made)
 	{
 		const std::vector<Placement> signs = Of(Make(Ask(product, 2)), Part::Sign);
