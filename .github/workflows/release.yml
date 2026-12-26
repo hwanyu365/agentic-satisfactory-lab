@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  checks: read
+  pull-requests: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    # 검증 명령이 MSVC 를 쓴다 → 게임 모드와 같은 컴파일러다.
+    runs-on: windows-latest
+    steps:
+      # 쓰기 토큰이 git 설정에 남으면 빌드 스크립트가 읽을 수 있다. gh 는 GH_TOKEN 으로 동작한다.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 태그 커밋이 CI 를 통과했으면 검증 명령을 다시 돌리지 않는다. 판정하지 못하면 검증을 돈다.
+      - id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh .github/ci-reuse.sh verify
+      - if: steps.reuse.outputs.run != 'false'
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
+      # 모드 패키지는 언리얼 엔진과 게임 자료가 있어야 만들어진다 → 러너에서 빌드하지 않고 로컬에서 첨부한다.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
