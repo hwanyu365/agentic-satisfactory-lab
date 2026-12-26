@@ -122,6 +122,8 @@ SitePose Nudge(const SitePose& pose, double viewYaw, double forward, double righ
 	return {pose.X + step.X, pose.Y + step.Y, pose.Yaw};
 }
 
+FloorHeight Raise(const FloorHeight& height, double current, double meters) { return {height.Fixed.value_or(current) + meters, height.Raised + meters}; }
+
 SitePose TurnInPlace(const SitePose& pose, std::int32_t quarters, const SiteSize& size)
 {
 	const double pivot = std::floor(size.Width / TileMeters / 2.0) * TileMeters;

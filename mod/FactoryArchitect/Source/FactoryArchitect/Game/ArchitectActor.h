@@ -55,11 +55,10 @@ private:
 		Grid
 	};
 
-	// Top 이 없으면 바닥 높이가 땅을 따라간다.
 	struct FSpot
 	{
 		FactoryArchitect::SitePose Pose;
-		TOptional<double> Top;
+		FactoryArchitect::FloorHeight Height;
 		double NearZ = 0.0;
 		ESnap Snap = ESnap::None;
 	};
@@ -76,6 +75,8 @@ private:
 		FTransform Site = FTransform::Identity;
 		TArray<FVector> Pillars;
 		std::vector<std::size_t> CoveredWalls;
+		// 부지에서 가장 높은 땅.
+		TOptional<double> Ground;
 		FString Problem;
 		FString Advice;
 		std::vector<FactoryArchitect::Decor> BlockedDecor;
@@ -93,6 +94,7 @@ private:
 	FactoryArchitect::SiteSize SizeOfSite() const;
 	void Turn(int32 Quarters);
 	void NudgeBy(double Forward, double Right);
+	void RaiseBy(double Up);
 	FactoryArchitect::Plan ChosenPlan() const;
 	void DrawPreview();
 	void BuildHere();

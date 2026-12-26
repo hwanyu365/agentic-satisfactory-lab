@@ -297,7 +297,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Placing.Placing = EPlacing::Short;
 	Placing.Advice = FText::GetEmpty();
 	Placing.bLocked = true;
-	Placing.Snap = FText::FromString(TEXT("자리 고정됨"));
+	Placing.Snap = FText::FromString(TEXT("자리 고정됨 · 12 m 올림"));
 	Placing.Reason = FText::FromString(TEXT("콘크리트 1,204개, 케이블 36개, 강화 철판 12개, 전선 340개, 철 막대 25개, 구리판 18개"));
 	const std::vector<Notice> Three = {
 		{1, NoticeKind::Success, L"공장을 지었습니다", L"철 광석 벨트 6개(합계 분당 270개)와 전력(96 MW)을 연결해 주세요. 제품은 벨트 3개로 나옵니다.", 0.0},
