@@ -30,13 +30,16 @@ struct FPart
 
 struct FGameParts
 {
-	TStaticArray<FPart, FactoryArchitect::PartCount> Parts;
+	// SlotOf 로 찾는다.
+	TArray<FPart> Parts;
 	TStaticArray<TSubclassOf<UFGRecipe>, FactoryArchitect::RecipeCount> Recipes;
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TArray<TSubclassOf<UFGItemDescriptor>> Items;
 	FactoryArchitect::Catalog Catalog;
 
 	// 게임의 재료 배율이 적용된 값을 담으므로 월드마다 다시 읽는다.
+	const FPart& PartOf(FactoryArchitect::Part Kind, std::size_t Style = 0) const { return Parts[static_cast<int32>(FactoryArchitect::SlotOf(Style, Kind))]; }
+
 	bool Load(UWorld& World);
 	void UpdateUnlocks(UWorld& World);
 	std::vector<FactoryArchitect::ItemAmount> Owned(const AFGCharacterPlayer& Player) const;

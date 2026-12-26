@@ -40,7 +40,6 @@ constexpr double DoorDistance = 200.0;
 constexpr double PillarHeight = PillarMeters * 100.0;
 constexpr double PillarInset = 200.0;
 constexpr int32 PillarTiles = 2;
-constexpr double PreviewHeight = 1200.0;
 constexpr double SettleSeconds = 4.0;
 constexpr double FloorScanMargin = 2000.0;
 constexpr double FloorScanSeconds = 0.5;
@@ -91,6 +90,8 @@ bool HasFloor(const Plan& Chosen)
 {
 	return std::any_of(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& Item) { return Item.Kind == Part::Floor; });
 }
+
+double HeightOf(const Plan& Chosen) { return HasFloor(Chosen) ? Chosen.HeightMeters * 100.0 : SiteTile / 2.0; }
 
 int32 AmountIn(const std::vector<ItemAmount>& Items, ItemId Id)
 {
@@ -201,8 +202,11 @@ bool AArchitectActor::Prepare()
 		const auto Keep = [&](UClass* Class) { KeepAlive.AddUnique(Class); };
 		for (const FPart& Part : Game.Parts)
 		{
-			Keep(Part.Recipe);
-			Keep(Part.Class);
+			if (Part.IsValid())
+			{
+				Keep(Part.Recipe);
+				Keep(Part.Class);
+			}
 		}
 		for (const TSubclassOf<UFGRecipe>& Recipe : Game.Recipes)
 		{
@@ -529,7 +533,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 
 	const double Allowed = MaxDropMeters(HasFloor(Chosen), bHasPillars) * 100.0;
 	const double Underside = bHasPillars ? FMath::Min(0.0, Lowest - Origin.Z) : 0.0;
-	if (bBuildingBelow || OverlapsBuilding(Check.Site, FBox(FVector(0.0, 0.0, Underside), FVector(Depth, Width, PreviewHeight))))
+	if (bBuildingBelow || OverlapsBuilding(Check.Site, FBox(FVector(0.0, 0.0, Underside), FVector(Depth, Width, HeightOf(Chosen)))))
 	{
 		Check.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
@@ -674,7 +678,7 @@ bool AArchitectActor::RefreshPreview()
 void AArchitectActor::DrawPreview()
 {
 	const Plan& Chosen = std::get<Plan>(Result);
-	const FVector Size(Chosen.DepthTiles * SiteTile, Chosen.WidthTiles * SiteTile, HasFloor(Chosen) ? PreviewHeight : SiteTile / 2.0);
+	const FVector Size(Chosen.DepthTiles * SiteTile, Chosen.WidthTiles * SiteTile, HeightOf(Chosen));
 	const FLinearColor Color = Current.Problem.IsEmpty() && ShortageText.IsEmpty() ? FLinearColor(0.1f, 0.6f, 1.0f) : FLinearColor(1.0f, 0.05f, 0.05f);
 	const FTransform& Site = Current.Site;
 	constexpr float Life = 0.5f;
@@ -816,21 +820,21 @@ FString AArchitectActor::DescribePlan() const
 	{
 		Text += TEXT("\n\n창문 재료가 부족해 기본 벽으로 짓습니다.");
 	}
-	if (Request.WithBuilding)
+	const auto NamesOf = [&](const std::vector<Part>& Kinds) {
+		TArray<FString> Names;
+		for (const Part Kind : Kinds)
+		{
+			Names.AddUnique(Game.PartOf(Kind).Name.ToString());
+		}
+		return FString::Join(Names, TEXT(", "));
+	};
+	if (!Chosen->Substituted.empty())
 	{
-		FString Skipped;
-		for (std::size_t Index = static_cast<std::size_t>(Part::Floor); Index < PartCount; ++Index)
-		{
-			const FString Name = Game.Parts[Index].Name.ToString();
-			if (!Game.Catalog.Unlocked[Index] && !Skipped.Contains(Name))
-			{
-				Skipped += (Skipped.IsEmpty() ? TEXT("") : TEXT(", ")) + Name;
-			}
-		}
-		if (!Skipped.IsEmpty())
-		{
-			Text += FString::Printf(TEXT("\n\n%s: %s"), HasFloor(*Chosen) ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *Skipped);
-		}
+		Text += FString::Printf(TEXT("\n\n해제하지 않아 %s 부품으로 대신하는 것: %s"), Styles().front().Name, *NamesOf(Chosen->Substituted));
+	}
+	if (!Chosen->Missing.empty())
+	{
+		Text += FString::Printf(TEXT("\n\n%s: %s"), HasFloor(*Chosen) ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *NamesOf(Chosen->Missing));
 	}
 	return Text;
 }
@@ -947,6 +951,24 @@ TSharedRef<SWidget> AArchitectActor::MakeMenu()
 		});
 	};
 
+	const auto MakeDesignRow = [&](bool bStyle) {
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		for (std::size_t Index = 0; Index < (bStyle ? Styles().size() : Shapes().size()); ++Index)
+		{
+			Row->AddSlot().AutoWidth().Padding(0, 0, 8, 0)[Button(
+				bStyle ? Styles()[Index].Name : Shapes()[Index].Name,
+				[Self, bStyle, Index] {
+					if (Self.IsValid())
+					{
+						(bStyle ? Self->Request.Style : Self->Request.Shape) = Index;
+						Self->Replan();
+					}
+				},
+				TAttribute<bool>::CreateLambda([Self, bStyle, Index] { return Self.IsValid() && Self->Request.WithBuilding && (bStyle ? Self->Request.Style : Self->Request.Shape) != Index; }))];
+		}
+		return Row;
+	};
+
 	return SNew(SBox)
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
@@ -1010,9 +1032,11 @@ TSharedRef<SWidget> AArchitectActor::MakeMenu()
 						}
 					})
 					[
-						SNew(STextBlock).Text(FText::FromString(TEXT("창고 건물도 짓기"))).Font(Font)
+						SNew(STextBlock).Text(FText::FromString(TEXT("건물도 짓기"))).Font(Font)
 					]
 				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[MakeDesignRow(true)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[MakeDesignRow(false)]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)
 				[
 					SNew(STextBlock).Font(Font).WrapTextAt(520.0f).Text_Lambda([Self] { return FText::FromString(Self.IsValid() ? Self->DescribePlan() : FString()); })

@@ -1,0 +1,161 @@
+#include "BuildingDesign.h"
+
+#include <algorithm>
+
+namespace FactoryArchitect
+{
+namespace
+{
+std::vector<RoofColumn> Ridge(int widthTiles, int rise)
+{
+	std::vector<RoofColumn> columns;
+	for (int tile = 0; tile < widthTiles; ++tile)
+	{
+		const int mirrored = widthTiles - 1 - tile;
+		const int low = std::min(tile, mirrored) * rise;
+		columns.push_back({tile <= mirrored ? low : low + rise, tile < mirrored ? low + rise : low});
+	}
+	return columns;
+}
+
+std::vector<RoofColumn> Gable(int widthTiles) { return Ridge(widthTiles, 2); }
+
+std::vector<RoofColumn> Shed(int widthTiles)
+{
+	std::vector<RoofColumn> columns;
+	for (int tile = 0; tile < widthTiles; ++tile)
+	{
+		columns.push_back({tile, tile + 1});
+	}
+	return columns;
+}
+
+std::vector<RoofColumn> Sawtooth(int widthTiles) { return std::vector<RoofColumn>(static_cast<std::size_t>(widthTiles), RoofColumn{0, 4}); }
+
+std::vector<RoofColumn> Monitor(int widthTiles)
+{
+	constexpr int Raise = 4;
+	if (widthTiles < 3)
+	{
+		return Ridge(widthTiles, 1);
+	}
+	const int aisle = std::max(1, widthTiles / 4);
+	std::vector<RoofColumn> columns;
+	for (int tile = 0; tile < aisle; ++tile)
+	{
+		columns.push_back({tile, tile + 1});
+	}
+	for (const RoofColumn& column : Ridge(widthTiles - 2 * aisle, 1))
+	{
+		columns.push_back({aisle + Raise + column.Left, aisle + Raise + column.Right});
+	}
+	for (int tile = aisle; tile > 0; --tile)
+	{
+		columns.push_back({tile, tile - 1});
+	}
+	return columns;
+}
+
+std::vector<RoofColumn> Flat(int widthTiles) { return std::vector<RoofColumn>(static_cast<std::size_t>(widthTiles)); }
+
+#define WALLS L"Recipes/Buildings/Walls/"
+#define ROOF L"Recipes/Buildings/Roof/"
+#define FOUNDATIONS L"Recipes/Buildings/Foundations/"
+#define STEEL_SET L"Buildable/Building/Wall/SteelWallSet/"
+#define CONCRETE_SET L"Buildable/Building/Wall/ConcreteWallSet/"
+}
+
+const std::vector<StyleDefinition>& Styles()
+{
+	static const std::vector<StyleDefinition> styles = {
+		{L"창고",
+			{
+				{Part::Floor, FOUNDATIONS L"Recipe_Foundation_8x1_01"},
+				{Part::Wall, WALLS L"Recipe_Wall_8x4_01"},
+				{Part::WindowWall, WALLS L"Recipe_Wall_Window_8x4_01"},
+				{Part::BeltWall, WALLS L"Recipe_Wall_Conveyor_8x4_03"},
+				{Part::LowWall, WALLS L"Recipe_Wall_Orange_8x1"},
+				{Part::GentleTriangleHighLeft, WALLS L"Recipe_Wall_Orange_Tris_8x1"},
+				{Part::GentleTriangleHighRight, WALLS L"Recipe_Wall_Orange_Tris_8x1"},
+				{Part::TriangleHighLeft, WALLS L"Recipe_Wall_Orange_Tris_8x2"},
+				{Part::TriangleHighRight, WALLS L"Recipe_Wall_Orange_Tris_8x2"},
+				{Part::SteepTriangleHighLeft, WALLS L"Recipe_Wall_Orange_Tris_8x4"},
+				{Part::SteepTriangleHighRight, WALLS L"Recipe_Wall_Orange_Tris_8x4"},
+				{Part::FlatRoof, ROOF L"Recipe_Roof_Orange_01"},
+				{Part::GentleRoof, ROOF L"Recipe_Roof_Orange_02"},
+				{Part::SlopedRoof, ROOF L"Recipe_Roof_Orange_03"},
+				{Part::SteepRoof, ROOF L"Recipe_Roof_Orange_04"},
+				{Part::Pillar, FOUNDATIONS L"Recipe_PillarMiddle_Concrete"},
+			}},
+		{L"강철",
+			{
+				{Part::Wall, WALLS L"Recipe_Wall_8x4_02"},
+				{Part::WindowWall, STEEL_SET L"Recipe_SteelWall_8x4_Window_03"},
+				{Part::BeltWall, WALLS L"Recipe_Wall_Conveyor_8x4_03_Steel"},
+				{Part::LowWall, WALLS L"Recipe_SteelWall_8x1"},
+				{Part::GentleTriangleHighLeft, WALLS L"Recipe_SteelWall_Tris_8x1"},
+				{Part::GentleTriangleHighRight, WALLS L"Recipe_SteelWall_Tris_8x1"},
+				{Part::TriangleHighLeft, WALLS L"Recipe_SteelWall_Tris_8x2"},
+				{Part::TriangleHighRight, WALLS L"Recipe_SteelWall_Tris_8x2"},
+				{Part::SteepTriangleHighLeft, WALLS L"Recipe_SteelWall_Tris_8x4"},
+				{Part::SteepTriangleHighRight, WALLS L"Recipe_SteelWall_Tris_8x4"},
+				{Part::FlatRoof, ROOF L"Recipe_Roof_Tar_01"},
+				{Part::GentleRoof, ROOF L"Recipe_Roof_Tar_02"},
+				{Part::SlopedRoof, ROOF L"Recipe_Roof_Tar_03"},
+				{Part::SteepRoof, ROOF L"Recipe_Roof_Tar_04"},
+			}},
+		{L"유리",
+			{
+				{Part::Wall, WALLS L"Recipe_Wall_Window_Thin_8x4_01"},
+				{Part::WindowWall, WALLS L"Recipe_Wall_Window_Thin_8x4_01"},
+				{Part::BeltWall, WALLS L"Recipe_Wall_Conveyor_8x4_03_Steel"},
+				{Part::LowWall, WALLS L"Recipe_SteelWall_8x1"},
+				{Part::GentleTriangleHighLeft, WALLS L"Recipe_SteelWall_Tris_8x1"},
+				{Part::GentleTriangleHighRight, WALLS L"Recipe_SteelWall_Tris_8x1"},
+				{Part::TriangleHighLeft, WALLS L"Recipe_SteelWall_Tris_8x2"},
+				{Part::TriangleHighRight, WALLS L"Recipe_SteelWall_Tris_8x2"},
+				{Part::SteepTriangleHighLeft, WALLS L"Recipe_SteelWall_Tris_8x4"},
+				{Part::SteepTriangleHighRight, WALLS L"Recipe_SteelWall_Tris_8x4"},
+				{Part::FlatRoof, ROOF L"Recipe_Roof_Window_01"},
+				{Part::GentleRoof, ROOF L"Recipe_Roof_Window_02"},
+				{Part::SlopedRoof, ROOF L"Recipe_Roof_Window_03"},
+				{Part::SteepRoof, ROOF L"Recipe_Roof_Window_04"},
+			}},
+		{L"콘크리트",
+			{
+				{Part::Wall, CONCRETE_SET L"Recipe_Wall_Concrete_8x4"},
+				{Part::WindowWall, CONCRETE_SET L"Recipe_Wall_Concrete_8x4_Window_03"},
+				{Part::BeltWall, CONCRETE_SET L"Recipe_Wall_Concrete_8x4_ConveyorHole_01"},
+				{Part::LowWall, CONCRETE_SET L"Recipe_Wall_Concrete_8x1"},
+				{Part::GentleTriangleHighLeft, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x1"},
+				{Part::GentleTriangleHighRight, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x1"},
+				{Part::TriangleHighLeft, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x2"},
+				{Part::TriangleHighRight, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x2"},
+				{Part::SteepTriangleHighLeft, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x4"},
+				{Part::SteepTriangleHighRight, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x4"},
+				{Part::FlatRoof, ROOF L"Recipe_Roof_A_01"},
+				{Part::GentleRoof, ROOF L"Recipe_Roof_A_02"},
+				{Part::SlopedRoof, ROOF L"Recipe_Roof_A_03"},
+				{Part::SteepRoof, ROOF L"Recipe_Roof_A_04"},
+			}},
+	};
+	return styles;
+}
+
+const std::vector<ShapeDefinition>& Shapes()
+{
+	static const std::vector<ShapeDefinition> shapes = {
+		{L"박공", &Gable},
+		{L"외지붕", &Shed},
+		{L"톱니지붕", &Sawtooth},
+		{L"솟을지붕", &Monitor},
+		{L"평지붕", &Flat, true},
+	};
+	return shapes;
+}
+}
+#undef WALLS
+#undef ROOF
+#undef FOUNDATIONS
+#undef STEEL_SET
+#undef CONCRETE_SET

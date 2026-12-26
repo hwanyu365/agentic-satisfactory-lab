@@ -1,0 +1,71 @@
+#pragma once
+
+#include <cstddef>
+#include <vector>
+
+namespace FactoryArchitect
+{
+enum class Part
+{
+	Smelter,
+	Constructor,
+	Splitter,
+	Merger,
+	Belt,
+	PowerPole,
+	PowerLine,
+	Floor,
+	Wall,
+	WindowWall,
+	BeltWall,
+	LowWall,
+	// 건물 밖에서 볼 때 높은 쪽.
+	GentleTriangleHighLeft,
+	GentleTriangleHighRight,
+	TriangleHighLeft,
+	TriangleHighRight,
+	SteepTriangleHighLeft,
+	SteepTriangleHighRight,
+	FlatRoof,
+	GentleRoof,
+	SlopedRoof,
+	SteepRoof,
+	Pillar,
+	Count
+};
+
+constexpr std::size_t PartCount = static_cast<std::size_t>(Part::Count);
+
+struct StylePart
+{
+	Part Kind;
+	// /Game/FactoryGame/ 아래 경로.
+	const wchar_t* Recipe;
+};
+
+struct StyleDefinition
+{
+	const wchar_t* Name;
+	std::vector<StylePart> Parts;
+};
+
+// 벽 위에서 잰 지붕 높이. 단위는 m.
+struct RoofColumn
+{
+	int Left = 0;
+	int Right = 0;
+};
+
+struct ShapeDefinition
+{
+	const wchar_t* Name;
+	std::vector<RoofColumn> (*Columns)(int widthTiles);
+	bool Parapet = false;
+};
+
+// 첫 스타일은 모든 역할을 갖고, 다른 스타일에 없거나 해제하지 않은 역할을 대신한다.
+const std::vector<StyleDefinition>& Styles();
+const std::vector<ShapeDefinition>& Shapes();
+
+constexpr std::size_t SlotOf(std::size_t style, Part part) { return style * PartCount + static_cast<std::size_t>(part); }
+}
