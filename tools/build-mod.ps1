@@ -38,10 +38,10 @@ function Set-ModLink([string]$Name) {
 Set-ModLink $Mod
 # 시험 모드는 배포용 모드의 소스를 함께 컴파일한다.
 if ($Mod -eq 'FactoryArchitectCheck') { Set-ModLink 'FactoryArchitect' }
-# 대상이 없는 연결이 하나라도 있으면 언리얼 빌드가 다른 모드까지 멈춘다.
+# 언리얼 빌드는 연결된 모드를 모두 컴파일한다 → 다른 워크트리를 가리키는 연결이 섞이면 서로 맞지 않는 소스로 실패한다.
 foreach ($other in Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'mod') -Directory) {
     $existing = Get-Item -LiteralPath (Join-Path $mods $other.Name) -Force -ErrorAction SilentlyContinue
-    if ($existing -and $existing.LinkType -eq 'Junction' -and -not (Test-Path -LiteralPath ([string]$existing.Target))) { Set-ModLink $other.Name }
+    if ($existing -and $existing.LinkType -eq 'Junction') { Set-ModLink $other.Name }
 }
 
 $batch = Join-Path $engine 'Engine\Build\BatchFiles'
