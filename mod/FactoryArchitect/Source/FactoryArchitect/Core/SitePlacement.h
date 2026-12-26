@@ -46,6 +46,15 @@ SitePose SnapToGrid(const SitePose& pose);
 // 바라보는 방향에 가장 가까운 공장의 축을 따라 옮긴다.
 SitePose Nudge(const SitePose& pose, double viewYaw, double forward, double right);
 
+// 단위는 m. Fixed 가 없으면 바닥 높이가 땅을 따라간다.
+struct FloorHeight
+{
+	std::optional<double> Fixed;
+	double Raised = 0.0;
+};
+
+FloorHeight Raise(const FloorHeight& height, double current, double meters);
+
 // 앞면 가운데에 가까운 칸 모서리를 축으로 돌려야 맞춰 둔 칸이 어긋나지 않는다.
 SitePose TurnInPlace(const SitePose& pose, std::int32_t quarters, const SiteSize& size);
 

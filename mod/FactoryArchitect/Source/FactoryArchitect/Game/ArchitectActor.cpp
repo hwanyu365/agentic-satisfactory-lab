@@ -371,6 +371,11 @@ bool AArchitectActor::HandleKey(const FKey& Key, bool bRepeat)
 		NudgeBy(0.0, Key == EKeys::Right ? 1.0 : -1.0);
 		return true;
 	}
+	if (Key == EKeys::PageUp || Key == EKeys::PageDown)
+	{
+		RaiseBy(Key == EKeys::PageUp ? 1.0 : -1.0);
+		return true;
+	}
 	if (Key == EKeys::LeftControl || Key == EKeys::RightControl)
 	{
 		return true;
@@ -420,7 +425,20 @@ void AArchitectActor::NudgeBy(double Forward, double Right)
 	bLocked = true;
 	FSpot Next = Spot;
 	Next.Pose = Nudge(Spot.Pose, GetController()->GetControlRotation().Yaw, Forward * Step, Right * Step);
-	Next.NearZ = Current.Site.GetLocation().Z;
+	Next.NearZ = Current.Ground.Get(Spot.NearZ);
+	MoveTo(Next);
+}
+
+void AArchitectActor::RaiseBy(double Up)
+{
+	if (!Current.bHasSite || !Current.Ground)
+	{
+		return;
+	}
+	const double Step = FSlateApplication::Get().GetModifierKeys().IsShiftDown() ? WallMeters : 1.0;
+	bLocked = true;
+	FSpot Next = Spot;
+	Next.Height = Raise(Spot.Height, Current.Site.GetLocation().Z / 100.0, Up * Step);
 	MoveTo(Next);
 }
 
@@ -570,7 +588,8 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	const double Lowest = FMath::Min(Grounds);
 	FVector Origin = Check.Site.GetLocation();
 	const double Clearance = HasFloor(Chosen) ? FloorClearance : MachineClearance;
-	Origin.Z = At.Top.Get(Highest + Clearance);
+	Origin.Z = At.Height.Fixed ? *At.Height.Fixed * 100.0 : Highest + Clearance;
+	Check.Ground = Highest;
 	Check.Site.SetLocation(Origin);
 
 	const double Allowed = MaxDropMeters(HasFloor(Chosen), bHasPillars) * 100.0;
@@ -673,7 +692,7 @@ AArchitectActor::FSpot AArchitectActor::FindSpot(const FVector& Aim)
 		if (const std::optional<FloorSnap> Snapped = SnapToFloors(Found.Pose, Aim.Z / 100.0, Size, Floors))
 		{
 			Found.Pose = Snapped->Pose;
-			Found.Top = Snapped->Top * 100.0;
+			Found.Height.Fixed = Snapped->Top;
 			Found.Snap = ESnap::Floor;
 			return Found;
 		}
@@ -706,7 +725,7 @@ void AArchitectActor::UpdatePreview()
 		}
 		const FSpot Next = FindSpot(Aim);
 		const bool bMoved = FMath::Abs(Next.Pose.X - Spot.Pose.X) + FMath::Abs(Next.Pose.Y - Spot.Pose.Y) > 0.001 || Next.Pose.Yaw != Spot.Pose.Yaw;
-		if (!Current.bHasSite || bMoved || Next.Top != Spot.Top || FMath::Abs(Next.NearZ - Spot.NearZ) > 100.0)
+		if (!Current.bHasSite || bMoved || Next.Height.Fixed != Spot.Height.Fixed || FMath::Abs(Next.NearZ - Spot.NearZ) > 100.0)
 		{
 			MoveTo(Next);
 		}
@@ -996,7 +1015,8 @@ FHudState AArchitectActor::HudState() const
 	{
 		return State;
 	}
-	State.Snap = FText::FromString(bLocked ? TEXT("자리 고정됨") : Spot.Snap == ESnap::Floor ? TEXT("기존 토대에 맞춤") : Spot.Snap == ESnap::Grid ? TEXT("전체 격자에 맞춤") : TEXT(""));
+	const FString Raised = Spot.Height.Raised == 0.0 ? FString() : FString::Printf(TEXT(" · %s m %s"), *Tidy(FMath::Abs(Spot.Height.Raised)), Spot.Height.Raised > 0.0 ? TEXT("올림") : TEXT("내림"));
+	State.Snap = FText::FromString(bLocked ? TEXT("자리 고정됨") + Raised : Spot.Snap == ESnap::Floor ? TEXT("기존 토대에 맞춤") : Spot.Snap == ESnap::Grid ? TEXT("전체 격자에 맞춤") : TEXT(""));
 	State.Placing = !Current.Problem.IsEmpty() ? EPlacing::Blocked : !ShortageText.IsEmpty() ? EPlacing::Short : EPlacing::Ready;
 	State.Reason = FText::FromString(State.Placing == EPlacing::Blocked ? Current.Problem : ShortageText);
 	const TCHAR* Break = Current.Advice.IsEmpty() || DecorText.IsEmpty() ? TEXT("") : TEXT("\n");

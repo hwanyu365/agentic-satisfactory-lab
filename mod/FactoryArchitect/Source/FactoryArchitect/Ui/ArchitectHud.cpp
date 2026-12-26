@@ -132,6 +132,7 @@ TSharedRef<SWidget> SArchitectHud::MakeKeys() const
 	Add(KeyRow({TEXT("H")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bLocked ? TEXT("고정 풀기") : TEXT("자리 고정")); }), [this] { return State.bLocked; }));
 	Add(KeyRow({TEXT("방향키")}, Say(TEXT("1 m 옮기기"))));
 	Add(KeyRow({TEXT("Shift"), TEXT("방향키")}, Say(TEXT("8 m 옮기기"))));
+	Add(KeyRow({TEXT("PgUp"), TEXT("PgDn")}, Say(TEXT("1 m 올리기, 내리기 (Shift 4 m)"))));
 	Add(KeyRow({TEXT("Ctrl")}, Say(TEXT("전체 격자에 맞추기"))));
 	Add(KeyRow({TEXT("오른쪽 클릭")}, Say(TEXT("다시 고르기"))));
 	Add(KeyRow({TEXT("Esc")}, Say(TEXT("취소"))));

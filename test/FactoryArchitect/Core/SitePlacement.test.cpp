@@ -92,6 +92,18 @@ TEST_CASE("TC#64 방향키는 바라보는 쪽의 축을 따라 옮긴다")
 	CHECK(Close(tilted.X, std::sqrt(3.0) / 2.0) && Close(tilted.Y, 0.5));
 }
 
+TEST_CASE("TC#129 높이는 처음 자리에서 올리고 내린 만큼 달라진다")
+{
+	const FloorHeight up = Raise({}, 12.4, 1.0);
+	CHECK(up.Fixed && Close(*up.Fixed, 13.4) && Close(up.Raised, 1.0));
+	const FloorHeight higher = Raise(up, 99.0, 4.0);
+	CHECK(higher.Fixed && Close(*higher.Fixed, 17.4) && Close(higher.Raised, 5.0));
+	const FloorHeight back = Raise(Raise(higher, 99.0, -4.0), 99.0, -1.0);
+	CHECK(back.Fixed && Close(*back.Fixed, 12.4) && Close(back.Raised, 0.0));
+	const FloorHeight snapped = Raise({30.0, 0.0}, 12.4, -1.0);
+	CHECK(snapped.Fixed && Close(*snapped.Fixed, 29.0) && Close(snapped.Raised, -1.0));
+}
+
 TEST_CASE("TC#65 앞면 가운데로 자리를 정한다")
 {
 	CHECK(SamePose(PoseFromFront(100.0, 50.0, 0.0, Size), 100.0, 38.0, 0.0));
