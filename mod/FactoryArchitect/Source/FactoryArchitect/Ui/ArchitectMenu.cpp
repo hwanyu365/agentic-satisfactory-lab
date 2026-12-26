@@ -434,11 +434,12 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 {
 	const TAttribute<FText> ProductTitle = TAttribute<FText>::CreateLambda([this] { return Say(CanPlace() ? FString::Printf(TEXT("최대 생산 · 벨트 %d개"), State.Belts.Product) : FString(TEXT("최대 생산"))); });
 	const TAttribute<FText> OreTitle = TAttribute<FText>::CreateLambda([this] {
-		const FString Raw = State.SecondRaw.IsEmpty() ? State.Raw.ToString() : FString::Printf(TEXT("%s, %s"), *State.Raw.ToString(), *State.SecondRaw.ToString());
-		if (CanPlace() && State.Belts.SecondOre > 0)
+		// 두 이름을 모두 쓰면 칸을 넘친다. 이름과 순서는 안내에 나온다.
+		if (!State.SecondRaw.IsEmpty())
 		{
-			return Say(FString::Printf(TEXT("%s · 벨트 %d개씩"), *Raw, State.Belts.Ore));
+			return Say(CanPlace() ? FString::Printf(TEXT("재료 둘 · 벨트 %d개씩"), State.Belts.Ore) : FString(TEXT("필요한 재료")));
 		}
+		const FString Raw = State.Raw.ToString();
 		return Say(CanPlace() ? FString::Printf(TEXT("%s · 벨트 %d개"), *Raw, State.Belts.Ore) : FString::Printf(TEXT("필요한 %s"), *Raw));
 	});
 	const TSharedRef<SUniformGridPanel> Facts = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 12, 10));
