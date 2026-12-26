@@ -277,6 +277,31 @@ TEST_CASE("TC#171 선로나 노반 부품을 해제하지 않았으면 해제할
 	}
 }
 
+TEST_CASE("TC#194 기존 선로를 이으면 첫 오르막까지는 노반이 땅에 0.3 m 까지 묻혀도 높이를 맞춘다")
+{
+	const auto start = [](double forward, double right, const std::vector<double>& ground) {
+		const std::vector<RoadSlice> slices = RailSlices(forward, right, 2);
+		std::vector<double> all(slices.size(), 0.0);
+		std::copy(ground.begin(), ground.end(), all.begin());
+		std::vector<double> least = GroundFromRail(slices, all);
+		return RoadLevels(slices, least, 1, true).front();
+	};
+	CHECK(start(40.0, 0.0, {0.3, 0.3}) == 0 && start(40.0, 0.0, {0.15, 0.15}) == 0);
+	CHECK(start(40.0, 0.0, {0.31}) == 1 && start(40.0, 0.0, {0.0, 0.31}) == 1);
+	CHECK(start(40.0, 0.0, {0.0, 0.0, 0.7}) == 0);
+
+	const std::vector<RoadSlice> bend = RailSlices(24.0, 40.0, 2);
+	const auto flat = std::find_if(bend.begin(), bend.end(), [](const RoadSlice& slice) { return !slice.Flat; });
+	CHECK(flat - bend.begin() >= 3);
+	CHECK(start(24.0, 40.0, std::vector<double>(bend.size(), 0.0)) == 0);
+	CHECK(start(24.0, 40.0, std::vector<double>(bend.size(), 0.3)) == 0);
+	CHECK(start(24.0, 40.0, {0.0, 0.0, 0.31}) == 1);
+
+	const std::vector<double> kept = GroundFromRail(RailSlices(40.0, 0.0, 2), std::vector<double>(5, 0.1));
+	CHECK(std::abs(kept.back() - 0.3) < 1e-9);
+	CHECK(std::abs(GroundFromRail(RailSlices(40.0, 0.0, 2), std::vector<double>(5, -2.0)).front() + 1.8) < 1e-9);
+}
+
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);

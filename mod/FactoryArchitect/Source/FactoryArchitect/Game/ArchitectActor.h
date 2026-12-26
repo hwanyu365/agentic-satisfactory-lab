@@ -169,6 +169,7 @@ private:
 	TOptional<FVector> RoadStart;
 	// 방금 지은 길이나 기존 선로의 끝. 이어 지을 때 이 자리와 방향에서 떠난다.
 	TOptional<FTransform> RoadJoin;
+	bool bRoadFromRail = false;
 	FVector RoadAim = FVector::ZeroVector;
 	FRoadCheck RoadCheck;
 	bool bRoadOtherWay = false;

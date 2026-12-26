@@ -13,6 +13,7 @@ constexpr std::int32_t SingleWidth = 2;
 constexpr std::int32_t DoubleWidth = 3;
 constexpr double TrackOffset = 4.0;
 constexpr double LongestTrack = 100.0;
+constexpr double BuriedMeters = 0.3;
 
 struct Heading
 {
@@ -144,6 +145,18 @@ std::vector<RoadSlice> RailSlices(double forward, double right, std::int32_t wid
 	slices.front().Flat = true;
 	slices.back().Flat = true;
 	return slices;
+}
+
+std::vector<double> GroundFromRail(const std::vector<RoadSlice>& slices, std::vector<double> ground)
+{
+	const auto ramp = std::find_if(slices.begin(), slices.end(), [](const RoadSlice& slice) { return !slice.Flat; });
+	const std::size_t held = std::min<std::size_t>(slices.size(), ramp - slices.begin() + 1);
+	for (std::size_t index = 0; index < ground.size(); ++index)
+	{
+		const bool isBuried = index < held && ground[index] <= RailGeometry::BuriedMeters + 1e-6;
+		ground[index] = isBuried ? std::min(ground[index] + RoadClearance, 0.0) : ground[index] + RoadClearance;
+	}
+	return ground;
 }
 
 std::vector<RailTrack> RailTracks(const RoadLayout& layout)

@@ -59,6 +59,10 @@ void ACheckActor::StartRails()
 	Ask(TEXT("single-straight"), {false, false}, 160.0, 0.0, SiteAt(0), Hill);
 	Ask(TEXT("double-right"), {true, true}, 120.0, 130.0, SiteAt(1), Hill);
 	Ask(TEXT("single-left"), {false, true}, 90.0, -100.0, SiteAt(2), Hill);
+	if (Failures > 0)
+	{
+		return;
+	}
 	Then(0.0, [this] {
 		for (FRoad& Road : Roads)
 		{
@@ -112,12 +116,20 @@ void ACheckActor::StartRails()
 		Look(Place, TEXT("bend"), FVector(Last.X - 60.0, Last.Y > 20.0 ? -16.0 : 40.0, 30.0), FVector(Last.X, 8.0, 0.0));
 	}
 	Then(1.0, [this] {
-		TArray<FBuiltPart> Built = Roads[2].Place.Built;
-		Remove(*GetWorld(), Built);
+		Remove(*GetWorld(), Roads[2].Place.Built);
+		if (Roads.Num() > 3)
+		{
+			Remove(*GetWorld(), Roads[3].Place.Built);
+		}
 	});
 	Then(3.0, [this] {
 		const int32 Left = CountRemaining(*GetWorld(), Roads[2].Place.Built);
 		Left == 0 ? Report(TEXT("ok removed ") + Roads[2].Place.Name) : Fail(FString::Printf(TEXT("%d parts remain after removal"), Left));
+		const FRoad& Before = Roads[0];
+		const RoadSlice& Last = Before.Layout.Slices.back();
+		const FVector End = Before.Place.Site.TransformPosition(FVector(Last.X + 4.0, Last.Y, Before.Layout.Levels.back()) * 100.0);
+		const TOptional<FTransform> Open = OpenRailEnd(*GetWorld(), End, 1000.0, false);
+		Open && FVector::Dist(Open->GetLocation(), End) <= RailCheck::SameEndCentimeters ? Report(TEXT("ok rail end is open again after removal")) : Fail(TEXT("rail end stays joined after removal"));
 	});
 }
 

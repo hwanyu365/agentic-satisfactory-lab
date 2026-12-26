@@ -75,7 +75,7 @@ target_include_directories(rail_tests PRIVATE test/support)
 target_link_libraries(rail_tests PRIVATE factory_architect_core)
 
 add_test(NAME "rail all" COMMAND rail_tests)
-foreach(number RANGE 166 171)
+foreach(number 166 167 168 169 170 171 194)
   add_test(NAME "TC#${number}" COMMAND rail_tests "TC#${number}")
 endforeach()
 

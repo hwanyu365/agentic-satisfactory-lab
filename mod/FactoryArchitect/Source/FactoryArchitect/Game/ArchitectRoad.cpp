@@ -19,15 +19,11 @@ namespace ArchitectRoad
 constexpr double Tile = TileMeters * 100.0;
 // 두 지점을 걸어서 옮겨 다니며 고르므로 멀리까지 본다.
 constexpr double Reach = 20000.0;
-// 차가 올라설 수 있게 도로를 땅에 붙인다.
-constexpr double Clearance = 20.0;
 constexpr double SearchUp = 1500.0;
 constexpr double SearchDown = 6000.0;
 constexpr double Headroom = 400.0;
 constexpr double RailHeadroom = 700.0;
 constexpr double RailReach = 1000.0;
-// 땅에 놓인 선로를 이을 때 노반이 땅에 묻혀도 되는 깊이(m).
-constexpr double Buried = 0.3;
 constexpr double Inset = 30.0;
 constexpr double FloorRange = 4000.0;
 constexpr double RefreshSeconds = 0.5;
@@ -164,16 +160,20 @@ void AArchitectActor::PlanRoad()
 		Highest.Add(Top);
 		Near = Top;
 	}
-	const double Base = Fixed.Get(Highest[0] + ArchitectRoad::Clearance);
+	const double Base = Fixed.Get(Highest[0] + RoadClearance * 100.0);
 	RoadCheck.Site.SetLocation(FVector(Pose.X * 100.0, Pose.Y * 100.0, Base));
 	std::vector<double> Ground;
 	for (const double Top : Highest)
 	{
-		Ground.push_back((Top + ArchitectRoad::Clearance - Base) / 100.0);
+		Ground.push_back((Top - Base) / 100.0);
 	}
-	for (std::size_t Index = 0; OnRail() && Join && Index < FMath::Min<std::size_t>(Ground.size(), 2); ++Index)
+	if (OnRail() && Join)
 	{
-		Ground[Index] = Ground[Index] < ArchitectRoad::Buried ? FMath::Min(Ground[Index], 0.0) : Ground[Index];
+		Ground = GroundFromRail(Layout.Slices, Ground);
+	}
+	else
+	{
+		std::for_each(Ground.begin(), Ground.end(), [](double& Top) { Top += RoadClearance; });
 	}
 	Layout.Levels = RoadLevels(Layout.Slices, Ground, Bed.Steep ? 2 : 1, Fixed.IsSet());
 
@@ -252,10 +252,10 @@ void AArchitectActor::DrawRoad()
 		const FVector Front = Center + Ahead * ArchitectRoad::Tile / 2.0 + FVector(0, 0, Layout.Levels[Index + 1] * 100.0);
 		Draw(Back - Across * Side, Front - Across * Side, Ink, Thick);
 		Draw(Back + Across * Side, Front + Across * Side, Ink, Thick);
-		Draw(Back - Across * Side, Back + Across * Side, Index == 0 ? FLinearColor::White : Ink, Index == 0 ? Thick : Thick / 3);
+		Draw(Back - Across * Side, Back + Across * Side, Index == 0 && bGood ? FLinearColor::White : Ink, Index == 0 ? Thick : Thick / 3);
 		if (Index + 1 == Layout.Slices.size())
 		{
-			Draw(Front - Across * Side, Front + Across * Side, RoadStart ? FLinearColor::Green : Ink, Thick);
+			Draw(Front - Across * Side, Front + Across * Side, RoadStart && bGood ? FLinearColor::Green : Ink, Thick);
 		}
 	}
 	const auto Local = [](const Vector& At) { return FVector(At.X, At.Y, At.Z) * 100.0; };
@@ -292,6 +292,7 @@ void AArchitectActor::ClickRoad()
 		if (RoadCheck.Problem.IsEmpty())
 		{
 			RoadJoin = RoadCheck.RailEnd;
+			bRoadFromRail = RoadJoin.IsSet();
 			RoadStart = RoadJoin ? RoadJoin->GetLocation() : RoadAim;
 			RoadCheck.bPlanned = false;
 		}
@@ -318,6 +319,7 @@ void AArchitectActor::ClickRoad()
 	// 이어 짓기 쉽게 방금 끝낸 자리에서 다시 시작한다.
 	RoadJoin = FTransform(FRotator(0.0, Done.Site.Rotator().Yaw + Ahead.Rotation().Yaw, 0.0), Done.Site.TransformPosition(FVector(Last.X * 100.0, Last.Y * 100.0, Done.Layout.Levels.back() * 100.0) + Ahead * ArchitectRoad::Tile / 2.0));
 	RoadStart = RoadJoin->GetLocation();
+	bRoadFromRail = false;
 	RoadCheck = FRoadCheck();
 	Notify(NoticeKind::Success, OnRail() ? TEXT("철도를 지었습니다") : TEXT("도로를 지었습니다"), FString::Printf(TEXT("길이 %.0f m. 이어서 지으려면 다음 끝점을 클릭하세요."), Done.Layout.Slices.size() * TileMeters));
 }
@@ -347,7 +349,7 @@ FHudState AArchitectActor::RoadHudState() const
 	{
 		return State;
 	}
-	State.Snap = FText::FromString(!RoadCheck.bSnapped ? TEXT("") : RoadCheck.RailEnd ? TEXT("기존 선로에 이음") : RoadJoin ? TEXT("앞에서 이어 짓기") : TEXT("기존 토대에 이음"));
+	State.Snap = FText::FromString(!RoadCheck.bSnapped ? TEXT("") : RoadCheck.RailEnd || (RoadJoin && bRoadFromRail) ? TEXT("기존 선로에 이음") : RoadJoin ? TEXT("앞에서 이어 짓기") : TEXT("기존 토대에 이음"));
 	State.Placing = !RoadCheck.Problem.IsEmpty() ? EPlacing::Blocked : RoadStart && !ShortageText.IsEmpty() ? EPlacing::Short : EPlacing::Ready;
 	State.Reason = FText::FromString(State.Placing == EPlacing::Blocked ? RoadCheck.Problem : RoadStart ? ShortageText : FString());
 	State.Advice = FText::FromString(State.Placing == EPlacing::Blocked ? FString() : RoadCheck.Advice);

@@ -39,6 +39,8 @@ struct RoadPost
 	double Top = 0.0;
 };
 
+// 차가 올라설 수 있게 도로를 땅에 붙이되 풀에 묻히지 않게 둔다.
+constexpr double RoadClearance = 0.2;
 constexpr std::int32_t MaxRoadWidth = 3;
 constexpr std::int32_t MaxRoadSlices = 60;
 
