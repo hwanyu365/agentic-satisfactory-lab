@@ -3,6 +3,7 @@
 #include "Buildables/FGBuildableAttachmentMerger.h"
 #include "Buildables/FGBuildableAttachmentSplitter.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
+#include "Buildables/FGBuildableConveyorLift.h"
 #include "Buildables/FGBuildableFoundation.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
@@ -50,6 +51,7 @@ const FPartSource EquipmentSources[] = {
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
 	{Part::PowerPole, TEXT("Recipes/Buildings/Recipe_PowerPoleMk1")},
 	{Part::PowerLine, TEXT("Recipes/Buildings/Recipe_PowerLine")},
+	{Part::Lift, TEXT("Recipes/Buildings/Recipe_ConveyorLiftMk1")},
 };
 static_assert(UE_ARRAY_COUNT(EquipmentSources) == static_cast<std::size_t>(Part::Floor));
 
@@ -154,6 +156,7 @@ double AssetYaw(Part Kind)
 	case Part::GentleRoof:
 	case Part::SlopedRoof:
 	case Part::SteepRoof:
+	case Part::Ramp:
 	case Part::GentleTriangleHighRight:
 	case Part::TriangleHighRight:
 	case Part::SteepTriangleHighRight: return 180.0;
@@ -179,6 +182,20 @@ bool IsFlatFloor(const UClass& Class)
 	const FString Name = Class.GetName();
 	return Class.IsChildOf<AFGBuildableFoundation>() && (Name.StartsWith(TEXT("Build_Foundation")) || Name.StartsWith(TEXT("Build_Flat_Frame")));
 }
+
+// 공개된 함수가 없어 이름으로 찾는 승강기의 값.
+struct FLiftFields
+{
+	explicit FLiftFields(const UClass* Class)
+		: Top(FindFProperty<FStructProperty>(Class, TEXT("mTopTransform"))), Snapped(FindFProperty<FArrayProperty>(Class, TEXT("mSnappedPassthroughs"))), MeshHeight(FindFProperty<FFloatProperty>(Class, TEXT("mMeshHeight")))
+	{
+	}
+	bool IsValid() const { return Top != nullptr && Top->Struct == TBaseStructure<FTransform>::Get() && Snapped != nullptr && MeshHeight != nullptr; }
+
+	const FStructProperty* Top;
+	const FArrayProperty* Snapped;
+	const FFloatProperty* MeshHeight;
+};
 
 class FSpawner
 {
@@ -260,6 +277,37 @@ public:
 		{
 			return nullptr;
 		}
+		return Line;
+	}
+
+	// Start 는 물건이 들어오는 끝이고, 물건은 부지의 +X 쪽으로 흐른다.
+	AFGBuildableConveyorLift* Lift(const FVector& Start, double Rise, TArray<FBuiltPart>& Into)
+	{
+		const FPart& What = Game.PartOf(Part::Lift);
+		const FTransform Transform = WorldTransform(Start, 180.0);
+		AFGBuildableConveyorLift* Line = Cast<AFGBuildableConveyorLift>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		if (Line == nullptr)
+		{
+			Fail(TEXT("spawn lift"));
+			return nullptr;
+		}
+		Line->SetBuiltWithRecipe(What.Recipe);
+		Into.Add({Line, What.Class, What.Recipe, Transform});
+		const FLiftFields Fields(What.Class.Get());
+		*Fields.Top->ContainerPtrToValuePtr<FTransform>(Line) = FTransform(FRotator(0.0, 180.0, 0.0), FVector(0.0, 0.0, Rise));
+		// 게임은 위아래 끝에 하나씩 자리가 있다고 보고 읽는다.
+		FScriptArrayHelper Holes(Fields.Snapped, Fields.Snapped->ContainerPtrToValuePtr<void>(Line));
+		if (Holes.Num() < 2)
+		{
+			Holes.Resize(2);
+		}
+		Line->FinishSpawning(Transform);
+		if (Line->GetConnection0() == nullptr || Line->GetConnection1() == nullptr)
+		{
+			Fail(TEXT("lift port"));
+			return nullptr;
+		}
+		Step(FString::Printf(TEXT("lift height=%.0f wanted=%.0f upwards=%d"), Line->GetHeight(), FMath::Abs(Rise), Line->IsFlowUpwards()));
 		return Line;
 	}
 
@@ -390,15 +438,16 @@ bool FGameParts::Load(UWorld& World)
 	Parts.SetNum(static_cast<int32>(Styles().size() * PartCount));
 	const bool bUseSign = SignLayoutMatches();
 	const bool bUseLight = SizeMatches<AFGBuildableLightSource>();
+	const bool bUseLift = SizeMatches<AFGBuildableConveyorLift>();
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
 			Target = FPart();
-			bLoaded &= Style != 0 || IsDecor(Kind);
+			bLoaded &= Style != 0 || IsDecor(Kind) || Kind == Part::Lift;
 			return;
 		}
 		for (const FItemAmount& Cost : UFGRecipe::GetIngredients(&World, Target.Recipe))
@@ -487,6 +536,19 @@ bool FGameParts::Load(UWorld& World)
 			Light = FPart();
 		}
 	}
+	if (FPart& Lift = Parts[static_cast<int32>(SlotOf(0, Part::Lift))]; Lift.IsValid())
+	{
+		const FLiftFields Fields(Lift.Class.Get());
+		if (Lift.Class->IsChildOf<AFGBuildableConveyorLift>() && Fields.IsValid())
+		{
+			Catalog.LiftMetersPerCost = Fields.MeshHeight->GetPropertyValue_InContainer(Lift.Class.GetDefaultObject()) / Meter;
+		}
+		else
+		{
+			Step(TEXT("lift structure is unknown"));
+			Lift = FPart();
+		}
+	}
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
 	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(PartOf(Part::PowerLine).Class.GetDefaultObject());
 	if (Belt == nullptr || Line == nullptr)
@@ -497,8 +559,8 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.BeltPerMinute = Belt->GetSpeed() / 2.0;
 	Catalog.BeltMetersPerCost = Belt->GetMeshLength() / Meter;
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
-	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
-		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost));
+	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
+		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
 	return true;
 }
 
@@ -566,7 +628,8 @@ FText FGameParts::NameOf(const Locked& Locked) const
 {
 	if (const Part* Kind = std::get_if<Part>(&Locked.Missing))
 	{
-		return PartOf(*Kind).Name;
+		const FText& Name = PartOf(*Kind).Name;
+		return Name.IsEmpty() && *Kind == Part::Lift ? FText::FromString(TEXT("컨베이어 승강기")) : Name;
 	}
 	return UFGRecipe::GetRecipeName(Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]);
 }
@@ -647,7 +710,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 {
 	FBuildOutcome Outcome;
 	FSpawner Spawner(World, Game, Site, Outcome);
-	Step(FString::Printf(TEXT("build start lines=%d placements=%d connections=%d pillars=%d site=%s"), Plan.Lines, static_cast<int32>(Plan.Placements.size()), static_cast<int32>(Plan.Connections.size()), Pillars.Num(), *Site.ToString()));
+	Step(FString::Printf(TEXT("build start lines=%d storeys=%d placements=%d connections=%d pillars=%d site=%s"), Plan.Lines, Plan.Storeys, static_cast<int32>(Plan.Placements.size()), static_cast<int32>(Plan.Connections.size()), Pillars.Num(), *Site.ToString()));
 
 	std::vector<AFGBuildable*> Actors(Plan.Placements.size(), nullptr);
 	const auto PlaceAll = [&](bool bShell) {
@@ -658,7 +721,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			{
 				continue;
 			}
-			AFGBuildable* Building = Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built);
+			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built);
 			if (Building == nullptr)
 			{
 				return false;

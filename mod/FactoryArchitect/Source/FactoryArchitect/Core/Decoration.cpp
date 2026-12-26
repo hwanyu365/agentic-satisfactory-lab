@@ -13,6 +13,7 @@ constexpr double CanopyZ = 8.0;
 constexpr double SignX = -0.35;
 constexpr double SignZ = 6.0;
 constexpr double RoofHalf = 0.25;
+constexpr double CeilingThickness = 1.0;
 constexpr double LightRowMeters = 16.0;
 // 조명의 영역과 연결구는 기준점에서 옆으로 치우쳐 있다.
 constexpr double LightLeft = 6.5;
@@ -20,7 +21,7 @@ constexpr double LightRight = 5.5;
 constexpr double LightPortY = -6.0;
 constexpr double LightPortZ = -0.6;
 
-double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double toY)
+double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double toY, double eaves)
 {
 	double lowest = std::numeric_limits<double>::max();
 	for (std::size_t tile = 0; tile < columns.size(); ++tile)
@@ -36,7 +37,7 @@ double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double t
 		const double slope = (column.Right - column.Left) / TileMeters;
 		lowest = std::min({lowest, column.Left + (from - left) * slope, column.Left + (to - left) * slope});
 	}
-	return EavesMeters + lowest;
+	return eaves + lowest;
 }
 
 double PierY(std::size_t tiles, std::int32_t joint) { return std::clamp(joint * TileMeters, PierHalf, static_cast<double>(tiles) * TileMeters - PierHalf); }
@@ -90,7 +91,7 @@ public:
 			for (std::int32_t joint = 0; joint <= plan.WidthTiles; ++joint)
 			{
 				const double y = PierY(mColumns.size(), joint);
-				const std::int32_t levels = PierLevels(mColumns, joint);
+				const std::int32_t levels = PierLevels(mColumns, joint, EavesOf(mPlan));
 				for (std::int32_t level = 0; level < levels; ++level)
 				{
 					const double z = (level + 0.5) * PierMeters;
@@ -118,19 +119,25 @@ public:
 	void AddLights()
 	{
 		Add(Decor::Lights, Part::CeilingLight, mPlan.HasRoof, [this](Plan& plan, std::size_t style) {
-			const std::int32_t across = plan.WidthTiles / 2;
-			const Vector& pole = plan.Placements[plan.LightPole].Position;
-			Endpoint previous{plan.LightPole, {pole.X, pole.Y, pole.Z + PoleTop}};
-			bool isForward = true;
-			const std::int32_t rows = plan.DepthTiles / 2;
-			for (std::int32_t row = 0; row < rows; ++row, isForward = !isForward)
+			// 여러 층이면 앞뒤 승강기 칸과 계단 칸을 비운다.
+			const bool isStacked = plan.Storeys > 1;
+			const std::int32_t across = (plan.WidthTiles - (isStacked ? 1 : 0)) / 2;
+			const std::int32_t rows = (plan.DepthTiles - (isStacked ? 2 : 0)) / 2;
+			const double width = mWidth - (isStacked ? TileMeters : 0.0);
+			for (std::int32_t storey = 0; storey < plan.Storeys; ++storey)
 			{
-				const double x = mDepth / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters;
-				for (std::int32_t step = 0; step < across; ++step)
+				const std::size_t first = plan.LightPoles[static_cast<std::size_t>(storey)];
+				const Vector& pole = plan.Placements[first].Position;
+				Endpoint previous{first, {pole.X, pole.Y, pole.Z + PoleTop}};
+				for (std::int32_t index = 0; index < rows * across; ++index)
 				{
-					const std::int32_t column = isForward ? step : across - 1 - step;
-					const double y = mWidth * (column + 0.5) / across;
-					const double z = LowestRoof(mColumns, y - LightLeft, y + LightRight) - RoofHalf;
+					const std::int32_t row = index / across;
+					const std::int32_t step = index % across;
+					const std::int32_t column = row % 2 == 0 ? step : across - 1 - step;
+					const double x = mDepth / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters;
+					const double y = width * (column + 0.5) / across;
+					const bool isTop = storey + 1 == plan.Storeys;
+					const double z = isTop ? LowestRoof(mColumns, y - LightLeft, y + LightRight, EavesOf(plan)) - RoofHalf : (storey + 1) * plan.StoreyMeters - CeilingThickness;
 					plan.Placements.push_back({Part::CeilingLight, {x, y, z}, Direction::Back, std::nullopt, style});
 					const Endpoint light{plan.Placements.size() - 1, {x, y + LightPortY, z + LightPortZ}};
 					plan.LightWires.push_back({Part::PowerLine, previous, light});
@@ -159,10 +166,10 @@ private:
 };
 }
 
-std::int32_t PierLevels(const std::vector<RoofColumn>& columns, std::int32_t joint)
+std::int32_t PierLevels(const std::vector<RoofColumn>& columns, std::int32_t joint, double eaves)
 {
 	const double y = PierY(columns.size(), joint);
-	return static_cast<std::int32_t>(std::floor(LowestRoof(columns, y - PierHalf, y + PierHalf) / PierMeters));
+	return static_cast<std::int32_t>(std::floor(LowestRoof(columns, y - PierHalf, y + PierHalf, eaves) / PierMeters));
 }
 
 Plan Decorate(const Plan& plan, const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned, std::int32_t pillars, const std::vector<Decor>& blocked)

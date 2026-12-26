@@ -115,6 +115,8 @@ private:
 
 	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();
 	void SetProduct(FactoryArchitect::Product Product);
+	int32 StoreysToBuild() const;
+	void LimitRate();
 	class AFGCharacterPlayer* GetCharacter() const;
 	APlayerController* GetController() const;
 

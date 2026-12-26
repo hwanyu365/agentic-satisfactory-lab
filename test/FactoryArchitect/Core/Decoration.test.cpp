@@ -83,6 +83,7 @@ Catalog FullCatalog()
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
 	catalog.PowerLineMetersPerCost = 25.0;
+	catalog.LiftMetersPerCost = 2.0;
 	return catalog;
 }
 
@@ -213,6 +214,8 @@ std::optional<Box> EquipmentBox(const Placement& p)
 	case Part::Splitter:
 	case Part::Merger: return Around(p, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return Around(p, 0.4, 0.4, 0.0, 7.6);
+	case Part::Lift: return Around(p, 2.0, 1.0, std::max(0.0, -p.Rise) + 1.0, std::max(0.0, p.Rise) + 1.0);
+	case Part::Ramp: return Around(p, 4.0, 4.0, 2.0, 2.0);
 	default: return std::nullopt;
 	}
 }
@@ -279,10 +282,14 @@ void ForEveryLine(const std::function<void(const Plan& bare, const Plan& decorat
 	}
 }
 
+// 맨 위층의 지붕은 한 층보다 높이 솟을 수 있다.
+int StoreyAt(const Plan& plan, double z) { return std::min(plan.Storeys - 1, static_cast<int>(z / plan.StoreyMeters)); }
+
 void CheckLightWires(const Plan& plan)
 {
 	std::map<std::size_t, int> links;
-	std::set<std::size_t> powered = {plan.LightPole};
+	std::set<std::size_t> powered(plan.LightPoles.begin(), plan.LightPoles.end());
+	CHECK(powered.size() == static_cast<std::size_t>(plan.Storeys));
 	for (const Connection& wire : plan.Connections)
 	{
 		if (wire.Kind == Part::PowerLine)
@@ -291,19 +298,24 @@ void CheckLightWires(const Plan& plan)
 			++links[*wire.To.Placement];
 		}
 	}
-	const Placement& source = plan.Placements[plan.LightPole];
-	CHECK(source.Kind == Part::PowerPole);
-	for (const Placement& pole : Of(plan, Part::PowerPole))
+	for (std::size_t storey = 0; storey < plan.LightPoles.size(); ++storey)
 	{
-		CHECK(pole.Position.X <= source.Position.X && (pole.Position.X < source.Position.X || pole.Position.Y >= source.Position.Y));
+		const Placement& source = plan.Placements[plan.LightPoles[storey]];
+		CHECK(source.Kind == Part::PowerPole && Near(source.Position.Z, static_cast<double>(storey) * plan.StoreyMeters));
+		for (const Placement& pole : Of(plan, Part::PowerPole))
+		{
+			const bool isTrunk = plan.Storeys > 1 && Near(pole.Position.X, 29.0);
+			CHECK(isTrunk || !Near(pole.Position.Z, source.Position.Z) || (pole.Position.X <= source.Position.X && (pole.Position.X < source.Position.X || pole.Position.Y >= source.Position.Y)));
+		}
+		CHECK(plan.LightWires.empty() || std::any_of(plan.LightWires.begin(), plan.LightWires.end(), [&](const Connection& wire) { return *wire.From.Placement == plan.LightPoles[storey]; }));
 	}
-	CHECK(plan.LightWires.empty() || *plan.LightWires.front().From.Placement == plan.LightPole);
 	CHECK(static_cast<int>(plan.LightWires.size()) == Count(plan, Part::CeilingLight));
 	for (const Connection& wire : plan.LightWires)
 	{
 		CHECK(wire.Kind == Part::PowerLine && wire.From.Placement && wire.To.Placement);
 		CHECK(powered.contains(*wire.From.Placement) && powered.insert(*wire.To.Placement).second);
 		CHECK(plan.Placements[*wire.To.Placement].Kind == Part::CeilingLight);
+		CHECK(StoreyAt(plan, wire.From.Position.Z) == StoreyAt(plan, wire.To.Position.Z));
 		++links[*wire.From.Placement];
 		++links[*wire.To.Placement];
 	}
@@ -314,6 +326,25 @@ void CheckLightWires(const Plan& plan)
 	}
 	CHECK(plan.Placements[plan.ExternalPowerPole].Kind == Part::PowerPole);
 	CHECK(links[plan.ExternalPowerPole] <= 3);
+}
+
+void ForEveryStorey(const std::function<void(const Plan& bare, const Plan& decorated)>& check)
+{
+	for (const Product product : Products)
+	{
+		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+		{
+			for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+			{
+				for (const int storeys : {2, 3})
+				{
+					Request request = Ask(product, lines * storeys, 0, shape);
+					request.Storeys = storeys;
+					check(Bare(request, FullCatalog()), Make(request));
+				}
+			}
+		}
+	}
 }
 }
 
@@ -597,6 +628,111 @@ TEST_CASE("TC#94 자리가 막힌 장식만 빠진다")
 	Catalog locked = catalog;
 	locked.Unlocked[SlotOf(0, Part::Canopy)] = false;
 	CheckOnlyDropped(Decorate(Bare(request, locked), request, locked, Plenty(), 0, {Decor::Canopy}), Decor::Canopy, DecorState::Locked);
+}
+
+TEST_CASE("TC#116 모든 층의 기계와 조명이 전력망 하나다")
+{
+	ForEveryStorey([](const Plan&, const Plan& plan) {
+		CheckLightWires(plan);
+		std::map<std::size_t, std::vector<std::size_t>> next;
+		for (const std::vector<Connection>* wires : {&plan.Connections, &plan.LightWires})
+		{
+			for (const Connection& wire : *wires)
+			{
+				if (wire.Kind == Part::PowerLine)
+				{
+					next[*wire.From.Placement].push_back(*wire.To.Placement);
+					next[*wire.To.Placement].push_back(*wire.From.Placement);
+				}
+			}
+		}
+		std::set<std::size_t> seen = {plan.ExternalPowerPole};
+		std::vector<std::size_t> open = {plan.ExternalPowerPole};
+		while (!open.empty())
+		{
+			const std::size_t at = open.back();
+			open.pop_back();
+			for (const std::size_t to : next[at])
+			{
+				if (seen.insert(to).second)
+				{
+					open.push_back(to);
+				}
+			}
+		}
+		for (std::size_t index = 0; index < plan.Placements.size(); ++index)
+		{
+			const Part kind = plan.Placements[index].Kind;
+			const bool isPowered = kind == Part::Smelter || kind == Part::Constructor || kind == Part::Assembler || kind == Part::PowerPole || kind == Part::CeilingLight;
+			CHECK(!isPowered || seen.contains(index));
+		}
+		CHECK(Near(plan.Placements[plan.ExternalPowerPole].Position.Z, 0.0));
+	});
+}
+
+TEST_CASE("TC#121 여러 층에도 장식이 모두 놓이고 설비와 겹치지 않는다")
+{
+	ForEveryStorey([](const Plan& bare, const Plan& plan) {
+		for (const Decor decor : Decors)
+		{
+			CHECK(StateOf(plan, decor) == DecorState::Placed);
+		}
+		CHECK(Near(plan.MaxMegawatts, bare.MaxMegawatts + LightPower * Count(plan, Part::CeilingLight)));
+		const double depth = plan.DepthTiles * TileMeters;
+		const double width = plan.WidthTiles * TileMeters;
+		std::vector<Box> busy;
+		for (const Placement& p : plan.Placements)
+		{
+			if (const std::optional<Box> box = EquipmentBox(p))
+			{
+				busy.push_back(*box);
+			}
+		}
+		for (const Connection& belt : plan.Connections)
+		{
+			if (belt.Kind == Part::Belt)
+			{
+				const Vector& a = belt.From.Position;
+				const Vector& b = belt.To.Position;
+				busy.push_back({std::min(a.X, b.X) - 1.0, std::max(a.X, b.X) + 1.0, std::min(a.Y, b.Y) - 1.0, std::max(a.Y, b.Y) + 1.0, a.Z - 1.0, a.Z + 2.0});
+			}
+		}
+		std::vector<Box> lights;
+		std::vector<int> perStorey(static_cast<std::size_t>(plan.Storeys), 0);
+		for (const Placement& p : plan.Placements)
+		{
+			const std::optional<Box> box = DecorBox(p);
+			CHECK(!box || std::none_of(busy.begin(), busy.end(), [&](const Box& other) { return Overlap(*box, other); }));
+			if (p.Kind != Part::CeilingLight)
+			{
+				continue;
+			}
+			const int storey = StoreyAt(plan, p.Position.Z);
+			++perStorey[static_cast<std::size_t>(storey)];
+			CHECK(box->MinX >= TileMeters && box->MaxX <= depth - TileMeters && box->MinY >= 0.0 && box->MaxY <= width - TileMeters);
+			const double ceiling = storey + 1 < plan.Storeys ? (storey + 1) * plan.StoreyMeters - 1.0 : LowestRoof(plan, box->MinX, box->MaxX, box->MinY, box->MaxY) - 0.25;
+			CHECK(Near(p.Position.Z, ceiling));
+			CHECK(std::none_of(lights.begin(), lights.end(), [&](const Box& other) { return Overlap(*box, other); }));
+			lights.push_back(*box);
+		}
+		for (const int count : perStorey)
+		{
+			CHECK(count == (plan.DepthTiles - 2) / 2 * ((plan.WidthTiles - 1) / 2));
+		}
+		std::map<std::pair<double, double>, std::set<double>> stacks;
+		for (const Placement& pier : Of(plan, Part::Pier))
+		{
+			stacks[{pier.Position.X, pier.Position.Y}].insert(pier.Position.Z);
+		}
+		CHECK(stacks.size() == static_cast<std::size_t>(plan.WidthTiles + 1) * 2);
+		for (const auto& [spot, levels] : stacks)
+		{
+			const double inside = spot.first == 0.0 ? 1.0 : depth - 1.0;
+			const double roof = LowestRoof(plan, std::min(spot.first, inside), std::max(spot.first, inside), spot.second - 1.0, spot.second + 1.0);
+			const double top = static_cast<double>(levels.size()) * 4.0;
+			CHECK(Near(*levels.begin(), 2.0) && Near(*levels.rbegin(), top - 2.0) && top <= roof + 1e-6 && top + 4.0 > roof);
+		}
+	});
 }
 
 int main(int argc, char** argv)

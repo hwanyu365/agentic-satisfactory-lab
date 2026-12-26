@@ -81,6 +81,7 @@ Catalog FullCatalog()
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
 	catalog.PowerLineMetersPerCost = 25.0;
+	catalog.LiftMetersPerCost = 2.0;
 	return catalog;
 }
 
@@ -184,6 +185,7 @@ std::vector<PortSpec> PortsOf(const Placement& p)
 	case Part::Smelter: return {port(-3, 0, 1, false), port(2, 0, 1, true)};
 	case Part::Constructor: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
 	case Part::Assembler: return {facing(-6, 2, 1, false), facing(-6, -2, 1, false), facing(5, 0, 1, true)};
+	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
 	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
 	default: return {};
@@ -217,6 +219,68 @@ void ForEveryPlan(const std::function<void(const Plan&, Product, int)>& check)
 				check(Make(product, LineRate(product) * lines, catalog), product, lines);
 			}
 		}
+	}
+}
+
+Plan MakeStoreys(Product product, int linesPerStorey, int storeys, const Catalog& catalog = FullCatalog())
+{
+	Request request{product, LineRate(product) * linesPerStorey * storeys, true};
+	request.Storeys = storeys;
+	const PlanResult result = MakePlan(request, catalog, Plenty());
+	CHECK(std::holds_alternative<Plan>(result));
+	return std::holds_alternative<Plan>(result) ? std::get<Plan>(result) : Plan{};
+}
+
+void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines, int storeys)>& check)
+{
+	for (const Catalog& catalog : {FullCatalog(), Without({Part::Splitter}), Without({Part::Merger})})
+	{
+		for (const Product product : Products)
+		{
+			if (IsAssembled(product) && !catalog.Unlocked[Index(Part::Merger)])
+			{
+				continue;
+			}
+			for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+			{
+				for (const int storeys : {2, 3})
+				{
+					check(MakeStoreys(product, lines, storeys, catalog), product, lines, storeys);
+				}
+			}
+		}
+	}
+}
+
+double StoreyHeight(Product product) { return IsAssembled(product) ? 16.0 : 12.0; }
+
+struct Solid
+{
+	double MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
+};
+
+bool Clash(const Solid& a, const Solid& b)
+{
+	constexpr double Slack = 1e-6;
+	return a.MinX < b.MaxX - Slack && b.MinX < a.MaxX - Slack && a.MinY < b.MaxY - Slack && b.MinY < a.MaxY - Slack && a.MinZ < b.MaxZ - Slack && b.MinZ < a.MaxZ - Slack;
+}
+
+std::optional<Solid> SolidOf(const Placement& p)
+{
+	const auto around = [&](double front, double back, double side, double down, double up) {
+		return Solid{p.Position.X - front, p.Position.X + back, p.Position.Y - side, p.Position.Y + side, p.Position.Z - down, p.Position.Z + up};
+	};
+	switch (p.Kind)
+	{
+	case Part::Smelter: return around(5.0, 5.0, 2.5, 0.0, 9.0);
+	case Part::Constructor: return around(5.0, 5.0, 4.0, 0.0, 8.0);
+	case Part::Assembler: return around(8.5, 7.5, 4.5, 0.0, 10.75);
+	case Part::Splitter:
+	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
+	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);
+	case Part::Lift: return around(2.0, 2.0, 1.0, std::max(0.0, -p.Rise) + 1.0, std::max(0.0, p.Rise) + 1.0);
+	case Part::Ramp: return around(4.0, 4.0, 4.0, 2.0, 2.0);
+	default: return std::nullopt;
 	}
 }
 
@@ -925,6 +989,286 @@ TEST_CASE("TC#40 필수 항목이 잠겨 있으면 이름과 함께 알린다")
 	}
 	CHECK(std::holds_alternative<Plan>(withoutRecipe(Product::IronPlate, RecipeKind::Screw)));
 	CHECK(std::holds_alternative<Locked>(withoutRecipe(Product::IronPlate, RecipeKind::IronPlate)));
+}
+
+TEST_CASE("TC#112 층마다 같은 줄 수로 요청량을 채운다")
+{
+	const auto ask = [](double rate, int storeys, bool withBuilding = true) {
+		Request request{Product::IronPlate, rate, withBuilding};
+		request.Storeys = storeys;
+		return MakePlan(request, FullCatalog(), Plenty());
+	};
+	for (const auto& [rate, lines] : {std::pair{1.0, 2}, std::pair{40.0, 2}, std::pair{41.0, 4}, std::pair{320.0, 16}})
+	{
+		const PlanResult result = ask(rate, 2);
+		CHECK(std::holds_alternative<Plan>(result));
+		if (const Plan* plan = std::get_if<Plan>(&result))
+		{
+			CHECK(plan->Storeys == 2);
+			CHECK(plan->Lines == lines);
+			CHECK(Near(plan->MaxPerMinute, 20.0 * lines));
+			CHECK(Near(plan->OrePerMinute, 30.0 * lines));
+			CHECK(Near(plan->MaxMegawatts, 8.0 * lines));
+			CHECK(Count(*plan, Part::Smelter) == lines && Count(*plan, Part::Constructor) == lines);
+		}
+	}
+	const PlanResult most = ask(480.0, 3);
+	CHECK(std::holds_alternative<Plan>(most) && std::get<Plan>(most).Lines == 24);
+	const PlanResult over = ask(321.0, 2);
+	CHECK(std::holds_alternative<TooLarge>(over) && Near(std::get<TooLarge>(over).MaxPerMinute, 320.0));
+	const PlanResult farOver = ask(481.0, 3);
+	CHECK(std::holds_alternative<TooLarge>(farOver) && Near(std::get<TooLarge>(farOver).MaxPerMinute, 480.0));
+
+	const PlanResult bare = ask(60.0, 3, false);
+	const PlanResult single = ask(60.0, 1, false);
+	CHECK(std::holds_alternative<Plan>(bare) && std::get<Plan>(bare).Storeys == 1 && std::get<Plan>(bare).Lines == 3);
+	CHECK(std::get<Plan>(bare).Placements.size() == std::get<Plan>(single).Placements.size());
+	CHECK(std::get<Plan>(bare).WidthTiles == std::get<Plan>(single).WidthTiles && std::get<Plan>(bare).DepthTiles == std::get<Plan>(single).DepthTiles);
+}
+
+TEST_CASE("TC#113 층마다 설비가 한 층짜리 공장과 같다")
+{
+	for (const Product product : Products)
+	{
+		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+		{
+			const Plan single = Make(product, LineRate(product) * lines);
+			for (const int storeys : {2, 3})
+			{
+				const Plan plan = MakeStoreys(product, lines, storeys);
+				CHECK(plan.WidthTiles == single.WidthTiles + 1 && plan.DepthTiles == single.DepthTiles + 2);
+				std::size_t matched = 0;
+				for (int storey = 0; storey < storeys; ++storey)
+				{
+					const double aside[] = {0.0, 2.0, 6.0};
+					for (const Placement& p : single.Placements)
+					{
+						if (IsBuildingPart(p.Kind))
+						{
+							continue;
+						}
+						const auto same = std::count_if(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& q) {
+							return q.Kind == p.Kind && q.Facing == p.Facing && q.Recipe == p.Recipe && Near(q.Position.X, p.Position.X + 8.0) && Near(q.Position.Y, p.Position.Y + aside[storey])
+								&& Near(q.Position.Z, p.Position.Z + storey * StoreyHeight(product));
+						});
+						CHECK(same == 1);
+						matched += static_cast<std::size_t>(same);
+					}
+				}
+				const auto equipment = std::count_if(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return !IsBuildingPart(p.Kind) && p.Kind != Part::Lift; });
+				CHECK(static_cast<std::size_t>(equipment) == matched + static_cast<std::size_t>(storeys));
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다")
+{
+	const std::map<Product, double> oreOfLine = {{Product::IronPlate, 30.0}, {Product::IronRod, 15.0}, {Product::Screw, 10.0}, {Product::CopperSheet, 20.0}, {Product::Wire, 15.0}, {Product::Cable, 15.0}, {Product::Concrete, 45.0}, {Product::ReinforcedPlate, 40.0}, {Product::Rotor, 18.0}};
+	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
+		const std::size_t size = plan.Placements.size();
+		std::vector<std::vector<std::size_t>> next(size);
+		std::vector<std::vector<std::size_t>> previous(size);
+		std::vector<std::size_t> starts;
+		std::vector<std::size_t> ends;
+		std::set<std::pair<double, double>> outside;
+		std::set<std::tuple<std::size_t, double, double, double>> used;
+		for (const Connection& belt : plan.Connections)
+		{
+			if (belt.Kind != Part::Belt)
+			{
+				continue;
+			}
+			const Vector span{belt.To.Position.X - belt.From.Position.X, belt.To.Position.Y - belt.From.Position.Y, belt.To.Position.Z - belt.From.Position.Z};
+			const double length = std::sqrt(Dot(span, span));
+			CHECK(length > 0.5 && length < 56.0 && Near(span.Z, 0.0));
+			for (const bool isFrom : {true, false})
+			{
+				const Endpoint& end = isFrom ? belt.From : belt.To;
+				if (!end.Placement)
+				{
+					CHECK(Near(end.Position.Z, 1.0));
+					CHECK(Near(end.Position.X, isFrom ? -2.0 : plan.DepthTiles * TileMeters + 2.0));
+					CHECK(outside.insert({end.Position.X, end.Position.Y}).second);
+					(isFrom ? starts : ends).push_back(isFrom ? *belt.To.Placement : *belt.From.Placement);
+					continue;
+				}
+				CHECK(used.insert({*end.Placement, end.Position.X, end.Position.Y, end.Position.Z}).second);
+				const auto ports = PortsOf(plan.Placements[*end.Placement]);
+				const PortSpec* port = FindPort(ports, end.Position);
+				CHECK(port != nullptr && port->Output == isFrom && Near(Dot(port->Normal, span), isFrom ? length : -length));
+			}
+			if (belt.From.Placement && belt.To.Placement)
+			{
+				next[*belt.From.Placement].push_back(*belt.To.Placement);
+				previous[*belt.To.Placement].push_back(*belt.From.Placement);
+			}
+		}
+		const auto reach = [&](const std::vector<std::size_t>& from, const std::vector<std::vector<std::size_t>>& edges) {
+			std::set<std::size_t> seen(from.begin(), from.end());
+			std::vector<std::size_t> open(from);
+			while (!open.empty())
+			{
+				const std::size_t at = open.back();
+				open.pop_back();
+				for (const std::size_t to : edges[at])
+				{
+					if (seen.insert(to).second)
+					{
+						open.push_back(to);
+					}
+				}
+			}
+			return seen;
+		};
+		const auto fed = reach(starts, next);
+		const auto drained = reach(ends, previous);
+		int lifts = 0;
+		for (std::size_t i = 0; i < size; ++i)
+		{
+			const Placement& p = plan.Placements[i];
+			if (IsMachine(p.Kind) || p.Kind == Part::Splitter || p.Kind == Part::Merger || p.Kind == Part::Lift)
+			{
+				CHECK(fed.contains(i) && drained.contains(i));
+			}
+			if (p.Kind == Part::Lift)
+			{
+				++lifts;
+				const double top = std::max(p.Position.Z, p.Position.Z + p.Rise);
+				CHECK(Near(std::min(p.Position.Z, p.Position.Z + p.Rise), 1.0));
+				CHECK(top > 1.0 && Near(std::fmod(top - 1.0, StoreyHeight(product)), 0.0));
+			}
+		}
+		CHECK(lifts > 0 && lifts * storeys == static_cast<int>(starts.size() + ends.size()) * (storeys - 1));
+		for (const std::size_t start : starts)
+		{
+			double ore = 0.0;
+			for (const std::size_t at : reach({start}, next))
+			{
+				const Placement& p = plan.Placements[at];
+				const bool isFirst = p.Kind == Part::Smelter || (product == Product::Concrete && p.Kind == Part::Constructor);
+				ore += isFirst ? oreOfLine.at(product) / (IsAssembled(product) ? 2.0 : 1.0) : 0.0;
+			}
+			CHECK(ore > 0.0 && ore <= 60.0 + 1e-6);
+		}
+		CHECK(plan.Lines == lines * storeys);
+	});
+}
+
+TEST_CASE("TC#115 여러 층의 설비와 벨트와 승강기와 계단이 겹치지 않는다")
+{
+	ForEveryStoreyPlan([](const Plan& plan, Product product, int, int storeys) {
+		std::vector<Solid> solids;
+		for (const Placement& p : plan.Placements)
+		{
+			const std::optional<Solid> solid = SolidOf(p);
+			if (!solid)
+			{
+				continue;
+			}
+			CHECK(solid->MinX >= 0.0 && solid->MaxX <= plan.DepthTiles * TileMeters && solid->MinY >= 0.0 && solid->MaxY <= plan.WidthTiles * TileMeters);
+			CHECK(solid->MinZ >= -1e-6 && solid->MaxZ <= storeys * StoreyHeight(product));
+			CHECK(std::none_of(solids.begin(), solids.end(), [&](const Solid& other) { return Clash(*solid, other); }));
+			solids.push_back(*solid);
+		}
+		for (const Connection& belt : plan.Connections)
+		{
+			if (belt.Kind != Part::Belt)
+			{
+				continue;
+			}
+			// 이어진 설비의 영역에는 벨트 끝이 들어간다.
+			const Vector& a = belt.From.Position;
+			const Vector& b = belt.To.Position;
+			const bool isAlong = Near(a.Y, b.Y);
+			const Solid path{std::min(a.X, b.X) - (isAlong ? 0.0 : 1.0), std::max(a.X, b.X) + (isAlong ? 0.0 : 1.0), std::min(a.Y, b.Y) - (isAlong ? 1.0 : 0.0), std::max(a.Y, b.Y) + (isAlong ? 1.0 : 0.0), a.Z - 0.5, a.Z + 1.0};
+			for (std::size_t i = 0; i < plan.Placements.size(); ++i)
+			{
+				if (i != belt.From.Placement && i != belt.To.Placement)
+				{
+					const std::optional<Solid> solid = SolidOf(plan.Placements[i]);
+					CHECK(!solid || !Clash(path, *solid));
+				}
+			}
+		}
+	});
+}
+
+TEST_CASE("TC#118 계단으로 맨 위층까지 오른다")
+{
+	ForEveryStoreyPlan([](const Plan& plan, Product product, int, int storeys) {
+		const double height = StoreyHeight(product);
+		const double lane = (plan.WidthTiles - 0.5) * TileMeters;
+		std::vector<Placement> ramps;
+		std::vector<Placement> floors;
+		for (const Placement& p : plan.Placements)
+		{
+			if (p.Kind == Part::Ramp)
+			{
+				CHECK(p.Facing == Direction::Back && Near(p.Position.Y, lane));
+				ramps.push_back(p);
+			}
+			if (p.Kind == Part::Floor)
+			{
+				floors.push_back(p);
+			}
+		}
+		const int steps = static_cast<int>(height / 4.0);
+		CHECK(ramps.size() == static_cast<std::size_t>(steps * (storeys - 1)));
+		const auto floorAt = [&](double x, double z) {
+			return std::any_of(floors.begin(), floors.end(), [&](const Placement& f) { return Near(f.Position.Y, lane) && Near(f.Position.Z, z) && std::abs(f.Position.X - x) < 4.0; });
+		};
+		for (int storey = 0; storey + 1 < storeys; ++storey)
+		{
+			const double base = storey * height;
+			CHECK(floorAt(4.0, base));
+			CHECK(floorAt(8.0 + steps * TileMeters + 4.0, base + height));
+			for (double x = 8.5; x < 8.0 + steps * TileMeters; x += 1.0)
+			{
+				const double foot = base + (x - 8.0) / 2.0;
+				const auto under = std::count_if(ramps.begin(), ramps.end(), [&](const Placement& r) { return std::abs(r.Position.X - x) < 4.0 && Near(r.Position.Z + (x - r.Position.X) / 2.0, foot); });
+				CHECK(under == 1);
+				CHECK(std::none_of(floors.begin(), floors.end(), [&](const Placement& f) {
+					return Near(f.Position.Y, lane) && std::abs(f.Position.X - x) < 4.0 && f.Position.Z > foot && f.Position.Z - 1.0 < foot + 2.5;
+				}));
+				CHECK(std::none_of(ramps.begin(), ramps.end(), [&](const Placement& r) { return std::abs(r.Position.X - x) < 4.0 && r.Position.Z - 2.0 > foot && r.Position.Z - 2.0 < foot + 2.5; }));
+			}
+		}
+	});
+}
+
+TEST_CASE("TC#119 층을 잇는 부품을 해제하지 않았을 때")
+{
+	const auto ask = [](int storeys, Part part) {
+		Request request{Product::IronPlate, 40.0, true};
+		request.Storeys = storeys;
+		return MakePlan(request, Without({part}), Plenty());
+	};
+	for (const Part part : {Part::Lift, Part::Floor})
+	{
+		const PlanResult result = ask(2, part);
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){part});
+		CHECK(std::holds_alternative<Plan>(ask(1, part)));
+	}
+	const PlanResult result = ask(2, Part::Ramp);
+	CHECK(std::holds_alternative<Plan>(result));
+	if (const Plan* plan = std::get_if<Plan>(&result))
+	{
+		CHECK(Count(*plan, Part::Ramp) == 0);
+		CHECK(Count(*plan, Part::Floor) == plan->WidthTiles * plan->DepthTiles * 2);
+		CHECK(plan->Missing == std::vector<Part>{Part::Ramp});
+	}
+	CHECK(std::get<Plan>(ask(1, Part::Ramp)).Missing.empty());
+}
+
+TEST_CASE("TC#120 승강기의 재료는 높이만큼 든다")
+{
+	Catalog catalog = FullCatalog();
+	const Plan plan = MakeStoreys(Product::IronPlate, 1, 3, catalog);
+	const int before = AmountOf(TotalCost(plan, catalog, 0), Rod);
+	catalog.Cost[Index(Part::Lift)] = {{Rod, 1}};
+	CHECK(Count(plan, Part::Lift) == 4);
+	CHECK(AmountOf(TotalCost(plan, catalog, 0), Rod) - before == 2 * 6 + 2 * 12);
 }
 
 int main(int argc, char** argv)

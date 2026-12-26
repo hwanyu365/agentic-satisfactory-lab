@@ -30,6 +30,16 @@ constexpr double JunctionPort = 1.0;
 constexpr double BeltOverhang = 2.0;
 constexpr double LowWallMeters = 1.0;
 constexpr std::int32_t DoorRows = 2;
+constexpr double StoreyMeters = 12.0;
+constexpr double AssemblyStoreyMeters = 16.0;
+constexpr double LiftX = TileMeters / 2.0;
+// 층마다 1층 벽의 다른 구멍을 쓰게 하는 간격이다.
+constexpr double StoreyAside[MaxStoreys] = {0.0, 2.0, 6.0};
+// 층의 전봇대가 가장 멀리 비켜난 자리와 겹치지 않는 값이다.
+constexpr double TrunkX = 29.0;
+constexpr double TrunkY = 7.0;
+constexpr std::int32_t FirstRampTile = 1;
+constexpr std::int32_t OpenRampTiles = 2;
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
@@ -135,36 +145,26 @@ class Builder
 {
 public:
 	Builder(Plan& plan, const Catalog& catalog, const Production& production, const Request& request)
-		: mPlan(plan), mCatalog(catalog), mProduction(production), mStyle(request.Style), mShape(Shapes()[request.Shape]), mColumns(mShape.Columns(plan.WidthTiles))
+		: mPlan(plan), mCatalog(catalog), mProduction(production), mStyle(request.Style), mShape(Shapes()[request.Shape]), mColumns(mShape.Columns(plan.WidthTiles)), mEaves(EavesOf(plan))
 	{
 	}
 
 	void AddEquipment(double orePerLine, double productPerLine)
 	{
-		const std::size_t branches = mProduction.Lanes.size();
-		std::vector<std::vector<std::size_t>> machines(static_cast<std::size_t>(mPlan.Lines) * branches);
-		for (std::size_t lane = 0; lane < machines.size(); ++lane)
+		for (std::int32_t storey = 0; storey < mPlan.Storeys; ++storey)
 		{
-			const std::vector<RecipeKind>& stages = mProduction.Lanes[lane % branches];
-			for (std::size_t stage = 0; stage < stages.size(); ++stage)
+			mOrigin = {mPlan.Storeys > 1 ? TileMeters : 0.0, StoreyAside[storey], storey * mPlan.StoreyMeters};
+			mAssemblers.clear();
+			AddStorey(orePerLine, productPerLine);
+			if (mPlan.Storeys > 1)
 			{
-				machines[lane].push_back(Place(MachineOf(stages[stage]), {MachineX(stage), CenterY(static_cast<std::int32_t>(lane)), 0.0}, Direction::Back, stages[stage]));
-				if (stage > 0)
-				{
-					Belt(OutOf(machines[lane][stage - 1]), Into(machines[lane][stage]));
-				}
+				AddTrunk();
 			}
 		}
-		AddInlets(machines, Has(Part::Splitter) ? LinesPerBelt(Part::Splitter, orePerLine) * branches : 1);
-		if (mProduction.Assembly)
+		if (!mTrunk.empty())
 		{
-			AddAssembly(machines, LinesPerBelt(Part::Merger, productPerLine));
+			mPlan.ExternalPowerPole = mTrunk.front();
 		}
-		else
-		{
-			AddOutlets(machines, LinesPerBelt(Part::Merger, productPerLine));
-		}
-		AddPower(machines);
 	}
 
 	std::optional<std::size_t> StyleFor(Part part) const { return UsableStyle(mCatalog, mStyle, part); }
@@ -180,14 +180,8 @@ public:
 		{
 			return;
 		}
-		mPlan.HeightMeters = EavesMeters;
-		for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
-		{
-			for (std::int32_t y = 0; y < mPlan.WidthTiles; ++y)
-			{
-				PlaceShell(Part::Floor, {CenterY(x), CenterY(y), 0.0});
-			}
-		}
+		mPlan.HeightMeters = mEaves;
+		AddFloors();
 		if (!Use(Part::Wall))
 		{
 			return;
@@ -214,6 +208,73 @@ public:
 	}
 
 private:
+	void AddStorey(double orePerLine, double productPerLine)
+	{
+		const std::size_t branches = mProduction.Lanes.size();
+		std::vector<std::vector<std::size_t>> machines(static_cast<std::size_t>(mPlan.Lines / mPlan.Storeys) * branches);
+		for (std::size_t lane = 0; lane < machines.size(); ++lane)
+		{
+			const std::vector<RecipeKind>& stages = mProduction.Lanes[lane % branches];
+			for (std::size_t stage = 0; stage < stages.size(); ++stage)
+			{
+				machines[lane].push_back(Place(MachineOf(stages[stage]), {MachineX(stage), CenterY(static_cast<std::int32_t>(lane)), 0.0}, Direction::Back, stages[stage]));
+				if (stage > 0)
+				{
+					Belt(OutOf(machines[lane][stage - 1]), Into(machines[lane][stage]));
+				}
+			}
+		}
+		AddInlets(machines, Has(Part::Splitter) ? LinesPerBelt(Part::Splitter, orePerLine) * branches : 1);
+		if (mProduction.Assembly)
+		{
+			AddAssembly(machines, LinesPerBelt(Part::Merger, productPerLine));
+		}
+		else
+		{
+			AddOutlets(machines, LinesPerBelt(Part::Merger, productPerLine));
+		}
+		AddPower(machines);
+	}
+
+	void AddTrunk()
+	{
+		const double y = LanesPerStorey() * TileMeters + TrunkY - mOrigin.Y;
+		const std::size_t trunk = Place(Part::PowerPole, {TrunkX - mOrigin.X, y, 0.0});
+		Wire(Top(trunk), Top(mPlan.ExternalPowerPole));
+		if (!mTrunk.empty())
+		{
+			Wire(Top(mTrunk.back()), Top(trunk));
+		}
+		mTrunk.push_back(trunk);
+	}
+
+	std::int32_t LanesPerStorey() const { return mPlan.Lines / mPlan.Storeys * static_cast<std::int32_t>(mProduction.Lanes.size()); }
+
+	void AddFloors()
+	{
+		const std::int32_t ramps = mPlan.Storeys > 1 && Use(Part::Ramp) ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : 0;
+		const std::int32_t afterRamps = FirstRampTile + ramps;
+		for (std::int32_t storey = 0; storey < mPlan.Storeys; ++storey)
+		{
+			const double z = storey * mPlan.StoreyMeters;
+			for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
+			{
+				for (std::int32_t y = 0; y < mPlan.WidthTiles; ++y)
+				{
+					const bool isOpen = storey > 0 && ramps > 0 && y == mPlan.WidthTiles - 1 && x >= afterRamps - OpenRampTiles && x < afterRamps;
+					if (!isOpen)
+					{
+						PlaceShell(Part::Floor, {CenterY(x), CenterY(y), z});
+					}
+				}
+			}
+			for (std::int32_t step = 0; storey + 1 < mPlan.Storeys && step < ramps; ++step)
+			{
+				PlaceShell(Part::Ramp, {CenterY(FirstRampTile + step), CenterY(mPlan.WidthTiles - 1), z + (step + 0.5) * WallMeters});
+			}
+		}
+	}
+
 	static double CenterY(std::int32_t tile) { return (tile + 0.5) * TileMeters; }
 	static double MachineX(std::size_t stage) { return FirstMachineX + static_cast<double>(stage) * StageMeters; }
 
@@ -237,7 +298,7 @@ private:
 
 	std::size_t Place(Part kind, const Vector& position, Direction facing = Direction::Back, std::optional<RecipeKind> recipe = std::nullopt)
 	{
-		mPlan.Placements.push_back({kind, position, facing, recipe});
+		mPlan.Placements.push_back({kind, {position.X + mOrigin.X, position.Y + mOrigin.Y, position.Z + mOrigin.Z}, facing, recipe});
 		return mPlan.Placements.size() - 1;
 	}
 
@@ -251,6 +312,42 @@ private:
 	Endpoint OutOf(std::size_t machine) const
 	{
 		return At(machine, mPlan.Placements[machine].Kind == Part::Smelter ? SmelterOut : ConstructorOut, 0.0, BeltZ);
+	}
+
+	// 위층의 원료와 제품은 승강기로 1층 높이의 벨트에 잇는다.
+	void BringIn(double laneY, const Endpoint& to)
+	{
+		const double y = laneY + mOrigin.Y;
+		mInletYs.push_back(y);
+		Endpoint from{std::nullopt, {-BeltOverhang, y, BeltZ}};
+		if (mOrigin.Z > 0.0)
+		{
+			const std::size_t lift = Lift({LiftX, y, BeltZ}, mOrigin.Z);
+			Belt(from, At(lift, 0.0, 0.0, 0.0));
+			from = At(lift, 0.0, 0.0, mOrigin.Z);
+		}
+		Belt(from, to);
+	}
+
+	void SendOut(const Endpoint& from, double laneY)
+	{
+		const double depth = mPlan.DepthTiles * TileMeters;
+		const double y = laneY + mOrigin.Y;
+		mOutletYs.push_back(y);
+		Endpoint last = from;
+		if (mOrigin.Z > 0.0)
+		{
+			const std::size_t lift = Lift({depth - LiftX, y, mOrigin.Z + BeltZ}, -mOrigin.Z);
+			Belt(from, At(lift, 0.0, 0.0, 0.0));
+			last = At(lift, 0.0, 0.0, -mOrigin.Z);
+		}
+		Belt(last, {std::nullopt, {depth + BeltOverhang, y, BeltZ}});
+	}
+
+	std::size_t Lift(const Vector& position, double rise)
+	{
+		mPlan.Placements.push_back({Part::Lift, position, Direction::Back, std::nullopt, 0, rise});
+		return mPlan.Placements.size() - 1;
 	}
 
 	void Belt(const Endpoint& from, const Endpoint& to) { mPlan.Connections.push_back({Part::Belt, from, to}); }
@@ -267,11 +364,9 @@ private:
 		{
 			const std::size_t end = std::min(first + groupSize, machines.size());
 			const double y = CenterY(static_cast<std::int32_t>(first));
-			const Endpoint outside{std::nullopt, {-BeltOverhang, y, BeltZ}};
-			mInletTiles.push_back(static_cast<std::int32_t>(first));
 			if (end - first == 1)
 			{
-				Belt(outside, Into(machines[first].front()));
+				BringIn(y, Into(machines[first].front()));
 				continue;
 			}
 			std::size_t previous = 0;
@@ -281,7 +376,7 @@ private:
 				const std::size_t splitter = Place(Part::Splitter, {SplitterX, CenterY(static_cast<std::int32_t>(line)), BeltZ}, isFirst ? Direction::Back : Direction::Right);
 				if (isFirst)
 				{
-					Belt(outside, At(splitter, -JunctionPort, 0.0, 0.0));
+					BringIn(y, At(splitter, -JunctionPort, 0.0, 0.0));
 				}
 				else
 				{
@@ -300,11 +395,9 @@ private:
 		{
 			const std::size_t end = std::min(first + groupSize, machines.size());
 			const double y = CenterY(static_cast<std::int32_t>(first));
-			const Endpoint outside{std::nullopt, {mPlan.DepthTiles * TileMeters + BeltOverhang, y, BeltZ}};
-			mOutletTiles.push_back(static_cast<std::int32_t>(first));
 			if (end - first == 1)
 			{
-				Belt(OutOf(machines[first].back()), outside);
+				SendOut(OutOf(machines[first].back()), y);
 				continue;
 			}
 			std::size_t previous = 0;
@@ -314,7 +407,7 @@ private:
 				const std::size_t merger = Place(Part::Merger, {x, CenterY(static_cast<std::int32_t>(line)), BeltZ}, isFirst ? Direction::Back : Direction::Left);
 				if (isFirst)
 				{
-					Belt(At(merger, JunctionPort, 0.0, 0.0), outside);
+					SendOut(At(merger, JunctionPort, 0.0, 0.0), y);
 				}
 				else
 				{
@@ -349,9 +442,8 @@ private:
 			if (line % groupSize == 0)
 			{
 				const std::size_t exit = Place(Part::Merger, {CollectorX, y, BeltZ}, Direction::Back);
-				mOutletTiles.push_back(lane);
 				Belt(At(collector, 0.0, -JunctionPort, 0.0), At(exit, 0.0, JunctionPort, 0.0));
-				Belt(At(exit, JunctionPort, 0.0, 0.0), {std::nullopt, {mPlan.DepthTiles * TileMeters + BeltOverhang, y, BeltZ}});
+				SendOut(At(exit, JunctionPort, 0.0, 0.0), y);
 			}
 			else
 			{
@@ -400,6 +492,7 @@ private:
 
 	void AddPower(const std::vector<std::vector<std::size_t>>& machines)
 	{
+		std::size_t lastRow = 0;
 		for (const PoleRow& row : PoleRowsOf(machines))
 		{
 			const bool isFirstRow = row.X == PoleX;
@@ -415,9 +508,9 @@ private:
 				{
 					if (!isFirstRow)
 					{
-						Wire(Top(mPlan.LightPole), Top(pole));
+						Wire(Top(lastRow), Top(pole));
 					}
-					mPlan.LightPole = pole;
+					lastRow = pole;
 				}
 				if (isFirstRow)
 				{
@@ -430,6 +523,7 @@ private:
 				previous = pole;
 			}
 		}
+		mPlan.LightPoles.push_back(lastRow);
 	}
 
 	Endpoint Top(std::size_t pole) const { return At(pole, 0.0, 0.0, PoleTop); }
@@ -438,10 +532,13 @@ private:
 	{
 		const double depth = mPlan.DepthTiles * TileMeters;
 		const double width = mPlan.WidthTiles * TileMeters;
-		for (std::int32_t row = 0; row < WallRows; ++row)
+		const std::int32_t rowsPerStorey = mPlan.Storeys > 1 ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : WallRows;
+		const std::int32_t rows = static_cast<std::int32_t>(mEaves / WallMeters);
+		for (std::int32_t row = 0; row < rows; ++row)
 		{
 			const double z = row * WallMeters;
-			const Part kind = row == WallRows - 1 ? mWindow : Part::Wall;
+			const bool isUnderCeiling = row == rows - 1 || (row + 1) % rowsPerStorey == 0;
+			const Part kind = isUnderCeiling ? mWindow : Part::Wall;
 			for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
 			{
 				PlaceShell(kind, {CenterY(x), 0.0, z}, Direction::Left);
@@ -452,28 +549,37 @@ private:
 				const bool isDoor = y == mPlan.WidthTiles - 1 && row < DoorRows;
 				if (!isDoor)
 				{
-					EndWall(kind, {0.0, CenterY(y), z}, Direction::Front, row == 0 && Contains(mInletTiles, y));
+					EndWall(kind, {0.0, CenterY(y), z}, Direction::Front, row == 0 ? HoleFor(mInletYs, y) : std::nullopt);
 				}
-				EndWall(kind, {depth, CenterY(y), z}, Direction::Back, row == 0 && Contains(mOutletTiles, y));
+				EndWall(kind, {depth, CenterY(y), z}, Direction::Back, row == 0 ? HoleFor(mOutletYs, y) : std::nullopt);
 			}
 		}
 	}
 
-	void EndWall(Part kind, const Vector& position, Direction facing, bool hasBelt)
+	void EndWall(Part kind, const Vector& position, Direction facing, std::optional<Part> hole)
 	{
-		if (!hasBelt)
+		if (!hole)
 		{
 			PlaceShell(kind, position, facing);
 		}
-		else if (Use(Part::BeltWall))
+		else if (Use(*hole))
 		{
-			PlaceShell(Part::BeltWall, position, facing);
+			PlaceShell(*hole, position, facing);
 		}
 	}
 
-	static bool Contains(const std::vector<std::int32_t>& tiles, std::int32_t tile)
+	static std::optional<Part> HoleFor(const std::vector<double>& belts, std::int32_t tile)
 	{
-		return std::find(tiles.begin(), tiles.end(), tile) != tiles.end();
+		std::optional<Part> hole;
+		for (const double y : belts)
+		{
+			const double aside = y - CenterY(tile);
+			if (std::abs(aside) < TileMeters / 2.0)
+			{
+				hole = aside != 0.0 || hole == Part::WideBeltWall ? Part::WideBeltWall : Part::BeltWall;
+			}
+		}
+		return hole;
 	}
 
 	static int RiseOf(const RoofColumn& column) { return column.Right - column.Left; }
@@ -534,13 +640,13 @@ private:
 		for (std::size_t y = 0; y < mColumns.size(); ++y)
 		{
 			const RoofColumn& column = mColumns[y];
-			mPlan.HeightMeters = std::max(mPlan.HeightMeters, EavesMeters + std::max(column.Left, column.Right));
+			mPlan.HeightMeters = std::max(mPlan.HeightMeters, mEaves + std::max(column.Left, column.Right));
 			const Part kind = RoofFor(column);
 			if (!StyleFor(kind))
 			{
 				continue;
 			}
-			const double middle = EavesMeters + (column.Left + column.Right) / 2.0;
+			const double middle = mEaves + (column.Left + column.Right) / 2.0;
 			for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
 			{
 				PlaceShell(kind, {CenterY(x), CenterY(static_cast<std::int32_t>(y)), middle}, RiseOf(column) >= 0 ? Direction::Right : Direction::Left);
@@ -556,7 +662,7 @@ private:
 			const int right = edge < mColumns.size() ? mColumns[edge].Left : 0;
 			for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
 			{
-				Fill({CenterY(x), static_cast<double>(edge) * TileMeters, EavesMeters}, std::min(left, right), std::max(left, right), left > right ? Direction::Right : Direction::Left, mWindow);
+				Fill({CenterY(x), static_cast<double>(edge) * TileMeters, mEaves}, std::min(left, right), std::max(left, right), left > right ? Direction::Right : Direction::Left, mWindow);
 			}
 		}
 	}
@@ -583,7 +689,7 @@ private:
 		{
 			const RoofColumn& column = mColumns[y];
 			const int low = std::min(column.Left, column.Right);
-			const Vector base{x, CenterY(static_cast<std::int32_t>(y)), EavesMeters};
+			const Vector base{x, CenterY(static_cast<std::int32_t>(y)), mEaves};
 			Fill(base, 0, low, facing, Part::Wall);
 			if (RiseOf(column) != 0)
 			{
@@ -599,12 +705,12 @@ private:
 		const double width = mPlan.WidthTiles * TileMeters;
 		for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
 		{
-			PlaceShell(Part::LowWall, {CenterY(x), 0.0, EavesMeters + mColumns.front().Left}, Direction::Left);
-			PlaceShell(Part::LowWall, {CenterY(x), width, EavesMeters + mColumns.back().Right}, Direction::Right);
+			PlaceShell(Part::LowWall, {CenterY(x), 0.0, mEaves + mColumns.front().Left}, Direction::Left);
+			PlaceShell(Part::LowWall, {CenterY(x), width, mEaves + mColumns.back().Right}, Direction::Right);
 		}
 		for (std::int32_t y = 0; y < mPlan.WidthTiles; ++y)
 		{
-			const double z = EavesMeters + mColumns[static_cast<std::size_t>(y)].Left;
+			const double z = mEaves + mColumns[static_cast<std::size_t>(y)].Left;
 			PlaceShell(Part::LowWall, {0.0, CenterY(y), z}, Direction::Front);
 			PlaceShell(Part::LowWall, {depth, CenterY(y), z}, Direction::Back);
 		}
@@ -616,10 +722,13 @@ private:
 	const std::size_t mStyle;
 	const ShapeDefinition& mShape;
 	const std::vector<RoofColumn> mColumns;
+	const double mEaves;
+	Vector mOrigin;
+	std::vector<std::size_t> mTrunk;
 	Part mWindow = Part::Wall;
 	std::vector<std::size_t> mAssemblers;
-	std::vector<std::int32_t> mInletTiles;
-	std::vector<std::int32_t> mOutletTiles;
+	std::vector<double> mInletYs;
+	std::vector<double> mOutletYs;
 };
 }
 
@@ -681,11 +790,16 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	{
 		recipes.push_back(*production.Assembly);
 	}
+	const std::int32_t storeys = request.WithBuilding ? std::clamp(request.Storeys, 1, MaxStoreys) : 1;
 	const auto needs = [&](Part part) {
+		if (part == Part::Lift || part == Part::Floor)
+		{
+			return storeys > 1;
+		}
 		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler;
 		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || production.Assembly.has_value();
 	};
-	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Merger, Part::Belt, Part::PowerPole, Part::PowerLine})
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Merger, Part::Belt, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{
 		if (!catalog.Unlocked[Index(part)] && needs(part))
 		{
@@ -702,22 +816,26 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 
 	const LineRates rates = RatesOf(production, catalog);
 	const std::int32_t most = MaxLinesOf(request.Item);
-	const double lines = std::max(1.0, std::ceil((request.PerMinute - ShownRateSlack) / rates.Product - 1e-9));
-	if (!(lines <= most))
+	const double linesPerStorey = std::max(1.0, std::ceil((request.PerMinute - ShownRateSlack) / (rates.Product * storeys) - 1e-9));
+	if (!(linesPerStorey <= most))
 	{
-		return TooLarge{rates.Product * most};
+		return TooLarge{rates.Product * most * storeys};
 	}
+	const double lines = linesPerStorey * storeys;
 
 	Plan plan;
 	plan.Lines = static_cast<std::int32_t>(lines);
+	plan.Storeys = storeys;
+	plan.StoreyMeters = production.Assembly ? AssemblyStoreyMeters : StoreyMeters;
 	plan.MaxPerMinute = rates.Product * lines;
 	plan.OrePerMinute = rates.Ore * lines;
 	for (const RecipeKind recipe : recipes)
 	{
 		plan.MaxMegawatts += lines * MegawattsOf(MachineOf(recipe), catalog);
 	}
-	plan.WidthTiles = plan.Lines * static_cast<std::int32_t>(production.Lanes.size()) + 1;
-	plan.DepthTiles = DepthTilesOf(production);
+	const bool isStacked = storeys > 1;
+	plan.WidthTiles = static_cast<std::int32_t>(linesPerStorey) * static_cast<std::int32_t>(production.Lanes.size()) + (isStacked ? 2 : 1);
+	plan.DepthTiles = DepthTilesOf(production) + (isStacked ? 2 : 0);
 
 	Builder builder(plan, catalog, production, request);
 	builder.AddEquipment(rates.Ore, rates.Product);
@@ -751,7 +869,8 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 	std::vector<ItemAmount> total;
 	for (const Placement& placement : plan.Placements)
 	{
-		AddCost(total, catalog.Cost[SlotOf(placement.Style, placement.Kind)], 1);
+		const std::int32_t units = placement.Kind == Part::Lift ? CostUnits(std::abs(placement.Rise), catalog.LiftMetersPerCost) : 1;
+		AddCost(total, catalog.Cost[SlotOf(placement.Style, placement.Kind)], units);
 	}
 	for (const Connection& connection : plan.Connections)
 	{
@@ -779,6 +898,8 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 	}
 	return shortage;
 }
+
+double EavesOf(const Plan& plan) { return (plan.Storeys - 1) * plan.StoreyMeters + EavesMeters; }
 
 double OccupiedHeightMeters(const Plan& plan)
 {
