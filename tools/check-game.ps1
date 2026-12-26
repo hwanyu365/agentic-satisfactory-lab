@@ -1,7 +1,6 @@
 param(
     [ValidateSet('looks', 'rates', 'slow')]
     [string]$Scenario = 'looks',
-    [string]$Out = (Join-Path (Split-Path -Parent $PSScriptRoot) "build\game\$Scenario"),
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild
 )
@@ -23,6 +22,7 @@ function Get-SaveHashes {
 }
 
 $session = 'fa_autotest'
+$Out = Join-Path (Split-Path -Parent $PSScriptRoot) "build\game\$Scenario"
 $game = Get-LocalPath 'satisfactory.game' 'D:/SteamLibrary/steamapps/common/Satisfactory'
 $backups = Get-LocalPath 'satisfactory.backups' 'D:/Modding/save-backup'
 $project = Get-LocalPath 'satisfactory.project' 'D:/path/to/SatisfactoryModLoader/FactoryGame.uproject'
@@ -47,6 +47,7 @@ Write-Output "saves backed up to $backup"
 $before = Get-SaveHashes
 
 $code = 1
+$savesKept = $false
 try {
     foreach ($old in $installed, $results) { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force } }
     Expand-Archive -LiteralPath $archive -DestinationPath $installed
@@ -82,13 +83,14 @@ finally {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null
         Move-Item -LiteralPath $results -Destination $Out
     }
-    if (Compare-Object @($before) @(Get-SaveHashes)) { Write-Output "WARNING: saves changed. Restore from $backup" } else { Write-Output 'saves unchanged' }
+    $savesKept = -not (Compare-Object @($before) @(Get-SaveHashes))
+    if ($savesKept) { Write-Output 'saves unchanged' } else { Write-Output "FAIL saves changed. Restore from $backup" }
 }
 
 $report = Join-Path $Out 'result.txt'
 if (Test-Path -LiteralPath $report) {
     Get-Content -LiteralPath $report -Encoding UTF8
-    if ((Get-Content -LiteralPath $report -Tail 1) -eq 'finished failures=0') { $code = 0 }
+    if ($savesKept -and (Get-Content -LiteralPath $report -Tail 1) -eq 'finished failures=0') { $code = 0 }
 }
 else { Write-Output 'no result. See FactoryGame.log' }
 exit $code
