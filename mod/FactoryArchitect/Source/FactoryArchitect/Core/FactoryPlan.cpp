@@ -467,7 +467,7 @@ private:
 		}
 	}
 
-	struct Assembler
+	struct AssemblerSpot
 	{
 		std::size_t Placement = 0;
 		double PoleX = 0.0;
@@ -504,7 +504,7 @@ private:
 			PoleRow row;
 			for (std::size_t index = assembly; index < mAssemblers.size(); index += mProduction.Assemblies.size())
 			{
-				const Assembler& assembler = mAssemblers[index];
+				const AssemblerSpot& assembler = mAssemblers[index];
 				row.X = assembler.PoleX;
 				row.Poles.push_back({rightOf(assembler.SideLane), {assembler.Placement}});
 			}
@@ -749,7 +749,7 @@ private:
 	Vector mOrigin;
 	std::vector<std::size_t> mTrunk;
 	Part mWindow = Part::Wall;
-	std::vector<Assembler> mAssemblers;
+	std::vector<AssemblerSpot> mAssemblers;
 	std::vector<double> mInletYs;
 	std::vector<double> mOutletYs;
 };
