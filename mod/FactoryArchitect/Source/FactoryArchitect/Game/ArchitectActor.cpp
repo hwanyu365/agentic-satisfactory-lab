@@ -844,9 +844,13 @@ void AArchitectActor::SetProduct(Product Item)
 {
 	Request.Item = Item;
 	Replan();
-	Request.PerMinute = LineRate * 2.0 * (Request.WithBuilding ? Request.Storeys : 1);
+	Request.PerMinute = LineRate * 2.0 * StoreysToBuild();
 	RefreshMenu();
 }
+
+int32 AArchitectActor::StoreysToBuild() const { return Request.WithBuilding ? Request.Storeys : 1; }
+
+void AArchitectActor::LimitRate() { Request.PerMinute = FMath::Min(Request.PerMinute, LineRate * MaxLinesOf(Request.Item) * StoreysToBuild()); }
 
 void AArchitectActor::RefreshMenu()
 {
@@ -891,13 +895,14 @@ FMenuState AArchitectActor::MenuState() const
 	State.PerLine = LineRate;
 	State.MaxLines = MaxLinesOf(Request.Item);
 	State.bWithBuilding = Request.WithBuilding;
-	State.Storeys = Request.WithBuilding ? Request.Storeys : 1;
+	State.Storeys = StoreysToBuild();
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
+	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && Kind != Part::WideBeltWall)); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
-		State.StyleLocked.Add(std::any_of(Parts.begin(), Parts.end(), [&](const StylePart& One) { return !IsDecor(One.Kind) && !Game.Catalog.Unlocked[SlotOf(Style, One.Kind)]; }));
+		State.StyleLocked.Add(std::any_of(Parts.begin(), Parts.end(), [&](const StylePart& One) { return IsUsed(One.Kind) && !Game.Catalog.Unlocked[SlotOf(Style, One.Kind)]; }));
 	}
 	State.Blocked = FText::FromString(WhyBlocked());
 	const Plan* Bare = std::get_if<Plan>(&Result);
@@ -1016,10 +1021,16 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 		}
 	};
 	Actions.SetRate = Change([](AArchitectActor& Actor, double Rate) { Actor.Request.PerMinute = Rate; });
-	Actions.SetBuilding = Change([](AArchitectActor& Actor, bool bBuilding) { Actor.Request.WithBuilding = bBuilding; });
+	Actions.SetBuilding = Change([](AArchitectActor& Actor, bool bBuilding) {
+		Actor.Request.WithBuilding = bBuilding;
+		Actor.LimitRate();
+	});
 	Actions.PickStyle = Change([](AArchitectActor& Actor, std::size_t Style) { Actor.Request.Style = Style; });
 	Actions.PickShape = Change([](AArchitectActor& Actor, std::size_t Shape) { Actor.Request.Shape = Shape; });
-	Actions.PickStoreys = Change([](AArchitectActor& Actor, int32 Storeys) { Actor.Request.Storeys = Storeys; });
+	Actions.PickStoreys = Change([](AArchitectActor& Actor, int32 Storeys) {
+		Actor.Request.Storeys = Storeys;
+		Actor.LimitRate();
+	});
 	Actions.Place = [Self] {
 		if (Self.IsValid())
 		{

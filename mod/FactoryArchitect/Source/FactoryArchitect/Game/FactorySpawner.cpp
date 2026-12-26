@@ -230,10 +230,6 @@ public:
 
 	UFGFactoryConnectionComponent* FindPort(const AFGBuildable& Building, const FVector& WorldPosition, EFactoryConnectionDirection Direction)
 	{
-		if (const AFGBuildableConveyorLift* Lift = Cast<AFGBuildableConveyorLift>(&Building))
-		{
-			return Direction == EFactoryConnectionDirection::FCD_OUTPUT ? Lift->GetConnection1() : Lift->GetConnection0();
-		}
 		TInlineComponentArray<UFGFactoryConnectionComponent*> Ports(&Building);
 		for (UFGFactoryConnectionComponent* Port : Ports)
 		{
@@ -311,6 +307,7 @@ public:
 			Fail(TEXT("lift port"));
 			return nullptr;
 		}
+		Step(FString::Printf(TEXT("lift height=%.0f wanted=%.0f upwards=%d"), Line->GetHeight(), FMath::Abs(Rise), Line->IsFlowUpwards()));
 		return Line;
 	}
 
