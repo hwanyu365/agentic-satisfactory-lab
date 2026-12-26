@@ -28,6 +28,11 @@ enum class Product
 	ModularFrame,
 	SteelBeam,
 	SteelPipe,
+	Stator,
+	Motor,
+	SmartPlating,
+	VersatileFramework,
+	AutomatedWiring,
 	Count
 };
 
@@ -54,6 +59,11 @@ enum class RecipeKind
 	SteelIngot,
 	SteelBeam,
 	SteelPipe,
+	Stator,
+	Motor,
+	SmartPlating,
+	VersatileFramework,
+	AutomatedWiring,
 	Count
 };
 
@@ -72,7 +82,7 @@ struct ProductionRecipe
 	double DurationSeconds = 0.0;
 	double InputPerCycle = 0.0;
 	double OutputPerCycle = 0.0;
-	// 조립 레시피에서는 뒤에 오는 레인의 품목, 주조소 레시피에서는 둘째 원료다. 다른 레시피는 0 이다.
+	// 조립 레시피에서는 뒤에 오는 레인의 품목, 재료 둘을 밖에서 받는 레시피에서는 둘째 재료다. 다른 레시피는 0 이다.
 	double SecondInputPerCycle = 0.0;
 };
 
@@ -270,8 +280,10 @@ std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_
 
 RecipeKind RecipeOf(Product product);
 
-// 주조소에서 두 원료를 함께 녹이는 레시피인지.
-bool MeltsTwoOres(RecipeKind recipe);
+// 기계 한 대의 두 투입구가 모두 바깥 벨트에서 받는 레시피인지.
+bool TakesTwoInputs(RecipeKind recipe);
+
+std::int32_t MinutesToMake(std::int32_t amount, double perMinute);
 
 bool OwnsPart(std::size_t style, Part part);
 
@@ -295,6 +307,6 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 double OccupiedHeightMeters(const Plan& plan);
 
 std::int32_t CostUnits(double meters, double metersPerCost);
-// 게임은 선로만 반올림해 센다.
-std::int32_t RailCostUnits(double meters, double metersPerCost);
+// 게임은 벨트, 선로, 전선을 반올림해 센다.
+std::int32_t RoundedUnits(double meters, double metersPerCost);
 }

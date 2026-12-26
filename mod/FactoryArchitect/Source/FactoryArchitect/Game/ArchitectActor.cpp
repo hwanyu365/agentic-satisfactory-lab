@@ -107,6 +107,13 @@ FString DroppedDecor(const Plan& Chosen, DecorState Why)
 	return Names.IsEmpty() ? FString() : FString::Printf(TEXT("%s 빠지는 장식: %s"), Reason, *FString::Join(Names, TEXT(", ")));
 }
 
+FString Duration(int32 Minutes)
+{
+	const int32 Hours = Minutes / 60;
+	const int32 Rest = Minutes % 60;
+	return Hours == 0 ? FString::Printf(TEXT("%d분"), Rest) : Rest == 0 ? FString::Printf(TEXT("%d시간"), Hours) : FString::Printf(TEXT("%d시간 %d분"), Hours, Rest);
+}
+
 FString InletOrder(const FString& First, const FString& Second, int32 Storeys)
 {
 	return Storeys > 1 ? FString::Printf(TEXT("앞에서 볼 때 왼쪽부터 %s %d개, %s %d개씩 번갈아 이어 주세요."), *First, Storeys, *Second, Storeys) : FString::Printf(TEXT("앞에서 볼 때 왼쪽부터 %s, %s 순서로 번갈아 이어 주세요."), *First, *Second);
@@ -1030,6 +1037,10 @@ FMenuState AArchitectActor::MenuState() const
 	if (Chosen->SecondOrePerMinute > 0.0)
 	{
 		Note(InletOrder(State.Raw.ToString(), State.SecondRaw.ToString(), Chosen->Storeys));
+	}
+	if (const int32 Need = Game.ElevatorNeed(*GetWorld(), Request.Item); Need > 0)
+	{
+		Note(FString::Printf(TEXT("우주 엘리베이터에 %s개 더 필요합니다. 최대 생산으로 약 %s 걸립니다."), *Grouped(Need), *Duration(MinutesToMake(Need, Chosen->MaxPerMinute))));
 	}
 	if (Chosen->WindowsReplaced)
 	{

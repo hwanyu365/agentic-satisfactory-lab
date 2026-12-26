@@ -20,7 +20,7 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring};
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
 
 double LineRate(Product product)
@@ -39,6 +39,11 @@ double LineRate(Product product)
 	case Product::ModularFrame: return 2.0;
 	case Product::SteelBeam: return 11.25;
 	case Product::SteelPipe: return 20.0;
+	case Product::Stator:
+	case Product::Motor:
+	case Product::VersatileFramework: return 5.0;
+	case Product::SmartPlating: return 2.0;
+	case Product::AutomatedWiring: return 2.5;
 	default: return 15.0;
 	}
 }
@@ -91,6 +96,11 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelIngot)] = ProductionRecipe{4.0, 3.0, 3.0, 3.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelBeam)] = ProductionRecipe{4.0, 4.0, 1.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelPipe)] = ProductionRecipe{6.0, 3.0, 2.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Stator)] = ProductionRecipe{12.0, 3.0, 1.0, 8.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Motor)] = ProductionRecipe{12.0, 2.0, 1.0, 2.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SmartPlating)] = ProductionRecipe{30.0, 1.0, 1.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::VersatileFramework)] = ProductionRecipe{24.0, 1.0, 2.0, 12.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AutomatedWiring)] = ProductionRecipe{24.0, 1.0, 1.0, 20.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;

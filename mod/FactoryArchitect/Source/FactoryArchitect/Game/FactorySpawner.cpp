@@ -19,6 +19,7 @@
 #include "FGCharacterPlayer.h"
 #include "FGFactoryConnectionComponent.h"
 #include "FGIconDatabaseSubsystem.h"
+#include "FGGamePhaseManager.h"
 #include "FGInventoryComponent.h"
 #include "FGInventoryLibrary.h"
 #include "FGLightweightBuildableSubsystem.h"
@@ -91,6 +92,11 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::SteelIngot, TEXT("Smelter/"), TEXT("Recipe_IngotSteel")},
 	{RecipeKind::SteelBeam, TEXT("Constructor/"), TEXT("Recipe_SteelBeam")},
 	{RecipeKind::SteelPipe, TEXT("Constructor/"), TEXT("Recipe_SteelPipe")},
+	{RecipeKind::Stator, TEXT("Assembler/"), TEXT("Recipe_Stator")},
+	{RecipeKind::Motor, TEXT("Assembler/"), TEXT("Recipe_Motor")},
+	{RecipeKind::SmartPlating, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_1")},
+	{RecipeKind::VersatileFramework, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_2")},
+	{RecipeKind::AutomatedWiring, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_3")},
 };
 static_assert(UE_ARRAY_COUNT(RecipeSources) == RecipeCount);
 
@@ -551,7 +557,7 @@ bool FGameParts::Load(UWorld& World)
 				return In.Num() == 2 && Inputs.First > 0.0 && Inputs.Second > 0.0 ? std::optional(Inputs) : std::nullopt;
 			}
 		}
-		if (MeltsTwoOres(Kind))
+		if (TakesTwoInputs(Kind))
 		{
 			return In.Num() == 2 ? std::optional(FInputs{static_cast<double>(In[0].Amount), static_cast<double>(In[1].Amount)}) : std::nullopt;
 		}
@@ -577,9 +583,9 @@ bool FGameParts::Load(UWorld& World)
 		}
 		Made[Index] = Out[0].ItemClass;
 		Used[Index] = In[0].ItemClass;
-		if (MeltsTwoOres(Source.Kind))
+		if (TakesTwoInputs(Source.Kind))
 		{
-			SecondOre = In[1].ItemClass;
+			UsedSecond[Index] = In[1].ItemClass;
 		}
 		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), Inputs->First, static_cast<double>(Out[0].Amount), Inputs->Second};
 	}
@@ -706,7 +712,24 @@ FText FGameParts::NameOf(Product Item) const { return UFGItemDescriptor::GetItem
 
 FText FGameParts::RawNameOf(Product Item) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(ProductionOf(Item).Lanes.front().front())]); }
 
-FText FGameParts::SecondRawNameOf(Product Item) const { return MeltsTwoOres(ProductionOf(Item).Lanes.front().front()) ? UFGItemDescriptor::GetItemName(SecondOre) : FText::GetEmpty(); }
+FText FGameParts::SecondRawNameOf(Product Item) const
+{
+	const TSubclassOf<UFGItemDescriptor>& Second = UsedSecond[static_cast<std::size_t>(ProductionOf(Item).Lanes.front().front())];
+	return Second ? UFGItemDescriptor::GetItemName(Second) : FText::GetEmpty();
+}
+
+int32 FGameParts::ElevatorNeed(UWorld& World, Product Item) const
+{
+	AFGGamePhaseManager* Phases = AFGGamePhaseManager::Get(&World);
+	if (Phases == nullptr || FRemainingPhaseCost::StaticStruct()->GetStructureSize() != static_cast<int32>(sizeof(FRemainingPhaseCost)))
+	{
+		return 0;
+	}
+	TArray<FRemainingPhaseCost> Costs;
+	Phases->GetRemainingPhaseCosts(Costs);
+	const FRemainingPhaseCost* Found = Costs.FindByPredicate([Wanted = ProductOf(Item)](const FRemainingPhaseCost& Cost) { return Cost.ItemClass == Wanted; });
+	return Found != nullptr ? Found->RemainingCost : 0;
+}
 
 FText FGameParts::NameOf(const Locked& Locked) const
 {

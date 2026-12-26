@@ -177,7 +177,7 @@ void ACheckActor::MeasureRail(const FRoad& Road)
 		const RailTrack& Wanted = Road.Place.Plan.Tracks[Index];
 		Longest = FMath::Max(Longest, static_cast<double>(Tracks[Index]->GetLength()) / 100.0);
 		Units += Tracks[Index]->GetDismantleRefundReturnsMultiplier();
-		PlannedUnits += RailCostUnits(Wanted.Length, Game.Catalog.RailMetersPerCost);
+		PlannedUnits += RoundedUnits(Wanted.Length, Game.Catalog.RailMetersPerCost);
 		LengthError = FMath::Max(LengthError, FMath::Abs(Tracks[Index]->GetLength() / 100.0 - Wanted.Length));
 		Graphs.Add(Tracks[Index]->GetTrackGraphID());
 		for (const RailPoint& Point : Wanted.Points)
