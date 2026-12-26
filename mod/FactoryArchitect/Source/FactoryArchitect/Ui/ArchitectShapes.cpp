@@ -178,7 +178,8 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	}
 	if (Now.bCanopy)
 	{
-		Block(Width - TileMetersAcross, Width, 7.6f, 8.4f, Tint(Colors.Roof));
+		const float Center = static_cast<float>(CanopyY(Columns.size()));
+		Block(Center - TileMetersAcross / 2.0f, Center + TileMetersAcross / 2.0f, 7.6f, 8.4f, Tint(Colors.Roof));
 	}
 	if (Now.bSign)
 	{

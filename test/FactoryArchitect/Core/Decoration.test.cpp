@@ -395,7 +395,7 @@ TEST_CASE("TC#88 외부 장식은 앞뒤에 서고 옆면을 넘지 않는다")
 		}
 		const std::vector<Placement> canopies = Of(plan, Part::Canopy);
 		CHECK(canopies.size() == 1 && canopies[0].Style == style);
-		CHECK(Near(canopies[0].Position.X, 0.0) && Near(canopies[0].Position.Y, width - TileMeters / 2.0) && Near(canopies[0].Position.Z, 8.0));
+		CHECK(Near(canopies[0].Position.X, 0.0) && Near(canopies[0].Position.Y, width - TileMeters / 2.0 - 0.5) && Near(canopies[0].Position.Z, 8.0));
 		const std::vector<Placement> signs = Of(plan, Part::Sign);
 		CHECK(signs.size() == 1 && signs[0].Facing == Direction::Front);
 		CHECK(signs[0].Position.X < -0.25 && signs[0].Position.X > -0.6 && Near(signs[0].Position.Y, 4.0) && Near(signs[0].Position.Z, 6.0));
@@ -839,6 +839,23 @@ TEST_CASE("TC#144 앞뒤 기둥은 옆벽에 닿지 않고 좌우 대칭이다")
 			right = std::max(right, box.MaxY);
 		}
 		CHECK(Near(left, width - right));
+	};
+	ForEveryBuilding([&](const Plan& plan, std::size_t) { check(plan); });
+	ForEveryStorey([&](const Plan&, const Plan& plan) { check(plan); });
+}
+
+TEST_CASE("TC#145 입구 지붕은 옆벽에 닿지 않고 입구 칸을 덮는다")
+{
+	const auto check = [](const Plan& plan) {
+		constexpr double wallInside = 0.25;
+		const double width = plan.WidthTiles * TileMeters;
+		for (const Placement& canopy : Of(plan, Part::Canopy))
+		{
+			const Box box = *DecorBox(canopy);
+			CHECK(box.MinY >= wallInside + 0.25 - 1e-6);
+			CHECK(box.MaxY <= width - wallInside - 0.25 + 1e-6);
+			CHECK(box.MinY <= width - TileMeters + 1e-6);
+		}
 	};
 	ForEveryBuilding([&](const Plan& plan, std::size_t) { check(plan); });
 	ForEveryStorey([&](const Plan&, const Plan& plan) { check(plan); });
