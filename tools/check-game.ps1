@@ -1,0 +1,96 @@
+param(
+    [ValidateSet('looks', 'rates', 'slow')]
+    [string]$Scenario = 'looks',
+    [int]$TimeoutMinutes = 35,
+    [switch]$SkipBuild
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Get-LocalPath([string]$Key, [string]$Example) {
+    $value = & git -C $PSScriptRoot config --get $Key
+    if (-not $value) { throw "$Key is not set. Run: git config $Key $Example" }
+    if (-not (Test-Path -LiteralPath $value)) { throw "$Key points to a missing path: $value" }
+    (Resolve-Path -LiteralPath $value).Path
+}
+
+function Get-Game { @(Get-Process | Where-Object { $_.ProcessName -like 'FactoryGame*' }) }
+
+function Get-SaveHashes {
+    Get-ChildItem -LiteralPath $saves -Recurse -File -Filter '*.sav' | Where-Object { $_.Name -notlike "$session*" } |
+        Sort-Object FullName | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.FullName)" }
+}
+
+$session = 'fa_autotest'
+$Out = Join-Path (Split-Path -Parent $PSScriptRoot) "build\game\$Scenario"
+$game = Get-LocalPath 'satisfactory.game' 'D:/SteamLibrary/steamapps/common/Satisfactory'
+$backups = Get-LocalPath 'satisfactory.backups' 'D:/Modding/save-backup'
+$project = Get-LocalPath 'satisfactory.project' 'D:/path/to/SatisfactoryModLoader/FactoryGame.uproject'
+$saved = Join-Path $env:LOCALAPPDATA 'FactoryGame\Saved'
+$saves = Join-Path $saved 'SaveGames'
+$results = Join-Path $saved 'FactoryArchitectCheck'
+$installed = Join-Path $game 'FactoryGame\Mods\FactoryArchitectCheck'
+$archive = Join-Path (Split-Path -Parent $project) 'Saved\ArchivedPlugins\FactoryArchitectCheck\FactoryArchitectCheck-Windows.zip'
+
+if (Get-Game) { throw 'The game is running. Close it first.' }
+if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Steam is not running.' }
+if (-not $SkipBuild) {
+    & "$PSScriptRoot\build-mod.ps1" -Mod FactoryArchitectCheck -Package
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if (Get-Game) { throw 'The game was started during the build. Close it first.' }
+}
+
+$backup = Join-Path $backups (Get-Date -Format 'yyyyMMdd-HHmmss')
+New-Item -ItemType Directory -Path $backup | Out-Null
+Copy-Item -LiteralPath $saves -Destination $backup -Recurse
+Write-Output "saves backed up to $backup"
+$before = Get-SaveHashes
+
+$code = 1
+$savesKept = $false
+try {
+    foreach ($old in $installed, $results) { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force } }
+    Expand-Archive -LiteralPath $archive -DestinationPath $installed
+
+    # 스팀을 거치지 않고 켜면 게임이 자기 번호를 환경변수에서 읽는다.
+    $env:SteamAppId = '526870'
+    $env:SteamGameId = '526870'
+    $maps = '/Script/EngineSettings.GameMapsSettings'
+    # 메뉴를 건너뛰고 새 세션을 연다. 세션 이름이 자동 저장의 파일 이름이 된다.
+    $first = "-ini:Engine:[$maps]:GameDefaultMap=/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level,[$maps]:LocalMapOptions=?skipOnboarding?sessionName=$session"
+    # -Multiprocess 는 게임이 사용자 설정을 저장하지 않게 한다.
+    Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', '-windowed', '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$Scenario", $first)
+
+    $started = Get-Date
+    $heartbeat = Join-Path $results 'heartbeat.txt'
+    while ($true) {
+        Start-Sleep -Seconds 2
+        $elapsed = ((Get-Date) - $started).TotalSeconds
+        if (-not (Get-Game)) { if ($elapsed -gt 15) { break } else { continue } }
+        $alive = if (Test-Path -LiteralPath $heartbeat) { (Get-Item -LiteralPath $heartbeat).LastWriteTime } else { $started.AddSeconds(60) }
+        if (((Get-Date) - $alive).TotalSeconds -gt 60) { Write-Output "stalled after $([int]$elapsed) s"; break }
+        if ($elapsed -gt $TimeoutMinutes * 60) { Write-Output "timed out after $TimeoutMinutes minutes"; break }
+    }
+}
+finally {
+    # 시작할 때 게임이 꺼져 있었으므로 남아 있는 것은 이 스크립트가 켠 것이다.
+    Get-Game | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    if (Test-Path -LiteralPath $installed) { Remove-Item -LiteralPath $installed -Recurse -Force }
+    Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "$session*.sav" | Remove-Item -Force
+    if (Test-Path -LiteralPath $results) {
+        if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null
+        Move-Item -LiteralPath $results -Destination $Out
+    }
+    $savesKept = -not (Compare-Object @($before) @(Get-SaveHashes))
+    if ($savesKept) { Write-Output 'saves unchanged' } else { Write-Output "FAIL saves changed. Restore from $backup" }
+}
+
+$report = Join-Path $Out 'result.txt'
+if (Test-Path -LiteralPath $report) {
+    Get-Content -LiteralPath $report -Encoding UTF8
+    if ($savesKept -and (Get-Content -LiteralPath $report -Tail 1) -eq 'finished failures=0') { $code = 0 }
+}
+else { Write-Output 'no result. See FactoryGame.log' }
+exit $code

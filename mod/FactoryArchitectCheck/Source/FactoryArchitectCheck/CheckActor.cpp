@@ -1,0 +1,441 @@
+#include "CheckActor.h"
+
+#include "Buildables/FGBuildableConveyorBelt.h"
+#include "Buildables/FGBuildableGenerator.h"
+#include "Buildables/FGBuildableLightSource.h"
+#include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildableStorage.h"
+#include "Buildables/FGBuildableWire.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/World.h"
+#include "FGBuildableSubsystem.h"
+#include "FGCharacterPlayer.h"
+#include "FGFactoryConnectionComponent.h"
+#include "FGInventoryComponent.h"
+#include "FGPowerConnectionComponent.h"
+#include "FGPowerInfoComponent.h"
+#include "FGTimeSubsystem.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+using namespace FactoryArchitect;
+using namespace ArchitectGame;
+
+namespace
+{
+constexpr double SettleSeconds = 8.0;
+// 새 세션의 시작 자리는 지도 경계 밖이라 캐릭터가 죽는다. 지도 안쪽이면서 땅이 닿지 않는 높이에 짓는다.
+const FVector FirstSite(-100000.0, -200000.0, 60000.0);
+constexpr double GapMeters = 60.0;
+constexpr double RowMeters = 200.0;
+constexpr int32 FactoriesPerRow = 8;
+constexpr double HeartbeatSeconds = 5.0;
+constexpr double WarmSeconds = 300.0;
+constexpr double MeasureSeconds = 240.0;
+// 이보다 느린 공장은 짧게 재면 한두 개 차이로 판정이 갈린다.
+constexpr double SlowPerMinute = 10.0;
+constexpr double SlowWarmSeconds = 600.0;
+constexpr double SlowMeasureSeconds = 900.0;
+constexpr double PictureSeconds = 1.0;
+constexpr double GeneratorMegawatts = 1000.0;
+constexpr float NoonSeconds = 12.0f * 3600.0f;
+
+FVector ToWorld(const FTransform& Site, const Vector& Meters) { return Site.TransformPosition(FVector(Meters.X, Meters.Y, Meters.Z) * 100.0); }
+
+template <typename T>
+T* SpawnBuilding(UWorld& World, const TCHAR* Path, const FTransform& Transform)
+{
+	UClass* Class = LoadClass<T>(nullptr, Path);
+	if (Class == nullptr)
+	{
+		return nullptr;
+	}
+	T* Building = Cast<T>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(Class, Transform));
+	if (Building != nullptr)
+	{
+		Building->FinishSpawning(Transform);
+	}
+	return Building;
+}
+
+UFGFactoryConnectionComponent* FreePort(const AActor& Building, EFactoryConnectionDirection Direction)
+{
+	TInlineComponentArray<UFGFactoryConnectionComponent*> Ports(&Building);
+	for (UFGFactoryConnectionComponent* Port : Ports)
+	{
+		if (Port->GetDirection() == Direction && !Port->IsConnected())
+		{
+			return Port;
+		}
+	}
+	return nullptr;
+}
+}
+
+ACheckActor::ACheckActor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void ACheckActor::Then(double Wait, TFunction<void()> Run) { Steps.Add({Wait, MoveTemp(Run)}); }
+
+void ACheckActor::Report(const FString& Line)
+{
+	Lines.Add(Line);
+	Step(FString::Printf(TEXT("check %s"), *Line));
+	FFileHelper::SaveStringArrayToFile(Lines, *(Folder / TEXT("result.txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+void ACheckActor::Fail(const FString& Line)
+{
+	++Failures;
+	Report(TEXT("FAIL ") + Line);
+}
+
+void ACheckActor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const double Now = GetWorld()->GetTimeSeconds();
+	APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	if (bFinished || Now < SettleSeconds || Controller == nullptr || (!bStarted && Controller->GetPawn() == nullptr))
+	{
+		return;
+	}
+	if (Now >= NextHeartbeat)
+	{
+		NextHeartbeat = Now + HeartbeatSeconds;
+		FFileHelper::SaveStringToFile(FString::Printf(TEXT("step %d of %d, %.0f s"), NextStep, Steps.Num(), Now), *(FPaths::ProjectSavedDir() / TEXT("FactoryArchitectCheck/heartbeat.txt")));
+	}
+	if (Camera != nullptr && Controller->GetViewTarget() != Camera)
+	{
+		Controller->SetViewTarget(Camera);
+	}
+	if (AFGTimeOfDaySubsystem* Clock = AFGTimeOfDaySubsystem::Get(GetWorld()))
+	{
+		Clock->SetDaySeconds(NoonSeconds);
+	}
+	if (!bStarted)
+	{
+		bStarted = true;
+		Start();
+		Due = Now + (Steps.IsEmpty() ? 0.0 : Steps[0].Wait);
+	}
+	if (NextStep >= Steps.Num())
+	{
+		Finish();
+		return;
+	}
+	if (Now >= Due)
+	{
+		// 실행 중에 단계가 더해지면 배열이 옮겨진다.
+		const TFunction<void()> Run = Steps[NextStep++].Run;
+		Run();
+		Due = Now + (NextStep < Steps.Num() ? Steps[NextStep].Wait : 0.0);
+	}
+}
+
+void ACheckActor::Start()
+{
+	Folder = FPaths::ProjectSavedDir() / TEXT("FactoryArchitectCheck");
+	Report(FString::Printf(TEXT("scenario %s"), *Scenario));
+	if (!LayoutMatches() || !Game.Load(*GetWorld()))
+	{
+		Fail(TEXT("game parts"));
+		return;
+	}
+	for (const FPart& Part : Game.Parts)
+	{
+		KeepAlive.Add(Part.Recipe);
+		KeepAlive.Add(Part.Class);
+	}
+	for (const TSubclassOf<UFGRecipe>& Recipe : Game.Recipes)
+	{
+		KeepAlive.Add(Recipe);
+	}
+	for (const TSubclassOf<UFGItemDescriptor>& Item : Game.Items)
+	{
+		KeepAlive.Add(Item);
+	}
+	// 새 세션이라 아무것도 해제되지 않았다. 해제 조건은 이 시험의 대상이 아니다.
+	for (int32 Slot = 0; Slot < Game.Parts.Num(); ++Slot)
+	{
+		Game.Catalog.Unlocked[static_cast<std::size_t>(Slot)] = Game.Parts[Slot].IsValid();
+	}
+	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
+	{
+		Game.Catalog.Recipes[Index] = Game.Production[Index];
+	}
+	Camera = GetWorld()->SpawnActor<ACameraActor>();
+	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
+
+	const auto Ask = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys) {
+		Request One;
+		One.Item = Item;
+		One.PerMinute = LineRateOf(Item, Game.Catalog).value_or(0.0) * LineCount;
+		One.Style = Style;
+		One.Shape = Shape;
+		One.Storeys = Storeys;
+		Add(FString::Printf(TEXT("item%02d-lines%d-style%d-shape%d-storeys%d"), static_cast<int32>(Item), LineCount, static_cast<int32>(Style), static_cast<int32>(Shape), Storeys), One);
+	};
+	if (Scenario == TEXT("looks"))
+	{
+		for (std::size_t Style = 0; Style < Styles().size(); ++Style)
+		{
+			for (std::size_t Shape = 0; Shape < Shapes().size(); ++Shape)
+			{
+				Ask(Product::IronPlate, Shape % 2 == 0 ? 3 : 4, Style, Shape, Shape == 0 ? 2 : 1);
+			}
+		}
+		Then(0.0, [this] { BuildAll(); });
+		Then(5.0, [this] {
+			for (const FFactory& Factory : Factories)
+			{
+				Photograph(Factory);
+			}
+			Then(1.0, [this] {
+				for (const FFactory& Factory : Factories)
+				{
+					CheckPower(Factory);
+				}
+			});
+		});
+		return;
+	}
+	if (Scenario == TEXT("rates") || Scenario == TEXT("slow"))
+	{
+		const bool bSlow = Scenario == TEXT("slow");
+		const auto AskRate = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys) {
+			if ((LineRateOf(Item, Game.Catalog).value_or(0.0) * LineCount < SlowPerMinute) == bSlow)
+			{
+				Ask(Item, LineCount, Style, Shape, Storeys);
+			}
+		};
+		for (std::size_t Item = 0; Item < ProductCount; ++Item)
+		{
+			AskRate(static_cast<Product>(Item), 2, Item % Styles().size(), Item % Shapes().size(), 1);
+		}
+		AskRate(Product::IronPlate, 4, 0, 0, 2);
+		AskRate(Product::IronPlate, 6, 0, 0, 3);
+		AskRate(Product::Rotor, 2, 0, 0, 2);
+		Then(0.0, [this] { BuildAll(); });
+		const FVector Eye = Factories.IsEmpty() ? FirstSite : Factories[0].Site.TransformPosition(FVector(-6000.0, -4000.0, 4000.0));
+		Camera->SetActorLocationAndRotation(Eye, FRotator(-20.0, 45.0, 0.0));
+		Then(bSlow ? SlowWarmSeconds : WarmSeconds, [this] {
+			MeasuredFrom = GetWorld()->GetTimeSeconds();
+			for (FFactory& Factory : Factories)
+			{
+				Factory.MadeBefore = MadeBy(Factory);
+			}
+		});
+		Then(bSlow ? SlowMeasureSeconds : MeasureSeconds, [this] { MeasureRates(); });
+		return;
+	}
+	Fail(TEXT("unknown scenario"));
+}
+
+void ACheckActor::Add(const FString& Name, const Request& Request)
+{
+	std::vector<ItemAmount> Plenty;
+	for (int32 Index = 0; Index < Game.Items.Num(); ++Index)
+	{
+		Plenty.push_back({static_cast<ItemId>(Index), MAX_int32 / 2});
+	}
+	const PlanResult Result = MakePlan(Request, Game.Catalog, Plenty);
+	const Plan* Bare = std::get_if<Plan>(&Result);
+	if (Bare == nullptr)
+	{
+		Fail(Name + TEXT(" no plan"));
+		return;
+	}
+	FFactory Factory;
+	Factory.Name = Name;
+	Factory.Request = Request;
+	Factory.Plan = Decorate(*Bare, Request, Game.Catalog, Plenty, 0);
+	if (Factories.Num() % FactoriesPerRow == 0)
+	{
+		Offset = 0.0;
+	}
+	Factory.Site = FTransform(FirstSite + FVector(Factories.Num() / FactoriesPerRow * RowMeters, Offset, 0.0) * 100.0);
+	Offset += Factory.Plan.WidthTiles * TileMeters + GapMeters;
+	Factories.Add(MoveTemp(Factory));
+}
+
+void ACheckActor::BuildAll()
+{
+	for (FFactory& Factory : Factories)
+	{
+		FBuildOutcome Outcome = Build(*GetWorld(), Game, Factory.Plan, Factory.Site, {});
+		Factory.Built = MoveTemp(Outcome.Built);
+		if (!Outcome.bSucceeded)
+		{
+			Fail(Factory.Name + TEXT(" build: ") + Outcome.Problem);
+			continue;
+		}
+		Supply(Factory);
+	}
+	if (APawn* Pawn = GetWorld()->GetFirstPlayerController()->GetPawn(); Pawn != nullptr && !Factories.IsEmpty())
+	{
+		Pawn->SetCanBeDamaged(false);
+		Pawn->TeleportTo(Factories[0].Site.TransformPosition(FVector(300.0, 300.0, 250.0)), FRotator::ZeroRotator);
+	}
+	Report(FString::Printf(TEXT("built %d factories"), Factories.Num()));
+}
+
+void ACheckActor::Supply(FFactory& Factory)
+{
+	UWorld& World = *GetWorld();
+	const FVector Hidden = Factory.Site.GetLocation() - FVector(0.0, 0.0, 3000.0);
+	const TSubclassOf<UFGItemDescriptor> Raw = Game.Used[static_cast<std::size_t>(ProductionOf(Factory.Request.Item).Lanes.front().front())];
+	int32 Belts = 0;
+	for (const FBuiltPart& Part : Factory.Built)
+	{
+		AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(Part.Actor.Get());
+		if (Belt == nullptr || (Belt->GetConnection0()->IsConnected() && Belt->GetConnection1()->IsConnected()))
+		{
+			continue;
+		}
+		const bool bInlet = !Belt->GetConnection0()->IsConnected();
+		AFGBuildableStorage* Box = SpawnBuilding<AFGBuildableStorage>(World, TEXT("/Game/FactoryGame/Buildable/Factory/StorageContainerMk1/Build_StorageContainerMk1.Build_StorageContainerMk1_C"), FTransform(Hidden + FVector(++Belts * 1500.0, 0.0, 0.0)));
+		UFGFactoryConnectionComponent* Port = Box != nullptr ? FreePort(*Box, bInlet ? EFactoryConnectionDirection::FCD_OUTPUT : EFactoryConnectionDirection::FCD_INPUT) : nullptr;
+		if (Port == nullptr)
+		{
+			Fail(Factory.Name + TEXT(" storage"));
+			continue;
+		}
+		if (bInlet)
+		{
+			UFGInventoryComponent* Inventory = Box->GetStorageInventory();
+			for (int32 Slot = 0; Slot < Inventory->GetSizeLinear(); ++Slot)
+			{
+				Inventory->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Raw), Raw));
+			}
+			Port->SetConnection(Belt->GetConnection0());
+		}
+		else
+		{
+			Belt->GetConnection1()->SetConnection(Port);
+			Factory.Outlets.Add(Box);
+		}
+	}
+
+	AFGBuildableGenerator* Generator = SpawnBuilding<AFGBuildableGenerator>(World, TEXT("/Game/FactoryGame/Buildable/Factory/GeneratorBiomass/Build_GeneratorBiomass_Automated.Build_GeneratorBiomass_Automated_C"), FTransform(Hidden + FVector(0.0, 1500.0, 0.0)));
+	UFGPowerConnectionComponent* Source = Generator != nullptr ? Generator->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
+	AFGBuildable* Pole = nullptr;
+	const FVector PoleAt = ToWorld(Factory.Site, Factory.Plan.Placements[Factory.Plan.ExternalPowerPole].Position);
+	for (const FBuiltPart& Part : Factory.Built)
+	{
+		if (Part.Class == Game.PartOf(FactoryArchitect::Part::PowerPole).Class && Part.Transform.GetLocation().Equals(PoleAt, 5.0))
+		{
+			Pole = Part.Actor.Get();
+		}
+	}
+	UFGPowerConnectionComponent* Target = Pole != nullptr ? Pole->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
+	AFGBuildableWire* Wire = Source != nullptr && Target != nullptr ? Cast<AFGBuildableWire>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(Game.PartOf(FactoryArchitect::Part::PowerLine).Class, FTransform(PoleAt))) : nullptr;
+	if (Wire == nullptr || Source->GetPowerInfo() == nullptr)
+	{
+		Fail(Factory.Name + TEXT(" power"));
+		return;
+	}
+	const bool bWired = Wire->Connect(Source, Target);
+	Wire->FinishSpawning(FTransform(PoleAt));
+	if (!bWired)
+	{
+		Fail(Factory.Name + TEXT(" power wire"));
+	}
+	Source->GetPowerInfo()->SetBaseProduction(GeneratorMegawatts);
+}
+
+int32 ACheckActor::MadeBy(const FFactory& Factory) const
+{
+	int32 Made = 0;
+	for (const TWeakObjectPtr<AFGBuildableStorage>& Box : Factory.Outlets)
+	{
+		Made += Box.IsValid() ? Box->GetStorageInventory()->GetNumItems(Game.ProductOf(Factory.Request.Item)) : 0;
+	}
+	return Made;
+}
+
+void ACheckActor::MeasureRates()
+{
+	const double Minutes = (GetWorld()->GetTimeSeconds() - MeasuredFrom) / 60.0;
+	for (const FFactory& Factory : Factories)
+	{
+		const double Wanted = Factory.Plan.MaxPerMinute;
+		const double Rate = (MadeBy(Factory) - Factory.MadeBefore) / Minutes;
+		int32 Idle = 0;
+		for (const FBuiltPart& Part : Factory.Built)
+		{
+			const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Part.Actor.Get());
+			Idle += Machine != nullptr && Machine->GetProductivity() < 0.01f ? 1 : 0;
+		}
+		// 재는 구간의 양 끝에서 줄마다 한 묶음씩 어긋날 수 있다.
+		const double Batch = Game.Production[static_cast<std::size_t>(RecipeOf(Factory.Request.Item))].OutputPerCycle;
+		const double Slack = FMath::Max(Wanted * 0.03, Factory.Plan.Lines * Batch / Minutes);
+		const FString Line = FString::Printf(TEXT("%s rate %.2f wanted %.2f idle machines %d"), *Factory.Name, Rate, Wanted, Idle);
+		if (FMath::Abs(Rate - Wanted) > Slack || Idle > 0)
+		{
+			Fail(Line);
+		}
+		else
+		{
+			Report(TEXT("ok ") + Line);
+		}
+		CheckPower(Factory);
+	}
+}
+
+void ACheckActor::CheckPower(const FFactory& Factory)
+{
+	int32 Lights = 0;
+	int32 Dark = 0;
+	for (const FBuiltPart& Part : Factory.Built)
+	{
+		if (const AFGBuildableLightSource* Light = Cast<AFGBuildableLightSource>(Part.Actor.Get()))
+		{
+			++Lights;
+			Dark += Light->HasPower() ? 0 : 1;
+		}
+	}
+	const FString Line = FString::Printf(TEXT("%s lights %d dark %d"), *Factory.Name, Lights, Dark);
+	if (Lights == 0 || Dark > 0)
+	{
+		Fail(Line);
+	}
+	else
+	{
+		Report(TEXT("ok ") + Line);
+	}
+}
+
+void ACheckActor::Look(const FFactory& Factory, const FString& View, const FVector& From, const FVector& To)
+{
+	const FVector Eye = Factory.Site.TransformPosition(From * 100.0);
+	const FVector Aim = Factory.Site.TransformPosition(To * 100.0);
+	const FString File = Folder / FString::Printf(TEXT("%s-%s.png"), *Factory.Name, *View);
+	Then(0.0, [this, Eye, Aim] { Camera->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation()); });
+	Then(PictureSeconds, [File] { FScreenshotRequest::RequestScreenshot(File, false, false); });
+	Then(0.1, [] {});
+}
+
+void ACheckActor::Photograph(const FFactory& Factory)
+{
+	const double Width = Factory.Plan.WidthTiles * TileMeters;
+	const double Depth = Factory.Plan.DepthTiles * TileMeters;
+	const double Height = Factory.Plan.HeightMeters;
+	Look(Factory, TEXT("front"), FVector(-Width * 0.7 - 8.0, -Width * 0.25, Height + 6.0), FVector(Depth * 0.3, Width * 0.5, Height * 0.4));
+	Look(Factory, TEXT("back"), FVector(Depth + Width * 0.7 + 8.0, Width * 1.25, Height + 6.0), FVector(Depth * 0.7, Width * 0.5, Height * 0.4));
+	Look(Factory, TEXT("corner-left"), FVector(-7.0, -6.0, 3.0), FVector(2.0, 1.0, 4.0));
+	Look(Factory, TEXT("corner-door"), FVector(-4.0, Width + 9.0, 3.0), FVector(1.0, Width - 1.0, 4.0));
+	Look(Factory, TEXT("inside"), FVector(3.0, Width - 3.0, 2.5), FVector(Depth - 4.0, 4.0, 6.0));
+}
+
+void ACheckActor::Finish()
+{
+	bFinished = true;
+	Report(FString::Printf(TEXT("finished failures=%d"), Failures));
+	FPlatformMisc::RequestExit(false);
+}

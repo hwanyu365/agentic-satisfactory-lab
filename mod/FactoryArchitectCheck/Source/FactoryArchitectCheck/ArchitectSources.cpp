@@ -1,0 +1,5 @@
+#include "Core/BuildingDesign.cpp"
+#include "Core/Decoration.cpp"
+#include "Core/FactoryPlan.cpp"
+#include "Core/SitePlacement.cpp"
+#include "Game/FactorySpawner.cpp"
