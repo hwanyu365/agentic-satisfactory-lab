@@ -349,6 +349,22 @@ void AArchitectActor::StopPreview()
 	Mode = EMode::Idle;
 }
 
+void AArchitectActor::WatchLiftTrial()
+{
+	const int32 Arrived = ArchitectGame::LiftTrialArrivals(Trial.Built);
+	Step(FString::Printf(TEXT("lift trial arrived=%d"), Arrived));
+	if (Arrived > 0)
+	{
+		GetWorldTimerManager().ClearTimer(TrialTimer);
+		Notify(NoticeKind::Success, TEXT("승강기로 물건이 도착했습니다"), TEXT("이제 저장하고 다시 불러온 뒤 끝 보관함의 철판이 계속 늘어나는지 봐 주세요."));
+	}
+	else if (GetWorld()->GetTimeSeconds() > TrialDeadline)
+	{
+		GetWorldTimerManager().ClearTimer(TrialTimer);
+		Notify(NoticeKind::Error, TEXT("물건이 도착하지 않았습니다"), TEXT("어디에서 멈췄는지 캡처해 주세요."));
+	}
+}
+
 void AArchitectActor::ToggleLiftTrial()
 {
 	const AFGCharacterPlayer* Player = GetCharacter();
@@ -358,13 +374,14 @@ void AArchitectActor::ToggleLiftTrial()
 	}
 	if (!Trial.Built.IsEmpty())
 	{
+		GetWorldTimerManager().ClearTimer(TrialTimer);
 		ArchitectGame::Remove(*GetWorld(), Trial.Built);
 		Trial = {};
 		Notify(NoticeKind::Success, TEXT("승강기 시험을 치웠습니다"));
 		return;
 	}
 	const FRotator Facing(0.0, FMath::GridSnap(Player->GetControlRotation().Yaw, 90.0), 0.0);
-	const FVector Ahead = Player->GetActorLocation() + Facing.Vector() * 600.0;
+	const FVector Ahead = Player->GetActorLocation() + Facing.Vector() * 2000.0;
 	FVector Ground;
 	ESurface Surface = ESurface::Ignored;
 	if (!TraceSurface(Ahead + FVector(0.0, 0.0, 1000.0), Ahead - FVector(0.0, 0.0, 1000.0), Ground, Surface))
@@ -375,7 +392,9 @@ void AArchitectActor::ToggleLiftTrial()
 	Trial = ArchitectGame::BuildLiftTrial(*GetWorld(), Game, FTransform(Facing, Ground + FVector(0.0, 0.0, 50.0)));
 	if (Trial.bSucceeded)
 	{
-		Notify(NoticeKind::Success, TEXT("승강기 시험을 놓았습니다"), TEXT("첫 분배기에 물건을 넣으면 위로 올라갔다가 내려와야 합니다. F8 로 치웁니다."));
+		Notify(NoticeKind::Success, TEXT("승강기 시험을 놓았습니다"), TEXT("보관함의 철판이 승강기를 지나 끝 보관함까지 갑니다. 1분쯤 걸립니다."));
+		TrialDeadline = GetWorld()->GetTimeSeconds() + 180.0;
+		GetWorldTimerManager().SetTimer(TrialTimer, this, &AArchitectActor::WatchLiftTrial, 5.0, true);
 		return;
 	}
 	const FString Problem = Trial.Problem;

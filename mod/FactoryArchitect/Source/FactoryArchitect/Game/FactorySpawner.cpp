@@ -7,6 +7,7 @@
 #include "Buildables/FGBuildableFoundation.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildableStorage.h"
 #include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
 #include "Engine/World.h"
@@ -35,6 +36,7 @@ namespace
 constexpr double Meter = 100.0;
 constexpr double FloorHalfHeight = 50.0;
 constexpr double PortTolerance = 5.0;
+constexpr int32 TrialStacks = 3;
 
 struct FPartSource
 {
@@ -763,6 +765,27 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	return Outcome;
 }
 
+int32 LiftTrialArrivals(const TArray<FBuiltPart>& Built)
+{
+	AFGBuildableStorage* Sink = nullptr;
+	for (const FBuiltPart& Item : Built)
+	{
+		AFGBuildableStorage* Storage = Cast<AFGBuildableStorage>(Item.Actor.Get());
+		Sink = Storage != nullptr ? Storage : Sink;
+	}
+	TArray<FInventoryStack> Stacks;
+	if (Sink != nullptr && Sink->GetStorageInventory() != nullptr)
+	{
+		Sink->GetStorageInventory()->GetInventoryStacks(Stacks);
+	}
+	int32 Count = 0;
+	for (const FInventoryStack& Stack : Stacks)
+	{
+		Count += Stack.NumItems;
+	}
+	return Count;
+}
+
 FBuildOutcome BuildLiftTrial(UWorld& World, const FGameParts& Game, const FTransform& Site)
 {
 	constexpr double Rise = 800.0;
@@ -785,16 +808,41 @@ FBuildOutcome BuildLiftTrial(UWorld& World, const FGameParts& Game, const FTrans
 		return Line != nullptr && (After == nullptr || Spawner.Join(*After->GetConnection1(), *Line->GetConnection0())) && (Before == nullptr || Spawner.Join(*Line->GetConnection1(), *Before->GetConnection0()));
 	};
 
+	const FPart Storage = LoadPart(TEXT("Recipes/Buildings/Recipe_StorageContainerMk1"));
+	if (!Storage.IsValid() || !Storage.Class->IsChildOf<AFGBuildableStorage>() || !SizeMatches<AFGBuildableStorage>())
+	{
+		Spawner.Fail(TEXT("storage class"));
+		return Outcome;
+	}
+	// 보관함은 자기 +Y 쪽으로 내보낸다.
+	const auto Store = [&](double X) { return Cast<AFGBuildableStorage>(Spawner.Spawn(Storage, FTransform(FRotator(0.0, -90.0, 0.0), FVector(X, 0.0, 0.0)) * Site, Outcome.Built)); };
+	AFGBuildableStorage* Source = Store(-800.0);
+	AFGBuildableStorage* Sink = Store(3200.0);
+
 	AFGBuildable* First = Place(Part::Splitter, {0.0, 0.0, 1.0});
 	AFGBuildable* Upper = Place(Part::Splitter, {12.0, 0.0, 1.0 + Rise / Meter});
 	AFGBuildable* Last = Place(Part::Merger, {24.0, 0.0, 1.0});
 	AFGBuildableConveyorLift* Up = Spawner.Lift(What, FVector(600.0, 0.0, 100.0), Rise);
 	AFGBuildableConveyorLift* Down = Spawner.Lift(What, FVector(1800.0, 0.0, 100.0 + Rise), -Rise);
-	Outcome.bSucceeded = First != nullptr && Upper != nullptr && Last != nullptr && Up != nullptr && Down != nullptr
+	Outcome.bSucceeded = First != nullptr && Upper != nullptr && Last != nullptr && Up != nullptr && Down != nullptr && Source != nullptr && Sink != nullptr
+		&& Run(Source, At(-400.0, 100.0), First, At(-100.0, 100.0), nullptr, nullptr)
 		&& Run(First, At(100.0, 100.0), nullptr, At(600.0, 100.0), nullptr, Up)
 		&& Run(nullptr, At(600.0, 100.0 + Rise), Upper, At(1100.0, 100.0 + Rise), Up, nullptr)
 		&& Run(Upper, At(1300.0, 100.0 + Rise), nullptr, At(1800.0, 100.0 + Rise), nullptr, Down)
-		&& Run(nullptr, At(1800.0, 100.0), Last, At(2300.0, 100.0), Down, nullptr);
+		&& Run(nullptr, At(1800.0, 100.0), Last, At(2300.0, 100.0), Down, nullptr)
+		&& Run(Last, At(2500.0, 100.0), Sink, At(2800.0, 100.0), nullptr, nullptr);
+	if (Outcome.bSucceeded)
+	{
+		const TSubclassOf<UFGItemDescriptor> Item = LoadClass<UFGItemDescriptor>(nullptr, TEXT("/Game/FactoryGame/Resource/Parts/IronPlate/Desc_IronPlate.Desc_IronPlate_C"));
+		UFGInventoryComponent* Inventory = Source->GetStorageInventory();
+		int32 Added = 0;
+		for (int32 Stack = 0; Inventory != nullptr && Item != nullptr && Stack < TrialStacks; ++Stack)
+		{
+			Added += Inventory->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Item), Item), true);
+		}
+		Step(FString::Printf(TEXT("lift trial items=%d"), Added));
+		Outcome.bSucceeded = Added > 0 || Spawner.Fail(TEXT("fill storage"));
+	}
 	Step(FString::Printf(TEXT("lift trial end success=%d built=%d"), Outcome.bSucceeded, Outcome.Built.Num()));
 	return Outcome;
 }

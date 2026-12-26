@@ -79,6 +79,8 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const FactoryArchitec
 // 승강기를 모드로 놓을 수 있는지 게임에서 보는 시험.
 FBuildOutcome BuildLiftTrial(UWorld& World, const FGameParts& Game, const FTransform& Site);
 
+int32 LiftTrialArrivals(const TArray<FBuiltPart>& Built);
+
 void Remove(UWorld& World, const TArray<FBuiltPart>& Built);
 int32 CountRemaining(UWorld& World, const TArray<FBuiltPart>& Built);
 }
