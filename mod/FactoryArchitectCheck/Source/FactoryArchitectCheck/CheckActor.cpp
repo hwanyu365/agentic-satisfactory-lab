@@ -314,7 +314,8 @@ void ACheckActor::Supply(FFactory& Factory)
 {
 	UWorld& World = *GetWorld();
 	const FVector Hidden = Factory.Site.GetLocation() - FVector(0.0, 0.0, 3000.0);
-	const TSubclassOf<UFGItemDescriptor> Raw = Game.Used[static_cast<std::size_t>(ProductionOf(Factory.Request.Item).Lanes.front().front())];
+	const std::size_t First = static_cast<std::size_t>(ProductionOf(Factory.Request.Item).Lanes.front().front());
+	const TSubclassOf<UFGItemDescriptor> Raw = Game.Used[First];
 	// 원료가 둘인 공장은 왼쪽 입구부터 층수만큼씩 번갈아 받는다.
 	std::vector<double> Inlets;
 	for (const Connection& Link : Factory.Plan.Connections)
@@ -332,7 +333,7 @@ void ACheckActor::Supply(FFactory& Factory)
 		}
 		const double Y = Factory.Site.InverseTransformPosition(Belt.GetConnection0()->GetComponentLocation()).Y / 100.0;
 		const auto Order = std::count_if(Inlets.begin(), Inlets.end(), [&](double Inlet) { return Inlet < Y - 0.5; });
-		return Order / Factory.Plan.Storeys % 2 == 0 ? Raw : Game.SecondOre;
+		return Order / Factory.Plan.Storeys % 2 == 0 ? Raw : Game.UsedSecond[First];
 	};
 	int32 Belts = 0;
 	for (const FBuiltPart& Part : Factory.Built)

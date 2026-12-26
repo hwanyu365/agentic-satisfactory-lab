@@ -37,7 +37,7 @@ struct FGameParts
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Used;
-	TSubclassOf<UFGItemDescriptor> SecondOre;
+	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> UsedSecond;
 	TArray<TSubclassOf<UFGItemDescriptor>> Items;
 	FactoryArchitect::Catalog Catalog;
 
@@ -54,6 +54,8 @@ struct FGameParts
 	FText RawNameOf(FactoryArchitect::Product Item) const;
 	// 원료가 하나인 품목은 비어 있다.
 	FText SecondRawNameOf(FactoryArchitect::Product Item) const;
+	// 우주 엘리베이터의 지금 단계에 더 넣어야 하는 수. 드는 부품이 아니면 0 이다.
+	int32 ElevatorNeed(UWorld& World, FactoryArchitect::Product Item) const;
 };
 
 struct FBuiltPart

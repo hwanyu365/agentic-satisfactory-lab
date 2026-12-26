@@ -16,11 +16,13 @@ constexpr double MergerGap = 9.0;
 constexpr double TurnX = 48.0;
 constexpr double AssemblerX = 58.5;
 constexpr double CollectorX = 68.0;
-constexpr double FoundrySide = 2.0;
+// 주조소와 조립기의 두 투입구가 가운데에서 떨어진 거리.
+constexpr double PairSide = 2.0;
 constexpr double AssemblerIn = 6.0;
-constexpr double AssemblerSide = 2.0;
 constexpr double AssemblerOut = 5.0;
 constexpr double AssemblyMeters = 20.0;
+constexpr double PairedAssemblerX = 14.5;
+constexpr double PairedCollectorX = 24.0;
 constexpr std::int32_t AssemblyDepthTiles[] = {9, 12};
 // 화면은 생산량을 소수 한 자리까지 보여 준다.
 constexpr double ShownRateSlack = 0.05;
@@ -55,15 +57,20 @@ Part MachineOf(RecipeKind recipe)
 	case RecipeKind::CateriumIngot: return Part::Smelter;
 	case RecipeKind::ReinforcedPlate:
 	case RecipeKind::Rotor:
-	case RecipeKind::ModularFrame: return Part::Assembler;
+	case RecipeKind::ModularFrame:
+	case RecipeKind::Stator:
+	case RecipeKind::Motor:
+	case RecipeKind::SmartPlating:
+	case RecipeKind::VersatileFramework:
+	case RecipeKind::AutomatedWiring: return Part::Assembler;
 	case RecipeKind::SteelIngot: return Part::Foundry;
 	default: return Part::Constructor;
 	}
 }
 
-bool MeltsTwoOres(const Production& production) { return MeltsTwoOres(production.Lanes.front().front()); }
+bool TakesTwoInputs(const Production& production) { return TakesTwoInputs(production.Lanes.front().front()); }
 
-std::int32_t TilesPerLine(const Production& production) { return MeltsTwoOres(production) ? 2 : static_cast<std::int32_t>(production.Lanes.size()); }
+std::int32_t TilesPerLine(const Production& production) { return TakesTwoInputs(production) ? 2 : static_cast<std::int32_t>(production.Lanes.size()); }
 
 std::int32_t DepthTilesOf(const Production& production)
 {
@@ -239,16 +246,17 @@ private:
 			for (std::size_t stage = 0; stage < stages.size(); ++stage)
 			{
 				const Part machine = MachineOf(stages[stage]);
-				machines[lane].push_back(Place(machine, {MachineX(stage), LaneY(lane) - (machine == Part::Foundry ? FoundrySide : 0.0), 0.0}, Direction::Back, stages[stage]));
+				const double x = machine == Part::Assembler ? PairedAssemblerX : MachineX(stage);
+				machines[lane].push_back(Place(machine, {x, LaneY(lane) - (TakesTwoInputs(stages[stage]) ? PairSide : 0.0), 0.0}, Direction::Back, stages[stage]));
 				if (stage > 0)
 				{
 					Belt(OutOf(machines[lane][stage - 1]), Into(machines[lane][stage]));
 				}
 			}
 		}
-		if (MeltsTwoOres(mProduction))
+		if (TakesTwoInputs(mProduction))
 		{
-			AddFoundryInlets(machines);
+			AddPairedInlets(machines);
 		}
 		else
 		{
@@ -257,6 +265,10 @@ private:
 		if (!mProduction.Assemblies.empty())
 		{
 			AddAssembly(machines, LinesPerBelt(Part::Merger, productPerLine));
+		}
+		else if (mPlan.Placements[machines.front().back()].Kind == Part::Assembler)
+		{
+			AddPairedOutlets(machines, LinesPerBelt(Part::Merger, productPerLine));
 		}
 		else
 		{
@@ -280,7 +292,7 @@ private:
 	std::int32_t LanesPerStorey() const { return mPlan.Lines / mPlan.Storeys * TilesPerLine(mProduction); }
 
 	// 원료가 둘인 줄은 두 칸을 쓰고, 주조소의 출력구가 있는 오른쪽 칸에서 이어진다.
-	std::int32_t LaneTile(std::size_t lane) const { return static_cast<std::int32_t>(lane) * (MeltsTwoOres(mProduction) ? 2 : 1) + (MeltsTwoOres(mProduction) ? 1 : 0); }
+	std::int32_t LaneTile(std::size_t lane) const { return static_cast<std::int32_t>(lane) * (TakesTwoInputs(mProduction) ? 2 : 1) + (TakesTwoInputs(mProduction) ? 1 : 0); }
 	double LaneY(std::size_t lane) const { return CenterY(LaneTile(lane)); }
 
 	void AddFloors()
@@ -347,7 +359,8 @@ private:
 		switch (mPlan.Placements[machine].Kind)
 		{
 		case Part::Smelter: return At(machine, SmelterOut, 0.0, BeltZ);
-		case Part::Foundry: return At(machine, SmelterOut, FoundrySide, BeltZ);
+		case Part::Foundry: return At(machine, SmelterOut, PairSide, BeltZ);
+		case Part::Assembler: return At(machine, AssemblerOut, 0.0, BeltZ);
 		default: return At(machine, ConstructorOut, 0.0, BeltZ);
 		}
 	}
@@ -426,20 +439,21 @@ private:
 		}
 	}
 
-	// 두 원료가 섞이지 않게 입구를 나누지 않고 주조소마다 따로 받는다.
-	void AddFoundryInlets(const std::vector<std::vector<std::size_t>>& machines)
+	// 두 재료가 섞이지 않게 입구를 나누지 않고 기계마다 따로 받는다.
+	void AddPairedInlets(const std::vector<std::vector<std::size_t>>& machines)
 	{
 		for (std::size_t lane = 0; lane < machines.size(); ++lane)
 		{
-			const std::size_t foundry = machines[lane].front();
+			const std::size_t machine = machines[lane].front();
+			const double in = mPlan.Placements[machine].Kind == Part::Assembler ? AssemblerIn : MachineIn;
 			const double second = LaneY(lane);
 			const double first = second - TileMeters;
 			const std::size_t turn = Place(Part::Merger, {SplitterX, first, BeltZ}, Direction::Right);
-			const std::size_t entry = Place(Part::Merger, {SplitterX, second - 2.0 * FoundrySide, BeltZ}, Direction::Back);
+			const std::size_t entry = Place(Part::Merger, {SplitterX, second - 2.0 * PairSide, BeltZ}, Direction::Back);
 			BringIn(first, At(turn, -JunctionPort, 0.0, 0.0));
 			Belt(At(turn, 0.0, JunctionPort, 0.0), At(entry, 0.0, -JunctionPort, 0.0));
-			Belt(At(entry, JunctionPort, 0.0, 0.0), At(foundry, -MachineIn, -FoundrySide, BeltZ));
-			BringIn(second, At(foundry, -MachineIn, FoundrySide, BeltZ));
+			Belt(At(entry, JunctionPort, 0.0, 0.0), At(machine, -in, -PairSide, BeltZ));
+			BringIn(second, At(machine, -in, PairSide, BeltZ));
 		}
 	}
 
@@ -478,7 +492,7 @@ private:
 	{
 		const std::size_t branches = mProduction.Lanes.size();
 		const double collectorX = CollectorX + static_cast<double>(mProduction.Assemblies.size() - 1) * AssemblyMeters;
-		std::size_t previous = 0;
+		std::optional<std::size_t> previous;
 		for (std::size_t line = 0; line * branches < machines.size(); ++line)
 		{
 			const std::size_t lane = line * branches;
@@ -489,34 +503,47 @@ private:
 			{
 				const std::size_t side = lane + assembly + 1;
 				const double shift = static_cast<double>(assembly) * AssemblyMeters;
-				const double middle = CenterY(static_cast<std::int32_t>(side)) - AssemblerSide;
+				const double middle = CenterY(static_cast<std::int32_t>(side)) - PairSide;
 				const std::size_t assembler = Place(Part::Assembler, {AssemblerX + shift, middle, 0.0}, Direction::Back, mProduction.Assemblies[assembly]);
 				mAssemblers.push_back({assembler, TurnX + shift, side});
 
 				const std::size_t turn = Place(Part::Merger, {TurnX + shift, madeY, BeltZ}, Direction::Right);
-				const std::size_t entry = Place(Part::Merger, {TurnX + shift, middle - AssemblerSide, BeltZ}, Direction::Back);
+				const std::size_t entry = Place(Part::Merger, {TurnX + shift, middle - PairSide, BeltZ}, Direction::Back);
 				Belt(made, At(turn, -JunctionPort, 0.0, 0.0));
 				Belt(At(turn, 0.0, JunctionPort, 0.0), At(entry, 0.0, -JunctionPort, 0.0));
-				Belt(At(entry, JunctionPort, 0.0, 0.0), At(assembler, -AssemblerIn, -AssemblerSide, BeltZ));
-				Belt(OutOf(machines[side].back()), At(assembler, -AssemblerIn, AssemblerSide, BeltZ));
+				Belt(At(entry, JunctionPort, 0.0, 0.0), At(assembler, -AssemblerIn, -PairSide, BeltZ));
+				Belt(OutOf(machines[side].back()), At(assembler, -AssemblerIn, PairSide, BeltZ));
 				made = At(assembler, AssemblerOut, 0.0, BeltZ);
 				madeY = middle;
 			}
 
-			const std::size_t collector = Place(Part::Merger, {collectorX, madeY, BeltZ}, Direction::Left);
-			Belt(made, At(collector, -JunctionPort, 0.0, 0.0));
-			if (line % groupSize == 0)
-			{
-				const std::size_t exit = Place(Part::Merger, {collectorX, y, BeltZ}, Direction::Back);
-				Belt(At(collector, 0.0, -JunctionPort, 0.0), At(exit, 0.0, JunctionPort, 0.0));
-				SendOut(At(exit, JunctionPort, 0.0, 0.0), y);
-			}
-			else
-			{
-				Belt(At(collector, 0.0, -JunctionPort, 0.0), At(previous, 0.0, JunctionPort, 0.0));
-			}
-			previous = collector;
+			previous = Collect(made, {collectorX, madeY, BeltZ}, y, line % groupSize == 0 ? std::nullopt : previous);
 		}
+	}
+
+	void AddPairedOutlets(const std::vector<std::vector<std::size_t>>& machines, std::size_t groupSize)
+	{
+		std::optional<std::size_t> previous;
+		for (std::size_t line = 0; line < machines.size(); ++line)
+		{
+			previous = Collect(OutOf(machines[line].back()), {PairedCollectorX, LaneY(line) - PairSide, BeltZ}, LaneY(line) - TileMeters, line % groupSize == 0 ? std::nullopt : previous);
+		}
+	}
+
+	// 앞에 모으던 줄이 없으면 벽 구멍을 낼 수 있는 자리까지 옮겨 내보낸다.
+	std::size_t Collect(const Endpoint& made, const Vector& position, double exitY, std::optional<std::size_t> previous)
+	{
+		const std::size_t collector = Place(Part::Merger, position, Direction::Left);
+		Belt(made, At(collector, -JunctionPort, 0.0, 0.0));
+		if (previous)
+		{
+			Belt(At(collector, 0.0, -JunctionPort, 0.0), At(*previous, 0.0, JunctionPort, 0.0));
+			return collector;
+		}
+		const std::size_t exit = Place(Part::Merger, {position.X, exitY, BeltZ}, Direction::Back);
+		Belt(At(collector, 0.0, -JunctionPort, 0.0), At(exit, 0.0, JunctionPort, 0.0));
+		SendOut(At(exit, JunctionPort, 0.0, 0.0), exitY);
+		return collector;
 	}
 
 	struct AssemblerSpot
@@ -871,6 +898,11 @@ Production ProductionOf(Product product)
 	case Product::ModularFrame: return {{ironPlate, screw, ironRod}, {RecipeKind::ReinforcedPlate, RecipeKind::ModularFrame}};
 	case Product::SteelBeam: return {{{RecipeKind::SteelIngot, RecipeKind::SteelBeam}}, {}};
 	case Product::SteelPipe: return {{{RecipeKind::SteelIngot, RecipeKind::SteelPipe}}, {}};
+	case Product::Stator: return {{std::vector<RecipeKind>{RecipeKind::Stator}}, {}};
+	case Product::Motor: return {{std::vector<RecipeKind>{RecipeKind::Motor}}, {}};
+	case Product::SmartPlating: return {{std::vector<RecipeKind>{RecipeKind::SmartPlating}}, {}};
+	case Product::VersatileFramework: return {{std::vector<RecipeKind>{RecipeKind::VersatileFramework}}, {}};
+	case Product::AutomatedWiring: return {{std::vector<RecipeKind>{RecipeKind::AutomatedWiring}}, {}};
 	default: return {{std::vector<RecipeKind>{RecipeKind::Concrete}}, {}};
 	}
 }
@@ -881,14 +913,28 @@ RecipeKind RecipeOf(Product product)
 	return production.Assemblies.empty() ? production.Lanes.front().back() : production.Assemblies.back();
 }
 
-bool MeltsTwoOres(RecipeKind recipe) { return recipe == RecipeKind::SteelIngot; }
+bool TakesTwoInputs(RecipeKind recipe)
+{
+	switch (recipe)
+	{
+	case RecipeKind::SteelIngot:
+	case RecipeKind::Stator:
+	case RecipeKind::Motor:
+	case RecipeKind::SmartPlating:
+	case RecipeKind::VersatileFramework:
+	case RecipeKind::AutomatedWiring: return true;
+	default: return false;
+	}
+}
+
+std::int32_t MinutesToMake(std::int32_t amount, double perMinute) { return static_cast<std::int32_t>(std::ceil(amount / perMinute - 1e-9)); }
 
 std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_t assembly)
 {
 	return {assembly == 0 ? production.Lanes.front().back() : production.Assemblies[assembly - 1], production.Lanes[assembly + 1].back()};
 }
 
-double StoreyMetersOf(Product product) { return ProductionOf(product).Assemblies.empty() ? StoreyMeters : AssemblyStoreyMeters; }
+double StoreyMetersOf(Product product) { return MachineOf(RecipeOf(product)) == Part::Assembler ? AssemblyStoreyMeters : StoreyMeters; }
 
 std::int32_t MaxLinesOf(Product product) { return MaxLanes / TilesPerLine(ProductionOf(product)); }
 
@@ -927,7 +973,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 			return storeys > 1;
 		}
 		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry;
-		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || MeltsTwoOres(production);
+		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || TakesTwoInputs(production);
 	};
 	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Merger, Part::Belt, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{

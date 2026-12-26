@@ -22,7 +22,7 @@ constexpr ItemId Plate = 5;
 constexpr ItemId Cement = 6;
 constexpr ItemId Silica = 7;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring};
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
@@ -35,14 +35,21 @@ int LanesPerLine(Product product)
 	case Product::ReinforcedPlate:
 	case Product::Rotor:
 	case Product::SteelBeam:
-	case Product::SteelPipe: return 2;
+	case Product::SteelPipe:
+	case Product::Stator:
+	case Product::Motor:
+	case Product::SmartPlating:
+	case Product::VersatileFramework:
+	case Product::AutomatedWiring: return 2;
 	default: return 1;
 	}
 }
 
 bool NeedsMerger(Product product) { return LanesPerLine(product) > 1; }
 
-bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe; }
+bool JoinsTwoParts(Product product) { return product >= Product::Stator && product <= Product::AutomatedWiring; }
+
+bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || JoinsTwoParts(product); }
 
 bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product); }
 
@@ -64,6 +71,11 @@ double LineRate(Product product)
 	case Product::ModularFrame: return 2.0;
 	case Product::SteelBeam: return 11.25;
 	case Product::SteelPipe: return 20.0;
+	case Product::Stator:
+	case Product::Motor:
+	case Product::VersatileFramework: return 5.0;
+	case Product::SmartPlating: return 2.0;
+	case Product::AutomatedWiring: return 2.5;
 	default: return 15.0;
 	}
 }
@@ -108,6 +120,11 @@ Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::SteelIngot)] = ProductionRecipe{4.0, 3.0, 3.0, 3.0};
 	catalog.Recipes[Index(RecipeKind::SteelBeam)] = ProductionRecipe{4.0, 4.0, 1.0};
 	catalog.Recipes[Index(RecipeKind::SteelPipe)] = ProductionRecipe{6.0, 3.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::Stator)] = ProductionRecipe{12.0, 3.0, 1.0, 8.0};
+	catalog.Recipes[Index(RecipeKind::Motor)] = ProductionRecipe{12.0, 2.0, 1.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::SmartPlating)] = ProductionRecipe{30.0, 1.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::VersatileFramework)] = ProductionRecipe{24.0, 1.0, 2.0, 12.0};
+	catalog.Recipes[Index(RecipeKind::AutomatedWiring)] = ProductionRecipe{24.0, 1.0, 1.0, 20.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
@@ -287,7 +304,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 	}
 }
 
-double StoreyHeight(Product product) { return IsAssembled(product) ? 16.0 : 12.0; }
+double StoreyHeight(Product product) { return IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
 
 struct Solid
 {
@@ -650,10 +667,57 @@ TEST_CASE("TC#149 강철 품목은 주조소와 제작기가 한 줄이고 두 �
 	CHECK(Near(Make(Product::SteelBeam, 1.0, hungry).MaxPerMinute, 7.5));
 }
 
-TEST_CASE("TC#150 주조소마다 두 원료의 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
+TEST_CASE("TC#175 부품 둘을 받는 품목은 조립기 한 대가 한 줄이고 두 부품을 따로 센다")
 {
-	for (const Product product : {Product::SteelBeam, Product::SteelPipe})
+	const std::tuple<Product, RecipeKind, double, double, double> expected[] = {{Product::Stator, RecipeKind::Stator, 5.0, 15.0, 40.0}, {Product::Motor, RecipeKind::Motor, 5.0, 10.0, 10.0}, {Product::SmartPlating, RecipeKind::SmartPlating, 2.0, 2.0, 2.0},
+		{Product::VersatileFramework, RecipeKind::VersatileFramework, 5.0, 2.5, 30.0}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring, 2.5, 2.5, 50.0}};
+	for (const auto& [product, recipe, made, first, second] : expected)
 	{
+		CHECK(MaxLinesOf(product) == 4);
+		for (int lines = 1; lines <= 4; ++lines)
+		{
+			const Plan plan = Make(product, made * lines);
+			CHECK(plan.Lines == lines);
+			CHECK(Near(plan.MaxPerMinute, made * lines));
+			CHECK(Near(plan.OrePerMinute, first * lines));
+			CHECK(Near(plan.SecondOrePerMinute, second * lines));
+			CHECK(Near(plan.MaxMegawatts, 15.0 * lines));
+			CHECK(Count(plan, Part::Assembler) == lines);
+			CHECK(Count(plan, Part::Smelter) + Count(plan, Part::Constructor) + Count(plan, Part::Foundry) + Count(plan, Part::Splitter) == 0);
+			CHECK(plan.WidthTiles == 2 * lines + 1);
+			CHECK(plan.DepthTiles == 4);
+		}
+		for (const Part part : {Part::Assembler, Part::Merger})
+		{
+			CHECK(std::get<Locked>(MakePlan({product, 1.0, true}, Without({part}), Plenty())).Missing == decltype(Locked::Missing){part});
+		}
+		CHECK(std::holds_alternative<Plan>(MakePlan({product, 1.0, true}, Without({Part::Smelter, Part::Constructor, Part::Foundry}), Plenty())));
+		Catalog catalog = FullCatalog();
+		catalog.Recipes[Index(recipe)].reset();
+		const PlanResult result = MakePlan({product, 1.0, true}, catalog, Plenty());
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){recipe});
+	}
+
+	Catalog hungry = FullCatalog();
+	hungry.Recipes[Index(RecipeKind::Stator)] = ProductionRecipe{12.0, 3.0, 1.0, 24.0};
+	CHECK(Near(Make(Product::Stator, 1.0, hungry).SecondOrePerMinute, 60.0));
+	CHECK(Near(Make(Product::Stator, 1.0, hungry).MaxPerMinute, 2.5));
+}
+
+TEST_CASE("TC#177 남은 납품 수량을 만드는 데 걸리는 분을 올림한다")
+{
+	CHECK(MinutesToMake(50, 2.0) == 25);
+	CHECK(MinutesToMake(50, 4.0) == 13);
+	CHECK(MinutesToMake(1, 60.0) == 1);
+	CHECK(MinutesToMake(0, 2.0) == 0);
+	CHECK(MinutesToMake(10, 10.0 / 3.0) == 3);
+}
+
+TEST_CASE("TC#150 두 원료를 받는 기계마다 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
+{
+	for (const Product product : {Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring})
+	{
+		const Part machine = JoinsTwoParts(product) ? Part::Assembler : Part::Foundry;
 		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
 		{
 			for (int storeys = 1; storeys <= MaxStoreys; ++storeys)
@@ -668,7 +732,7 @@ TEST_CASE("TC#150 주조소마다 두 원료의 벨트가 하나씩 들어가고
 						continue;
 					}
 					Endpoint end = belt.To;
-					while (plan.Placements[*end.Placement].Kind != Part::Foundry)
+					while (plan.Placements[*end.Placement].Kind != machine)
 					{
 						const auto next = std::find_if(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& c) { return c.Kind == Part::Belt && c.From.Placement == end.Placement; });
 						const bool isInside = next != plan.Connections.end() && next->To.Placement;
@@ -716,7 +780,12 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 				belt.From.Placement ? next[*belt.From.Placement].push_back(*belt.To.Placement) : starts.push_back(*belt.To.Placement);
 			}
 		}
+		const std::map<Product, std::pair<double, double>> pairs = {{Product::Stator, {15.0, 40.0}}, {Product::Motor, {10.0, 10.0}}, {Product::SmartPlating, {2.0, 2.0}}, {Product::VersatileFramework, {2.5, 30.0}}, {Product::AutomatedWiring, {2.5, 50.0}}};
 		const auto lane = [&](std::size_t at) {
+			if (JoinsTwoParts(product))
+			{
+				return plan.Placements[at].Kind == Part::Merger ? pairs.at(product).first : pairs.at(product).second;
+			}
 			while (plan.Placements[at].Kind == Part::Merger)
 			{
 				at = next[at].at(0);
@@ -1366,7 +1435,8 @@ TEST_CASE("TC#126 계획하지 않고도 층 높이를 안다")
 TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다")
 {
 	const std::map<Product, double> oreOfLine = {{Product::IronPlate, 30.0}, {Product::IronRod, 15.0}, {Product::Screw, 10.0}, {Product::CopperSheet, 20.0}, {Product::Wire, 15.0}, {Product::Cable, 15.0}, {Product::Concrete, 45.0}, {Product::ReinforcedPlate, 40.0}, {Product::Rotor, 18.0},
-		{Product::Quickwire, 36.0}, {Product::QuartzCrystal, 37.5}, {Product::Silica, 22.5}, {Product::ModularFrame, 48.0}, {Product::SteelBeam, 90.0}, {Product::SteelPipe, 60.0}};
+		{Product::Quickwire, 36.0}, {Product::QuartzCrystal, 37.5}, {Product::Silica, 22.5}, {Product::ModularFrame, 48.0}, {Product::SteelBeam, 90.0}, {Product::SteelPipe, 60.0},
+		{Product::Stator, 55.0}, {Product::Motor, 20.0}, {Product::SmartPlating, 4.0}, {Product::VersatileFramework, 32.5}, {Product::AutomatedWiring, 52.5}};
 	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
 		const std::size_t size = plan.Placements.size();
 		std::vector<std::vector<std::size_t>> next(size);
@@ -1448,7 +1518,7 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 			for (const std::size_t at : reach({start}, next))
 			{
 				const Placement& p = plan.Placements[at];
-				const bool isFirst = p.Kind == Part::Smelter || p.Kind == Part::Foundry || (StartsAtConstructor(product) && p.Kind == Part::Constructor);
+				const bool isFirst = p.Kind == Part::Smelter || p.Kind == Part::Foundry || (StartsAtConstructor(product) && p.Kind == Part::Constructor) || (JoinsTwoParts(product) && p.Kind == Part::Assembler);
 				ore += isFirst ? oreOfLine.at(product) / LanesPerLine(product) : 0.0;
 			}
 			CHECK(ore > 0.0 && ore <= 60.0 + 1e-6);
@@ -1586,8 +1656,9 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 		}
 		CHECK(Near(LimitedRate({product, most * MaxStoreys, false, 0, 0, MaxStoreys}, FullCatalog()), most));
 
-		CHECK(!LineRateOf(product, Without({Part::Constructor})).has_value());
-		CHECK(LimitedRate({product, most * MaxStoreys, true, 0, 0, 1}, Without({Part::Constructor})) == most * MaxStoreys);
+		const Part machine = JoinsTwoParts(product) ? Part::Assembler : Part::Constructor;
+		CHECK(!LineRateOf(product, Without({machine})).has_value());
+		CHECK(LimitedRate({product, most * MaxStoreys, true, 0, 0, 1}, Without({machine})) == most * MaxStoreys);
 	}
 }
 

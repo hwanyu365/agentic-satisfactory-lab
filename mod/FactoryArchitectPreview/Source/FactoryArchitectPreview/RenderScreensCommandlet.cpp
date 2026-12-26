@@ -69,6 +69,11 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("모듈식 프레임")), LoadIcon(TEXT("Parts/ModularFrame/Desc_ModularFrame"))},
 		{FText::FromString(TEXT("강철 빔")), LoadIcon(TEXT("Parts/SteelPlate/Desc_SteelPlate"))},
 		{FText::FromString(TEXT("강철 파이프")), LoadIcon(TEXT("Parts/SteelPipe/Desc_SteelPipe"))},
+		{FText::FromString(TEXT("고정자")), LoadIcon(TEXT("Parts/Stator/Desc_Stator"))},
+		{FText::FromString(TEXT("모터")), LoadIcon(TEXT("Parts/Motor/Desc_Motor"))},
+		{FText::FromString(TEXT("지능형 도금판")), LoadIcon(TEXT("Parts/SpaceElevatorParts/Desc_SpaceElevatorPart_1"))},
+		{FText::FromString(TEXT("다용도 골조")), LoadIcon(TEXT("Parts/SpaceElevatorParts/Desc_SpaceElevatorPart_2"))},
+		{FText::FromString(TEXT("자동 배선기")), LoadIcon(TEXT("Parts/SpaceElevatorParts/Desc_SpaceElevatorPart_3"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -251,6 +256,24 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Assembled.DepthTiles = 9;
 	Save(TEXT("menu_assembled"), Menu(Assembled), Full);
 	Save(TEXT("menu_assembled_720"), Menu(Assembled), FIntPoint(1280, 720));
+
+	FMenuState Elevator = Assembled;
+	Elevator.Product = 17;
+	Elevator.Raw = FText::FromString(TEXT("보강된 철판"));
+	Elevator.SecondRaw = FText::FromString(TEXT("회전자"));
+	Elevator.PerLine = 2;
+	Elevator.PerMinute = Elevator.MaxPerMinute = 8;
+	Elevator.Lines = 4;
+	Elevator.OrePerMinute = Elevator.SecondOrePerMinute = 8;
+	Elevator.Belts = {4, 1, 4};
+	Elevator.Smelters = Elevator.Constructors = 0;
+	Elevator.Assemblers = 4;
+	Elevator.Megawatts = 60;
+	Elevator.WidthTiles = 9;
+	Elevator.DepthTiles = 4;
+	Elevator.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 보강된 철판, 회전자가 번갈아 놓입니다.")), FText::FromString(TEXT("우주 엘리베이터에 500개 더 필요합니다. 최대 생산으로 약 1시간 3분 걸립니다."))};
+	Save(TEXT("menu_elevator"), Menu(Elevator), Full);
+	Save(TEXT("menu_elevator_720"), Menu(Elevator), FIntPoint(1280, 720));
 
 	FMenuState Steel = Assembled;
 	Steel.Product = 13;

@@ -445,7 +445,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 	Facts->AddSlot(0, 0)[MakeFact(ProductTitle, [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.MaxPerMinute))); })];
 	Facts->AddSlot(1, 0)[MakeFact(OreTitle, [this] { return Say(State.SecondOrePerMinute > 0.0 ? FString::Printf(TEXT("분당 %s, %s개"), *Tidy(State.OrePerMinute), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
 	Facts->AddSlot(2, 0)[MakeFact(Say(TEXT("최대 전력")), [this] { return Say(FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
-	Facts->AddSlot(0, 1)[MakeFact(TAttribute<FText>::CreateLambda([this] { return Say(State.Foundries > 0 ? TEXT("주조소 · 제작기") : TEXT("제련기 · 제작기")); }), [this] { return Say(FString::Printf(TEXT("%d대 · %d대"), State.Foundries > 0 ? State.Foundries : State.Smelters, State.Constructors)); })];
+	Facts->AddSlot(0, 1)[MakeFact(TAttribute<FText>::CreateLambda([this] { return Say(State.Foundries > 0 ? TEXT("주조소 · 제작기") : TEXT("제련기 · 제작기")); }), [this] { return Say(State.Foundries + State.Smelters + State.Constructors == 0 ? FString(TEXT("쓰지 않음")) : FString::Printf(TEXT("%d대 · %d대"), State.Foundries > 0 ? State.Foundries : State.Smelters, State.Constructors)); })];
 	Facts->AddSlot(1, 1)[MakeFact(Say(TEXT("조립기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Assemblers)); })];
 	Facts->AddSlot(2, 1)[MakeFact(TAttribute<FText>::CreateLambda([this] { return Say(State.HeightMeters > 0.0 ? TEXT("폭 × 깊이 × 높이") : TEXT("폭 × 깊이")); }), [this] {
 		const FString Ground = FString::Printf(TEXT("%.0f × %.0f"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters);
