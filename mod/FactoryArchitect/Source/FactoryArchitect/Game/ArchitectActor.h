@@ -2,7 +2,7 @@
 
 #include "../Core/Decoration.h"
 #include "../Core/NoticeQueue.h"
-#include "../Core/RoadPlan.h"
+#include "../Core/RailPlan.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
 #include "GameFramework/Actor.h"
@@ -17,6 +17,7 @@ namespace ArchitectUi
 {
 class SArchitectHud;
 class SArchitectMenu;
+enum class EMenuPage;
 struct FHudState;
 struct FMenuState;
 struct FTheme;
@@ -89,6 +90,7 @@ private:
 	{
 		bool bPlanned = false;
 		bool bSnapped = false;
+		TOptional<FTransform> RailEnd;
 		FTransform Site = FTransform::Identity;
 		FactoryArchitect::RoadLayout Layout;
 		FactoryArchitect::Plan Chosen;
@@ -104,6 +106,8 @@ private:
 	void DrawRoad();
 	void ClickRoad();
 	void BackFromRoad();
+	bool OnRail() const;
+	FactoryArchitect::RoadRequest BedRequest() const;
 	ArchitectUi::FHudState RoadHudState() const;
 	void FillRoadMenu(ArchitectUi::FMenuState& State) const;
 
@@ -160,10 +164,12 @@ private:
 	FSpot Spot;
 	bool bLocked = false;
 	static FactoryArchitect::RoadRequest Road;
-	static bool bRoadMenu;
+	static FactoryArchitect::RailRequest Rail;
+	static ArchitectUi::EMenuPage Page;
 	TOptional<FVector> RoadStart;
-	// 방금 지은 도로의 끝. 이어 지을 때 이 자리와 방향에서 떠난다.
+	// 방금 지은 길이나 기존 선로의 끝. 이어 지을 때 이 자리와 방향에서 떠난다.
 	TOptional<FTransform> RoadJoin;
+	bool bRoadFromRail = false;
 	FVector RoadAim = FVector::ZeroVector;
 	FRoadCheck RoadCheck;
 	bool bRoadOtherWay = false;

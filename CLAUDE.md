@@ -90,7 +90,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
 - 검증 명령은 핵심 로직만 확인한다. 게임 연동부나 `.uplugin` 을 바꿨으면 PR 전에 로컬에서 모드도 빌드하고 결과를 PR 본문에 적는다 → CI 에는 언리얼 엔진과 게임 자료가 없다.
   - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-mod.ps1` (배포용은 `-Package`) → 언리얼 프로젝트의 모드 연결을 이 워크트리로 바꾼 뒤 빌드한다.
   - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. `-NoGpu` 를 붙이면 CPU 로 그린다 → 다른 작업이 GPU 를 쓰는 동안에도 볼 수 있다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
-  - 게임 안 동작(건설·생산량·전력·조명·외관)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|rates|slow|roads` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
+  - 게임 안 동작(건설·생산량·전력·조명·외관)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|rates|slow|roads|rails` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
     - 사진이 필요 없으면 `-NoGpu` 를 붙인다 → 화면을 그리지 않아 GPU 를 쓰지 않고, 사진 단계를 건너뛴다.
     - 시험 모드(`mod/FactoryArchitectCheck`)는 배포용 모드의 계산·건설 소스를 함께 컴파일한다 → 같은 소스를 시험하지만 설치된 배포 파일 자체와 선택 화면·재료 차감·저장은 시험하지 않는다.
     - 세이브를 백업하고 새 세션(`fa_autotest`)에서만 돈다. 끝나면 시험 모드와 그 세션의 세이브를 지우고, 다른 세이브의 해시가 그대로인지 알린다.

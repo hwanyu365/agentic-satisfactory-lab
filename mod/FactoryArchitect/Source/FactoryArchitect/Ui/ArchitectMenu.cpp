@@ -63,8 +63,9 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 					+ SVerticalBox::Slot().AutoHeight().Padding(18, 20, 20, 16)
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeModeTab(TEXT("공장 짓기"), false)]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로 짓기"), true)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeModeTab(TEXT("공장 짓기"), EMenuPage::Factory)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로 짓기"), EMenuPage::Road)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("철도 짓기"), EMenuPage::Rail)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
@@ -87,8 +88,9 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 								+ SScrollBox::Slot().Padding(28, 20, 24, 12)
 								[
 									SNew(SVerticalBox)
-									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility_Lambda([this] { return State.bRoad ? EVisibility::Visible : EVisibility::Collapsed; })[MakeRoadChoices()]]
-									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility_Lambda([this] { return State.bRoad ? EVisibility::Collapsed : EVisibility::Visible; })[SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Road))[MakeRoadChoices()]]
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Rail))[MakeRailChoices()]]
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Factory))[SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[MakeProducts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeStyles()]
@@ -99,9 +101,10 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 						+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						[
-							SNew(SWidgetSwitcher).WidgetIndex_Lambda([this] { return State.bRoad ? 1 : 0; })
+							SNew(SWidgetSwitcher).WidgetIndex_Lambda([this] { return static_cast<int32>(State.Page); })
 							+ SWidgetSwitcher::Slot()[MakeResult()]
-							+ SWidgetSwitcher::Slot()[MakeRoadResult()]
+							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Road, RoadMaterials)]
+							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Rail, RailMaterials)]
 						]
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
@@ -125,11 +128,16 @@ TSharedRef<SWidget> SArchitectMenu::Label(const FText& Text, int32 Size, const F
 	return SNew(STextBlock).Text(Text).Font(Theme->Font(Size, Weight)).ColorAndOpacity(Tint);
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeModeTab(const TCHAR* Name, bool bRoad) const
+TAttribute<EVisibility> SArchitectMenu::OnPage(EMenuPage Page) const
 {
-	const auto IsOn = [this, bRoad] { return State.bRoad == bRoad; };
+	return TAttribute<EVisibility>::CreateLambda([this, Page] { return State.Page == Page ? EVisibility::Visible : EVisibility::Collapsed; });
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeModeTab(const TCHAR* Name, EMenuPage Page) const
+{
+	const auto IsOn = [this, Page] { return State.Page == Page; };
 	return SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(10, 4, 10, 0))
-		.OnClicked_Lambda([this, bRoad] { Actions.PickRoadMenu(bRoad); return FReply::Handled(); })
+		.OnClicked_Lambda([this, Page] { Actions.PickPage(Page); return FReply::Handled(); })
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(Say(Name)).Font(Theme->Font(22)).ColorAndOpacity_Lambda([IsOn] { return FSlateColor(IsOn() ? Color::Ink : Color::Muted); })]
@@ -475,7 +483,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 int32 SArchitectMenu::ShortCount() const
 {
 	int32 Count = 0;
-	for (const FMaterialRow& Row : State.bRoad ? State.RoadMaterials : State.Materials)
+	for (const FMaterialRow& Row : State.Page != EMenuPage::Factory ? State.RoadMaterials : State.Materials)
 	{
 		Count += MissingOf(Row) > 0 ? 1 : 0;
 	}
@@ -518,6 +526,7 @@ void SArchitectMenu::FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& Fro
 void SArchitectMenu::FillMaterials()
 {
 	FillRows(*RoadMaterials, State.RoadMaterials);
+	FillRows(*RailMaterials, State.RoadMaterials);
 	FillRows(*Materials, CanPlace() ? State.Materials : TArray<FMaterialRow>());
 	Notes->ClearChildren();
 	if (!CanPlace())
@@ -556,9 +565,9 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 					return WhyNot();
 				}
 				const int32 Short = ShortCount();
-				if (State.bRoad)
+				if (State.Page != EMenuPage::Factory)
 				{
-					return Say(Short > 0 ? TEXT("긴 도로를 짓기에는 재료가 모자랄 수 있습니다. 짧게 나눠 지을 수 있습니다.") : TEXT("끝점을 고를 때 실제 재료를 다시 계산합니다."));
+					return Say(Short > 0 ? TEXT("길게 짓기에는 재료가 모자랄 수 있습니다. 짧게 나눠 지을 수 있습니다.") : TEXT("끝점을 고를 때 실제 재료를 다시 계산합니다."));
 				}
 				return Short > 0 ? Say(FString::Printf(TEXT("재료 %d종류가 부족합니다. 자리는 미리 잡아 볼 수 있습니다."), Short)) : Say(State.bFree ? TEXT("재료를 쓰지 않고 지을 수 있습니다.") : TEXT("재료가 모두 있습니다."));
 			})

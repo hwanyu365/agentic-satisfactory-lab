@@ -196,7 +196,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_locked_storeys_720"), Menu(Locked), FIntPoint(1280, 720));
 
 	FMenuState Road = Sample;
-	Road.bRoad = true;
+	Road.Page = EMenuPage::Road;
 	Road.RoadMaterials = {Sample.Materials[0], Sample.Materials[1]};
 	Save(TEXT("menu_road"), Menu(Road), Full);
 	Save(TEXT("menu_road_720"), Menu(Road), FIntPoint(1280, 720));
@@ -205,6 +205,17 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Road.bBarrierLocked = true;
 	Road.RoadBlocked = FText::FromString(TEXT("아스팔트 토대 부품을 해제해야 합니다."));
 	Save(TEXT("menu_road_locked_720"), Menu(Road), FIntPoint(1280, 720));
+
+	FMenuState Rail = Sample;
+	Rail.Page = EMenuPage::Rail;
+	Rail.RoadMaterials = {Sample.Materials[0], Sample.Materials[1]};
+	Save(TEXT("menu_rail"), Menu(Rail), Full);
+	Rail.Rail = {true, true};
+	Save(TEXT("menu_rail_double_720"), Menu(Rail), FIntPoint(1280, 720));
+	Rail.bRailLocked = true;
+	Rail.RoadMaterials.Reset();
+	Rail.RoadBlocked = FText::FromString(TEXT("철도 선로를 해제해야 합니다."));
+	Save(TEXT("menu_rail_locked_720"), Menu(Rail), FIntPoint(1280, 720));
 
 	FMenuState Concrete = Sample;
 	Concrete.Product = 6;
@@ -394,6 +405,12 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	RoadEnd.Advice = FText::GetEmpty();
 	RoadEnd.Reason = FText::FromString(TEXT("시작한 토대에서 바로 오르기에는 땅이 가파릅니다. 시작점을 옮기거나 가파른 경사를 골라 주세요."));
 	Save(TEXT("hud_road_blocked_720"), Hud(RoadEnd, Three, 4.0), FIntPoint(1280, 720));
+	FHudState RailEnd = RoadStart;
+	RailEnd.bRail = true;
+	RailEnd.bHasStart = true;
+	RailEnd.Title = FText::FromString(TEXT("복선 철도 · 길이 184 m"));
+	RailEnd.Snap = FText::FromString(TEXT("기존 선로에 이음"));
+	Save(TEXT("hud_rail_end_720"), Hud(RailEnd, {}, 0), FIntPoint(1280, 720));
 	FlushRenderingCommands();
 	return Failures;
 }

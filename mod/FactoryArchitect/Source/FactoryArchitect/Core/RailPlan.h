@@ -1,0 +1,26 @@
+#pragma once
+
+#include "RoadPlan.h"
+
+namespace FactoryArchitect
+{
+struct RailRequest
+{
+	bool Double = false;
+	bool Asphalt = false;
+};
+
+// 선로를 까는 노반은 도로와 같은 토대와 경사로다.
+RoadRequest BedOf(const RailRequest& request);
+
+// 양 끝, 굽이, 굽이의 앞뒤 칸은 평평하다.
+std::vector<RoadSlice> RailSlices(double forward, double right, std::int32_t widthTiles);
+
+// ground 는 땅의 높이고 이은 선로 끝의 노반이 0 이다. 첫 오르막까지는 노반이 땅에 조금 묻혀도 높이를 맞춘다.
+std::vector<double> GroundFromRail(const std::vector<RoadSlice>& slices, std::vector<double> ground);
+
+// 같은 선로의 토막은 진행 순서로 이어진다. 굽이 바깥쪽 선로가 더 길어 토막 수는 선로마다 다를 수 있다.
+std::vector<RailTrack> RailTracks(const RoadLayout& layout);
+
+std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog);
+}

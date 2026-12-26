@@ -100,6 +100,7 @@ struct Catalog
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	double BeltMetersPerCost = 0.0;
+	double RailMetersPerCost = 0.0;
 	double PowerLineMetersPerCost = 0.0;
 	double LiftMetersPerCost = 0.0;
 };
@@ -169,6 +170,22 @@ struct DecorResult
 	DecorState State = DecorState::Placed;
 };
 
+// 게임의 곡선 점. 들어오고 나가는 접선의 길이는 이웃한 점까지의 거리와 같은 크기다.
+struct RailPoint
+{
+	Vector At;
+	Vector Arrive;
+	Vector Leave;
+};
+
+struct RailTrack
+{
+	// 복선의 왼쪽 선로가 0, 오른쪽 선로가 1 이다.
+	std::int32_t Line = 0;
+	std::vector<RailPoint> Points;
+	double Length = 0.0;
+};
+
 struct Plan
 {
 	// 모든 층의 합.
@@ -189,6 +206,7 @@ struct Plan
 	std::vector<Part> Missing;
 	std::vector<Placement> Placements;
 	std::vector<Connection> Connections;
+	std::vector<RailTrack> Tracks;
 	// 외부 전력선을 이을 자리가 남은 전봇대.
 	std::size_t ExternalPowerPole = 0;
 	// 층마다 하나.
@@ -277,4 +295,6 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 double OccupiedHeightMeters(const Plan& plan);
 
 std::int32_t CostUnits(double meters, double metersPerCost);
+// 게임은 선로만 반올림해 센다.
+std::int32_t RailCostUnits(double meters, double metersPerCost);
 }

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Core/RoadPlan.h"
+#include "../Core/RailPlan.h"
 #include "ArchitectShapes.h"
 #include "Widgets/SCompoundWidget.h"
 
@@ -11,6 +11,13 @@ namespace ArchitectUi
 {
 // 도로 화면이 재료를 어림해 보이는 길이.
 constexpr int32 RoadSampleSlices = 12;
+
+enum class EMenuPage
+{
+	Factory,
+	Road,
+	Rail
+};
 
 struct FProductCard
 {
@@ -70,8 +77,10 @@ struct FMenuState
 	TArray<FMaterialRow> Materials;
 	TArray<FText> Notes;
 
-	bool bRoad = false;
+	EMenuPage Page = EMenuPage::Factory;
 	FactoryArchitect::RoadRequest Road;
+	FactoryArchitect::RailRequest Rail;
+	bool bRailLocked = false;
 	FText RoadBlocked;
 	bool bAsphaltLocked = false;
 	bool bBarrierLocked = false;
@@ -86,7 +95,8 @@ struct FMenuActions
 	TFunction<void(std::size_t)> PickStyle;
 	TFunction<void(std::size_t)> PickShape;
 	TFunction<void(int32)> PickStoreys;
-	TFunction<void(bool)> PickRoadMenu;
+	TFunction<void(EMenuPage)> PickPage;
+	TFunction<void(const FactoryArchitect::RailRequest&)> SetRail;
 	TFunction<void(const FactoryArchitect::RoadRequest&)> SetRoad;
 	TFunction<void()> Place;
 	TFunction<void()> Close;
@@ -116,9 +126,13 @@ private:
 	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;
 	TSharedRef<SWidget> MakeResult();
-	TSharedRef<SWidget> MakeModeTab(const TCHAR* Name, bool bRoad) const;
+	TSharedRef<SWidget> MakeModeTab(const TCHAR* Name, EMenuPage Page) const;
 	TSharedRef<SWidget> MakeRoadChoices() const;
-	TSharedRef<SWidget> MakeRoadResult();
+	TSharedRef<SWidget> MakeRailChoices() const;
+	template <typename T>
+	TSharedRef<SWidget> MakeWayCards(const TArray<T>& Choices, auto Read, auto Write) const;
+	TSharedRef<SWidget> MakeWayResult(EMenuPage Page, TSharedPtr<SVerticalBox>& Rows);
+	TAttribute<EVisibility> OnPage(EMenuPage Page) const;
 	TSharedRef<SWidget> MakeFooter() const;
 	void FillMaterials();
 	void FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& From);
@@ -126,7 +140,7 @@ private:
 	int32 MissingOf(const FMaterialRow& Row) const { return State.bFree ? 0 : FMath::Max(0, Row.Needed - Row.Owned); }
 	int32 ShortCount() const;
 	bool CanPlace() const { return State.Blocked.IsEmpty(); }
-	const FText& WhyNot() const { return State.bRoad ? State.RoadBlocked : State.Blocked; }
+	const FText& WhyNot() const { return State.Page != EMenuPage::Factory ? State.RoadBlocked : State.Blocked; }
 	// 생산량을 한 단계 바꾸면 층마다 한 줄씩 늘고 준다.
 	double RatePerStep() const { return State.PerLine * State.Storeys; }
 
@@ -138,5 +152,6 @@ private:
 	TSharedPtr<SVerticalBox> Materials;
 	TSharedPtr<SVerticalBox> Notes;
 	TSharedPtr<SVerticalBox> RoadMaterials;
+	TSharedPtr<SVerticalBox> RailMaterials;
 };
 }

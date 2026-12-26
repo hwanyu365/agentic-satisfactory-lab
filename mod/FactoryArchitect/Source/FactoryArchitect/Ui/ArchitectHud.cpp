@@ -62,7 +62,7 @@ TSharedRef<SWidget> SArchitectHud::MakeStatus() const
 	const auto Headline = [this] {
 		switch (State.Placing)
 		{
-		case EPlacing::Ready: return !State.bRoad ? Say(TEXT("여기에 지을 수 있습니다")) : State.bHasStart ? Say(TEXT("끝점을 클릭하면 도로를 짓습니다")) : Say(TEXT("도로를 시작할 곳을 클릭하세요"));
+		case EPlacing::Ready: return !State.bRoad ? Say(TEXT("여기에 지을 수 있습니다")) : State.bHasStart ? Say(State.bRail ? TEXT("끝점을 클릭하면 철도를 짓습니다") : TEXT("끝점을 클릭하면 도로를 짓습니다")) : Say(State.bRail ? TEXT("철도를 시작할 곳을 클릭하세요") : TEXT("도로를 시작할 곳을 클릭하세요"));
 		case EPlacing::Short: return Say(TEXT("재료가 부족합니다"));
 		case EPlacing::Blocked: return Say(TEXT("여기에는 지을 수 없습니다"));
 		default: return Say(TEXT("땅을 바라봐 주세요"));

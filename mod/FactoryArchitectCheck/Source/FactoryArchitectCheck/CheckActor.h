@@ -67,6 +67,10 @@ private:
 	void Photograph(const FFactory& Factory);
 	void MeasureRates();
 	void StartRoads();
+	void StartRails();
+	void BuildRail(FRoad& Road);
+	void CheckJoined(const FRoad& Before, const FRoad& After);
+	void MeasureRail(const FRoad& Road);
 	void MeasureRoad(const FRoad& Road);
 	void CheckSpace(const FRoad& Before, const FTransform& Next, double Headroom);
 	void CheckPower(const FFactory& Factory);

@@ -38,13 +38,14 @@ enum class Part
 	SteepRoof,
 	Pillar,
 	Ramp,
-	// 도로에만 쓴다.
+	// 도로와 철도에만 쓴다.
 	RoadRamp,
 	SteepRoadRamp,
 	AsphaltFloor,
 	AsphaltRamp,
 	SteepAsphaltRamp,
 	Barrier,
+	RailTrack,
 	// 여기부터는 장식이다. 놓지 못해도 공장은 짓는다.
 	Pier,
 	Canopy,

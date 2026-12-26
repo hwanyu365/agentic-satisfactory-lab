@@ -27,6 +27,7 @@ struct FHudState
 	FText Snap;
 	bool bLocked = false;
 	bool bRoad = false;
+	bool bRail = false;
 	bool bHasStart = false;
 };
 

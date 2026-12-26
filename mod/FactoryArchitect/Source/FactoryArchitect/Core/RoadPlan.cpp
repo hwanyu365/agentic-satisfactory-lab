@@ -129,7 +129,7 @@ std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const
 	{
 		levels.front() = std::max(levels.front(), 0);
 	}
-	const auto drop = [&](std::size_t slice) { return slices[slice].Corner ? 0 : maxStep; };
+	const auto drop = [&](std::size_t slice) { return slices[slice].Flat ? 0 : maxStep; };
 	for (std::size_t slice = 0; slice < slices.size(); ++slice)
 	{
 		levels[slice + 1] = std::max(levels[slice + 1], levels[slice] - drop(slice));
