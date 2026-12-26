@@ -1,0 +1,27 @@
+{
+	"FileVersion": 3,
+	"Version": 0,
+	"VersionName": "0.1.0",
+	"SemVersion": "0.1.0",
+	"GameVersion": ">=520140",
+	"FriendlyName": "FactoryArchitectPreview",
+	"Description": "Development tool. Renders the FactoryArchitect screens to PNG files without the game.",
+	"Category": "Modding",
+	"CreatedBy": "hwanyu365",
+	"CanContainContent": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "FactoryArchitectPreview",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "FactoryArchitect",
+			"Enabled": true,
+			"SemVersion": "*"
+		}
+	]
+}

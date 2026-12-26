@@ -1,0 +1,164 @@
+#include "ArchitectShapes.h"
+
+#include "Framework/Application/SlateApplication.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+
+#include <algorithm>
+
+namespace ArchitectUi
+{
+namespace
+{
+constexpr float EavesMeters = 12.0f;
+constexpr float TileMetersAcross = 8.0f;
+
+void Stroke(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const TArray<FVector2f>& Points, const FLinearColor& Tint, float Thickness)
+{
+	FSlateDrawElement::MakeLines(Out, Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Tint, true, Thickness);
+}
+
+// 네 점은 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래 순서다.
+void Quad(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, const FVector2f (&Corners)[4], const FLinearColor& Tint)
+{
+	const FSlateResourceHandle Handle = FSlateApplication::Get().GetRenderer()->GetResourceHandle(*FCoreStyle::Get().GetBrush("GenericWhiteBox"));
+	TArray<FSlateVertex> Vertices;
+	for (const FVector2f& Corner : Corners)
+	{
+		Vertices.Add(FSlateVertex::Make<ESlateVertexRounding::Disabled>(Geometry.GetAccumulatedRenderTransform(), Corner, FVector2f(0.5f, 0.5f), Tint.ToFColor(true)));
+	}
+	FSlateDrawElement::MakeCustomVerts(Out, Layer, Handle, Vertices, {0, 1, 2, 0, 2, 3}, nullptr, 0, 0);
+}
+}
+
+void SGlyph::Construct(const FArguments& Args)
+{
+	Glyph = Args._Glyph;
+	Tint = Args._Color;
+	Size = Args._Size;
+}
+
+int32 SGlyph::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool) const
+{
+	const FLinearColor Ink = Tint.Get() * Style.GetColorAndOpacityTint();
+	const float Unit = Geometry.GetLocalSize().GetMin();
+	const auto At = [Unit](float X, float Y) { return FVector2f(X * Unit, Y * Unit); };
+	const auto Line = [&](const TArray<FVector2f>& Points) { Stroke(Out, Layer, Geometry, Points, Ink, FMath::Max(1.5f, Unit * 0.09f)); };
+	const auto Ring = [&](FVector2f Center, float Radius) {
+		TArray<FVector2f> Points;
+		for (int32 Step = 0; Step <= 24; ++Step)
+		{
+			const float Angle = Step * UE_TWO_PI / 24.0f;
+			Points.Add(At(Center.X + Radius * FMath::Cos(Angle), Center.Y + Radius * FMath::Sin(Angle)));
+		}
+		Line(Points);
+	};
+	switch (Glyph.Get())
+	{
+	case EGlyph::Check:
+		Line({At(0.16f, 0.54f), At(0.40f, 0.78f), At(0.84f, 0.24f)});
+		break;
+	case EGlyph::Alert:
+		Line({At(0.50f, 0.12f), At(0.94f, 0.88f), At(0.06f, 0.88f), At(0.50f, 0.12f)});
+		Line({At(0.50f, 0.40f), At(0.50f, 0.62f)});
+		Line({At(0.50f, 0.70f), At(0.50f, 0.75f)});
+		break;
+	case EGlyph::Cross:
+		Line({At(0.20f, 0.20f), At(0.80f, 0.80f)});
+		Line({At(0.80f, 0.20f), At(0.20f, 0.80f)});
+		break;
+	case EGlyph::Lock:
+		Line({At(0.18f, 0.46f), At(0.82f, 0.46f), At(0.82f, 0.90f), At(0.18f, 0.90f), At(0.18f, 0.46f)});
+		Line({At(0.32f, 0.46f), At(0.32f, 0.26f), At(0.42f, 0.12f), At(0.58f, 0.12f), At(0.68f, 0.26f), At(0.68f, 0.46f)});
+		break;
+	case EGlyph::Search:
+		Ring(FVector2f(0.42f, 0.42f), 0.30f);
+		Line({At(0.64f, 0.64f), At(0.90f, 0.90f)});
+		break;
+	}
+	return Layer;
+}
+
+void SBuildingView::Construct(const FArguments& Args)
+{
+	Look = Args._Look;
+	Wanted = Args._DesiredSize;
+	bDetailed = Args._bDetailed;
+}
+
+int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const
+{
+	using namespace FactoryArchitect;
+	const FBuildingLook Now = Look.Get();
+	const StyleColors& Colors = Styles()[Now.Style].Colors;
+	const ShapeDefinition& Shape = Shapes()[Now.Shape];
+	const std::vector<RoofColumn> Columns = Shape.Columns(Now.WidthTiles);
+	const float Fade = Style.GetColorAndOpacityTint().A * (bEnabled ? 1.0f : 0.4f);
+	const auto Tint = [Fade](uint32 Hex, float Shade = 1.0f) {
+		FLinearColor Result = Color::Rgb(Hex) * Shade;
+		Result.A = Fade;
+		return Result;
+	};
+
+	float Tallest = 0.0f;
+	for (const RoofColumn& Column : Columns)
+	{
+		Tallest = FMath::Max(Tallest, static_cast<float>(FMath::Max(Column.Left, Column.Right)));
+	}
+	const float Parapet = Shape.Parapet ? 1.0f : 0.0f;
+	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
+	const float WidthMeters = Now.WidthTiles * TileMetersAcross;
+	const float HeightMeters = Now.bWithBuilding ? EavesMeters + Tallest + Parapet : 8.0f;
+	const float Scale = FMath::Min(Area.X / (WidthMeters + 4.0f), Area.Y / (HeightMeters + 2.0f));
+	const float OriginX = (Area.X - WidthMeters * Scale) / 2.0f;
+	const float Ground = Area.Y - Scale;
+	const auto At = [&](float X, float Z) { return FVector2f(OriginX + X * Scale, Ground - Z * Scale); };
+
+	Stroke(Out, Layer, Geometry, {FVector2f(0, Ground), FVector2f(Area.X, Ground)}, Color::Line.CopyWithNewOpacity(Fade), 1.5f);
+	if (!Now.bWithBuilding)
+	{
+		for (int32 Tile = 0; Tile < Now.WidthTiles; ++Tile)
+		{
+			const float Left = Tile * TileMetersAcross;
+			Quad(Out, Layer + 1, Geometry, {At(Left + 1.2f, 5.0f), At(Left + 6.8f, 5.0f), At(Left + 6.8f, 0.0f), At(Left + 1.2f, 0.0f)}, Tint(0x6D7884));
+			Quad(Out, Layer + 1, Geometry, {At(Left + 2.4f, 7.2f), At(Left + 4.0f, 7.2f), At(Left + 4.0f, 5.0f), At(Left + 2.4f, 5.0f)}, Tint(0x56606B));
+		}
+		return Layer + 1;
+	}
+
+	TArray<FVector2f> Roof;
+	for (int32 Tile = 0; Tile < Now.WidthTiles; ++Tile)
+	{
+		const RoofColumn& Column = Columns[static_cast<std::size_t>(Tile)];
+		const float Left = Tile * TileMetersAcross;
+		const float Right = Left + TileMetersAcross;
+		const float LeftTop = EavesMeters + Column.Left + Parapet;
+		const float RightTop = EavesMeters + Column.Right + Parapet;
+		Quad(Out, Layer + 1, Geometry, {At(Left, LeftTop), At(Right, RightTop), At(Right, 0.0f), At(Left, 0.0f)}, Tint(Colors.Wall));
+		Quad(Out, Layer + 2, Geometry, {At(Left + 0.7f, 11.3f), At(Right - 0.7f, 11.3f), At(Right - 0.7f, 8.7f), At(Left + 0.7f, 8.7f)}, Tint(Colors.Window));
+		if (bDetailed)
+		{
+			Stroke(Out, Layer + 3, Geometry, {At(Left + 4.0f, 11.3f), At(Left + 4.0f, 8.7f)}, Tint(Colors.Wall, 0.7f), 1.5f);
+			for (const float Seam : {4.0f, 8.0f})
+			{
+				Stroke(Out, Layer + 2, Geometry, {At(Left, Seam), At(Right, Seam)}, Tint(Colors.Wall, 0.72f), 1.0f);
+			}
+			if (Tile > 0)
+			{
+				Stroke(Out, Layer + 2, Geometry, {At(Left, 0.0f), At(Left, FMath::Min(LeftTop, EavesMeters))}, Tint(Colors.Wall, 0.72f), 1.0f);
+			}
+		}
+		if (Tile == Now.WidthTiles - 1)
+		{
+			Quad(Out, Layer + 3, Geometry, {At(Left + 1.0f, 4.0f), At(Right - 1.0f, 4.0f), At(Right - 1.0f, 0.0f), At(Left + 1.0f, 0.0f)}, Tint(0x15181D));
+		}
+		if (Roof.IsEmpty() || !Roof.Last().Equals(At(Left, LeftTop)))
+		{
+			Roof.Add(At(Left, LeftTop));
+		}
+		Roof.Add(At(Right, RightTop));
+	}
+	Stroke(Out, Layer + 4, Geometry, Roof, Tint(Colors.Roof), bDetailed ? 5.0f : 2.5f);
+	return Layer + 4;
+}
+}

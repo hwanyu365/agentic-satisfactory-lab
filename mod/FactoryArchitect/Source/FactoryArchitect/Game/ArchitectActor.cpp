@@ -1,11 +1,14 @@
 #include "ArchitectActor.h"
 
+#include "../Ui/ArchitectHud.h"
+#include "../Ui/ArchitectMenu.h"
 #include "AbstractInstanceManager.h"
 #include "Buildables/FGBuildable.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LineBatchComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/OverlapResult.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "FGCharacterPlayer.h"
 #include "FGInventoryComponent.h"
@@ -13,20 +16,13 @@
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
-#include "Styling/CoreStyle.h"
 #include "TimerManager.h"
-#include "Widgets/Input/SButton.h"
-#include "Widgets/Input/SCheckBox.h"
-#include "Widgets/Input/SSpinBox.h"
-#include "Widgets/Layout/SBorder.h"
-#include "Widgets/Layout/SBox.h"
-#include "Widgets/SBoxPanel.h"
-#include "Widgets/Text/STextBlock.h"
 
 #include <algorithm>
 
 using namespace FactoryArchitect;
 using namespace ArchitectGame;
+using namespace ArchitectUi;
 
 namespace
 {
@@ -65,6 +61,8 @@ public:
 private:
 	TWeakObjectPtr<AArchitectActor> Owner;
 };
+
+constexpr Product ProductChoices[] = {Product::IronPlate, Product::IronRod, Product::Screw};
 
 const TCHAR* NameOf(Product Item)
 {
@@ -121,6 +119,7 @@ void AArchitectActor::BeginPlay()
 	{
 		return;
 	}
+	Theme = MakeShared<FTheme>();
 	Input = MakeShared<FArchitectInput>(this);
 	FSlateApplication::Get().RegisterInputPreProcessor(Input);
 }
@@ -136,11 +135,12 @@ void AArchitectActor::EndPlay(const EEndPlayReason::Type Reason)
 		FSlateApplication::Get().UnregisterInputPreProcessor(Input);
 	}
 	Input.Reset();
-	if (Overlay.IsValid() && GetWorld()->GetGameViewport() != nullptr)
+	if (Hud.IsValid() && GetWorld()->GetGameViewport() != nullptr)
 	{
-		GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Overlay.ToSharedRef());
+		GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Hud.ToSharedRef());
 	}
-	Overlay.Reset();
+	Hud.Reset();
+	Theme.Reset();
 	Super::EndPlay(Reason);
 }
 
@@ -160,10 +160,10 @@ void AArchitectActor::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	if (!Overlay.IsValid() && GetWorld()->GetGameViewport() != nullptr)
+	if (!Hud.IsValid() && GetWorld()->GetGameViewport() != nullptr)
 	{
-		Overlay = MakeOverlay();
-		GetWorld()->GetGameViewport()->AddViewportWidgetContent(Overlay.ToSharedRef(), 50);
+		Hud = SNew(SArchitectHud, Theme.ToSharedRef());
+		GetWorld()->GetGameViewport()->AddViewportWidgetContent(Hud.ToSharedRef(), 50);
 	}
 	if (Mode == EMode::Idle && Controller->WasInputKeyJustPressed(OpenKey) && !Controller->bShowMouseCursor)
 	{
@@ -173,13 +173,20 @@ void AArchitectActor::Tick(float DeltaSeconds)
 	{
 		UpdatePreview();
 	}
+	if (Hud.IsValid())
+	{
+		const double Now = GetWorld()->GetRealTimeSeconds();
+		Notices.Advance(Now);
+		Hud->Show(HudState());
+		Hud->ShowNotices(Notices.Visible(), Now);
+	}
 }
 
 bool AArchitectActor::Prepare()
 {
 	if (GetNetMode() != NM_Standalone)
 	{
-		Notice(TEXT("싱글플레이에서만 쓸 수 있습니다."));
+		Notify(NoticeKind::Warning, TEXT("싱글플레이에서만 쓸 수 있습니다"));
 		return false;
 	}
 	if (GetCharacter() == nullptr)
@@ -190,16 +197,16 @@ bool AArchitectActor::Prepare()
 	{
 		if (!LayoutMatches())
 		{
-			Notice(TEXT("게임 버전이 이 모드와 맞지 않아 쓸 수 없습니다."));
+			Notify(NoticeKind::Error, TEXT("공장 짓기를 쓸 수 없습니다"), TEXT("게임 버전이 이 모드와 맞지 않습니다. 모드를 새 버전으로 바꿔 주세요."));
 			return false;
 		}
 		if (!Game.Load(*GetWorld()))
 		{
-			Notice(TEXT("게임 부품을 불러오지 못해 쓸 수 없습니다."));
+			Notify(NoticeKind::Error, TEXT("공장 짓기를 쓸 수 없습니다"), TEXT("게임 부품을 불러오지 못했습니다. 모드를 새 버전으로 바꿔 주세요."));
 			return false;
 		}
 		KeepAlive.Reset();
-		const auto Keep = [&](UClass* Class) { KeepAlive.AddUnique(Class); };
+		const auto Keep = [&](UObject* Object) { KeepAlive.AddUnique(Object); };
 		for (const FPart& Part : Game.Parts)
 		{
 			if (Part.IsValid())
@@ -215,6 +222,12 @@ bool AArchitectActor::Prepare()
 		for (const TSubclassOf<UFGItemDescriptor>& Item : Game.Items)
 		{
 			Keep(Item);
+			Keep(UFGItemDescriptor::GetSmallIcon(Item));
+		}
+		for (const TSubclassOf<UFGItemDescriptor>& Item : Game.Made)
+		{
+			Keep(Item);
+			Keep(UFGItemDescriptor::GetSmallIcon(Item));
 		}
 		bReady = true;
 	}
@@ -667,7 +680,7 @@ bool AArchitectActor::RefreshPreview()
 	if (!CanPlace())
 	{
 		StopPreview();
-		Notice(DescribePlan());
+		Notify(NoticeKind::Warning, TEXT("미리보기를 닫았습니다"), WhyBlocked());
 		return false;
 	}
 	MoveTo(Spot);
@@ -741,13 +754,13 @@ void AArchitectActor::BuildHere()
 		return;
 	}
 	Game.Consume(*Character, Cost);
-	Notice(FString::Printf(TEXT("공장을 지었습니다.\n철광석 벨트(분당 %.0f개)와 전력(%.0f MW)을 연결해 주세요."), Chosen.OrePerMinute, Chosen.MaxMegawatts), 12.0f);
+	Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("철광석 벨트(분당 %.0f개)와 전력(%.0f MW)을 연결해 주세요."), Chosen.OrePerMinute, Chosen.MaxMegawatts));
 }
 
 void AArchitectActor::UndoBuild(const FBuildOutcome& Outcome)
 {
 	Remove(*GetWorld(), Outcome.Built);
-	Notice(TEXT("공장을 짓지 못해 모두 되돌렸습니다. 재료는 쓰지 않았습니다."));
+	Notify(NoticeKind::Error, TEXT("공장을 짓지 못했습니다"), TEXT("놓던 건물을 모두 되돌리고 있습니다. 재료는 쓰지 않았습니다."));
 
 	// 해체는 몇 초에 걸쳐 끝난다.
 	FTimerHandle Timer;
@@ -755,32 +768,37 @@ void AArchitectActor::UndoBuild(const FBuildOutcome& Outcome)
 		const int32 Remaining = CountRemaining(*GetWorld(), Built);
 		if (Remaining > 0)
 		{
-			Notice(FString::Printf(TEXT("되돌리지 못한 건물이 %d개 남았습니다. 직접 해체해 주세요."), Remaining));
+			Notify(NoticeKind::Error, FString::Printf(TEXT("되돌리지 못한 건물이 %d개 있습니다"), Remaining), TEXT("해체 도구로 직접 치워 주세요."));
 		}
 	}), SettleSeconds, false);
 }
 
-void AArchitectActor::Notice(const FString& Text, float Seconds)
+void AArchitectActor::Notify(NoticeKind Kind, const FString& Title, const FString& Body)
 {
-	Step(FString::Printf(TEXT("notice %s"), *Text));
-	NoticeText = Text;
-	NoticeUntil = GetWorld()->GetRealTimeSeconds() + Seconds;
+	Step(FString::Printf(TEXT("notice %s %s"), *Title, *Body));
+	Notices.Push(Kind, *Title, *Body, GetWorld()->GetRealTimeSeconds());
 }
 
 void AArchitectActor::SetProduct(Product Item)
 {
 	Request.Item = Item;
 	Replan();
-	SetRate(LineRate * 2.0);
+	Request.PerMinute = LineRate * 2.0;
+	RefreshMenu();
 }
 
-void AArchitectActor::SetRate(double Rate)
+void AArchitectActor::RefreshMenu()
 {
-	Request.PerMinute = FMath::Clamp(Rate, 1.0, LineRate * MaxLines);
 	Replan();
+	if (Menu.IsValid())
+	{
+		Menu->Show(MenuState());
+	}
 }
 
-FString AArchitectActor::DescribePlan() const
+UTexture2D* AArchitectActor::IconOf(ItemId Item) const { return UFGItemDescriptor::GetSmallIcon(Game.Items[static_cast<int32>(Item)]); }
+
+FString AArchitectActor::WhyBlocked() const
 {
 	if (const TooLarge* Limit = std::get_if<TooLarge>(&Result))
 	{
@@ -790,35 +808,61 @@ FString AArchitectActor::DescribePlan() const
 	{
 		return FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.NameOf(*Missing).ToString());
 	}
+	return std::holds_alternative<InvalidRate>(Result) ? FString(TEXT("올바른 생산량을 넣어 주세요.")) : FString();
+}
+
+FMenuState AArchitectActor::MenuState() const
+{
+	FMenuState State;
+	for (const Product Item : ProductChoices)
+	{
+		FactoryArchitect::Request One = Request;
+		One.Item = Item;
+		One.PerMinute = SmallestRate;
+		const TSubclassOf<UFGItemDescriptor> Descriptor = Game.ProductOf(Item);
+		State.Products.Add({FText::FromString(NameOf(Item)), UFGItemDescriptor::GetSmallIcon(Descriptor), std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))});
+	}
+	State.Product = static_cast<int32>(Request.Item);
+	State.PerMinute = Request.PerMinute;
+	State.PerLine = LineRate;
+	State.bWithBuilding = Request.WithBuilding;
+	State.Style = Request.Style;
+	State.Shape = Request.Shape;
+	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
+	{
+		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
+		State.StyleLocked.Add(std::any_of(Parts.begin(), Parts.end(), [&](const StylePart& One) { return !Game.Catalog.Unlocked[SlotOf(Style, One.Kind)]; }));
+	}
+	State.Blocked = FText::FromString(WhyBlocked());
 	const Plan* Chosen = std::get_if<Plan>(&Result);
 	if (Chosen == nullptr)
 	{
-		return TEXT("올바른 생산량을 넣어 주세요.");
+		return State;
 	}
-	int32 Smelters = 0;
-	int32 Constructors = 0;
+
 	for (const Placement& Item : Chosen->Placements)
 	{
-		Smelters += Item.Kind == Part::Smelter ? 1 : 0;
-		Constructors += Item.Kind == Part::Constructor ? 1 : 0;
+		State.Smelters += Item.Kind == Part::Smelter ? 1 : 0;
+		State.Constructors += Item.Kind == Part::Constructor ? 1 : 0;
 	}
-	FString Text = FString::Printf(TEXT("제련기 %d대, 제작기 %d대\n최대 생산: 분당 %.1f개\n필요한 철광석: 분당 %.1f개\n최대 전력: %.0f MW\n크기: %.0fm × %.0fm\n\n필요 / 보유"), Smelters, Constructors, Chosen->MaxPerMinute, Chosen->OrePerMinute,
-		Chosen->MaxMegawatts, Chosen->WidthTiles * TileMeters, Chosen->DepthTiles * TileMeters);
+	State.Lines = Chosen->Lines;
+	State.MaxPerMinute = Chosen->MaxPerMinute;
+	State.OrePerMinute = Chosen->OrePerMinute;
+	State.Megawatts = Chosen->MaxMegawatts;
+	State.WidthTiles = Chosen->WidthTiles;
+	State.DepthTiles = Chosen->DepthTiles;
+	State.HeightMeters = Chosen->HeightMeters;
 	const AFGCharacterPlayer* Character = GetCharacter();
 	const std::vector<ItemAmount> Have = Character != nullptr ? Game.Owned(*Character) : std::vector<ItemAmount>();
-	const bool bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();
+	State.bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();
 	for (const ItemAmount& Cost : TotalCost(*Chosen, Game.Catalog, 0))
 	{
-		const int32 Amount = AmountIn(Have, Cost.Item);
-		Text += FString::Printf(TEXT("\n%s  %d / %d%s"), *UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Cost.Item)]).ToString(), Cost.Amount, Amount, !bFree && Amount < Cost.Amount ? TEXT("  부족") : TEXT(""));
+		State.Materials.Add({UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Cost.Item)]), IconOf(Cost.Item), Cost.Amount, AmountIn(Have, Cost.Item)});
 	}
-	if (bFree)
-	{
-		Text += TEXT("\n\n건설 비용 없음이 켜져 있어 재료를 쓰지 않습니다.");
-	}
+	const auto Note = [&](const FString& Text) { State.Notes.Add(FText::FromString(Text)); };
 	if (Chosen->WindowsReplaced)
 	{
-		Text += TEXT("\n\n창문 재료가 부족해 기본 벽으로 짓습니다.");
+		Note(TEXT("창문 재료가 부족해 기본 벽으로 짓습니다."));
 	}
 	const auto NamesOf = [&](const std::vector<Part>& Kinds) {
 		TArray<FString> Names;
@@ -830,13 +874,13 @@ FString AArchitectActor::DescribePlan() const
 	};
 	if (!Chosen->Substituted.empty())
 	{
-		Text += FString::Printf(TEXT("\n\n해제하지 않아 %s 부품으로 대신하는 것: %s"), Styles().front().Name, *NamesOf(Chosen->Substituted));
+		Note(FString::Printf(TEXT("해제하지 않아 %s 부품으로 대신합니다: %s"), Styles().front().Name, *NamesOf(Chosen->Substituted)));
 	}
 	if (!Chosen->Missing.empty())
 	{
-		Text += FString::Printf(TEXT("\n\n%s: %s"), HasFloor(*Chosen) ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *NamesOf(Chosen->Missing));
+		Note(FString::Printf(TEXT("%s: %s"), HasFloor(*Chosen) ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *NamesOf(Chosen->Missing)));
 	}
-	return Text;
+	return State;
 }
 
 FString AArchitectActor::DescribeShortage() const
@@ -844,209 +888,67 @@ FString AArchitectActor::DescribeShortage() const
 	FString Text;
 	for (const ItemAmount& Item : Shortage(TotalCost(ChosenPlan(), Game.Catalog, Current.Pillars.Num()), Owned()))
 	{
-		Text += FString::Printf(TEXT("%s%s %d개"), Text.IsEmpty() ? TEXT("재료 부족: ") : TEXT(", "), *UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Item.Item)]).ToString(), Item.Amount);
+		Text += FString::Printf(TEXT("%s%s %s개"), Text.IsEmpty() ? TEXT("") : TEXT(", "), *UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Item.Item)]).ToString(), *Grouped(Item.Amount));
 	}
 	return Text;
 }
 
-FString AArchitectActor::OverlayText() const
+FHudState AArchitectActor::HudState() const
 {
-	FString Text;
-	if (Mode == EMode::Preview)
+	FHudState State;
+	State.bPlacing = Mode == EMode::Preview;
+	if (!State.bPlacing)
 	{
-		Text = TEXT("왼쪽 클릭: 짓기   휠 또는 R: 회전   오른쪽 클릭: 선택 화면   Esc: 취소\n방향키: 1m 이동   Shift+방향키: 8m 이동   Ctrl: 전체 격자   H: 자리 고정");
-		if (bLocked)
-		{
-			Text += TEXT("\n자리를 고정했습니다. H 를 누르면 풀립니다.");
-		}
-		else if (bAiming && Spot.Snap != ESnap::None)
-		{
-			Text += Spot.Snap == ESnap::Floor ? TEXT("\n기존 토대에 맞췄습니다.") : TEXT("\n전체 격자에 맞췄습니다.");
-		}
-		if (!bAiming)
-		{
-			Text += TEXT("\n땅을 바라봐 주세요.");
-		}
-		else if (!Current.Problem.IsEmpty())
-		{
-			Text += TEXT("\n") + Current.Problem;
-		}
-		else if (!ShortageText.IsEmpty())
-		{
-			Text += TEXT("\n") + ShortageText;
-		}
-		if (bAiming && Current.Problem.IsEmpty() && !Current.Advice.IsEmpty())
-		{
-			Text += TEXT("\n") + Current.Advice;
-		}
+		return State;
 	}
-	if (GetWorld()->GetRealTimeSeconds() < NoticeUntil)
+	State.Title = FText::FromString(FString::Printf(TEXT("%s 분당 %.0f개"), NameOf(Request.Item), Request.PerMinute));
+	State.bLocked = bLocked;
+	if (!bAiming)
 	{
-		Text += (Text.IsEmpty() ? TEXT("") : TEXT("\n")) + NoticeText;
+		return State;
 	}
-	return Text;
+	State.Snap = FText::FromString(bLocked ? TEXT("자리 고정됨") : Spot.Snap == ESnap::Floor ? TEXT("기존 토대에 맞춤") : Spot.Snap == ESnap::Grid ? TEXT("전체 격자에 맞춤") : TEXT(""));
+	State.Placing = !Current.Problem.IsEmpty() ? EPlacing::Blocked : !ShortageText.IsEmpty() ? EPlacing::Short : EPlacing::Ready;
+	State.Reason = FText::FromString(State.Placing == EPlacing::Blocked ? Current.Problem : ShortageText);
+	State.Advice = FText::FromString(State.Placing == EPlacing::Blocked ? FString() : Current.Advice);
+	return State;
 }
 
-TSharedRef<SWidget> AArchitectActor::MakeOverlay()
+TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 {
 	const TWeakObjectPtr<AArchitectActor> Self(this);
-	const auto Text = [Self] { return FText::FromString(Self.IsValid() ? Self->OverlayText() : FString()); };
-	const auto Shown = [Self] { return Self.IsValid() && !Self->OverlayText().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; };
-	return SNew(SBox)
-		.HAlign(HAlign_Center)
-		.VAlign(VAlign_Top)
-		.Padding(FMargin(0, 120, 0, 0))
-		.Visibility_Lambda(Shown)
-		[
-			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
-			.BorderBackgroundColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.7f))
-			.Padding(16)
-			[
-				SNew(STextBlock).Text_Lambda(Text).Font(FCoreStyle::GetDefaultFontStyle("Regular", 16)).Justification(ETextJustify::Center)
-			]
-		];
-}
-
-TSharedRef<SWidget> AArchitectActor::MakeMenu()
-{
-	const TWeakObjectPtr<AArchitectActor> Self(this);
-	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Regular", 14);
-	const auto Button = [Font](const FString& Label, TFunction<void()> Action, TAttribute<bool> IsEnabled = true) {
-		return SNew(SButton)
-			.IsEnabled(IsEnabled)
-			.ContentPadding(FMargin(14, 8))
-			.OnClicked_Lambda([Action] {
-				Action();
-				return FReply::Handled();
-			})
-			[
-				SNew(STextBlock).Text(FText::FromString(Label)).Font(Font)
-			];
-	};
-	const auto Call = [Self](void (AArchitectActor::*Method)()) {
-		return [Self, Method] {
+	// 값을 바꾼 뒤 화면을 다시 채운다.
+	const auto Change = [Self](auto Apply) {
+		return [Self, Apply](auto Value) {
 			if (Self.IsValid())
 			{
-				(Self.Get()->*Method)();
+				Apply(*Self, Value);
+				Self->RefreshMenu();
 			}
 		};
 	};
-	const auto Choose = [&](Product Item) {
-		return Button(NameOf(Item), [Self, Item] {
-			if (Self.IsValid())
-			{
-				Self->SetProduct(Item);
-			}
-		});
-	};
-	const auto ChangeRate = [&](const FString& Label, int32 Direction) {
-		return Button(Label, [Self, Direction] {
-			if (Self.IsValid())
-			{
-				// 줄 하나의 생산량에 맞춘 값으로 오르내린다.
-				const double Current = Self->Request.PerMinute / Self->LineRate;
-				Self->SetRate((Direction > 0 ? FMath::FloorToDouble(Current + 1e-6) + 1.0 : FMath::Max(1.0, FMath::CeilToDouble(Current - 1e-6) - 1.0)) * Self->LineRate);
-			}
-		});
-	};
-
-	const auto MakeDesignRow = [&](bool bStyle) {
-		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
-		for (std::size_t Index = 0; Index < (bStyle ? Styles().size() : Shapes().size()); ++Index)
+	FMenuActions Actions;
+	Actions.PickProduct = [Self](int32 Index) {
+		if (Self.IsValid())
 		{
-			Row->AddSlot().AutoWidth().Padding(0, 0, 8, 0)[Button(
-				bStyle ? Styles()[Index].Name : Shapes()[Index].Name,
-				[Self, bStyle, Index] {
-					if (Self.IsValid())
-					{
-						(bStyle ? Self->Request.Style : Self->Request.Shape) = Index;
-						Self->Replan();
-					}
-				},
-				TAttribute<bool>::CreateLambda([Self, bStyle, Index] { return Self.IsValid() && Self->Request.WithBuilding && (bStyle ? Self->Request.Style : Self->Request.Shape) != Index; }))];
+			Self->SetProduct(ProductChoices[Index]);
 		}
-		return Row;
 	};
-
-	return SNew(SBox)
-		.HAlign(HAlign_Center)
-		.VAlign(VAlign_Center)
-		[
-			SNew(SBorder)
-			.BorderImage(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
-			.BorderBackgroundColor(FLinearColor(0.02f, 0.02f, 0.03f, 0.94f))
-			.Padding(28)
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
-				[
-					SNew(STextBlock).Text(FText::FromString(TEXT("공장 짓기"))).Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
-				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Choose(Product::IronPlate)]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Choose(Product::IronRod)]
-					+ SHorizontalBox::Slot().AutoWidth()[Choose(Product::Screw)]
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
-				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
-					[
-						SNew(STextBlock).Font(Font).Text_Lambda([Self] { return FText::FromString(FString::Printf(TEXT("%s 분당"), NameOf(Self.IsValid() ? Self->Request.Item : Product::IronPlate))); })
-					]
-					+ SHorizontalBox::Slot().AutoWidth()[ChangeRate(TEXT("-"), -1)]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0)
-					[
-						SNew(SBox).WidthOverride(120)
-						[
-							SNew(SSpinBox<float>)
-							.Font(Font)
-							.MinValue(1.0f)
-							.MaxValue(TOptional<float>())
-							.MinSliderValue(1.0f)
-							.MaxSliderValue_Lambda([Self] { return TOptional<float>(Self.IsValid() ? static_cast<float>(Self->LineRate * MaxLines) : 1.0f); })
-							.Value_Lambda([Self] { return Self.IsValid() ? static_cast<float>(Self->Request.PerMinute) : 0.0f; })
-							.OnValueChanged_Lambda([Self](float Value) {
-								if (Self.IsValid())
-								{
-									Self->Request.PerMinute = Value;
-									Self->Replan();
-								}
-							})
-						]
-					]
-					+ SHorizontalBox::Slot().AutoWidth()[ChangeRate(TEXT("+"), 1)]
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
-				[
-					SNew(SCheckBox)
-					.IsChecked_Lambda([Self] { return Self.IsValid() && Self->Request.WithBuilding ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-					.OnCheckStateChanged_Lambda([Self](ECheckBoxState State) {
-						if (Self.IsValid())
-						{
-							Self->Request.WithBuilding = State == ECheckBoxState::Checked;
-							Self->Replan();
-						}
-					})
-					[
-						SNew(STextBlock).Text(FText::FromString(TEXT("건물도 짓기"))).Font(Font)
-					]
-				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[MakeDesignRow(true)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[MakeDesignRow(false)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)
-				[
-					SNew(STextBlock).Font(Font).WrapTextAt(520.0f).Text_Lambda([Self] { return FText::FromString(Self.IsValid() ? Self->DescribePlan() : FString()); })
-				]
-				+ SVerticalBox::Slot().AutoHeight()
-				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Button(TEXT("자리 잡기"), Call(&AArchitectActor::StartPreview), TAttribute<bool>::CreateLambda([Self] { return Self.IsValid() && Self->CanPlace(); }))]
-					+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("닫기"), Call(&AArchitectActor::CloseMenu))]
-				]
-			]
-		];
+	Actions.SetRate = Change([](AArchitectActor& Actor, double Rate) { Actor.Request.PerMinute = Rate; });
+	Actions.SetBuilding = Change([](AArchitectActor& Actor, bool bBuilding) { Actor.Request.WithBuilding = bBuilding; });
+	Actions.PickStyle = Change([](AArchitectActor& Actor, std::size_t Style) { Actor.Request.Style = Style; });
+	Actions.PickShape = Change([](AArchitectActor& Actor, std::size_t Shape) { Actor.Request.Shape = Shape; });
+	Actions.Place = [Self] {
+		if (Self.IsValid())
+		{
+			Self->StartPreview();
+		}
+	};
+	Actions.Close = [Self] {
+		if (Self.IsValid())
+		{
+			Self->CloseMenu();
+		}
+	};
+	return SNew(SArchitectMenu, Theme.ToSharedRef(), MenuState(), Actions);
 }
