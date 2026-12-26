@@ -57,7 +57,7 @@ target_include_directories(decoration_tests PRIVATE test/support)
 target_link_libraries(decoration_tests PRIVATE factory_architect_core)
 
 add_test(NAME "decoration all" COMMAND decoration_tests)
-foreach(number 88 89 90 91 92 93 94 116 121 134)
+foreach(number 88 89 90 91 92 93 94 116 121 134 144)
   add_test(NAME "TC#${number}" COMMAND decoration_tests "TC#${number}")
 endforeach()
 
