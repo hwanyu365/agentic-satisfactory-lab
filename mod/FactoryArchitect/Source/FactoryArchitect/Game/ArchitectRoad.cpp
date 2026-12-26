@@ -112,11 +112,9 @@ void AArchitectActor::PlanRoad()
 	Layout.Slices = RoadStart ? RoadSlices(FMath::Max(0.0, Toward.X), Toward.Y, Width) : RoadSlices(TileMeters, 0.0, Width);
 	Layout.Levels.assign(Layout.Slices.size() + 1, 0);
 	RoadCheck.Site = FTransform(FRotator(0.0, Pose.Yaw, 0.0), FVector(Pose.X * 100.0, Pose.Y * 100.0, Fixed.Get(From.Z)));
-	if (Layout.Slices.size() > static_cast<std::size_t>(MaxRoadSlices))
+	if (TrimRoad(Layout))
 	{
 		RoadCheck.Problem = FString::Printf(TEXT("한 번에 %.0f m 까지 지을 수 있습니다. 가까운 곳까지 짓고 이어 주세요."), MaxRoadSlices * TileMeters);
-		Layout.Slices.resize(MaxRoadSlices);
-		Layout.Levels.resize(MaxRoadSlices + 1);
 		return;
 	}
 

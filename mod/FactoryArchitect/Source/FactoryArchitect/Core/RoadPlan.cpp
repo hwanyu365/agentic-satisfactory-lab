@@ -105,6 +105,17 @@ std::vector<RoadSlice> RoadSlices(double forward, double right, std::int32_t wid
 	return slices;
 }
 
+bool TrimRoad(RoadLayout& layout)
+{
+	if (layout.Slices.size() <= static_cast<std::size_t>(MaxRoadSlices))
+	{
+		return false;
+	}
+	layout.Slices.resize(MaxRoadSlices);
+	layout.Levels.resize(MaxRoadSlices + 1);
+	return true;
+}
+
 std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const std::vector<double>& ground, std::int32_t maxStep, bool fromFloor)
 {
 	std::vector<std::int32_t> levels(slices.size() + 1, std::numeric_limits<std::int32_t>::min() / 2);

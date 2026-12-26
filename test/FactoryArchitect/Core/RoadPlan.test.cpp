@@ -160,6 +160,34 @@ TEST_CASE("TC#158 먼 축으로 먼저 가고 바꾸면 다른 축으로 먼저 
 	CHECK(RoadTurns(100.0, 5.0, 2, true) == 0);
 }
 
+TEST_CASE("TC#158 한 번에 480 m 까지 짓고 더 길면 거기까지 자른다")
+{
+	for (const double right : {0.0, 100.0})
+	{
+		const auto layoutTo = [&](double forward) {
+			RoadLayout layout;
+			layout.Slices = RoadSlices(forward, right, layout.WidthTiles);
+			layout.Levels.assign(layout.Slices.size() + 1, 0);
+			return layout;
+		};
+		double forward = 480.0;
+		while (layoutTo(forward).Slices.size() * 8.0 > 480.0)
+		{
+			forward -= 8.0;
+		}
+		RoadLayout longest = layoutTo(forward);
+		CHECK(longest.Slices.size() == 60);
+		CHECK(!TrimRoad(longest));
+		CHECK(longest.Slices.size() == 60);
+
+		RoadLayout over = layoutTo(forward + 8.0);
+		CHECK(over.Slices.size() == 61);
+		CHECK(TrimRoad(over));
+		CHECK(over.Slices.size() == 60);
+		CHECK(over.Levels.size() == 61);
+	}
+}
+
 TEST_CASE("TC#159 도로는 땅을 뚫지 않고 기울기를 지키는 가장 낮은 높이로 간다")
 {
 	ForEveryRoad([](const RoadLayout& layout, int maxStep, const std::vector<double>& ground) {

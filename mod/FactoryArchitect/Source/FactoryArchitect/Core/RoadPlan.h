@@ -48,6 +48,9 @@ std::int32_t RoadTurns(double forward, double right, std::int32_t widthTiles, bo
 // 끝점은 시작하는 변의 가운데에서 잰다.
 std::vector<RoadSlice> RoadSlices(double forward, double right, std::int32_t widthTiles);
 
+// 한 번에 지을 수 있는 길이보다 길면 그 길이까지 자르고 true 를 낸다.
+bool TrimRoad(RoadLayout& layout);
+
 // ground 는 조각마다 도로 윗면이 넘어야 하는 높이다. 기울기를 지키는 가장 낮은 도로를 낸다.
 // fromFloor 면 첫 경계가 0 보다 낮지 않다.
 std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const std::vector<double>& ground, std::int32_t maxStep, bool fromFloor = false);
