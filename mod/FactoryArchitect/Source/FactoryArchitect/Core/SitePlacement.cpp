@@ -10,6 +10,7 @@ namespace
 constexpr double HalfFloor = TileMeters / 2.0;
 constexpr double Touching = 0.05;
 constexpr double Pi = 3.14159265358979323846;
+constexpr double WalkableStep = 1.0;
 
 struct Point
 {
@@ -129,6 +130,19 @@ SitePose TurnInPlace(const SitePose& pose, std::int32_t quarters, const SiteSize
 	const Point after = Rotate({0.0, pivot}, yaw);
 	return {pose.X + before.X - after.X, pose.Y + before.Y - after.Y, yaw};
 }
+
+double MaxDropMeters(bool hasFloor, bool hasPillar)
+{
+	if (!hasFloor)
+	{
+		return 1.0;
+	}
+	return hasPillar ? 20.0 : 4.0;
+}
+
+std::int32_t PillarLevels(double gap) { return gap > 0.0 ? static_cast<std::int32_t>(std::ceil(gap / PillarMeters)) : 0; }
+
+bool NeedsSteps(double floor, std::optional<double> ground) { return !ground || floor - *ground > WalkableStep; }
 
 Plan WithoutPlacements(const Plan& plan, const std::vector<std::size_t>& dropped)
 {

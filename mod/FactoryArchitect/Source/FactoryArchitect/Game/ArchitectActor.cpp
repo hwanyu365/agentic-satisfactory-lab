@@ -36,11 +36,8 @@ constexpr double GroundSearch = 3000.0;
 constexpr double FloorClearance = 40.0;
 constexpr double MachineClearance = 10.0;
 constexpr double FloorThickness = 100.0;
-constexpr double MaxSlopeWithFloor = 400.0;
-constexpr double MaxSlopeWithoutFloor = 100.0;
-constexpr double MaxDoorStep = 100.0;
 constexpr double DoorDistance = 200.0;
-constexpr double PillarHeight = 400.0;
+constexpr double PillarHeight = PillarMeters * 100.0;
 constexpr double PillarInset = 200.0;
 constexpr int32 PillarTiles = 2;
 constexpr double PreviewHeight = 1200.0;
@@ -479,31 +476,60 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		return true;
 	};
 
-	double Highest = -TNumericLimits<double>::Max();
-	double Lowest = TNumericLimits<double>::Max();
 	constexpr double HalfTile = SiteTile / 2.0;
+	TArray<FVector2D> Samples;
+	const bool bHasPillars = HasFloor(Chosen) && Game.Catalog.Unlocked[static_cast<std::size_t>(Part::Pillar)];
+	if (bHasPillars)
+	{
+		const auto Along = [](double Length) {
+			TArray<double> Offsets;
+			for (double Offset = PillarInset; Offset < Length - PillarInset; Offset += PillarTiles * SiteTile)
+			{
+				Offsets.Add(Offset);
+			}
+			Offsets.Add(Length - PillarInset);
+			return Offsets;
+		};
+		for (const double X : Along(Depth))
+		{
+			Samples.AddUnique(FVector2D(X, PillarInset));
+			Samples.AddUnique(FVector2D(X, Width - PillarInset));
+		}
+		for (const double Y : Along(Width))
+		{
+			Samples.AddUnique(FVector2D(PillarInset, Y));
+			Samples.AddUnique(FVector2D(Depth - PillarInset, Y));
+		}
+	}
+	const int32 PillarSpots = Samples.Num();
 	for (int32 X = 0; X <= Chosen.DepthTiles * 2; ++X)
 	{
 		for (int32 Y = 0; Y <= Chosen.WidthTiles * 2; ++Y)
 		{
-			double Z = 0.0;
-			if (!GroundAt(FMath::Clamp(X * HalfTile, EdgeInset, Depth - EdgeInset), FMath::Clamp(Y * HalfTile, EdgeInset, Width - EdgeInset), Z))
-			{
-				Check.Problem = TEXT("땅을 찾을 수 없습니다.");
-				return Check;
-			}
-			Highest = FMath::Max(Highest, Z);
-			Lowest = FMath::Min(Lowest, Z);
+			Samples.Add(FVector2D(FMath::Clamp(X * HalfTile, EdgeInset, Depth - EdgeInset), FMath::Clamp(Y * HalfTile, EdgeInset, Width - EdgeInset)));
 		}
 	}
+	TArray<double> Grounds;
+	for (const FVector2D& Sample : Samples)
+	{
+		double Z = 0.0;
+		if (!GroundAt(Sample.X, Sample.Y, Z))
+		{
+			Check.Problem = TEXT("땅을 찾을 수 없습니다.");
+			return Check;
+		}
+		Grounds.Add(Z);
+	}
+	const double Highest = FMath::Max(Grounds);
+	const double Lowest = FMath::Min(Grounds);
 	FVector Origin = Check.Site.GetLocation();
 	const double Clearance = HasFloor(Chosen) ? FloorClearance : MachineClearance;
 	Origin.Z = At.Top.Get(Highest + Clearance);
 	Check.Site.SetLocation(Origin);
 
-	const double Allowed = HasFloor(Chosen) ? MaxSlopeWithFloor : MaxSlopeWithoutFloor;
-	double Door = 0.0;
-	if (bBuildingBelow || OverlapsBuilding(Check.Site, FBox(FVector::ZeroVector, FVector(Depth, Width, PreviewHeight))))
+	const double Allowed = MaxDropMeters(HasFloor(Chosen), bHasPillars) * 100.0;
+	const double Underside = bHasPillars ? FMath::Min(0.0, Lowest - Origin.Z) : 0.0;
+	if (bBuildingBelow || OverlapsBuilding(Check.Site, FBox(FVector(0.0, 0.0, Underside), FVector(Depth, Width, PreviewHeight))))
 	{
 		Check.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
@@ -519,45 +545,23 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	{
 		Check.Problem = FString::Printf(TEXT("바닥과 땅의 높이 차가 %.1fm 입니다. %.0fm 까지 지을 수 있습니다."), (Origin.Z - Clearance - Lowest) / 100.0, Allowed / 100.0);
 	}
-	else if (HasFloor(Chosen) && (!GroundAt(-DoorDistance, Width - HalfTile, Door) || Origin.Z - Door > MaxDoorStep))
+
+	if (HasFloor(Chosen))
 	{
-		Check.Problem = TEXT("입구 앞이 너무 낮습니다. 방향을 돌려 보세요.");
+		double Z = 0.0;
+		const std::optional<double> Door = GroundAt(-DoorDistance, Width - HalfTile, Z) ? std::optional<double>(Z / 100.0) : std::nullopt;
+		if (NeedsSteps(Origin.Z / 100.0, Door))
+		{
+			Check.Advice = Door ? FString::Printf(TEXT("입구 앞이 %.1fm 낮습니다. 계단이나 경사로가 필요합니다."), Origin.Z / 100.0 - *Door) : FString(TEXT("입구 앞에 땅이 없습니다. 계단이나 경사로가 필요합니다."));
+		}
 	}
 
-	if (HasFloor(Chosen) && Game.Catalog.Unlocked[static_cast<std::size_t>(Part::Pillar)])
+	for (int32 Index = 0; Index < PillarSpots; ++Index)
 	{
-		TArray<FVector2D> Spots;
-		const auto Along = [](double Length) {
-			TArray<double> Offsets;
-			for (double At = PillarInset; At < Length - PillarInset; At += PillarTiles * SiteTile)
-			{
-				Offsets.Add(At);
-			}
-			Offsets.Add(Length - PillarInset);
-			return Offsets;
-		};
-		for (const double X : Along(Depth))
+		const int32 Levels = PillarLevels((Origin.Z - FloorThickness - Grounds[Index]) / 100.0);
+		for (int32 Level = 0; Level < Levels; ++Level)
 		{
-			Spots.AddUnique(FVector2D(X, PillarInset));
-			Spots.AddUnique(FVector2D(X, Width - PillarInset));
-		}
-		for (const double Y : Along(Width))
-		{
-			Spots.AddUnique(FVector2D(PillarInset, Y));
-			Spots.AddUnique(FVector2D(Depth - PillarInset, Y));
-		}
-		for (const FVector2D& Corner : Spots)
-		{
-			double Z = 0.0;
-			if (!GroundAt(Corner.X, Corner.Y, Z))
-			{
-				continue;
-			}
-			const double Gap = Origin.Z - FloorThickness - Z;
-			for (int32 Level = 0; Level * PillarHeight < Gap; ++Level)
-			{
-				Check.Pillars.Add(FVector(Corner.X, Corner.Y, -FloorThickness - (Level + 0.5) * PillarHeight));
-			}
+			Check.Pillars.Add(FVector(Samples[Index].X, Samples[Index].Y, -FloorThickness - (Level + 0.5) * PillarHeight));
 		}
 	}
 	return Check;
@@ -866,6 +870,10 @@ FString AArchitectActor::OverlayText() const
 		else if (!ShortageText.IsEmpty())
 		{
 			Text += TEXT("\n") + ShortageText;
+		}
+		if (bAiming && Current.Problem.IsEmpty() && !Current.Advice.IsEmpty())
+		{
+			Text += TEXT("\n") + Current.Advice;
 		}
 	}
 	if (GetWorld()->GetRealTimeSeconds() < NoticeUntil)

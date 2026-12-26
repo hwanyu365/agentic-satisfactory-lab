@@ -66,6 +66,7 @@ private:
 		TArray<FVector> Pillars;
 		std::vector<std::size_t> CoveredWalls;
 		FString Problem;
+		FString Advice;
 		bool bHasSite = false;
 	};
 
