@@ -295,6 +295,86 @@ void CheckClosed(const Plan& plan, bool parapet)
 	CHECK(Count(plan, Part::BeltWall) + Count(plan, Part::WideBeltWall) == static_cast<int>(std::count_if(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return (p.Kind == Part::BeltWall || p.Kind == Part::WideBeltWall) && Near(p.Position.Z, 0.0); })));
 	CHECK(width > 0.0);
 }
+
+// 처마 위 탑의 칸 경계마다 낮은 쪽 지붕부터 높은 쪽 난간까지 벽이 한 겹인지 본다.
+void CheckCrown(const Plan& plan, const Crown& crown)
+{
+	const double eaves = EavesOf(plan);
+	Plan above;
+	std::map<std::pair<double, double>, std::vector<double>> roofs;
+	int highest = 0;
+	for (const Placement& p : plan.Placements)
+	{
+		if (WallShapeOf(p.Kind) && p.Position.Z >= eaves)
+		{
+			above.Placements.push_back(p);
+		}
+		if (RoofRiseOf(p.Kind) >= 0)
+		{
+			roofs[{p.Position.X, p.Position.Y}].push_back(p.Position.Z);
+		}
+	}
+	const auto rowOf = [&](int x, int y) { return x < 0 || y < 0 || x >= plan.DepthTiles || y >= plan.WidthTiles ? -1 : crown.Rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)]; };
+	std::size_t walls = 0;
+	const auto edge = [&](int before, int after, double x, double y, bool isSide) {
+		const double low = eaves + std::max(0, std::min(before, after)) * 4.0;
+		const double high = eaves + std::max(before, after) * 4.0 + 1.0;
+		const Direction facing = isSide ? (before > after ? Direction::Right : Direction::Left) : (before > after ? Direction::Back : Direction::Front);
+		const std::vector<Span> spans = isSide ? SideSpans(above, x, y, facing) : EndSpans(above, x, y);
+		walls += spans.size();
+		CHECK(before == after ? spans.empty() : Fills(spans, low, high));
+		CHECK(isSide || std::all_of(above.Placements.begin(), above.Placements.end(), [&](const Placement& p) {
+			return (p.Facing != Direction::Front && p.Facing != Direction::Back) || !Near(p.Position.X, x) || !Near(p.Position.Y, y) || p.Facing == facing;
+		}));
+	};
+	for (int x = 0; x <= plan.DepthTiles; ++x)
+	{
+		for (int y = 0; y <= plan.WidthTiles; ++y)
+		{
+			if (x < plan.DepthTiles)
+			{
+				edge(rowOf(x, y - 1), rowOf(x, y), (x + 0.5) * TileMeters, y * TileMeters, true);
+			}
+			if (y < plan.WidthTiles)
+			{
+				edge(rowOf(x - 1, y), rowOf(x, y), x * TileMeters, (y + 0.5) * TileMeters, false);
+			}
+			if (x < plan.DepthTiles && y < plan.WidthTiles)
+			{
+				const int row = rowOf(x, y);
+				std::vector<double> expected{eaves};
+				if (row > 0)
+				{
+					expected.push_back(eaves + row * 4.0);
+				}
+				std::vector<double> placed = roofs[{(x + 0.5) * TileMeters, (y + 0.5) * TileMeters}];
+				std::sort(placed.begin(), placed.end());
+				CHECK(placed == expected);
+				highest = std::max(highest, row);
+			}
+		}
+	}
+	CHECK(walls == above.Placements.size());
+	CHECK(Near(plan.HeightMeters, eaves + highest * 4.0 + 1.0));
+}
+
+void CheckShell(const Plan& plan, std::size_t shape)
+{
+	const ShapeDefinition& definition = Shapes()[shape];
+	if (definition.CrownOf == nullptr)
+	{
+		CheckClosed(plan, definition.Parapet);
+		return;
+	}
+	CheckCrown(plan, definition.CrownOf(plan.WidthTiles, plan.DepthTiles));
+	Plan base = plan;
+	const double eaves = EavesOf(plan);
+	std::erase_if(base.Placements, [&](const Placement& p) { return (WallShapeOf(p.Kind) && p.Position.Z >= eaves) || (RoofRiseOf(p.Kind) >= 0 && p.Position.Z > eaves); });
+	base.HeightMeters = eaves;
+	CheckClosed(base, false);
+}
+
+const wchar_t* const Landmarks[] = {L"마천루", L"계단 피라미드", L"성채", L"쌍둥이 탑"};
 }
 
 TEST_CASE("TC#73 모든 스타일과 형태의 벽과 지붕에 틈과 겹침이 없다")
@@ -314,7 +394,7 @@ TEST_CASE("TC#73 모든 스타일과 형태의 벽과 지붕에 틈과 겹침이
 					}
 					const Plan plan = Make(style, shape, width, catalog, product);
 					CHECK(plan.WidthTiles == width);
-					CheckClosed(plan, Shapes()[shape].Parapet);
+					CheckShell(plan, shape);
 					CHECK(plan.Substituted.empty() && plan.Missing.empty());
 				}
 			}
@@ -341,7 +421,7 @@ TEST_CASE("TC#117 여러 층 건물의 바닥과 벽과 지붕에 틈과 겹침�
 					{
 						const Plan plan = Make(style, shape, lanes + 2, FullCatalog(), product, Plenty(), storeys);
 						CHECK(plan.WidthTiles == lanes + 2 && plan.Storeys == storeys);
-						CheckClosed(plan, Shapes()[shape].Parapet);
+						CheckShell(plan, shape);
 						CHECK(plan.Substituted.empty() && plan.Missing.empty());
 						const auto isWindowTop = [&](const Placement& p) {
 							const double local = std::fmod(p.Position.Z, rise);
@@ -354,7 +434,7 @@ TEST_CASE("TC#117 여러 층 건물의 바닥과 벽과 지붕에 틈과 겹침�
 							CHECK((p.Kind != Part::Wall && p.Kind != Part::WindowWall) || p.Position.Z >= eaves || (p.Kind == Part::WindowWall) == isWindowTop(p));
 						}
 						const Plan single = Make(style, shape, lanes + 2 <= MaxLanes + 1 ? lanes + 2 : MaxLanes + 1, FullCatalog(), Product::IronPlate);
-						CHECK(lanes + 2 > MaxLanes + 1 || Near(plan.HeightMeters, single.HeightMeters + (storeys - 1) * rise));
+						CHECK(lanes + 2 > MaxLanes + 1 || Shapes()[shape].CrownOf != nullptr || Near(plan.HeightMeters, single.HeightMeters + (storeys - 1) * rise));
 					}
 				}
 			}
@@ -507,7 +587,7 @@ TEST_CASE("TC#78 등록된 정의가 규칙을 지킨다")
 			}
 		}
 	}
-	CHECK(names.size() == 8);
+	CHECK(names.size() == 12);
 }
 
 TEST_CASE("TC#133 외지붕과 톱니지붕이 아닌 형태는 좌우가 같다")
@@ -540,6 +620,84 @@ TEST_CASE("TC#133 외지붕과 톱니지붕이 아닌 형태는 좌우가 같다
 			}
 			const RoofColumn& middle = columns[columns.size() / 2];
 			CHECK(isButterfly ? middle.Left == 0 : columns.front().Left == 0);
+		}
+	}
+}
+
+TEST_CASE("TC#153 랜드마크형의 탑은 좌우와 앞뒤가 같고 창고보다 높다")
+{
+	for (const wchar_t* name : Landmarks)
+	{
+		const std::size_t shape = ShapeNamed(name);
+		if (shape >= Shapes().size() || Shapes()[shape].CrownOf == nullptr)
+		{
+			CHECK(false);
+			continue;
+		}
+		for (int width = 2; width <= MaxLanes + 2; ++width)
+		{
+			for (int depth = 4; depth <= 14; ++depth)
+			{
+				const Crown crown = Shapes()[shape].CrownOf(width, depth);
+				CHECK(crown.Rows.size() == static_cast<std::size_t>(width));
+				int highest = 0;
+				for (std::size_t y = 0; y < crown.Rows.size(); ++y)
+				{
+					CHECK(crown.Rows[y].size() == static_cast<std::size_t>(depth));
+					std::vector<int> turned = crown.Rows[y];
+					std::reverse(turned.begin(), turned.end());
+					CHECK(turned == crown.Rows[y]);
+					CHECK(crown.Rows[y] == crown.Rows[crown.Rows.size() - 1 - y]);
+					highest = std::max(highest, *std::max_element(turned.begin(), turned.end()));
+				}
+				CHECK(highest >= 2);
+				CHECK(crown.Spires.empty() == (std::wstring(name) == L"계단 피라미드"));
+				for (const SpireSpot& spire : crown.Spires)
+				{
+					CHECK(spire.Row == highest);
+					for (const double asideX : {-0.125, 0.125})
+					{
+						for (const double asideY : {-0.125, 0.125})
+						{
+							const auto x = static_cast<std::size_t>(spire.X + asideX);
+							const auto y = static_cast<std::size_t>(spire.Y + asideY);
+							CHECK(y < crown.Rows.size() && x < crown.Rows[y].size() && crown.Rows[y][x] == spire.Row);
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#154 랜드마크형의 설비와 처마 아래는 평지붕 공장과 같다")
+{
+	const std::size_t flat = ShapeNamed(L"평지붕");
+	for (const wchar_t* name : Landmarks)
+	{
+		const std::size_t shape = ShapeNamed(name);
+		if (shape >= Shapes().size())
+		{
+			continue;
+		}
+		for (const int storeys : {1, 3})
+		{
+			const Plan plan = Make(0, shape, 5, FullCatalog(), Product::IronPlate, Plenty(), storeys);
+			const Plan plain = Make(0, flat, 5, FullCatalog(), Product::IronPlate, Plenty(), storeys);
+			const auto below = [](const Plan& from) {
+				std::multiset<std::tuple<Part, double, double, double, Direction>> parts;
+				for (const Placement& p : from.Placements)
+				{
+					if (p.Position.Z < EavesOf(from) || (p.Kind == Part::FlatRoof && Near(p.Position.Z, EavesOf(from))))
+					{
+						parts.insert({p.Kind, p.Position.X, p.Position.Y, p.Position.Z, p.Facing});
+					}
+				}
+				return parts;
+			};
+			CHECK(below(plan) == below(plain));
+			CHECK(plan.Connections.size() == plain.Connections.size());
+			CHECK(Near(plan.MaxPerMinute, plain.MaxPerMinute) && Near(plan.MaxMegawatts, plain.MaxMegawatts));
 		}
 	}
 }

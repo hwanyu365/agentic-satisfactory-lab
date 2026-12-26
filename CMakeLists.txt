@@ -48,7 +48,7 @@ target_include_directories(design_tests PRIVATE test/support)
 target_link_libraries(design_tests PRIVATE factory_architect_core)
 
 add_test(NAME "design all" COMMAND design_tests)
-foreach(number 73 74 75 76 77 78 117 133)
+foreach(number 73 74 75 76 77 78 117 133 153 154)
   add_test(NAME "TC#${number}" COMMAND design_tests "TC#${number}")
 endforeach()
 
@@ -57,7 +57,7 @@ target_include_directories(decoration_tests PRIVATE test/support)
 target_link_libraries(decoration_tests PRIVATE factory_architect_core)
 
 add_test(NAME "decoration all" COMMAND decoration_tests)
-foreach(number 88 89 90 91 92 93 94 116 121 134 144 145)
+foreach(number 88 89 90 91 92 93 94 116 121 134 144 145 155)
   add_test(NAME "TC#${number}" COMMAND decoration_tests "TC#${number}")
 endforeach()
 

@@ -49,6 +49,7 @@ struct FMenuState
 	bool bPiers = false;
 	bool bCanopy = false;
 	bool bSign = false;
+	bool bSpires = false;
 	int32 Smelters = 0;
 	int32 Constructors = 0;
 	int32 Assemblers = 0;
@@ -98,6 +99,7 @@ private:
 	TSharedRef<SWidget> MakeRate();
 	TSharedRef<SWidget> MakeStyles() const;
 	TSharedRef<SWidget> MakeShapes() const;
+	TSharedRef<SWidget> MakeShapeCards(bool bLandmark) const;
 	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;
 	TSharedRef<SWidget> MakeResult();

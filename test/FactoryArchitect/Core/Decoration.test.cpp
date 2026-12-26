@@ -376,7 +376,7 @@ TEST_CASE("TC#88 외부 장식은 앞뒤에 서고 옆면을 넘지 않는다")
 	ForEveryBuilding([](const Plan& plan, std::size_t style) {
 		const double depth = plan.DepthTiles * TileMeters;
 		const double width = plan.WidthTiles * TileMeters;
-		CHECK(plan.Decorations.size() == 4);
+		CHECK(std::count_if(plan.Decorations.begin(), plan.Decorations.end(), [](const DecorResult& r) { return r.Kind != Decor::Spires; }) == 4);
 		for (const Decor decor : Decors)
 		{
 			CHECK(StateOf(plan, decor) == DecorState::Placed);
@@ -828,6 +828,50 @@ TEST_CASE("TC#121 여러 층에도 장식이 모두 놓이고 설비와 겹치�
 			CHECK(Near(*levels.begin(), 2.0) && Near(*levels.rbegin(), top - 2.0) && top <= roof + 1e-6 && top + 4.0 > roof);
 		}
 	});
+}
+
+TEST_CASE("TC#155 첨탑은 탑의 지붕 위에 이어 서고 랜드마크형에만 있다")
+{
+	const Catalog catalog = FullCatalog();
+	CHECK(std::any_of(Shapes().begin(), Shapes().end(), [](const ShapeDefinition& shape) { return shape.CrownOf != nullptr && !shape.CrownOf(4, 5).Spires.empty(); }));
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+	{
+		for (const int storeys : {1, 2})
+		{
+			Request request = Ask(Product::IronPlate, 4);
+			request.Shape = shape;
+			request.Storeys = storeys;
+			const Plan bare = Bare(request, catalog);
+			const Plan plan = Make(request, catalog);
+			const Crown crown = Shapes()[shape].CrownOf != nullptr ? Shapes()[shape].CrownOf(plan.WidthTiles, plan.DepthTiles) : Crown{};
+			const std::vector<Placement> spires = Of(plan, Part::Spire);
+			CHECK(StateOf(plan, Decor::Spires) == (crown.Spires.empty() ? std::nullopt : std::optional(DecorState::Placed)));
+			CHECK(spires.size() == crown.Spires.size() * 4);
+			for (const SpireSpot& spot : crown.Spires)
+			{
+				const double roof = EavesOf(plan) + spot.Row * 4.0;
+				for (int level = 0; level < 4; ++level)
+				{
+					CHECK(std::count_if(spires.begin(), spires.end(), [&](const Placement& p) { return Near(p.Position.X, spot.X * TileMeters) && Near(p.Position.Y, spot.Y * TileMeters) && Near(p.Position.Z, roof + level * 4.0 + 2.0); }) == 1);
+				}
+				CHECK(Near(plan.HeightMeters, roof + 16.0));
+			}
+			if (crown.Spires.empty())
+			{
+				CHECK(Near(plan.HeightMeters, bare.HeightMeters));
+				continue;
+			}
+			Catalog locked = catalog;
+			for (std::size_t style = 0; style < Styles().size(); ++style)
+			{
+				locked.Unlocked[SlotOf(style, Part::Spire)] = false;
+			}
+			const Plan without = Make(request, locked);
+			CHECK(StateOf(without, Decor::Spires) == DecorState::Locked && Of(without, Part::Spire).empty());
+			CHECK(StateOf(without, Decor::Piers) == DecorState::Placed && StateOf(without, Decor::Lights) == DecorState::Placed);
+			CHECK(Near(without.HeightMeters, bare.HeightMeters));
+		}
+	}
 }
 
 int main(int argc, char** argv)

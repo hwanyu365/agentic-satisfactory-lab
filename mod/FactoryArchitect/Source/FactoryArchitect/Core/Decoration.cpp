@@ -24,6 +24,7 @@ constexpr double LightRight = 5.5;
 constexpr double LightPortY = -6.0;
 constexpr double LightPortZ = -0.6;
 constexpr double RelayAside = 1.25;
+constexpr std::int32_t SpireLevels = 4;
 
 double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double toY, double eaves)
 {
@@ -115,6 +116,27 @@ public:
 	{
 		Add(Decor::Sign, Part::Sign, true, [this](Plan& plan, std::size_t style) {
 			plan.Placements.push_back({Part::Sign, {SignX, TileMeters / 2.0, SignZ}, Direction::Front, RecipeOf(mRequest.Item), style});
+		});
+	}
+
+	void AddSpires()
+	{
+		const ShapeDefinition& shape = Shapes()[mRequest.Shape];
+		const std::vector<SpireSpot> spots = shape.CrownOf != nullptr ? shape.CrownOf(mPlan.WidthTiles, mPlan.DepthTiles).Spires : std::vector<SpireSpot>();
+		if (spots.empty())
+		{
+			return;
+		}
+		Add(Decor::Spires, Part::Spire, mPlan.HasRoof, [&](Plan& plan, std::size_t style) {
+			for (const SpireSpot& spot : spots)
+			{
+				const double roof = EavesOf(plan) + spot.Row * PierMeters;
+				for (std::int32_t level = 0; level < SpireLevels; ++level)
+				{
+					plan.Placements.push_back({Part::Spire, {spot.X * TileMeters, spot.Y * TileMeters, roof + (level + 0.5) * PierMeters}, Direction::Front, std::nullopt, style});
+				}
+				plan.HeightMeters = std::max(plan.HeightMeters, roof + SpireLevels * PierMeters);
+			}
 		});
 	}
 
@@ -246,6 +268,7 @@ Plan Decorate(const Plan& plan, const Request& request, const Catalog& catalog, 
 	decorator.AddCanopy();
 	decorator.AddSign();
 	decorator.AddLights();
+	decorator.AddSpires();
 	return decorator.Take();
 }
 }

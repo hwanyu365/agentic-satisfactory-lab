@@ -93,7 +93,7 @@ TEST_CASE("TC#141 저장에 쓰는 번호가 가리키는 품목, 스타일, 형
 	{
 		CHECK(Styles().at(index).Name == styles[index]);
 	}
-	const std::wstring shapes[] = {L"박공", L"외지붕", L"톱니지붕", L"솟을지붕", L"평지붕", L"나비지붕", L"둥근지붕", L"층진 지붕"};
+	const std::wstring shapes[] = {L"박공", L"외지붕", L"톱니지붕", L"솟을지붕", L"평지붕", L"나비지붕", L"둥근지붕", L"층진 지붕", L"마천루", L"계단 피라미드", L"성채", L"쌍둥이 탑"};
 	for (std::size_t index = 0; index < std::size(shapes); ++index)
 	{
 		CHECK(Shapes().at(index).Name == shapes[index]);

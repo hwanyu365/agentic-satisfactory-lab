@@ -218,7 +218,11 @@ public:
 			AddGable(0.0, Direction::Front);
 			AddGable(mPlan.DepthTiles * TileMeters, Direction::Back);
 		}
-		if (mShape.Parapet && Use(Part::LowWall))
+		if (mShape.CrownOf != nullptr)
+		{
+			AddCrown(mShape.CrownOf(mPlan.WidthTiles, mPlan.DepthTiles), Use(Part::LowWall));
+		}
+		else if (mShape.Parapet && Use(Part::LowWall))
 		{
 			AddParapet();
 		}
@@ -767,6 +771,49 @@ private:
 				PlaceShell(TriangleFor(column, (RiseOf(column) > 0) == (facing == Direction::Front)), {base.X, base.Y, base.Z + low}, facing);
 			}
 		}
+	}
+
+	void AddCrown(const Crown& crown, bool hasParapet)
+	{
+		// 부지 밖은 난간도 없는 바닥이다.
+		const auto rowOf = [&](std::int32_t x, std::int32_t y) { return x < 0 || y < 0 || x >= mPlan.DepthTiles || y >= mPlan.WidthTiles ? -1 : crown.Rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)]; };
+		const auto addEdge = [&](int before, int after, const Vector& base, Direction towardAfter, Direction towardBefore) {
+			if (before == after)
+			{
+				return;
+			}
+			const Direction facing = before > after ? towardAfter : towardBefore;
+			const int high = std::max(before, after);
+			for (int row = std::max(0, std::min(before, after)); row < high; ++row)
+			{
+				PlaceShell(row % 2 == 0 ? mWindow : Part::Wall, {base.X, base.Y, base.Z + row * WallMeters}, facing);
+			}
+			if (hasParapet)
+			{
+				PlaceShell(Part::LowWall, {base.X, base.Y, base.Z + high * WallMeters}, facing);
+			}
+		};
+		int highest = 0;
+		for (std::int32_t x = 0; x <= mPlan.DepthTiles; ++x)
+		{
+			for (std::int32_t y = 0; y <= mPlan.WidthTiles; ++y)
+			{
+				if (x < mPlan.DepthTiles)
+				{
+					addEdge(rowOf(x, y - 1), rowOf(x, y), {CenterY(x), y * TileMeters, mEaves}, Direction::Right, Direction::Left);
+				}
+				if (y < mPlan.WidthTiles)
+				{
+					addEdge(rowOf(x - 1, y), rowOf(x, y), {x * TileMeters, CenterY(y), mEaves}, Direction::Back, Direction::Front);
+				}
+				if (const int row = rowOf(x, y); row > 0)
+				{
+					PlaceShell(Part::FlatRoof, {CenterY(x), CenterY(y), mEaves + row * WallMeters}, Direction::Right);
+					highest = std::max(highest, row);
+				}
+			}
+		}
+		mPlan.HeightMeters = mEaves + highest * WallMeters + (hasParapet ? LowWallMeters : 0.0);
 	}
 
 	void AddParapet()

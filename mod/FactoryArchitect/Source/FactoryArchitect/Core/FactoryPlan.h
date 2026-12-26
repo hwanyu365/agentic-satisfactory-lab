@@ -151,7 +151,8 @@ enum class Decor
 	Piers,
 	Canopy,
 	Sign,
-	Lights
+	Lights,
+	Spires
 };
 
 enum class DecorState

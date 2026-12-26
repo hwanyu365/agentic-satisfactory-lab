@@ -93,6 +93,8 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	const StyleColors& Colors = Styles()[Now.Style].Colors;
 	const ShapeDefinition& Shape = Shapes()[Now.Shape];
 	const std::vector<RoofColumn> Columns = Shape.Columns(Now.WidthTiles);
+	const Crown Towers = Shape.CrownOf != nullptr ? Shape.CrownOf(Now.WidthTiles, Now.DepthTiles) : Crown();
+	const auto RowsAt = [&](int32 Tile) { return Towers.Rows.empty() ? 0 : *std::max_element(Towers.Rows[static_cast<std::size_t>(Tile)].begin(), Towers.Rows[static_cast<std::size_t>(Tile)].end()); };
 	const float Fade = Style.GetColorAndOpacityTint().A * (bEnabled ? 1.0f : 0.4f);
 	const auto Tint = [Fade](uint32 Hex, float Shade = 1.0f) {
 		FLinearColor Result = Color::Rgb(Hex) * Shade;
@@ -105,12 +107,18 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	{
 		Tallest = FMath::Max(Tallest, static_cast<float>(FMath::Max(Column.Left, Column.Right)));
 	}
+	for (int32 Tile = 0; !Towers.Rows.empty() && Tile < Now.WidthTiles; ++Tile)
+	{
+		Tallest = FMath::Max(Tallest, static_cast<float>(RowsAt(Tile) * PierMeters));
+	}
+	constexpr float SpireHeight = 16.0f;
+	const float SpireTop = Now.bSpires && !Towers.Spires.empty() ? SpireHeight : 0.0f;
 	const float TopStorey = static_cast<float>((Now.Storeys - 1) * Now.StoreyMeters);
 	const float EavesHeight = TopStorey + static_cast<float>(EavesMeters);
 	const float Parapet = Shape.Parapet ? 1.0f : 0.0f;
 	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
 	const float WidthMeters = Now.WidthTiles * TileMetersAcross;
-	const float HeightMeters = Now.bWithBuilding ? EavesHeight + Tallest + Parapet : 8.0f;
+	const float HeightMeters = Now.bWithBuilding ? EavesHeight + Tallest + FMath::Max(Parapet, SpireTop) : 8.0f;
 	const float Scale = FMath::Min(Area.X / (WidthMeters + 4.0f), Area.Y / (HeightMeters + 2.0f));
 	const float OriginX = (Area.X - WidthMeters * Scale) / 2.0f;
 	const float Ground = Area.Y - Scale;
@@ -134,8 +142,9 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 		const RoofColumn& Column = Columns[static_cast<std::size_t>(Tile)];
 		const float Left = Tile * TileMetersAcross;
 		const float Right = Left + TileMetersAcross;
-		const float LeftTop = EavesHeight + Column.Left + Parapet;
-		const float RightTop = EavesHeight + Column.Right + Parapet;
+		const int32 Rows = RowsAt(Tile);
+		const float LeftTop = EavesHeight + Column.Left + Rows * static_cast<float>(PierMeters) + Parapet;
+		const float RightTop = EavesHeight + Column.Right + Rows * static_cast<float>(PierMeters) + Parapet;
 		Quad(Out, Layer + 1, Geometry, {At(Left, LeftTop), At(Right, RightTop), At(Right, 0.0f), At(Left, 0.0f)}, Tint(Colors.Wall));
 		for (int32 Storey = 1; Storey <= Now.Storeys; ++Storey)
 		{
@@ -145,6 +154,11 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 			{
 				Stroke(Out, Layer + 3, Geometry, {At(Left + 4.0f, Ceiling - 0.7f), At(Left + 4.0f, Ceiling - 3.3f)}, Tint(Colors.Wall, 0.7f), 1.5f);
 			}
+		}
+		for (int32 Row = 0; Row < Rows; Row += 2)
+		{
+			const float Sill = EavesHeight + Row * static_cast<float>(PierMeters);
+			Quad(Out, Layer + 2, Geometry, {At(Left + 0.7f, Sill + 3.3f), At(Right - 0.7f, Sill + 3.3f), At(Right - 0.7f, Sill + 0.7f), At(Left + 0.7f, Sill + 0.7f)}, Tint(Colors.Window));
 		}
 		if (bDetailed)
 		{
@@ -175,6 +189,12 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	{
 		const float Center = static_cast<float>(PierY(Columns.size(), Joint));
 		Block(Center - 1.0f, Center + 1.0f, 0.0f, static_cast<float>(PierLevels(Columns, Joint, EavesHeight) * PierMeters), Tint(Colors.Roof, 0.8f));
+	}
+	for (const SpireSpot& Spire : Towers.Spires)
+	{
+		const float Center = static_cast<float>(Spire.Y) * TileMetersAcross;
+		const float Bottom = EavesHeight + Spire.Row * static_cast<float>(PierMeters);
+		Block(Center - 1.0f, Center + 1.0f, Bottom, Bottom + SpireTop, Tint(Colors.Roof, 0.8f));
 	}
 	if (Now.bCanopy)
 	{
