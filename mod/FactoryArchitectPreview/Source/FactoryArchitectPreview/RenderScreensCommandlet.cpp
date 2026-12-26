@@ -195,6 +195,17 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_locked_storeys"), Menu(Locked), Full);
 	Save(TEXT("menu_locked_storeys_720"), Menu(Locked), FIntPoint(1280, 720));
 
+	FMenuState Road = Sample;
+	Road.bRoad = true;
+	Road.RoadMaterials = {Sample.Materials[0], Sample.Materials[1]};
+	Save(TEXT("menu_road"), Menu(Road), Full);
+	Save(TEXT("menu_road_720"), Menu(Road), FIntPoint(1280, 720));
+	Road.Road = {3, true, true, true};
+	Road.bAsphaltLocked = true;
+	Road.bBarrierLocked = true;
+	Road.RoadBlocked = FText::FromString(TEXT("아스팔트 토대 부품을 해제해야 합니다."));
+	Save(TEXT("menu_road_locked_720"), Menu(Road), FIntPoint(1280, 720));
+
 	FMenuState Concrete = Sample;
 	Concrete.Product = 6;
 	Concrete.Products[3].bLocked = true;
@@ -366,6 +377,23 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("hud_blocked"), Hud(Placing, {}, 0), Full);
 	Save(TEXT("hud_blocked_720"), Hud(Placing, Three, 4.0), FIntPoint(1280, 720));
 	Save(TEXT("hud_blocked_2160"), Hud(Placing, Three, 4.0), FIntPoint(3840, 2160));
+
+	FHudState RoadStart;
+	RoadStart.bPlacing = true;
+	RoadStart.bRoad = true;
+	RoadStart.Placing = EPlacing::Ready;
+	RoadStart.Title = FText::FromString(TEXT("도로 폭 16 m"));
+	RoadStart.Snap = FText::FromString(TEXT("기존 토대에 이음"));
+	Save(TEXT("hud_road_start"), Hud(RoadStart, {}, 0), Full);
+	FHudState RoadEnd = RoadStart;
+	RoadEnd.bHasStart = true;
+	RoadEnd.Title = FText::FromString(TEXT("도로 폭 16 m · 길이 184 m"));
+	RoadEnd.Advice = FText::FromString(TEXT("시작 부분이 땅보다 3 m 높습니다. 끝 부분이 땅보다 12 m 높습니다."));
+	Save(TEXT("hud_road_end_720"), Hud(RoadEnd, {}, 0), FIntPoint(1280, 720));
+	RoadEnd.Placing = EPlacing::Blocked;
+	RoadEnd.Advice = FText::GetEmpty();
+	RoadEnd.Reason = FText::FromString(TEXT("시작한 토대에서 바로 오르기에는 땅이 가파릅니다. 시작점을 옮기거나 가파른 경사를 골라 주세요."));
+	Save(TEXT("hud_road_blocked_720"), Hud(RoadEnd, Three, 4.0), FIntPoint(1280, 720));
 	FlushRenderingCommands();
 	return Failures;
 }

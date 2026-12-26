@@ -2,6 +2,7 @@
 
 #include "../Core/Decoration.h"
 #include "../Core/NoticeQueue.h"
+#include "../Core/RoadPlan.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
 #include "GameFramework/Actor.h"
@@ -45,7 +46,8 @@ private:
 	{
 		Idle,
 		Menu,
-		Preview
+		Preview,
+		Road
 	};
 
 	enum class ESnap
@@ -83,6 +85,28 @@ private:
 		bool bHasSite = false;
 	};
 
+	struct FRoadCheck
+	{
+		bool bPlanned = false;
+		bool bSnapped = false;
+		FTransform Site = FTransform::Identity;
+		FactoryArchitect::RoadLayout Layout;
+		FactoryArchitect::Plan Chosen;
+		TArray<FVector> Pillars;
+		std::vector<FactoryArchitect::ItemAmount> Cost;
+		FString Problem;
+		FString Advice;
+	};
+
+	void StartRoad();
+	void UpdateRoad();
+	void PlanRoad();
+	void DrawRoad();
+	void ClickRoad();
+	void BackFromRoad();
+	ArchitectUi::FHudState RoadHudState() const;
+	void FillRoadMenu(ArchitectUi::FMenuState& State) const;
+
 	bool Prepare();
 	void CloseMenu();
 	void StartPreview();
@@ -113,7 +137,6 @@ private:
 	FSiteCheck CheckSite(const FSpot& At);
 	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface) const;
 	ESurface Classify(const FHitResult& Hit) const;
-	bool OverlapsBuilding(const FTransform& Site, const FBox& Local) const;
 
 	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();
 	void SetProduct(FactoryArchitect::Product Product);
@@ -136,6 +159,14 @@ private:
 	FSiteCheck Current;
 	FSpot Spot;
 	bool bLocked = false;
+	static FactoryArchitect::RoadRequest Road;
+	static bool bRoadMenu;
+	TOptional<FVector> RoadStart;
+	// 방금 지은 도로의 끝. 이어 지을 때 이 자리와 방향에서 떠난다.
+	TOptional<FTransform> RoadJoin;
+	FVector RoadAim = FVector::ZeroVector;
+	FRoadCheck RoadCheck;
+	bool bRoadOtherWay = false;
 	std::vector<FactoryArchitect::FloorTile> Floors;
 	FVector FloorsAt = FVector::ZeroVector;
 	double NextFloorScan = 0.0;

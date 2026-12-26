@@ -31,6 +31,7 @@ void SArchitectHud::Construct(const FArguments&, const TSharedRef<FTheme>& InThe
 		// 게임의 나침반 아래.
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 120, 0, 0)[MakeStatus()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 32, 0)[MakeKeys()]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 32, 0)[MakeRoadKeys()]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(32, 280, 0, 0)
 		[
 			SNew(SBox).WidthOverride(ToastWidth)[SAssignNew(ToastBox, SVerticalBox)]
@@ -61,7 +62,7 @@ TSharedRef<SWidget> SArchitectHud::MakeStatus() const
 	const auto Headline = [this] {
 		switch (State.Placing)
 		{
-		case EPlacing::Ready: return Say(TEXT("여기에 지을 수 있습니다"));
+		case EPlacing::Ready: return !State.bRoad ? Say(TEXT("여기에 지을 수 있습니다")) : State.bHasStart ? Say(TEXT("끝점을 클릭하면 도로를 짓습니다")) : Say(TEXT("도로를 시작할 곳을 클릭하세요"));
 		case EPlacing::Short: return Say(TEXT("재료가 부족합니다"));
 		case EPlacing::Blocked: return Say(TEXT("여기에는 지을 수 없습니다"));
 		default: return Say(TEXT("땅을 바라봐 주세요"));
@@ -137,7 +138,21 @@ TSharedRef<SWidget> SArchitectHud::MakeKeys() const
 	Add(KeyRow({TEXT("오른쪽 클릭")}, Say(TEXT("다시 고르기"))));
 	Add(KeyRow({TEXT("Esc")}, Say(TEXT("취소"))));
 	return SNew(SBorder).BorderImage(&Theme->Panel).Padding(FMargin(12, 12, 20, 12))
-		.Visibility_Lambda([this] { return ShownIf(State.bPlacing); })
+		.Visibility_Lambda([this] { return ShownIf(State.bPlacing && !State.bRoad); })
+		[Rows];
+}
+
+TSharedRef<SWidget> SArchitectHud::MakeRoadKeys() const
+{
+	const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
+	const auto Add = [&](const TSharedRef<SWidget>& Row) { Rows->AddSlot().AutoHeight().Padding(0, 4)[Row]; };
+	Add(KeyRow({TEXT("왼쪽 클릭")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bHasStart ? TEXT("끝점까지 짓기") : TEXT("시작점 고르기")); })));
+	Add(KeyRow({TEXT("R")}, Say(TEXT("꺾는 방향 바꾸기"))));
+	Add(KeyRow({TEXT("Ctrl")}, Say(TEXT("전체 격자에 맞추기"))));
+	Add(KeyRow({TEXT("오른쪽 클릭")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bHasStart ? TEXT("시작점 다시 고르기") : TEXT("선택 화면으로")); })));
+	Add(KeyRow({TEXT("Esc")}, Say(TEXT("취소"))));
+	return SNew(SBorder).BorderImage(&Theme->Panel).Padding(FMargin(12, 12, 20, 12))
+		.Visibility_Lambda([this] { return ShownIf(State.bPlacing && State.bRoad); })
 		[Rows];
 }
 

@@ -1,0 +1,345 @@
+#include "../Ui/ArchitectHud.h"
+#include "../Ui/ArchitectMenu.h"
+#include "ArchitectActor.h"
+#include "Components/LineBatchComponent.h"
+#include "Engine/World.h"
+#include "FGCharacterPlayer.h"
+#include "FGInventoryComponent.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
+
+#include <algorithm>
+
+using namespace FactoryArchitect;
+using namespace ArchitectGame;
+using namespace ArchitectUi;
+
+namespace ArchitectRoad
+{
+constexpr double Tile = TileMeters * 100.0;
+// 두 지점을 걸어서 옮겨 다니며 고르므로 멀리까지 본다.
+constexpr double Reach = 20000.0;
+// 차가 올라설 수 있게 도로를 땅에 붙인다.
+constexpr double Clearance = 20.0;
+constexpr double SearchUp = 1500.0;
+constexpr double SearchDown = 6000.0;
+constexpr double Headroom = 400.0;
+constexpr double Inset = 30.0;
+constexpr double FloorRange = 4000.0;
+constexpr double RefreshSeconds = 0.5;
+constexpr double TallestPost = 20.0;
+constexpr double LowStep = 1.0;
+}
+
+void AArchitectActor::StartRoad()
+{
+	CloseMenu();
+	BaseYaw = FMath::GridSnap(GetController()->GetControlRotation().Yaw, 90.0);
+	RoadStart.Reset();
+	RoadJoin.Reset();
+	RoadCheck = FRoadCheck();
+	bRoadOtherWay = false;
+	bAiming = false;
+	NextShortageCheck = 0.0;
+	Mode = EMode::Road;
+}
+
+void AArchitectActor::UpdateRoad()
+{
+	if (GetCharacter() == nullptr)
+	{
+		StopPreview();
+		return;
+	}
+	FVector Eye;
+	FRotator Look;
+	GetController()->GetPlayerViewPoint(Eye, Look);
+	FVector Aim;
+	ESurface Surface = ESurface::Ground;
+	bAiming = TraceSurface(Eye, Eye + Look.Vector() * ArchitectRoad::Reach, Aim, Surface);
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	const bool bDue = Now >= NextShortageCheck;
+	if (bDue)
+	{
+		NextShortageCheck = Now + ArchitectRoad::RefreshSeconds;
+		Game.UpdateUnlocks(*GetWorld());
+	}
+	if (bAiming && (bDue || !RoadCheck.bPlanned || FVector::Dist2D(Aim, RoadAim) > 50.0))
+	{
+		RoadAim = Aim;
+		PlanRoad();
+	}
+	DrawRoad();
+}
+
+void AArchitectActor::PlanRoad()
+{
+	RoadCheck = FRoadCheck();
+	RoadCheck.bPlanned = true;
+	const std::int32_t Width = Road.WidthTiles;
+	const SiteSize Mouth{TileMeters, Width * TileMeters};
+	const FVector From = RoadStart.Get(RoadAim);
+
+	SitePose Pose = PoseFromFront(From.X / 100.0, From.Y / 100.0, RoadJoin ? RoadJoin->Rotator().Yaw : BaseYaw, Mouth);
+	const auto PlaceAt = [&] {
+		const FVector Center = FTransform(FRotator(0.0, Pose.Yaw, 0.0), FVector(Pose.X, Pose.Y, 0.0) * 100.0).TransformPosition(FVector(0.0, Width * ArchitectRoad::Tile / 2.0, 0.0));
+		return FTransform(FRotator(0.0, Pose.Yaw, 0.0), FVector(Center.X, Center.Y, 0.0));
+	};
+	if (RoadStart && !RoadJoin)
+	{
+		const FVector Toward = PlaceAt().InverseTransformPosition(FVector(RoadAim.X, RoadAim.Y, 0.0)) / 100.0;
+		Pose = PoseFromFront(From.X / 100.0, From.Y / 100.0, BaseYaw + 90.0 * RoadTurns(Toward.X, Toward.Y, Width, bRoadOtherWay), Mouth);
+	}
+	TOptional<double> Fixed;
+	if (RoadJoin)
+	{
+		Fixed = RoadJoin->GetLocation().Z;
+	}
+	else if (const std::optional<FloorSnap> Snapped = SnapToFloors(Pose, From.Z / 100.0, Mouth, NearbyFloors(*GetWorld(), From, ArchitectRoad::FloorRange)))
+	{
+		Pose = Snapped->Pose;
+		Fixed = Snapped->Top * 100.0;
+	}
+	else if (FSlateApplication::Get().GetModifierKeys().IsControlDown())
+	{
+		Pose = SnapToGrid(Pose);
+	}
+	RoadCheck.bSnapped = Fixed.IsSet();
+
+	RoadLayout& Layout = RoadCheck.Layout;
+	Layout.WidthTiles = Width;
+	const FVector Toward = PlaceAt().InverseTransformPosition(FVector(RoadAim.X, RoadAim.Y, 0.0)) / 100.0;
+	Layout.Slices = RoadStart ? RoadSlices(FMath::Max(0.0, Toward.X), Toward.Y, Width) : RoadSlices(TileMeters, 0.0, Width);
+	Layout.Levels.assign(Layout.Slices.size() + 1, 0);
+	RoadCheck.Site = FTransform(FRotator(0.0, Pose.Yaw, 0.0), FVector(Pose.X * 100.0, Pose.Y * 100.0, Fixed.Get(From.Z)));
+	if (Layout.Slices.size() > static_cast<std::size_t>(MaxRoadSlices))
+	{
+		RoadCheck.Problem = FString::Printf(TEXT("한 번에 %.0f m 까지 지을 수 있습니다. 가까운 곳까지 짓고 이어 주세요."), MaxRoadSlices * TileMeters);
+		Layout.Slices.resize(MaxRoadSlices);
+		Layout.Levels.resize(MaxRoadSlices + 1);
+		return;
+	}
+
+	bool bOnBuilding = false;
+	double Near = From.Z;
+	TArray<double> Highest;
+	for (const RoadSlice& Slice : Layout.Slices)
+	{
+		const bool bAlong = Slice.Travel == Direction::Back;
+		const FVector Half((bAlong ? 0.5 : Width / 2.0) * ArchitectRoad::Tile - ArchitectRoad::Inset, (bAlong ? Width / 2.0 : 0.5) * ArchitectRoad::Tile - ArchitectRoad::Inset, 0.0);
+		const int32 StepsX = bAlong ? 2 : Width * 2;
+		const int32 StepsY = bAlong ? Width * 2 : 2;
+		double Top = -MAX_dbl;
+		for (int32 X = 0; X <= StepsX; ++X)
+		{
+			for (int32 Y = 0; Y <= StepsY; ++Y)
+			{
+				FVector Point = RoadCheck.Site.TransformPosition(FVector(Slice.X * 100.0 + Half.X * (2.0 * X / StepsX - 1.0), Slice.Y * 100.0 + Half.Y * (2.0 * Y / StepsY - 1.0), 0.0));
+				Point.Z = Near;
+				FVector Hit;
+				ESurface Surface = ESurface::Ground;
+				if (!TraceSurface(Point + FVector(0, 0, ArchitectRoad::SearchUp), Point - FVector(0, 0, ArchitectRoad::SearchDown), Hit, Surface))
+				{
+					RoadCheck.Problem = FString::Printf(TEXT("시작점에서 %.0f m 떨어진 곳의 땅을 찾을 수 없습니다."), Highest.Num() * TileMeters);
+					return;
+				}
+				bOnBuilding |= Surface == ESurface::Building;
+				Top = FMath::Max(Top, Hit.Z);
+			}
+		}
+		Highest.Add(Top);
+		Near = Top;
+	}
+	const double Base = Fixed.Get(Highest[0] + ArchitectRoad::Clearance);
+	RoadCheck.Site.SetLocation(FVector(Pose.X * 100.0, Pose.Y * 100.0, Base));
+	std::vector<double> Ground;
+	for (const double Top : Highest)
+	{
+		Ground.push_back((Top + ArchitectRoad::Clearance - Base) / 100.0);
+	}
+	Layout.Levels = RoadLevels(Layout.Slices, Ground, Road.Steep ? 2 : 1, Fixed.IsSet());
+
+	const auto Made = MakeRoad(Layout, Road, Game.Catalog);
+	if (const Locked* Missing = std::get_if<Locked>(&Made))
+	{
+		RoadCheck.Problem = FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString());
+		return;
+	}
+	RoadCheck.Chosen = std::get<Plan>(Made);
+	if (Fixed && Layout.Levels.front() != 0)
+	{
+		RoadCheck.Problem = TEXT("시작한 토대에서 바로 오르기에는 땅이 가파릅니다. 시작점을 옮기거나 가파른 경사를 골라 주세요.");
+	}
+	bOnBuilding = bOnBuilding || RoadOverlaps(*GetWorld(), RoadCheck.Site, Layout, ArchitectRoad::Headroom);
+	if (bOnBuilding)
+	{
+		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
+	}
+
+	const bool bHasPillar = Game.Catalog.Unlocked[SlotOf(0, Part::Pillar)];
+	for (const RoadPost& Post : RoadPosts(Layout))
+	{
+		const FVector Top(Post.X * 100.0, Post.Y * 100.0, Post.Top * 100.0);
+		const FVector Start = RoadCheck.Site.TransformPosition(Top);
+		FVector Hit;
+		ESurface Surface = ESurface::Ground;
+		if (!bHasPillar || !TraceSurface(Start, Start - FVector(0, 0, ArchitectRoad::TallestPost * 100.0), Hit, Surface) || Surface != ESurface::Ground)
+		{
+			continue;
+		}
+		const int32 Levels = PillarLevels((Start.Z - Hit.Z) / 100.0);
+		for (int32 Level = 0; Level < Levels; ++Level)
+		{
+			RoadCheck.Pillars.Add(Top - FVector(0, 0, (Level + 0.5) * PillarMeters * 100.0));
+		}
+	}
+	for (const auto& [Level, Below, Name] : {std::tuple(Layout.Levels.front(), Ground.front(), TEXT("시작")), std::tuple(Layout.Levels.back(), Ground.back(), TEXT("끝"))})
+	{
+		if (RoadStart && Level - Below > ArchitectRoad::LowStep && !(Fixed && Level == 0))
+		{
+			RoadCheck.Advice += FString::Printf(TEXT("%s%s 부분이 땅보다 %.0f m 높습니다."), RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" "), Name, Level - Below);
+		}
+	}
+	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
+	ShortageText.Empty();
+	for (const ItemAmount& Item : Shortage(RoadCheck.Cost, Owned()))
+	{
+		ShortageText += FString::Printf(TEXT("%s%s %s개"), ShortageText.IsEmpty() ? TEXT("") : TEXT(", "), *UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Item.Item)]).ToString(), *Grouped(Item.Amount));
+	}
+}
+
+void AArchitectActor::DrawRoad()
+{
+	Lines->Flush();
+	if (!bAiming && !RoadStart)
+	{
+		return;
+	}
+	constexpr float Life = 0.5f;
+	constexpr float Thick = 12.0f;
+	const bool bGood = RoadCheck.Problem.IsEmpty() && (!RoadStart || ShortageText.IsEmpty());
+	const FLinearColor Ink = bGood ? FLinearColor(0.1f, 0.6f, 1.0f) : FLinearColor(1.0f, 0.05f, 0.05f);
+	const auto Draw = [&](const FVector& From, const FVector& To, const FLinearColor& Tint, float Width) {
+		Lines->DrawLine(RoadCheck.Site.TransformPosition(From), RoadCheck.Site.TransformPosition(To), Tint, SDPG_World, Width, Life);
+	};
+	const RoadLayout& Layout = RoadCheck.Layout;
+	const double Side = Layout.WidthTiles * ArchitectRoad::Tile / 2.0;
+	for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
+	{
+		const RoadSlice& Slice = Layout.Slices[Index];
+		const FVector Ahead = Slice.Travel == Direction::Back ? FVector(1, 0, 0) : FVector(0, Slice.Travel == Direction::Right ? 1 : -1, 0);
+		const FVector Across(-Ahead.Y, Ahead.X, 0.0);
+		const FVector Center(Slice.X * 100.0, Slice.Y * 100.0, 0.0);
+		const FVector Back = Center - Ahead * ArchitectRoad::Tile / 2.0 + FVector(0, 0, Layout.Levels[Index] * 100.0);
+		const FVector Front = Center + Ahead * ArchitectRoad::Tile / 2.0 + FVector(0, 0, Layout.Levels[Index + 1] * 100.0);
+		Draw(Back - Across * Side, Front - Across * Side, Ink, Thick);
+		Draw(Back + Across * Side, Front + Across * Side, Ink, Thick);
+		Draw(Back - Across * Side, Back + Across * Side, Index == 0 ? FLinearColor::White : Ink, Index == 0 ? Thick : Thick / 3);
+		if (Index + 1 == Layout.Slices.size())
+		{
+			Draw(Front - Across * Side, Front + Across * Side, RoadStart ? FLinearColor::Green : Ink, Thick);
+		}
+	}
+	for (const FVector& Pillar : RoadCheck.Pillars)
+	{
+		const FVector Half(0, 0, PillarMeters * 50.0);
+		Draw(Pillar - Half, Pillar + Half, Ink, Thick);
+	}
+}
+
+void AArchitectActor::ClickRoad()
+{
+	if (!bAiming || !RoadCheck.bPlanned)
+	{
+		return;
+	}
+	if (!RoadStart)
+	{
+		if (RoadCheck.Problem.IsEmpty())
+		{
+			RoadStart = RoadAim;
+			RoadCheck.bPlanned = false;
+		}
+		return;
+	}
+	Game.UpdateUnlocks(*GetWorld());
+	PlanRoad();
+	const AFGCharacterPlayer* Character = GetCharacter();
+	if (Character == nullptr || !RoadCheck.Problem.IsEmpty() || !ShortageText.IsEmpty())
+	{
+		return;
+	}
+	const FRoadCheck Done = RoadCheck;
+	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Done.Chosen, Done.Site, Done.Pillars);
+	if (!Outcome.bSucceeded)
+	{
+		StopPreview();
+		UndoBuild(Outcome);
+		return;
+	}
+	Game.Consume(*Character, Done.Cost);
+	const RoadSlice& Last = Done.Layout.Slices.back();
+	const FVector Ahead = Last.Travel == Direction::Back ? FVector(1, 0, 0) : FVector(0, Last.Travel == Direction::Right ? 1 : -1, 0);
+	// 이어 짓기 쉽게 방금 끝낸 자리에서 다시 시작한다.
+	RoadJoin = FTransform(FRotator(0.0, Done.Site.Rotator().Yaw + Ahead.Rotation().Yaw, 0.0), Done.Site.TransformPosition(FVector(Last.X * 100.0, Last.Y * 100.0, Done.Layout.Levels.back() * 100.0) + Ahead * ArchitectRoad::Tile / 2.0));
+	RoadStart = RoadJoin->GetLocation();
+	RoadCheck = FRoadCheck();
+	Notify(NoticeKind::Success, TEXT("도로를 지었습니다"), FString::Printf(TEXT("길이 %.0f m. 이어서 지으려면 다음 끝점을 클릭하세요."), Done.Layout.Slices.size() * TileMeters));
+}
+
+void AArchitectActor::BackFromRoad()
+{
+	if (!RoadStart)
+	{
+		OpenMenu();
+		return;
+	}
+	RoadStart.Reset();
+	RoadJoin.Reset();
+	RoadCheck = FRoadCheck();
+}
+
+FHudState AArchitectActor::RoadHudState() const
+{
+	FHudState State;
+	State.bPlacing = true;
+	State.bRoad = true;
+	State.bHasStart = RoadStart.IsSet();
+	State.Title = FText::FromString(RoadStart ? FString::Printf(TEXT("도로 폭 %.0f m · 길이 %.0f m"), Road.WidthTiles * TileMeters, RoadCheck.Layout.Slices.size() * TileMeters) : FString::Printf(TEXT("도로 폭 %.0f m"), Road.WidthTiles * TileMeters));
+	if (!bAiming || !RoadCheck.bPlanned)
+	{
+		return State;
+	}
+	State.Snap = FText::FromString(RoadCheck.bSnapped ? TEXT("기존 토대에 이음") : TEXT(""));
+	State.Placing = !RoadCheck.Problem.IsEmpty() ? EPlacing::Blocked : RoadStart && !ShortageText.IsEmpty() ? EPlacing::Short : EPlacing::Ready;
+	State.Reason = FText::FromString(State.Placing == EPlacing::Blocked ? RoadCheck.Problem : RoadStart ? ShortageText : FString());
+	State.Advice = FText::FromString(State.Placing == EPlacing::Blocked ? FString() : RoadCheck.Advice);
+	return State;
+}
+
+void AArchitectActor::FillRoadMenu(FMenuState& State) const
+{
+	State.bRoad = bRoadMenu;
+	State.Road = Road;
+	const auto IsLocked = [&](Part Kind) { return !Game.Catalog.Unlocked[SlotOf(0, Kind)]; };
+	State.bAsphaltLocked = IsLocked(Part::AsphaltFloor) || IsLocked(Part::AsphaltRamp) || IsLocked(Part::SteepAsphaltRamp);
+	State.bBarrierLocked = IsLocked(Part::Barrier);
+	const AFGCharacterPlayer* Character = GetCharacter();
+	State.bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();
+	for (const Part Kind : Road.Asphalt ? std::initializer_list<Part>{Part::AsphaltFloor, Part::AsphaltRamp, Part::SteepAsphaltRamp} : std::initializer_list<Part>{Part::Floor, Part::RoadRamp, Part::SteepRoadRamp})
+	{
+		if (IsLocked(Kind) && (Road.Steep || (Kind != Part::SteepRoadRamp && Kind != Part::SteepAsphaltRamp)))
+		{
+			State.RoadBlocked = FText::FromString(FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.PartOf(Kind).Name.ToString()));
+			return;
+		}
+	}
+	RoadLayout Sample{Road.WidthTiles, RoadSlices(RoadSampleSlices * TileMeters, 0.0, Road.WidthTiles), std::vector<std::int32_t>(RoadSampleSlices + 1)};
+	const auto Made = MakeRoad(Sample, Road, Game.Catalog);
+	const std::vector<ItemAmount> Have = Character != nullptr ? Game.Owned(*Character) : std::vector<ItemAmount>();
+	for (const ItemAmount& Cost : TotalCost(std::get<Plan>(Made), Game.Catalog, 0))
+	{
+		const auto Found = std::find_if(Have.begin(), Have.end(), [&](const ItemAmount& One) { return One.Item == Cost.Item; });
+		State.RoadMaterials.Add({UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Cost.Item)]), IconOf(Cost.Item), Cost.Amount, Found == Have.end() ? 0 : Found->Amount});
+	}
+}

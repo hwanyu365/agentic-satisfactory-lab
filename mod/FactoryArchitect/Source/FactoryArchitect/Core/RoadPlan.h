@@ -1,0 +1,58 @@
+#pragma once
+
+#include "FactoryPlan.h"
+
+namespace FactoryArchitect
+{
+struct RoadRequest
+{
+	std::int32_t WidthTiles = 2;
+	bool Steep = false;
+	bool Asphalt = false;
+	bool Barriers = true;
+};
+
+// 진행 방향으로 한 칸(8 m)씩 자른 조각. 위치는 조각의 가운데다.
+struct RoadSlice
+{
+	double X = 0.0;
+	double Y = 0.0;
+	Direction Travel = Direction::Back;
+	// 굽이는 두 방향의 길이 만나므로 평평해야 한다.
+	bool Corner = false;
+};
+
+// 시작하는 변의 왼쪽 끝이 원점이고 축은 Plan 과 같다.
+struct RoadLayout
+{
+	std::int32_t WidthTiles = 2;
+	std::vector<RoadSlice> Slices;
+	// 조각의 앞뒤 경계마다 윗면 높이(m). 시작하는 바닥이 0 이고 조각보다 하나 많다.
+	std::vector<std::int32_t> Levels;
+};
+
+struct RoadPost
+{
+	double X = 0.0;
+	double Y = 0.0;
+	// 기둥이 받칠 밑면의 높이.
+	double Top = 0.0;
+};
+
+constexpr std::int32_t MaxRoadWidth = 3;
+constexpr std::int32_t MaxRoadSlices = 60;
+
+// 시작점에서 어느 쪽으로 먼저 갈지 90 도 단위로 정한다. 보통은 먼 축이 먼저다.
+std::int32_t RoadTurns(double forward, double right, std::int32_t widthTiles, bool otherWay);
+
+// 끝점은 시작하는 변의 가운데에서 잰다.
+std::vector<RoadSlice> RoadSlices(double forward, double right, std::int32_t widthTiles);
+
+// ground 는 조각마다 도로 윗면이 넘어야 하는 높이다. 기울기를 지키는 가장 낮은 도로를 낸다.
+// fromFloor 면 첫 경계가 0 보다 낮지 않다.
+std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const std::vector<double>& ground, std::int32_t maxStep, bool fromFloor = false);
+
+std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest& request, const Catalog& catalog);
+
+std::vector<RoadPost> RoadPosts(const RoadLayout& layout);
+}

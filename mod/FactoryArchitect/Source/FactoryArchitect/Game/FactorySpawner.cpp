@@ -1,5 +1,6 @@
 #include "FactorySpawner.h"
 
+#include "AbstractInstanceManager.h"
 #include "Buildables/FGBuildableAttachmentMerger.h"
 #include "Buildables/FGBuildableAttachmentSplitter.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
@@ -9,6 +10,7 @@
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "FGBuildableSubsystem.h"
 #include "FGCentralStorageSubsystem.h"
@@ -168,6 +170,10 @@ double AssetYaw(Part Kind)
 	case Part::SlopedRoof:
 	case Part::SteepRoof:
 	case Part::Ramp:
+	case Part::RoadRamp:
+	case Part::SteepRoadRamp:
+	case Part::AsphaltRamp:
+	case Part::SteepAsphaltRamp:
 	case Part::GentleTriangleHighRight:
 	case Part::TriangleHighRight:
 	case Part::SteepTriangleHighRight: return 180.0;
@@ -180,7 +186,7 @@ FVector ToLocal(const Vector& Position) { return FVector(Position.X, Position.Y,
 FTransform LocalTransform(const Placement& Item)
 {
 	FVector Local = ToLocal(Item.Position);
-	if (Item.Kind == Part::Floor)
+	if (Item.Kind == Part::Floor || Item.Kind == Part::AsphaltFloor)
 	{
 		Local.Z -= FloorHalfHeight;
 	}
@@ -458,7 +464,7 @@ bool FGameParts::Load(UWorld& World)
 		if (!Target.IsValid())
 		{
 			Target = FPart();
-			bLoaded &= Style != 0 || IsDecor(Kind) || Kind == Part::Lift;
+			bLoaded &= Style != 0 || IsDecor(Kind) || IsRoad(Kind) || Kind == Part::Lift;
 			return;
 		}
 		for (const FItemAmount& Cost : UFGRecipe::GetIngredients(&World, Target.Recipe))
@@ -656,6 +662,42 @@ FText FGameParts::NameOf(const Locked& Locked) const
 		return Name.IsEmpty() && *Kind == Part::Lift ? FText::FromString(TEXT("컨베이어 승강기")) : Name;
 	}
 	return UFGRecipe::GetRecipeName(Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]);
+}
+
+bool IsBuilding(const AActor* Actor)
+{
+	return Actor != nullptr && (Actor->IsA<AFGBuildable>() || Actor->IsA<AAbstractInstanceManager>() || Actor->IsA<AFGLightweightBuildableSubsystem>());
+}
+
+bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local)
+{
+	constexpr double TouchDepth = 30.0;
+	FCollisionObjectQueryParams Objects;
+	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	TArray<FOverlapResult> Overlaps;
+	World.OverlapMultiByObjectType(Overlaps, Site.TransformPosition(Local.GetCenter()), Site.GetRotation(), Objects, FCollisionShape::MakeBox(Local.GetExtent() - FVector(TouchDepth)), FCollisionQueryParams(FName(TEXT("FactoryArchitect")), false));
+	return Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap) { return IsBuilding(Overlap.GetActor()); });
+}
+
+bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout, double Headroom)
+{
+	constexpr double Slab = 100.0;
+	constexpr double Tile = TileMeters * Meter;
+	for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
+	{
+		const RoadSlice& Slice = Layout.Slices[Index];
+		const bool bAlong = Slice.Travel == Direction::Back;
+		const FVector Half((bAlong ? 0.5 : Layout.WidthTiles / 2.0) * Tile, (bAlong ? Layout.WidthTiles / 2.0 : 0.5) * Tile, 0.0);
+		const FVector Center(Slice.X * Meter, Slice.Y * Meter, 0.0);
+		const double Low = FMath::Min(Layout.Levels[Index], Layout.Levels[Index + 1]) * Meter - Slab;
+		const double High = FMath::Max(Layout.Levels[Index], Layout.Levels[Index + 1]) * Meter + Headroom;
+		if (OverlapsBuilding(World, Site, FBox(Center - Half + FVector(0, 0, Low), Center + Half + FVector(0, 0, High))))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 std::vector<FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double Radius)

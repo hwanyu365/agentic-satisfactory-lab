@@ -26,6 +26,8 @@ struct FHudState
 	FText Advice;
 	FText Snap;
 	bool bLocked = false;
+	bool bRoad = false;
+	bool bHasStart = false;
 };
 
 class FACTORYARCHITECT_API SArchitectHud : public SCompoundWidget
@@ -47,6 +49,7 @@ private:
 
 	TSharedRef<SWidget> MakeStatus() const;
 	TSharedRef<SWidget> MakeKeys() const;
+	TSharedRef<SWidget> MakeRoadKeys() const;
 	TSharedRef<SWidget> KeyRow(const TArray<FString>& Keys, TAttribute<FText> Action, TFunction<bool()> IsOn = nullptr) const;
 	TSharedRef<SWidget> MakeToast(uint32 Id, const FactoryArchitect::Notice& Notice) const;
 	const FToast* Find(uint32 Id) const;
