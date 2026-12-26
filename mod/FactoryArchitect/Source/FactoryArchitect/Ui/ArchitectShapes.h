@@ -34,6 +34,31 @@ private:
 	float Size = 18.0f;
 };
 
+struct FRoadLook
+{
+	int32 WidthTiles = 2;
+	bool bSteep = false;
+	bool bAsphalt = false;
+	bool bBarriers = true;
+};
+
+class SRoadView : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SRoadView) : _DesiredSize(FVector2D(420, 170)) {}
+		SLATE_ATTRIBUTE(FRoadLook, Look)
+		SLATE_ARGUMENT(FVector2D, DesiredSize)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& Args);
+	virtual FVector2D ComputeDesiredSize(float) const override { return Wanted; }
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;
+
+private:
+	TAttribute<FRoadLook> Look;
+	FVector2D Wanted;
+};
+
 struct FBuildingLook
 {
 	std::size_t Style = 0;

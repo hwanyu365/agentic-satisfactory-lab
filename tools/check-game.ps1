@@ -1,8 +1,9 @@
 param(
-    [ValidateSet('looks', 'rates', 'slow')]
+    [ValidateSet('looks', 'rates', 'slow', 'roads')]
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$NoGpu
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,7 +60,8 @@ try {
     # 메뉴를 건너뛰고 새 세션을 연다. 세션 이름이 자동 저장의 파일 이름이 된다.
     $first = "-ini:Engine:[$maps]:GameDefaultMap=/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level,[$maps]:LocalMapOptions=?skipOnboarding?sessionName=$session"
     # -Multiprocess 는 게임이 사용자 설정을 저장하지 않게 한다.
-    Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', '-windowed', '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$Scenario", $first)
+    $display = if ($NoGpu) { '-nullrhi' } else { '-windowed' }
+    Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', $display, '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$Scenario", $first)
 
     $started = Get-Date
     $heartbeat = Join-Path $results 'heartbeat.txt'

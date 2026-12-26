@@ -3,17 +3,13 @@
 #include "../Core/SavedChoice.h"
 #include "../Ui/ArchitectHud.h"
 #include "../Ui/ArchitectMenu.h"
-#include "AbstractInstanceManager.h"
-#include "Buildables/FGBuildable.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LineBatchComponent.h"
 #include "Engine/GameViewportClient.h"
-#include "Engine/OverlapResult.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "FGCharacterPlayer.h"
 #include "FGInventoryComponent.h"
-#include "FGLightweightBuildableSubsystem.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
@@ -68,11 +64,6 @@ public:
 private:
 	TWeakObjectPtr<AArchitectActor> Owner;
 };
-
-bool IsBuilding(const AActor* Actor)
-{
-	return Actor != nullptr && (Actor->IsA<AFGBuildable>() || Actor->IsA<AAbstractInstanceManager>() || Actor->IsA<AFGLightweightBuildableSubsystem>());
-}
 
 std::vector<ItemAmount> PlentyOf(const FGameParts& Game)
 {
@@ -182,6 +173,8 @@ void SaveChoice(const Request& From)
 }
 
 Request AArchitectActor::Request{Product::IronPlate, 40.0, true};
+RoadRequest AArchitectActor::Road;
+bool AArchitectActor::bRoadMenu = false;
 
 AArchitectActor::AArchitectActor()
 {
@@ -251,6 +244,10 @@ void AArchitectActor::Tick(float DeltaSeconds)
 	if (Mode == EMode::Preview)
 	{
 		UpdatePreview();
+	}
+	if (Mode == EMode::Road)
+	{
+		UpdateRoad();
 	}
 	if (Hud.IsValid())
 	{
@@ -335,7 +332,7 @@ bool AArchitectActor::CanPlace() const { return std::holds_alternative<Plan>(Res
 
 void AArchitectActor::OpenMenu()
 {
-	if (Mode == EMode::Preview)
+	if (Mode == EMode::Preview || Mode == EMode::Road)
 	{
 		StopPreview();
 	}
@@ -390,6 +387,9 @@ void AArchitectActor::StopPreview()
 {
 	Lines->Flush();
 	Current = FSiteCheck();
+	RoadCheck = FRoadCheck();
+	RoadStart.Reset();
+	RoadJoin.Reset();
 	bAiming = false;
 	bLocked = false;
 	Mode = EMode::Idle;
@@ -401,6 +401,19 @@ bool AArchitectActor::HandleKey(const FKey& Key, bool bRepeat)
 	{
 		CloseMenu();
 		return true;
+	}
+	if (Mode == EMode::Road && !GetController()->bShowMouseCursor)
+	{
+		if (Key == EKeys::R && !bRepeat)
+		{
+			bRoadOtherWay = !bRoadOtherWay;
+			RoadCheck.bPlanned = false;
+		}
+		else if ((Key == EKeys::Escape || Key == OpenKey) && !bRepeat)
+		{
+			StopPreview();
+		}
+		return Key == EKeys::R || Key == EKeys::Escape || Key == OpenKey || Key == EKeys::LeftControl || Key == EKeys::RightControl;
 	}
 	if (Mode != EMode::Preview || GetController()->bShowMouseCursor)
 	{
@@ -489,6 +502,18 @@ void AArchitectActor::RaiseBy(double Up)
 
 bool AArchitectActor::HandleMouse(const FKey& Button)
 {
+	if (Mode == EMode::Road && !GetController()->bShowMouseCursor && (Button == EKeys::LeftMouseButton || Button == EKeys::RightMouseButton))
+	{
+		if (Button == EKeys::LeftMouseButton)
+		{
+			ClickRoad();
+		}
+		else
+		{
+			BackFromRoad();
+		}
+		return true;
+	}
 	if (Mode != EMode::Preview || GetController()->bShowMouseCursor)
 	{
 		return false;
@@ -548,18 +573,6 @@ bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVe
 		Params.AddIgnoredComponent(Hit.GetComponent());
 	}
 	return false;
-}
-
-bool AArchitectActor::OverlapsBuilding(const FTransform& Site, const FBox& Local) const
-{
-	FCollisionObjectQueryParams Objects;
-	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
-	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
-	TArray<FOverlapResult> Overlaps;
-	GetWorld()->OverlapMultiByObjectType(Overlaps, Site.TransformPosition(Local.GetCenter()), Site.GetRotation(), Objects, FCollisionShape::MakeBox(Local.GetExtent() - FVector(EdgeInset)), FCollisionQueryParams(FName(TEXT("ArchitectActor")), false));
-	return Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap) {
-		return IsBuilding(Overlap.GetActor());
-	});
 }
 
 AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
@@ -632,11 +645,11 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 
 	const double Allowed = MaxDropMeters(HasFloor(Chosen), bHasPillars) * 100.0;
 	const double Underside = bHasPillars ? FMath::Min(0.0, Lowest - Origin.Z) : 0.0;
-	if (bBuildingBelow || OverlapsBuilding(Check.Site, FBox(FVector(0.0, 0.0, Underside), FVector(Depth, Width, HeightOf(Chosen)))))
+	if (bBuildingBelow || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(0.0, 0.0, Underside), FVector(Depth, Width, HeightOf(Chosen)))))
 	{
 		Check.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
-	else if (OverlapsBuilding(Check.Site, FBox(FVector(-BeltReach, 0.0, 0.0), FVector(0.0, Width, OpeningHeight))) || OverlapsBuilding(Check.Site, FBox(FVector(Depth, 0.0, 0.0), FVector(Depth + BeltReach, Width, OpeningHeight))))
+	else if (OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(-BeltReach, 0.0, 0.0), FVector(0.0, Width, OpeningHeight))) || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Depth, 0.0, 0.0), FVector(Depth + BeltReach, Width, OpeningHeight))))
 	{
 		Check.Problem = TEXT("앞이나 뒤가 막혀 벨트를 이을 수 없습니다. 옮기거나 방향을 돌려 보세요.");
 	}
@@ -651,7 +664,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 
 	// 겹침 검사는 상자를 EdgeInset 만큼 줄여서 본다.
 	const auto IsStripBlocked = [&](double FromX, double ToX) {
-		return OverlapsBuilding(Check.Site, FBox(FVector(FromX, 0.0, OpeningHeight - EdgeInset * 2.0), FVector(ToX, Width, HeightOf(Chosen))));
+		return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(FromX, 0.0, OpeningHeight - EdgeInset * 2.0), FVector(ToX, Width, HeightOf(Chosen))));
 	};
 	const bool bFrontBlocked = IsStripBlocked(-PierReach - EdgeInset, 0.0);
 	if (bFrontBlocked || IsStripBlocked(Depth, Depth + PierReach + EdgeInset))
@@ -663,7 +676,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		Check.BlockedDecor.push_back(Decor::Sign);
 	}
 	const double CanopyLeft = CanopyY(static_cast<std::size_t>(FMath::RoundToInt(Width / SiteTile))) * 100.0 - SiteTile / 2.0;
-	if (OverlapsBuilding(Check.Site, FBox(FVector(-CanopyReach - EdgeInset, CanopyLeft, CanopyBottom), FVector(0.0, CanopyLeft + SiteTile, CanopyTop))))
+	if (OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(-CanopyReach - EdgeInset, CanopyLeft, CanopyBottom), FVector(0.0, CanopyLeft + SiteTile, CanopyTop))))
 	{
 		Check.BlockedDecor.push_back(Decor::Canopy);
 	}
@@ -890,7 +903,7 @@ void AArchitectActor::BuildHere()
 void AArchitectActor::UndoBuild(const FBuildOutcome& Outcome)
 {
 	Remove(*GetWorld(), Outcome.Built);
-	Notify(NoticeKind::Error, TEXT("공장을 짓지 못했습니다"), TEXT("놓던 건물을 모두 되돌리고 있습니다. 재료는 쓰지 않았습니다."));
+	Notify(NoticeKind::Error, TEXT("짓지 못했습니다"), TEXT("놓던 건물을 모두 되돌리고 있습니다. 재료는 쓰지 않았습니다."));
 
 	// 해체는 몇 초에 걸쳐 끝난다.
 	FTimerHandle Timer;
@@ -969,12 +982,13 @@ FMenuState AArchitectActor::MenuState() const
 	State.StoreyMeters = StoreyMetersOf(Request.Item);
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
-	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && Kind != Part::WideBeltWall)); };
+	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && Kind != Part::WideBeltWall)); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
 		State.StyleLocked.Add(std::any_of(Parts.begin(), Parts.end(), [&](const StylePart& One) { return IsUsed(One.Kind) && !Game.Catalog.Unlocked[SlotOf(Style, One.Kind)]; }));
 	}
+	FillRoadMenu(State);
 	State.Blocked = FText::FromString(WhyBlocked());
 	const Plan* Bare = std::get_if<Plan>(&Result);
 	if (Bare == nullptr)
@@ -1058,6 +1072,10 @@ FString AArchitectActor::DescribeShortage(const Plan& Chosen) const
 
 FHudState AArchitectActor::HudState() const
 {
+	if (Mode == EMode::Road)
+	{
+		return RoadHudState();
+	}
 	FHudState State;
 	State.bPlacing = Mode == EMode::Preview;
 	if (!State.bPlacing)
@@ -1110,10 +1128,12 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 		Actor.Request.Storeys = Storeys;
 		Actor.LimitRate();
 	});
+	Actions.PickRoadMenu = Change([](AArchitectActor&, bool bWanted) { bRoadMenu = bWanted; });
+	Actions.SetRoad = Change([](AArchitectActor&, const RoadRequest& Wanted) { Road = Wanted; });
 	Actions.Place = [Self] {
 		if (Self.IsValid())
 		{
-			Self->StartPreview();
+			bRoadMenu ? Self->StartRoad() : Self->StartPreview();
 		}
 	};
 	Actions.Close = [Self] {

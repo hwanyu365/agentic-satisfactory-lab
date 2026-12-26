@@ -18,9 +18,12 @@
 #include "FGTimeSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+
+#include <algorithm>
 
 using namespace FactoryArchitect;
 using namespace ArchitectGame;
@@ -234,6 +237,11 @@ void ACheckActor::Start()
 		Then(bSlow ? SlowMeasureSeconds : MeasureSeconds, [this] { MeasureRates(); });
 		return;
 	}
+	if (Scenario == TEXT("roads"))
+	{
+		StartRoads();
+		return;
+	}
 	Fail(TEXT("unknown scenario"));
 }
 
@@ -290,6 +298,25 @@ void ACheckActor::Supply(FFactory& Factory)
 	UWorld& World = *GetWorld();
 	const FVector Hidden = Factory.Site.GetLocation() - FVector(0.0, 0.0, 3000.0);
 	const TSubclassOf<UFGItemDescriptor> Raw = Game.Used[static_cast<std::size_t>(ProductionOf(Factory.Request.Item).Lanes.front().front())];
+	// 원료가 둘인 공장은 왼쪽 입구부터 층수만큼씩 번갈아 받는다.
+	std::vector<double> Inlets;
+	for (const Connection& Link : Factory.Plan.Connections)
+	{
+		if (Link.Kind == Part::Belt && !Link.From.Placement)
+		{
+			Inlets.push_back(Link.From.Position.Y);
+		}
+	}
+	std::sort(Inlets.begin(), Inlets.end());
+	const auto RawFor = [&](const AFGBuildableConveyorBelt& Belt) {
+		if (Factory.Plan.SecondOrePerMinute <= 0.0)
+		{
+			return Raw;
+		}
+		const double Y = Factory.Site.InverseTransformPosition(Belt.GetConnection0()->GetComponentLocation()).Y / 100.0;
+		const auto Order = std::count_if(Inlets.begin(), Inlets.end(), [&](double Inlet) { return Inlet < Y - 0.5; });
+		return Order / Factory.Plan.Storeys % 2 == 0 ? Raw : Game.SecondOre;
+	};
 	int32 Belts = 0;
 	for (const FBuiltPart& Part : Factory.Built)
 	{
@@ -308,10 +335,11 @@ void ACheckActor::Supply(FFactory& Factory)
 		}
 		if (bInlet)
 		{
+			const TSubclassOf<UFGItemDescriptor> Item = RawFor(*Belt);
 			UFGInventoryComponent* Inventory = Box->GetStorageInventory();
 			for (int32 Slot = 0; Slot < Inventory->GetSizeLinear(); ++Slot)
 			{
-				Inventory->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Raw), Raw));
+				Inventory->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Item), Item));
 			}
 			Port->SetConnection(Belt->GetConnection0());
 		}
@@ -413,6 +441,10 @@ void ACheckActor::CheckPower(const FFactory& Factory)
 
 void ACheckActor::Look(const FFactory& Factory, const FString& View, const FVector& From, const FVector& To)
 {
+	if (!FApp::CanEverRender())
+	{
+		return;
+	}
 	const FVector Eye = Factory.Site.TransformPosition(From * 100.0);
 	const FVector Aim = Factory.Site.TransformPosition(To * 100.0);
 	const FString File = Folder / FString::Printf(TEXT("%s-%s.png"), *Factory.Name, *View);

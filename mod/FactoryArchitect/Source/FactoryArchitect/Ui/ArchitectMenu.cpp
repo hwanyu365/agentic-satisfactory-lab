@@ -60,10 +60,11 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 				SNew(SBorder).BorderImage(&Theme->Panel).Padding(0)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(28, 20, 20, 16)
+					+ SVerticalBox::Slot().AutoHeight().Padding(18, 20, 20, 16)
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Say(TEXT("공장 짓기")), 22, Color::Ink)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeModeTab(TEXT("공장 짓기"), false)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로 짓기"), true)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
@@ -86,15 +87,22 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 								+ SScrollBox::Slot().Padding(28, 20, 24, 12)
 								[
 									SNew(SVerticalBox)
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility_Lambda([this] { return State.bRoad ? EVisibility::Visible : EVisibility::Collapsed; })[MakeRoadChoices()]]
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility_Lambda([this] { return State.bRoad ? EVisibility::Collapsed : EVisibility::Visible; })[SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[MakeProducts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeStyles()]
-									+ SVerticalBox::Slot().AutoHeight()[MakeShapes()]
+									+ SVerticalBox::Slot().AutoHeight()[MakeShapes()]]]
 								]
 							]
 						]
 						+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)[MakeResult()]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						[
+							SNew(SWidgetSwitcher).WidgetIndex_Lambda([this] { return State.bRoad ? 1 : 0; })
+							+ SWidgetSwitcher::Slot()[MakeResult()]
+							+ SWidgetSwitcher::Slot()[MakeRoadResult()]
+						]
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
 					+ SVerticalBox::Slot().AutoHeight().Padding(28, 16)[MakeFooter()]
@@ -115,6 +123,21 @@ void SArchitectMenu::Show(const FMenuState& InState)
 TSharedRef<SWidget> SArchitectMenu::Label(const FText& Text, int32 Size, const FLinearColor& Tint, EWeight Weight) const
 {
 	return SNew(STextBlock).Text(Text).Font(Theme->Font(Size, Weight)).ColorAndOpacity(Tint);
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeModeTab(const TCHAR* Name, bool bRoad) const
+{
+	const auto IsOn = [this, bRoad] { return State.bRoad == bRoad; };
+	return SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(10, 4, 10, 0))
+		.OnClicked_Lambda([this, bRoad] { Actions.PickRoadMenu(bRoad); return FReply::Handled(); })
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(Say(Name)).Font(Theme->Font(22)).ColorAndOpacity_Lambda([IsOn] { return FSlateColor(IsOn() ? Color::Ink : Color::Muted); })]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
+			[
+				SNew(SBox).HeightOverride(3)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity_Lambda([IsOn] { return FSlateColor(IsOn() ? Color::Accent : FLinearColor::Transparent); })]
+			]
+		];
 }
 
 TSharedRef<SWidget> SArchitectMenu::Section(const FText& Title, const TSharedRef<SWidget>& Aside, const TSharedRef<SWidget>& Body) const
@@ -452,28 +475,22 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 int32 SArchitectMenu::ShortCount() const
 {
 	int32 Count = 0;
-	for (const FMaterialRow& Row : State.Materials)
+	for (const FMaterialRow& Row : State.bRoad ? State.RoadMaterials : State.Materials)
 	{
-		Count += !State.bFree && Row.Owned < Row.Needed ? 1 : 0;
+		Count += MissingOf(Row) > 0 ? 1 : 0;
 	}
 	return Count;
 }
 
-void SArchitectMenu::FillMaterials()
+void SArchitectMenu::FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& From)
 {
-	Materials->ClearChildren();
-	Notes->ClearChildren();
-	if (!CanPlace())
-	{
-		return;
-	}
-	const auto MissingOf = [this](const FMaterialRow& Row) { return State.bFree ? 0 : FMath::Max(0, Row.Needed - Row.Owned); };
-	TArray<FMaterialRow> Rows = State.Materials;
+	Box.ClearChildren();
+	TArray<FMaterialRow> Rows = From;
 	Algo::StableSortBy(Rows, [&](const FMaterialRow& Row) { return MissingOf(Row) == 0; });
 	for (const FMaterialRow& Row : Rows)
 	{
 		const int32 Missing = MissingOf(Row);
-		Materials->AddSlot().AutoHeight().Padding(0, 0, 0, 6)
+		Box.AddSlot().AutoHeight().Padding(0, 0, 0, 6)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -496,6 +513,17 @@ void SArchitectMenu::FillMaterials()
 			]
 		];
 	}
+}
+
+void SArchitectMenu::FillMaterials()
+{
+	FillRows(*RoadMaterials, State.RoadMaterials);
+	FillRows(*Materials, CanPlace() ? State.Materials : TArray<FMaterialRow>());
+	Notes->ClearChildren();
+	if (!CanPlace())
+	{
+		return;
+	}
 	for (const FText& Note : State.Notes)
 	{
 		Notes->AddSlot().AutoHeight().Padding(0, 0, 0, 6)
@@ -512,8 +540,8 @@ void SArchitectMenu::FillMaterials()
 
 TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 {
-	const auto Verdict = [this] { return !CanPlace() ? EGlyph::Lock : ShortCount() > 0 ? EGlyph::Alert : EGlyph::Check; };
-	const auto Tint = [this] { return !CanPlace() ? Color::Bad : ShortCount() > 0 ? Color::Warning : Color::Good; };
+	const auto Verdict = [this] { return !WhyNot().IsEmpty() ? EGlyph::Lock : ShortCount() > 0 ? EGlyph::Alert : EGlyph::Check; };
+	const auto Tint = [this] { return !WhyNot().IsEmpty() ? Color::Bad : ShortCount() > 0 ? Color::Warning : Color::Good; };
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
 		[
@@ -523,11 +551,15 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 		[
 			SNew(STextBlock).Font(Theme->Font(13)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
 			.Text_Lambda([this] {
-				if (!CanPlace())
+				if (!WhyNot().IsEmpty())
 				{
-					return State.Blocked;
+					return WhyNot();
 				}
 				const int32 Short = ShortCount();
+				if (State.bRoad)
+				{
+					return Say(Short > 0 ? TEXT("긴 도로를 짓기에는 재료가 모자랄 수 있습니다. 짧게 나눠 지을 수 있습니다.") : TEXT("끝점을 고를 때 실제 재료를 다시 계산합니다."));
+				}
 				return Short > 0 ? Say(FString::Printf(TEXT("재료 %d종류가 부족합니다. 자리는 미리 잡아 볼 수 있습니다."), Short)) : Say(State.bFree ? TEXT("재료를 쓰지 않고 지을 수 있습니다.") : TEXT("재료가 모두 있습니다."));
 			})
 		]
@@ -536,7 +568,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 			SNew(SBox).HeightOverride(48).MinDesiredWidth(200)
 			[
 				SNew(SButton).ButtonStyle(&Theme->Primary).HAlign(HAlign_Center).VAlign(VAlign_Center)
-				.IsEnabled_Lambda([this] { return CanPlace(); })
+				.IsEnabled_Lambda([this] { return WhyNot().IsEmpty(); })
 				.OnClicked_Lambda([this] { Actions.Place(); return FReply::Handled(); })
 				[
 					SNew(STextBlock).Text(Say(TEXT("자리 잡기"))).Font(Theme->Font(16))

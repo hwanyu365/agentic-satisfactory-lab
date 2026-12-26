@@ -1,0 +1,222 @@
+#include "RoadPlan.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <set>
+
+namespace FactoryArchitect
+{
+namespace RoadGeometry
+{
+constexpr double SlabMeters = 1.0;
+constexpr double BarrierInset = 0.3;
+constexpr double BarrierMeters = 4.0;
+constexpr double PostInset = 2.0;
+
+struct Stride
+{
+	std::int32_t X = 0;
+	std::int32_t Y = 0;
+};
+
+constexpr Stride StrideOf(Direction direction)
+{
+	switch (direction)
+	{
+	case Direction::Back: return {1, 0};
+	case Direction::Front: return {-1, 0};
+	case Direction::Right: return {0, 1};
+	default: return {0, -1};
+	}
+}
+
+constexpr Direction Opposite(Direction direction)
+{
+	switch (direction)
+	{
+	case Direction::Back: return Direction::Front;
+	case Direction::Front: return Direction::Back;
+	case Direction::Right: return Direction::Left;
+	default: return Direction::Right;
+	}
+}
+
+using Tile = std::pair<std::int32_t, std::int32_t>;
+
+Tile TileAt(const Vector& at) { return {static_cast<std::int32_t>(std::floor(at.X / TileMeters)), static_cast<std::int32_t>(std::floor(at.Y / TileMeters))}; }
+
+Vector Across(const RoadSlice& slice, double offset, double z)
+{
+	const Stride ahead = StrideOf(slice.Travel);
+	return {slice.X - ahead.Y * offset, slice.Y + ahead.X * offset, z};
+}
+
+std::vector<Vector> TilesOf(const RoadSlice& slice, std::int32_t width, double z)
+{
+	std::vector<Vector> tiles;
+	for (std::int32_t index = 0; index < width; ++index)
+	{
+		tiles.push_back(Across(slice, (index + 0.5 - width / 2.0) * TileMeters, z));
+	}
+	return tiles;
+}
+}
+
+using namespace RoadGeometry;
+
+std::int32_t RoadTurns(double forward, double right, std::int32_t widthTiles, bool otherWay)
+{
+	const bool bends = std::min(std::abs(forward), std::abs(right)) >= (widthTiles + 1) * TileMeters / 2.0;
+	const bool along = (std::abs(forward) >= std::abs(right)) != (otherWay && bends);
+	if (along)
+	{
+		return forward >= 0.0 ? 0 : 2;
+	}
+	return right >= 0.0 ? 1 : 3;
+}
+
+std::vector<RoadSlice> RoadSlices(double forward, double right, std::int32_t widthTiles)
+{
+	const double half = widthTiles * TileMeters / 2.0;
+	const auto count = [](double meters) { return static_cast<std::int32_t>(std::lround(meters / TileMeters)); };
+	const std::int32_t side = count(std::abs(right) - half);
+	std::vector<RoadSlice> slices;
+	const auto addAhead = [&](std::int32_t tiles, bool corner) {
+		for (std::int32_t index = 0; index < tiles; ++index)
+		{
+			slices.push_back({(static_cast<double>(slices.size()) + 0.5) * TileMeters, half, Direction::Back, corner});
+		}
+	};
+	if (side < 1)
+	{
+		addAhead(std::max(1, count(forward)), false);
+		return slices;
+	}
+	addAhead(std::max(0, count(forward - half)), false);
+	const double x = static_cast<double>(slices.size()) * TileMeters + half;
+	addAhead(widthTiles, true);
+	for (std::int32_t index = 0; index < side; ++index)
+	{
+		const double out = (index + 0.5) * TileMeters;
+		slices.push_back({x, right > 0.0 ? 2.0 * half + out : -out, right > 0.0 ? Direction::Right : Direction::Left, false});
+	}
+	return slices;
+}
+
+bool TrimRoad(RoadLayout& layout)
+{
+	if (layout.Slices.size() <= static_cast<std::size_t>(MaxRoadSlices))
+	{
+		return false;
+	}
+	layout.Slices.resize(MaxRoadSlices);
+	layout.Levels.resize(MaxRoadSlices + 1);
+	return true;
+}
+
+std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const std::vector<double>& ground, std::int32_t maxStep, bool fromFloor)
+{
+	std::vector<std::int32_t> levels(slices.size() + 1, std::numeric_limits<std::int32_t>::min() / 2);
+	for (std::size_t slice = 0; slice < slices.size(); ++slice)
+	{
+		const std::int32_t least = static_cast<std::int32_t>(std::ceil(ground[slice] - 1e-6));
+		levels[slice] = std::max(levels[slice], least);
+		levels[slice + 1] = std::max(levels[slice + 1], least);
+	}
+	if (fromFloor)
+	{
+		levels.front() = std::max(levels.front(), 0);
+	}
+	const auto drop = [&](std::size_t slice) { return slices[slice].Corner ? 0 : maxStep; };
+	for (std::size_t slice = 0; slice < slices.size(); ++slice)
+	{
+		levels[slice + 1] = std::max(levels[slice + 1], levels[slice] - drop(slice));
+	}
+	for (std::size_t slice = slices.size(); slice-- > 0;)
+	{
+		levels[slice] = std::max(levels[slice], levels[slice + 1] - drop(slice));
+	}
+	return levels;
+}
+
+std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest& request, const Catalog& catalog)
+{
+	const Part flat = request.Asphalt ? Part::AsphaltFloor : Part::Floor;
+	const std::array<Part, 2> ramps = request.Asphalt ? std::array{Part::AsphaltRamp, Part::SteepAsphaltRamp} : std::array{Part::RoadRamp, Part::SteepRoadRamp};
+	Plan plan;
+	std::set<Tile> covered;
+	for (std::size_t index = 0; index < layout.Slices.size(); ++index)
+	{
+		const RoadSlice& slice = layout.Slices[index];
+		const std::int32_t rise = layout.Levels[index + 1] - layout.Levels[index];
+		const Part part = rise == 0 ? flat : ramps[static_cast<std::size_t>(std::abs(rise) - 1)];
+		if (!catalog.Unlocked[SlotOf(0, part)])
+		{
+			return Locked{part};
+		}
+		for (const Vector& at : TilesOf(slice, layout.WidthTiles, (layout.Levels[index] + layout.Levels[index + 1]) / 2.0))
+		{
+			covered.insert(TileAt(at));
+			plan.Placements.push_back({part, at, rise < 0 ? Opposite(slice.Travel) : slice.Travel});
+		}
+	}
+	if (!request.Barriers || !catalog.Unlocked[SlotOf(0, Part::Barrier)])
+	{
+		return plan;
+	}
+	for (std::size_t index = 0; index < layout.Slices.size(); ++index)
+	{
+		const RoadSlice& slice = layout.Slices[index];
+		const double from = layout.Levels[index];
+		const double rise = layout.Levels[index + 1] - from;
+		const Stride ahead = StrideOf(slice.Travel);
+		for (const Vector& tile : TilesOf(slice, layout.WidthTiles, 0.0))
+		{
+			const Tile here = TileAt(tile);
+			for (const Direction side : {Direction::Front, Direction::Back, Direction::Left, Direction::Right})
+			{
+				const Stride out = StrideOf(side);
+				const bool isMouth = (index == 0 && side == Direction::Front) || (index + 1 == layout.Slices.size() && side == slice.Travel);
+				if (isMouth || covered.contains({here.first + out.X, here.second + out.Y}))
+				{
+					continue;
+				}
+				for (const double along : {-BarrierMeters / 2.0, BarrierMeters / 2.0})
+				{
+					const double edge = TileMeters / 2.0 - BarrierInset;
+					const Vector at{tile.X + out.X * edge - out.Y * along, tile.Y + out.Y * edge + out.X * along, 0.0};
+					const double progress = ((at.X - slice.X) * ahead.X + (at.Y - slice.Y) * ahead.Y) / TileMeters + 0.5;
+					plan.Placements.push_back({Part::Barrier, {at.X, at.Y, from + rise * progress}, side});
+				}
+			}
+		}
+	}
+	return plan;
+}
+
+std::vector<RoadPost> RoadPosts(const RoadLayout& layout)
+{
+	std::vector<RoadPost> posts;
+	for (std::size_t index = 0; index < layout.Slices.size(); ++index)
+	{
+		if (index % 2 == 1 && index + 1 != layout.Slices.size())
+		{
+			continue;
+		}
+		const std::int32_t from = layout.Levels[index];
+		const std::int32_t to = layout.Levels[index + 1];
+		// 경사로는 낮은 쪽 높이까지 속이 차 있다.
+		const double under = from == to ? from - SlabMeters : std::min(from, to);
+		const double reach = layout.WidthTiles * TileMeters / 2.0 - PostInset;
+		const std::vector<double> offsets = layout.WidthTiles == 1 ? std::vector{0.0} : std::vector{-reach, reach};
+		for (const double offset : offsets)
+		{
+			const Vector at = Across(layout.Slices[index], offset, under);
+			posts.push_back({at.X, at.Y, at.Z});
+		}
+	}
+	return posts;
+}
+}

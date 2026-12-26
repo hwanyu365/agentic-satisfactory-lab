@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Core/RoadPlan.h"
 #include "ArchitectShapes.h"
 #include "Widgets/SCompoundWidget.h"
 
@@ -8,6 +9,9 @@ class UTexture2D;
 
 namespace ArchitectUi
 {
+// 도로 화면이 재료를 어림해 보이는 길이.
+constexpr int32 RoadSampleSlices = 12;
+
 struct FProductCard
 {
 	FText Name;
@@ -65,6 +69,13 @@ struct FMenuState
 	bool bFree = false;
 	TArray<FMaterialRow> Materials;
 	TArray<FText> Notes;
+
+	bool bRoad = false;
+	FactoryArchitect::RoadRequest Road;
+	FText RoadBlocked;
+	bool bAsphaltLocked = false;
+	bool bBarrierLocked = false;
+	TArray<FMaterialRow> RoadMaterials;
 };
 
 struct FMenuActions
@@ -75,6 +86,8 @@ struct FMenuActions
 	TFunction<void(std::size_t)> PickStyle;
 	TFunction<void(std::size_t)> PickShape;
 	TFunction<void(int32)> PickStoreys;
+	TFunction<void(bool)> PickRoadMenu;
+	TFunction<void(const FactoryArchitect::RoadRequest&)> SetRoad;
 	TFunction<void()> Place;
 	TFunction<void()> Close;
 };
@@ -103,11 +116,17 @@ private:
 	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;
 	TSharedRef<SWidget> MakeResult();
+	TSharedRef<SWidget> MakeModeTab(const TCHAR* Name, bool bRoad) const;
+	TSharedRef<SWidget> MakeRoadChoices() const;
+	TSharedRef<SWidget> MakeRoadResult();
 	TSharedRef<SWidget> MakeFooter() const;
 	void FillMaterials();
+	void FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& From);
 	const FSlateBrush* IconOf(UTexture2D* Texture);
+	int32 MissingOf(const FMaterialRow& Row) const { return State.bFree ? 0 : FMath::Max(0, Row.Needed - Row.Owned); }
 	int32 ShortCount() const;
 	bool CanPlace() const { return State.Blocked.IsEmpty(); }
+	const FText& WhyNot() const { return State.bRoad ? State.RoadBlocked : State.Blocked; }
 	// 생산량을 한 단계 바꾸면 층마다 한 줄씩 늘고 준다.
 	double RatePerStep() const { return State.PerLine * State.Storeys; }
 
@@ -118,5 +137,6 @@ private:
 	TMap<UTexture2D*, TSharedPtr<FSlateBrush>> Icons;
 	TSharedPtr<SVerticalBox> Materials;
 	TSharedPtr<SVerticalBox> Notes;
+	TSharedPtr<SVerticalBox> RoadMaterials;
 };
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Decoration.h"
+#include "Core/RoadPlan.h"
 #include "CoreMinimal.h"
 #include "Game/FactorySpawner.h"
 #include "GameFramework/Actor.h"
@@ -33,6 +34,12 @@ private:
 		int32 MadeBefore = 0;
 	};
 
+	struct FRoad
+	{
+		FFactory Place;
+		FactoryArchitect::RoadLayout Layout;
+	};
+
 	struct FStep
 	{
 		double Wait = 0.0;
@@ -51,6 +58,9 @@ private:
 	void Look(const FFactory& Factory, const FString& View, const FVector& From, const FVector& To);
 	void Photograph(const FFactory& Factory);
 	void MeasureRates();
+	void StartRoads();
+	void MeasureRoad(const FRoad& Road);
+	void CheckSpace(const FRoad& Before, const FTransform& Next, double Headroom);
 	void CheckPower(const FFactory& Factory);
 
 	UPROPERTY()
@@ -61,6 +71,7 @@ private:
 
 	ArchitectGame::FGameParts Game;
 	TArray<FFactory> Factories;
+	TArray<FRoad> Roads;
 	TArray<FStep> Steps;
 	int32 NextStep = 0;
 	double Due = 0.0;

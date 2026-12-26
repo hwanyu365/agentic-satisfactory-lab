@@ -38,6 +38,13 @@ enum class Part
 	SteepRoof,
 	Pillar,
 	Ramp,
+	// 도로에만 쓴다.
+	RoadRamp,
+	SteepRoadRamp,
+	AsphaltFloor,
+	AsphaltRamp,
+	SteepAsphaltRamp,
+	Barrier,
 	// 여기부터는 장식이다. 놓지 못해도 공장은 짓는다.
 	Pier,
 	Canopy,
@@ -48,6 +55,8 @@ enum class Part
 };
 
 constexpr std::size_t PartCount = static_cast<std::size_t>(Part::Count);
+
+constexpr bool IsRoad(Part part) { return part > Part::Ramp && part < Part::Pier; }
 
 constexpr bool IsDecor(Part part) { return part >= Part::Pier && part < Part::Count; }
 

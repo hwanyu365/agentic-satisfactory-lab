@@ -209,4 +209,68 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	Stroke(Out, Layer + 4, Geometry, Roof, Tint(Colors.Roof), bDetailed ? 5.0f : 2.5f);
 	return Layer + 4;
 }
+
+void SRoadView::Construct(const FArguments& Args)
+{
+	Look = Args._Look;
+	Wanted = Args._DesiredSize;
+}
+
+// 비스듬히 내려다본 도로. 뒤로 갈수록 오른쪽 위로 간다.
+int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
+{
+	const FRoadLook Now = Look.Get();
+	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
+	constexpr int32 Slices = 10;
+	constexpr float Tile = 8.0f;
+	const float Rise = Now.bSteep ? 2.0f : 1.0f;
+	const int32 Levels[Slices + 1] = {0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3};
+	const float Width = Now.WidthTiles * Tile;
+	const float Span = Slices * Tile * 0.92f + Width * 0.45f;
+	const float Unit = FMath::Min(Area.X / (Span + 4.0f), Area.Y / 42.0f);
+	const float Left = (Area.X - Span * Unit) * 0.5f;
+	// 폭은 왼쪽 위로, 진행 방향은 오른쪽으로 뻗는다.
+	const auto At = [&](float Along, float Across, float Height) {
+		return FVector2f(Left + (Along * 0.92f + (Width - Across) * 0.45f) * Unit, Area.Y - (6.0f + Along * 0.16f + Across * 0.55f + Height) * Unit);
+	};
+	const FLinearColor Top = Color::Rgb(Now.bAsphalt ? 0x3E444B : 0x9A9C98);
+	const FLinearColor Side = Color::Rgb(Now.bAsphalt ? 0x2A2F35 : 0x6F726F);
+	const FLinearColor Joint = Color::Rgb(Now.bAsphalt ? 0x565D66 : 0x82857F);
+	const FLinearColor Rail = Color::Rgb(0xC9CBC6);
+	const auto HeightAt = [&](int32 Edge) { return Levels[Edge] * Rise + 1.0f; };
+	const auto Fence = [&](float Across, int32 Order) {
+		for (int32 Slice = 0; Slice < Slices; ++Slice)
+		{
+			const float From = Slice * Tile;
+			const float Low = HeightAt(Slice);
+			const float High = HeightAt(Slice + 1);
+			Quad(Out, Order, Geometry, {At(From + 0.3f, Across, Low + 1.1f), At(From + Tile - 0.3f, Across, High + 1.1f), At(From + Tile - 0.3f, Across, High), At(From + 0.3f, Across, Low)}, Rail);
+		}
+	};
+	Stroke(Out, Layer, Geometry, {FVector2f(0, Area.Y - 3.0f * Unit), FVector2f(Area.X, Area.Y - 3.0f * Unit)}, Color::Line, 1.5f);
+	for (int32 Slice = 0; Slice < Slices; ++Slice)
+	{
+		const float From = Slice * Tile;
+		const float To = From + Tile;
+		const float Low = HeightAt(Slice);
+		const float High = HeightAt(Slice + 1);
+		if (Slice >= 5 && Slice % 2 == 1)
+		{
+			Quad(Out, Layer + 1, Geometry, {At(From + 3.0f, 0.5f, Low - 1.0f), At(From + 5.0f, 0.5f, Low - 1.0f), At(From + 5.0f, 0.5f, -From * 0.16f - 3.0f), At(From + 3.0f, 0.5f, -From * 0.16f - 3.0f)}, Side);
+		}
+		Quad(Out, Layer + 2, Geometry, {At(From, Width, Low), At(To, Width, High), At(To, 0.0f, High), At(From, 0.0f, Low)}, Top);
+		Quad(Out, Layer + 2, Geometry, {At(From, 0.0f, Low), At(To, 0.0f, High), At(To, 0.0f, High - 1.0f), At(From, 0.0f, Low - 1.0f)}, Side);
+		Stroke(Out, Layer + 3, Geometry, {At(To, 0.0f, High), At(To, Width, High)}, Joint, 1.0f);
+		for (int32 Across = 1; Across < Now.WidthTiles; ++Across)
+		{
+			Stroke(Out, Layer + 3, Geometry, {At(From, Across * Tile, Low), At(To, Across * Tile, High)}, Joint, 1.0f);
+		}
+	}
+	if (Now.bBarriers)
+	{
+		Fence(Width - 0.3f, Layer + 4);
+		Fence(0.3f, Layer + 5);
+	}
+	return Layer + 5;
+}
 }

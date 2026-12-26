@@ -210,6 +210,7 @@ Crown TwinTowers(int widthTiles, int depthTiles)
 #define PILLARS L"Buildable/Building/Pillars/"
 #define ROOF L"Recipes/Buildings/Roof/"
 #define FOUNDATIONS L"Recipes/Buildings/Foundations/"
+#define ASPHALT_SET L"Buildable/Building/Foundation/AsphaltSet/"
 #define STEEL_SET L"Buildable/Building/Wall/SteelWallSet/"
 #define CONCRETE_SET L"Buildable/Building/Wall/ConcreteWallSet/"
 }
@@ -237,6 +238,12 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Orange_04"},
 				{Part::Pillar, FOUNDATIONS L"Recipe_PillarMiddle_Concrete"},
 				{Part::Ramp, BUILDINGS L"Ramps/Recipe_Ramp_8x4_01"},
+				{Part::RoadRamp, BUILDINGS L"Ramps/Recipe_Ramp_8x1_01"},
+				{Part::SteepRoadRamp, BUILDINGS L"Ramps/Recipe_Ramp_8x2_01"},
+				{Part::AsphaltFloor, ASPHALT_SET L"Recipe_Foundation_Asphalt_8x1"},
+				{Part::AsphaltRamp, ASPHALT_SET L"Recipe_Ramp_Asphalt_8x1"},
+				{Part::SteepAsphaltRamp, ASPHALT_SET L"Recipe_Ramp_Asphalt_8x2"},
+				{Part::Barrier, BUILDINGS L"Fence/Recipe_Concrete_Barrier_01"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Metal"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Orange_01"},
 				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Square"},
