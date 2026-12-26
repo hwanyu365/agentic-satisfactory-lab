@@ -60,11 +60,11 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 				SNew(SBorder).BorderImage(&Theme->Panel).Padding(0)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(28, 20, 20, 16)
+					+ SVerticalBox::Slot().AutoHeight().Padding(18, 20, 20, 16)
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeModeTab(TEXT("공장 짓기"), false)]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(28, 0, 0, 0)[MakeModeTab(TEXT("도로 짓기"), true)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로 짓기"), true)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
@@ -128,7 +128,7 @@ TSharedRef<SWidget> SArchitectMenu::Label(const FText& Text, int32 Size, const F
 TSharedRef<SWidget> SArchitectMenu::MakeModeTab(const TCHAR* Name, bool bRoad) const
 {
 	const auto IsOn = [this, bRoad] { return State.bRoad == bRoad; };
-	return SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(0))
+	return SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(10, 4, 10, 0))
 		.OnClicked_Lambda([this, bRoad] { Actions.PickRoadMenu(bRoad); return FReply::Handled(); })
 		[
 			SNew(SVerticalBox)

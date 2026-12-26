@@ -210,11 +210,6 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	return Layer + 4;
 }
 
-namespace
-{
-constexpr float MaxRoadViewWidth = 20.0f;
-}
-
 void SRoadView::Construct(const FArguments& Args)
 {
 	Look = Args._Look;
@@ -226,15 +221,17 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 {
 	const FRoadLook Now = Look.Get();
 	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
-	constexpr int32 Slices = 7;
+	constexpr int32 Slices = 10;
 	constexpr float Tile = 8.0f;
 	const float Rise = Now.bSteep ? 2.0f : 1.0f;
-	const int32 Levels[Slices + 1] = {0, 0, 1, 2, 3, 3, 3, 3};
+	const int32 Levels[Slices + 1] = {0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3};
 	const float Width = Now.WidthTiles * Tile;
-	const float Unit = FMath::Min(Area.X / (Slices * Tile * 0.92f + MaxRoadViewWidth), Area.Y / 48.0f);
+	const float Span = Slices * Tile * 0.92f + Width * 0.45f;
+	const float Unit = FMath::Min(Area.X / (Span + 4.0f), Area.Y / 42.0f);
+	const float Left = (Area.X - Span * Unit) * 0.5f;
 	// 폭은 왼쪽 위로, 진행 방향은 오른쪽으로 뻗는다.
 	const auto At = [&](float Along, float Across, float Height) {
-		return FVector2f((MaxRoadViewWidth * 0.5f + Along * 0.92f - (Across - 12.0f) * 0.45f - 5.0f) * Unit, Area.Y - (6.0f + Along * 0.16f + Across * 0.55f + Height) * Unit);
+		return FVector2f(Left + (Along * 0.92f + (Width - Across) * 0.45f) * Unit, Area.Y - (6.0f + Along * 0.16f + Across * 0.55f + Height) * Unit);
 	};
 	const FLinearColor Top = Color::Rgb(Now.bAsphalt ? 0x3E444B : 0x9A9C98);
 	const FLinearColor Side = Color::Rgb(Now.bAsphalt ? 0x2A2F35 : 0x6F726F);
@@ -257,7 +254,7 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 		const float To = From + Tile;
 		const float Low = HeightAt(Slice);
 		const float High = HeightAt(Slice + 1);
-		if (Slice >= 4 && Slice % 2 == 0)
+		if (Slice >= 5 && Slice % 2 == 1)
 		{
 			Quad(Out, Layer + 1, Geometry, {At(From + 3.0f, 0.5f, Low - 1.0f), At(From + 5.0f, 0.5f, Low - 1.0f), At(From + 5.0f, 0.5f, -From * 0.16f - 3.0f), At(From + 3.0f, 0.5f, -From * 0.16f - 3.0f)}, Side);
 		}

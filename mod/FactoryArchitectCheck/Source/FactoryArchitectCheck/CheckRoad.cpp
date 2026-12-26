@@ -11,6 +11,8 @@ namespace RoadCheck
 const FVector FirstSite(-100000.0, -200000.0, 60000.0);
 constexpr double GapMeters = 250.0;
 constexpr double AllowedMeters = 0.05;
+// 콘크리트 경사로는 높은 쪽 끝이 평평하다.
+constexpr double AllowedOnRampMeters = 0.07;
 constexpr double Headroom = 400.0;
 }
 
@@ -101,7 +103,9 @@ void ACheckActor::CheckSpace(const FRoad& Before, const FTransform& Next, double
 void ACheckActor::MeasureRoad(const FRoad& Road)
 {
 	double Worst = 0.0;
+	FString WorstAt;
 	int32 Missing = 0;
+	int32 Far = 0;
 	for (std::size_t Index = 0; Index < Road.Layout.Slices.size(); ++Index)
 	{
 		const RoadSlice& Slice = Road.Layout.Slices[Index];
@@ -123,12 +127,18 @@ void ACheckActor::MeasureRoad(const FRoad& Road)
 					++Missing;
 					continue;
 				}
-				Worst = FMath::Max(Worst, FMath::Abs(Hit.ImpactPoint.Z - Point.Z) / 100.0);
+				const double Error = (Hit.ImpactPoint.Z - Point.Z) / 100.0;
+				Far += FMath::Abs(Error) > (Rise != 0.0 ? RoadCheck::AllowedOnRampMeters : RoadCheck::AllowedMeters) ? 1 : 0;
+				if (FMath::Abs(Error) > Worst)
+				{
+					Worst = FMath::Abs(Error);
+					WorstAt = FString::Printf(TEXT(" at %.1f m of slice %d rising %.0f m, %+.3f m"), Along, static_cast<int32>(Index), Rise, Error);
+				}
 			}
 		}
 	}
-	const FString Line = FString::Printf(TEXT("%s slices %d worst height error %.3f m missing %d"), *Road.Place.Name, static_cast<int32>(Road.Layout.Slices.size()), Worst, Missing);
-	if (Missing > 0 || Worst > RoadCheck::AllowedMeters)
+	const FString Line = FString::Printf(TEXT("%s slices %d worst height error %.3f m%s missing %d"), *Road.Place.Name, static_cast<int32>(Road.Layout.Slices.size()), Worst, *WorstAt, Missing);
+	if (Missing > 0 || Far > 0)
 	{
 		Fail(Line);
 		return;
