@@ -19,12 +19,19 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete};
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
 
 double LineRate(Product product)
 {
-	return product == Product::IronPlate ? 20.0 : product == Product::IronRod ? 15.0 : 40.0;
+	switch (product)
+	{
+	case Product::IronPlate: return 20.0;
+	case Product::Screw: return 40.0;
+	case Product::CopperSheet: return 10.0;
+	case Product::Wire: return 30.0;
+	default: return 15.0;
+	}
 }
 
 Part PartOf(Decor decor)
@@ -60,6 +67,11 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CopperIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CopperSheet)] = ProductionRecipe{6.0, 2.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Wire)] = ProductionRecipe{4.0, 1.0, 2.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Cable)] = ProductionRecipe{2.0, 2.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.LightMegawatts = LightPower;
@@ -235,7 +247,7 @@ void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style)>&
 		{
 			for (int lines = 1; lines <= MaxLines; ++lines)
 			{
-				for (const Product product : {Product::IronPlate, Product::Screw})
+				for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete})
 				{
 					check(Make(Ask(product, lines, style, shape)), style);
 				}
@@ -393,7 +405,8 @@ TEST_CASE("TC#89 장식은 설비와 벨트와 입구를 막지 않는다")
 
 TEST_CASE("TC#89 간판은 만드는 품목을 담는다")
 {
-	const std::map<Product, RecipeKind> made = {{Product::IronPlate, RecipeKind::IronPlate}, {Product::IronRod, RecipeKind::IronRod}, {Product::Screw, RecipeKind::Screw}};
+	const std::map<Product, RecipeKind> made = {{Product::IronPlate, RecipeKind::IronPlate}, {Product::IronRod, RecipeKind::IronRod}, {Product::Screw, RecipeKind::Screw},
+		{Product::CopperSheet, RecipeKind::CopperSheet}, {Product::Wire, RecipeKind::Wire}, {Product::Cable, RecipeKind::Cable}, {Product::Concrete, RecipeKind::Concrete}};
 	for (const auto& [product, recipe] : made)
 	{
 		const std::vector<Placement> signs = Of(Make(Ask(product, 2)), Part::Sign);
@@ -413,7 +426,7 @@ TEST_CASE("TC#90 조명은 지붕 바로 아래에서 서로 겹치지 않는다
 			CHECK(box.MinX >= 0.0 && box.MaxX <= plan.DepthTiles * TileMeters && box.MinY >= 0.0 && box.MaxY <= plan.WidthTiles * TileMeters);
 			CHECK(Near(p.Position.Z, LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25));
 			CHECK(box.MinZ > 9.0);
-			const double row = (p.Position.X - 12.0) / 16.0;
+			const double row = (p.Position.X - plan.DepthTiles * TileMeters / 2.0) / 16.0 + (plan.DepthTiles / 2 - 1) / 2.0;
 			const double column = p.Position.Y / (plan.WidthTiles * TileMeters) * across - 0.5;
 			CHECK(Near(row, std::round(row)) && Near(column, std::round(column)));
 			CHECK(spots.insert({static_cast<int>(std::round(row)), static_cast<int>(std::round(column))}).second);

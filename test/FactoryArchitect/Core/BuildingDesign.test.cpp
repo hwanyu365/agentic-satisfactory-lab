@@ -56,6 +56,11 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CopperIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CopperSheet)] = ProductionRecipe{6.0, 2.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Wire)] = ProductionRecipe{4.0, 1.0, 2.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Cable)] = ProductionRecipe{2.0, 2.0, 1.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
 	catalog.PowerLineMetersPerCost = 25.0;
@@ -66,7 +71,7 @@ std::vector<ItemAmount> Plenty() { return {{Cement, 100000}, {Silica, 100000}, {
 
 Plan Make(std::size_t style, std::size_t shape, int widthTiles, const Catalog& catalog = FullCatalog(), Product product = Product::IronPlate, const std::vector<ItemAmount>& owned = Plenty())
 {
-	Request request{product, (widthTiles - 1) * (product == Product::Screw ? 40.0 : 20.0), true};
+	Request request{product, (widthTiles - 1) * (product == Product::Screw ? 40.0 : product == Product::Concrete ? 15.0 : 20.0), true};
 	request.Style = style;
 	request.Shape = shape;
 	const PlanResult result = MakePlan(request, catalog, owned);
@@ -271,7 +276,7 @@ TEST_CASE("TC#73 모든 스타일과 형태의 벽과 지붕에 틈과 겹침이
 		{
 			for (int width = 2; width <= MaxLines + 1; ++width)
 			{
-				for (const Product product : {Product::IronPlate, Product::Screw})
+				for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete})
 				{
 					const Plan plan = Make(style, shape, width, catalog, product);
 					CHECK(plan.WidthTiles == width);

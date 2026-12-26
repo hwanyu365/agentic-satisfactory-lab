@@ -57,7 +57,12 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("철판")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("철 막대")), LoadIcon(TEXT("Parts/IronRod/Desc_IronRod"))},
 		{FText::FromString(TEXT("나사")), LoadIcon(TEXT("Parts/IronScrew/Desc_IronScrew"))},
+		{FText::FromString(TEXT("구리판")), LoadIcon(TEXT("Parts/CopperSheet/Desc_CopperSheet"))},
+		{FText::FromString(TEXT("전선")), LoadIcon(TEXT("Parts/Wire/Desc_Wire"))},
+		{FText::FromString(TEXT("케이블")), LoadIcon(TEXT("Parts/Cable/Desc_Cable"))},
+		{FText::FromString(TEXT("콘크리트")), LoadIcon(TEXT("Parts/Cement/Desc_Cement"))},
 	};
+	State.Raw = FText::FromString(TEXT("철광석"));
 	State.PerMinute = 60;
 	State.PerLine = 20;
 	State.Lines = 3;
@@ -168,6 +173,21 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Locked.Lines = 0;
 	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 분배기"));
 	Save(TEXT("menu_locked"), Menu(Locked), Full);
+
+	FMenuState Concrete = Sample;
+	Concrete.Product = 6;
+	Concrete.Products[3].bLocked = true;
+	Concrete.Products[5].bLocked = true;
+	Concrete.Raw = FText::FromString(TEXT("석회석"));
+	Concrete.PerLine = 15;
+	Concrete.PerMinute = 45;
+	Concrete.MaxPerMinute = 45;
+	Concrete.OrePerMinute = 135;
+	Concrete.Smelters = 0;
+	Concrete.DepthTiles = 4;
+	Concrete.Notes = {FText::FromString(TEXT("해제하지 않아 빠지는 장식: 입구 지붕")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 천장 조명"))};
+	Save(TEXT("menu_products"), Menu(Concrete), Full);
+	Save(TEXT("menu_products_720"), Menu(Concrete), FIntPoint(1280, 720));
 
 	FMenuState Tall = Sample;
 	Tall.Style = 3;

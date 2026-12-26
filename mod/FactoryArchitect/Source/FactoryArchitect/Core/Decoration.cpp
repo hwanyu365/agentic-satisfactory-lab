@@ -14,22 +14,11 @@ constexpr double SignX = -0.35;
 constexpr double SignZ = 6.0;
 constexpr double RoofHalf = 0.25;
 constexpr double LightRowMeters = 16.0;
-constexpr double FirstLightRow = 12.0;
 // 조명의 영역과 연결구는 기준점에서 옆으로 치우쳐 있다.
 constexpr double LightLeft = 6.5;
 constexpr double LightRight = 5.5;
 constexpr double LightPortY = -6.0;
 constexpr double LightPortZ = -0.6;
-
-RecipeKind RecipeOf(Product product)
-{
-	switch (product)
-	{
-	case Product::IronPlate: return RecipeKind::IronPlate;
-	case Product::IronRod: return RecipeKind::IronRod;
-	default: return RecipeKind::Screw;
-	}
-}
 
 double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double toY)
 {
@@ -122,7 +111,7 @@ public:
 	void AddSign()
 	{
 		Add(Decor::Sign, Part::Sign, true, [this](Plan& plan, std::size_t style) {
-			plan.Placements.push_back({Part::Sign, {SignX, TileMeters / 2.0, SignZ}, Direction::Front, RecipeOf(mRequest.Item), style});
+			plan.Placements.push_back({Part::Sign, {SignX, TileMeters / 2.0, SignZ}, Direction::Front, StagesOf(mRequest.Item).back(), style});
 		});
 	}
 
@@ -133,8 +122,10 @@ public:
 			const Vector& pole = plan.Placements[plan.LightPole].Position;
 			Endpoint previous{plan.LightPole, {pole.X, pole.Y, pole.Z + PoleTop}};
 			bool isForward = true;
-			for (double x = FirstLightRow; x < mDepth; x += LightRowMeters, isForward = !isForward)
+			const std::int32_t rows = plan.DepthTiles / 2;
+			for (std::int32_t row = 0; row < rows; ++row, isForward = !isForward)
 			{
+				const double x = mDepth / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters;
 				for (std::int32_t step = 0; step < across; ++step)
 				{
 					const std::int32_t column = isForward ? step : across - 1 - step;

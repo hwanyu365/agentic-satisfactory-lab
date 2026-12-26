@@ -8,8 +8,7 @@ namespace FactoryArchitect
 namespace
 {
 constexpr double SplitterX = 4.0;
-constexpr double SmelterX = 13.0;
-constexpr double ConstructorX = 27.0;
+constexpr double FirstMachineX = 13.0;
 constexpr double StageMeters = 14.0;
 constexpr double PoleX = 20.0;
 constexpr double MergerGap = 9.0;
@@ -25,14 +24,12 @@ constexpr std::int32_t DoorRows = 2;
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
 
-std::vector<RecipeKind> StagesOf(Product product)
+Part MachineOf(RecipeKind recipe) { return recipe == RecipeKind::IronIngot || recipe == RecipeKind::CopperIngot ? Part::Smelter : Part::Constructor; }
+
+std::int32_t DepthTilesOf(std::size_t stages)
 {
-	switch (product)
-	{
-	case Product::IronPlate: return {RecipeKind::IronIngot, RecipeKind::IronPlate};
-	case Product::IronRod: return {RecipeKind::IronIngot, RecipeKind::IronRod};
-	default: return {RecipeKind::IronIngot, RecipeKind::IronRod, RecipeKind::Screw};
-	}
+	constexpr std::int32_t Depths[] = {4, 5, 7};
+	return Depths[stages - 1];
 }
 
 struct LineRates
@@ -105,8 +102,7 @@ public:
 		{
 			for (std::size_t stage = 0; stage < mStages.size(); ++stage)
 			{
-				const Part kind = stage == 0 ? Part::Smelter : Part::Constructor;
-				machines[static_cast<std::size_t>(line)].push_back(Place(kind, {MachineX(stage), CenterY(line), 0.0}, Direction::Back, mStages[stage]));
+				machines[static_cast<std::size_t>(line)].push_back(Place(MachineOf(mStages[stage]), {MachineX(stage), CenterY(line), 0.0}, Direction::Back, mStages[stage]));
 			}
 		}
 		for (const std::vector<std::size_t>& chain : machines)
@@ -169,7 +165,7 @@ public:
 
 private:
 	static double CenterY(std::int32_t tile) { return (tile + 0.5) * TileMeters; }
-	static double MachineX(std::size_t stage) { return stage == 0 ? SmelterX : ConstructorX + static_cast<double>(stage - 1) * StageMeters; }
+	static double MachineX(std::size_t stage) { return FirstMachineX + static_cast<double>(stage) * StageMeters; }
 
 	bool Has(Part part) const { return mCatalog.Unlocked[Index(part)]; }
 
@@ -283,7 +279,8 @@ private:
 	void AddPower(const std::vector<std::vector<std::size_t>>& machines)
 	{
 		std::size_t firstOfRow = 0;
-		for (std::size_t row = 0; row + 1 < mStages.size(); ++row)
+		const std::size_t rows = std::max<std::size_t>(1, mStages.size() - 1);
+		for (std::size_t row = 0; row < rows; ++row)
 		{
 			std::size_t previous = 0;
 			for (std::size_t line = 0; line < machines.size(); ++line)
@@ -308,7 +305,10 @@ private:
 					Wire(Top(pole), At(machines[line][0], 0.0, 0.0, WallMeters));
 					mPlan.ExternalPowerPole = pole;
 				}
-				Wire(Top(pole), At(machines[line][row + 1], 0.0, 0.0, WallMeters));
+				if (row + 1 < mStages.size())
+				{
+					Wire(Top(pole), At(machines[line][row + 1], 0.0, 0.0, WallMeters));
+				}
 				previous = pole;
 			}
 		}
@@ -504,6 +504,20 @@ private:
 };
 }
 
+std::vector<RecipeKind> StagesOf(Product product)
+{
+	switch (product)
+	{
+	case Product::IronPlate: return {RecipeKind::IronIngot, RecipeKind::IronPlate};
+	case Product::IronRod: return {RecipeKind::IronIngot, RecipeKind::IronRod};
+	case Product::Screw: return {RecipeKind::IronIngot, RecipeKind::IronRod, RecipeKind::Screw};
+	case Product::CopperSheet: return {RecipeKind::CopperIngot, RecipeKind::CopperSheet};
+	case Product::Wire: return {RecipeKind::CopperIngot, RecipeKind::Wire};
+	case Product::Cable: return {RecipeKind::CopperIngot, RecipeKind::Wire, RecipeKind::Cable};
+	default: return {RecipeKind::Concrete};
+	}
+}
+
 bool OwnsPart(std::size_t style, Part part)
 {
 	const std::vector<StylePart>& own = Styles()[style].Parts;
@@ -525,14 +539,16 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	{
 		return InvalidRate{};
 	}
+	const std::vector<RecipeKind> stages = StagesOf(request.Item);
+	const auto uses = [&](Part machine) { return std::any_of(stages.begin(), stages.end(), [&](RecipeKind stage) { return MachineOf(stage) == machine; }); };
 	for (const Part part : {Part::Smelter, Part::Constructor, Part::Belt, Part::PowerPole, Part::PowerLine})
 	{
-		if (!catalog.Unlocked[Index(part)])
+		const bool isMachine = part == Part::Smelter || part == Part::Constructor;
+		if (!catalog.Unlocked[Index(part)] && (!isMachine || uses(part)))
 		{
 			return Locked{part};
 		}
 	}
-	const std::vector<RecipeKind> stages = StagesOf(request.Item);
 	for (const RecipeKind stage : stages)
 	{
 		if (!catalog.Recipes[Index(stage)])
@@ -552,9 +568,12 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	plan.Lines = static_cast<std::int32_t>(lines);
 	plan.MaxPerMinute = rates.Product * lines;
 	plan.OrePerMinute = rates.Ore * lines;
-	plan.MaxMegawatts = lines * (catalog.SmelterMegawatts + static_cast<double>(stages.size() - 1) * catalog.ConstructorMegawatts);
+	for (const RecipeKind stage : stages)
+	{
+		plan.MaxMegawatts += lines * (MachineOf(stage) == Part::Smelter ? catalog.SmelterMegawatts : catalog.ConstructorMegawatts);
+	}
 	plan.WidthTiles = plan.Lines + 1;
-	plan.DepthTiles = stages.size() > 2 ? 7 : 5;
+	plan.DepthTiles = DepthTilesOf(stages.size());
 
 	Builder builder(plan, catalog, stages, request);
 	builder.AddEquipment(rates.Ore, rates.Product);

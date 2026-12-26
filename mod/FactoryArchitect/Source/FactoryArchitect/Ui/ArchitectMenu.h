@@ -48,6 +48,7 @@ struct FMenuState
 	int32 Constructors = 0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
+	FText Raw;
 	double Megawatts = 0.0;
 	bool bFree = false;
 	TArray<FMaterialRow> Materials;
@@ -85,7 +86,7 @@ private:
 	TSharedRef<SWidget> MakeRate();
 	TSharedRef<SWidget> MakeStyles() const;
 	TSharedRef<SWidget> MakeShapes() const;
-	TSharedRef<SWidget> MakeFact(const FText& Title, TFunction<FText()> Value) const;
+	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;
 	TSharedRef<SWidget> MakeResult();
 	TSharedRef<SWidget> MakeFooter() const;
 	void FillMaterials();

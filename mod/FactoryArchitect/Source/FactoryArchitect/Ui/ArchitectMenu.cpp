@@ -22,7 +22,7 @@ namespace ArchitectUi
 namespace
 {
 constexpr float PanelWidth = 1160.0f;
-constexpr float PanelHeight = 806.0f;
+constexpr float PanelHeight = 872.0f;
 // 화면 배율이 0.67 배여도 한 픽셀이 남는 굵기.
 constexpr float Hairline = 1.5f;
 constexpr float ChoicesWidth = 640.0f;
@@ -31,9 +31,9 @@ constexpr int32 CardsPerRow = 5;
 FText Say(const FString& Text) { return FText::FromString(Text); }
 
 // 격자의 칸 간격은 마지막 칸 오른쪽에도 붙는다.
-TSharedRef<SWidget> FlushRight(const TSharedRef<SWidget>& Grid)
+TSharedRef<SWidget> FlushRight(const TSharedRef<SWidget>& Grid, float Below = 0.0f)
 {
-	return SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, -8, 0)[Grid];
+	return SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, -8, -Below)[Grid];
 }
 
 FString Tidy(double Value)
@@ -172,23 +172,24 @@ const FSlateBrush* SArchitectMenu::IconOf(UTexture2D* Texture)
 
 TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 {
-	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 0));
+	constexpr int32 PerRow = 4;
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
 	for (int32 Index = 0; Index < State.Products.Num(); ++Index)
 	{
 		const FProductCard& Product = State.Products[Index];
 		const auto IsLocked = [this, Index] { return State.Products[Index].bLocked; };
-		Grid->AddSlot(Index, 0)
+		Grid->AddSlot(Index % PerRow, Index / PerRow)
 		[
 			Card([this, Index] { return State.Product == Index; }, true, [this, Index] { Actions.PickProduct(Index); },
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
-					SNew(SBox).WidthOverride(50).HeightOverride(50)[SNew(SImage).Image(IconOf(Product.Icon)).ColorAndOpacity_Lambda([IsLocked] { return FLinearColor(1, 1, 1, IsLocked() ? 0.4f : 1.0f); })]
+					SNew(SBox).WidthOverride(36).HeightOverride(36)[SNew(SImage).Image(IconOf(Product.Icon)).ColorAndOpacity_Lambda([IsLocked] { return FLinearColor(1, 1, 1, IsLocked() ? 0.4f : 1.0f); })]
 				]
-				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10, 0, 0, 0)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(8, 0, 0, 0)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[Label(Product.Name, 15, Color::Ink)]
+					+ SVerticalBox::Slot().AutoHeight()[Label(Product.Name, 13, Color::Ink)]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(STextBlock).Text(Say(TEXT("해제 필요"))).Font(Theme->Font(10)).ColorAndOpacity(Color::Warning)
@@ -197,7 +198,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 				])
 		];
 	}
-	return Section(Say(TEXT("만들 물건")), SNullWidget::NullWidget, FlushRight(Grid));
+	return Section(Say(TEXT("만들 물건")), SNullWidget::NullWidget, FlushRight(Grid, 8.0f));
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeRate()
@@ -339,10 +340,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapes() const
 	return Section(Say(TEXT("건물 형태")), SNullWidget::NullWidget, FlushRight(Grid));
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeFact(const FText& Title, TFunction<FText()> Value) const
+TSharedRef<SWidget> SArchitectMenu::MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const
 {
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[Label(Title, 11, Color::Muted)]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(Title).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted)]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(STextBlock).Font(Theme->Font(15)).ColorAndOpacity(Color::Ink)
@@ -354,7 +355,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 {
 	const TSharedRef<SUniformGridPanel> Facts = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 12, 10));
 	Facts->AddSlot(0, 0)[MakeFact(Say(TEXT("최대 생산")), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.MaxPerMinute))); })];
-	Facts->AddSlot(1, 0)[MakeFact(Say(TEXT("필요한 철광석")), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
+	Facts->AddSlot(1, 0)[MakeFact(TAttribute<FText>::CreateLambda([this] { return Say(FString::Printf(TEXT("필요한 %s"), *State.Raw.ToString())); }), [this] { return Say(FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
 	Facts->AddSlot(2, 0)[MakeFact(Say(TEXT("최대 전력")), [this] { return Say(FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
 	Facts->AddSlot(0, 1)[MakeFact(Say(TEXT("제련기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Smelters)); })];
 	Facts->AddSlot(1, 1)[MakeFact(Say(TEXT("제작기")), [this] { return Say(FString::Printf(TEXT("%d대"), State.Constructors)); })];

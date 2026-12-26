@@ -66,13 +66,6 @@ private:
 	TWeakObjectPtr<AArchitectActor> Owner;
 };
 
-constexpr Product ProductChoices[] = {Product::IronPlate, Product::IronRod, Product::Screw};
-
-const TCHAR* NameOf(Product Item)
-{
-	return Item == Product::IronPlate ? TEXT("철판") : Item == Product::IronRod ? TEXT("철 막대") : TEXT("나사");
-}
-
 bool IsBuilding(const AActor* Actor)
 {
 	return Actor != nullptr && (Actor->IsA<AFGBuildable>() || Actor->IsA<AAbstractInstanceManager>() || Actor->IsA<AFGLightweightBuildableSubsystem>());
@@ -821,7 +814,7 @@ void AArchitectActor::BuildHere()
 		return;
 	}
 	Game.Consume(*Character, Cost);
-	Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("철광석 벨트(분당 %.0f개)와 전력(%.0f MW)을 연결해 주세요."), Chosen.OrePerMinute, Chosen.MaxMegawatts));
+	Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %.0f개)와 전력(%.0f MW)을 연결해 주세요."), *Game.RawNameOf(Request.Item).ToString(), Chosen.OrePerMinute, Chosen.MaxMegawatts));
 }
 
 void AArchitectActor::UndoBuild(const FBuildOutcome& Outcome)
@@ -881,15 +874,17 @@ FString AArchitectActor::WhyBlocked() const
 FMenuState AArchitectActor::MenuState() const
 {
 	FMenuState State;
-	for (const Product Item : ProductChoices)
+	for (std::size_t Index = 0; Index < ProductCount; ++Index)
 	{
+		const Product Item = static_cast<Product>(Index);
 		FactoryArchitect::Request One = Request;
 		One.Item = Item;
 		One.PerMinute = SmallestRate;
 		const TSubclassOf<UFGItemDescriptor> Descriptor = Game.ProductOf(Item);
-		State.Products.Add({FText::FromString(NameOf(Item)), UFGItemDescriptor::GetSmallIcon(Descriptor), std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))});
+		State.Products.Add({Game.NameOf(Item), UFGItemDescriptor::GetSmallIcon(Descriptor), std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))});
 	}
 	State.Product = static_cast<int32>(Request.Item);
+	State.Raw = Game.RawNameOf(Request.Item);
 	State.PerMinute = Request.PerMinute;
 	State.PerLine = LineRate;
 	State.bWithBuilding = Request.WithBuilding;
@@ -980,7 +975,7 @@ FHudState AArchitectActor::HudState() const
 	{
 		return State;
 	}
-	State.Title = FText::FromString(FString::Printf(TEXT("%s 분당 %.0f개"), NameOf(Request.Item), Request.PerMinute));
+	State.Title = FText::FromString(FString::Printf(TEXT("%s 분당 %.0f개"), *Game.NameOf(Request.Item).ToString(), Request.PerMinute));
 	State.bLocked = bLocked;
 	if (!bAiming)
 	{
@@ -1011,7 +1006,7 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	Actions.PickProduct = [Self](int32 Index) {
 		if (Self.IsValid())
 		{
-			Self->SetProduct(ProductChoices[Index]);
+			Self->SetProduct(static_cast<Product>(Index));
 		}
 	};
 	Actions.SetRate = Change([](AArchitectActor& Actor, double Rate) { Actor.Request.PerMinute = Rate; });
