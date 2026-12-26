@@ -36,6 +36,7 @@ struct FloorSnap
 constexpr double SnapRangeMeters = 2.0;
 constexpr double SnapHeightMeters = 4.0;
 constexpr double PillarMeters = 4.0;
+constexpr double PillarInsetMeters = 2.0;
 
 SitePose PoseFromFront(double frontX, double frontY, double yaw, const SiteSize& size);
 
@@ -62,6 +63,9 @@ SitePose TurnInPlace(const SitePose& pose, std::int32_t quarters, const SiteSize
 double MaxDropMeters(bool hasFloor, bool hasPillar);
 
 std::int32_t PillarLevels(double gap);
+
+// 토대 한 변을 받치는 기둥의 가운데 자리.
+std::vector<double> PillarOffsets(double length);
 
 // 땅을 찾지 못하면 ground 가 없다.
 bool NeedsSteps(double floor, std::optional<double> ground);

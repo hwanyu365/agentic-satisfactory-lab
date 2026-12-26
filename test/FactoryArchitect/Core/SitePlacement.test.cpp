@@ -164,6 +164,28 @@ TEST_CASE("TC#70 기둥은 땅에 닿을 때까지 쌓는다")
 	CHECK(PillarLevels(19.4) == 5);
 }
 
+TEST_CASE("TC#132 받침 기둥은 양 끝 사이에 고르게 놓인다")
+{
+	for (const auto& [length, count] : {std::pair{24.0, 3}, std::pair{32.0, 3}, std::pair{40.0, 4}, std::pair{56.0, 5}, std::pair{88.0, 7}})
+	{
+		const std::vector<double> spots = PillarOffsets(length);
+		CHECK(spots.size() == static_cast<std::size_t>(count));
+		if (spots.size() < 2)
+		{
+			continue;
+		}
+		CHECK(Close(spots.front(), 2.0) && Close(spots.back(), length - 2.0));
+		const double gap = spots[1] - spots[0];
+		CHECK(gap > 4.0 && gap <= 16.0);
+		for (std::size_t index = 1; index < spots.size(); ++index)
+		{
+			CHECK(Close(spots[index] - spots[index - 1], gap));
+		}
+	}
+	const std::vector<double> narrow = PillarOffsets(24.0);
+	CHECK(narrow.size() == 3 && Close(narrow[1], 12.0));
+}
+
 TEST_CASE("TC#71 입구가 걸어 오르기 어렵게 높을 때만 계단이 필요하다")
 {
 	CHECK(!NeedsSteps(10.0, 9.0));

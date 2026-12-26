@@ -11,6 +11,7 @@ constexpr double HalfFloor = TileMeters / 2.0;
 constexpr double Touching = 0.05;
 constexpr double Pi = 3.14159265358979323846;
 constexpr double WalkableStep = 1.0;
+constexpr double MaxPillarGap = 16.0;
 
 struct Point
 {
@@ -143,6 +144,18 @@ double MaxDropMeters(bool hasFloor, bool hasPillar)
 }
 
 std::int32_t PillarLevels(double gap) { return gap > 0.0 ? static_cast<std::int32_t>(std::ceil(gap / PillarMeters)) : 0; }
+
+std::vector<double> PillarOffsets(double length)
+{
+	const double span = length - 2.0 * PillarInsetMeters;
+	const std::int32_t gaps = std::max(1, static_cast<std::int32_t>(std::ceil(span / MaxPillarGap)));
+	std::vector<double> offsets;
+	for (std::int32_t index = 0; index <= gaps; ++index)
+	{
+		offsets.push_back(PillarInsetMeters + span * index / gaps);
+	}
+	return offsets;
+}
 
 bool NeedsSteps(double floor, std::optional<double> ground) { return !ground || floor - *ground > WalkableStep; }
 

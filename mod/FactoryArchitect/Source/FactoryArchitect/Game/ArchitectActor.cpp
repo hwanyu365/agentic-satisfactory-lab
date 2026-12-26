@@ -34,8 +34,7 @@ constexpr double MachineClearance = 10.0;
 constexpr double FloorThickness = 100.0;
 constexpr double DoorDistance = 200.0;
 constexpr double PillarHeight = PillarMeters * 100.0;
-constexpr double PillarInset = 200.0;
-constexpr int32 PillarTiles = 2;
+constexpr double PillarInset = PillarInsetMeters * 100.0;
 constexpr double SettleSeconds = 4.0;
 constexpr double FloorScanMargin = 2000.0;
 constexpr double FloorScanSeconds = 0.5;
@@ -545,22 +544,15 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	const bool bHasPillars = HasFloor(Chosen) && Game.Catalog.Unlocked[static_cast<std::size_t>(Part::Pillar)];
 	if (bHasPillars)
 	{
-		const auto Along = [](double Length) {
-			TArray<double> Offsets;
-			for (double Offset = PillarInset; Offset < Length - PillarInset; Offset += PillarTiles * SiteTile)
-			{
-				Offsets.Add(Offset);
-			}
-			Offsets.Add(Length - PillarInset);
-			return Offsets;
-		};
-		for (const double X : Along(Depth))
+		for (const double Offset : PillarOffsets(Chosen.DepthTiles * TileMeters))
 		{
+			const double X = Offset * 100.0;
 			Samples.AddUnique(FVector2D(X, PillarInset));
 			Samples.AddUnique(FVector2D(X, Width - PillarInset));
 		}
-		for (const double Y : Along(Width))
+		for (const double Offset : PillarOffsets(Chosen.WidthTiles * TileMeters))
 		{
+			const double Y = Offset * 100.0;
 			Samples.AddUnique(FVector2D(PillarInset, Y));
 			Samples.AddUnique(FVector2D(Depth - PillarInset, Y));
 		}
