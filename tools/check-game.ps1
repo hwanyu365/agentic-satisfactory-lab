@@ -3,6 +3,7 @@
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,
+    [switch]$ParkShippedMod,
     [switch]$NoGpu
 )
 
@@ -38,6 +39,7 @@ $log = Join-Path $saved 'Logs\FactoryGame.log'
 $archive = Join-Path (Split-Path -Parent $project) 'Saved\ArchivedPlugins\FactoryArchitectCheck\FactoryArchitectCheck-Windows.zip'
 
 if (Get-Game) { throw 'The game is running. Close it first.' }
+if ($Scenario -eq 'nomod' -and -not $ParkShippedMod) { throw 'nomod moves the shipped mod out of the game folder. Ask the owner, then pass -ParkShippedMod.' }
 if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Steam is not running.' }
 if (-not $SkipBuild) {
     & "$PSScriptRoot\build-mod.ps1" -Mod FactoryArchitectCheck -Package
