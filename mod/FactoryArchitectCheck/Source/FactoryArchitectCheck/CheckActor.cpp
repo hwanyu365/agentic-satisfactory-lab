@@ -580,7 +580,6 @@ void ACheckActor::MeasureRates()
 	}
 }
 
-// 길이로 재료를 세는 부품은 게임이 해체할 때 돌려주는 몫과 받은 몫이 같아야 한다.
 void ACheckActor::CheckSign(const FFactory& Factory)
 {
 	int32 Signs = 0;
@@ -608,6 +607,7 @@ void ACheckActor::CheckSign(const FFactory& Factory)
 	}
 }
 
+// 길이로 재료를 세는 부품은 게임이 해체할 때 돌려주는 몫과 받은 몫이 같아야 한다.
 void ACheckActor::CheckUnits(const FFactory& Factory)
 {
 	int32 RealBelts = 0;
