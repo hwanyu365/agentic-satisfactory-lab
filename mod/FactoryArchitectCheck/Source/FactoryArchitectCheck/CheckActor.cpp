@@ -272,6 +272,11 @@ void ACheckActor::Start()
 		StartCrossing();
 		return;
 	}
+	if (Scenario == TEXT("fork"))
+	{
+		StartForks();
+		return;
+	}
 	if (Scenario == TEXT("rails"))
 	{
 		StartRails();
