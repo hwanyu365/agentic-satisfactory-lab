@@ -26,7 +26,7 @@ foreach(number RANGE 1 15)
 endforeach()
 
 set(ARCHITECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mod/FactoryArchitect/Source/FactoryArchitect/Core")
-add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/WayDesign.cpp")
+add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/WayDesign.cpp")
 target_include_directories(factory_architect_core PUBLIC "${ARCHITECT_DIR}")
 # 언리얼은 소스를 한 묶음으로 컴파일하므로 파일끼리 이름이 겹치면 여기서 먼저 실패하게 한다.
 get_target_property(architect_sources factory_architect_core SOURCES)
@@ -99,6 +99,15 @@ target_link_libraries(road_tests PRIVATE factory_architect_core)
 add_test(NAME "road all" COMMAND road_tests)
 foreach(number RANGE 158 162)
   add_test(NAME "TC#${number}" COMMAND road_tests "TC#${number}")
+endforeach()
+
+add_executable(junction_tests test/FactoryArchitect/Core/RoadJunction.test.cpp)
+target_include_directories(junction_tests PRIVATE test/support)
+target_link_libraries(junction_tests PRIVATE factory_architect_core)
+
+add_test(NAME "junction all" COMMAND junction_tests)
+foreach(number RANGE 207 210)
+  add_test(NAME "TC#${number}" COMMAND junction_tests "TC#${number}")
 endforeach()
 
 add_executable(way_tests test/FactoryArchitect/Core/WayDesign.test.cpp)

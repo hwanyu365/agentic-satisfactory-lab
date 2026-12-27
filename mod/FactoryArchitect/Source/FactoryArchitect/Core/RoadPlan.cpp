@@ -117,7 +117,7 @@ bool TrimRoad(RoadLayout& layout)
 	return true;
 }
 
-std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const std::vector<double>& ground, std::int32_t maxStep, bool fromFloor)
+std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const std::vector<double>& ground, std::int32_t maxStep, bool fromFloor, std::optional<std::int32_t> end)
 {
 	std::vector<std::int32_t> levels(slices.size() + 1, std::numeric_limits<std::int32_t>::min() / 2);
 	for (std::size_t slice = 0; slice < slices.size(); ++slice)
@@ -130,6 +130,7 @@ std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const
 	{
 		levels.front() = std::max(levels.front(), 0);
 	}
+	levels.back() = std::max(levels.back(), end.value_or(levels.back()));
 	const auto drop = [&](std::size_t slice) { return slices[slice].Flat ? 0 : maxStep; };
 	for (std::size_t slice = 0; slice < slices.size(); ++slice)
 	{

@@ -55,8 +55,8 @@ std::vector<RoadSlice> RoadSlices(double forward, double right, std::int32_t wid
 bool TrimRoad(RoadLayout& layout);
 
 // ground 는 조각마다 도로 윗면이 넘어야 하는 높이다. 기울기를 지키는 가장 낮은 도로를 낸다.
-// fromFloor 면 첫 경계가 0 보다 낮지 않다.
-std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const std::vector<double>& ground, std::int32_t maxStep, bool fromFloor = false);
+// fromFloor 면 첫 경계가 0 보다, end 가 있으면 마지막 경계가 그보다 낮지 않다.
+std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const std::vector<double>& ground, std::int32_t maxStep, bool fromFloor = false, std::optional<std::int32_t> end = {});
 
 std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest& request, const Catalog& catalog);
 

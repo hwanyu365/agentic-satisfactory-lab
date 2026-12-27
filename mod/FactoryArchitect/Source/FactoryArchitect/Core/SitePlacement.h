@@ -42,6 +42,28 @@ SitePose PoseFromFront(double frontX, double frontY, double yaw, const SiteSize&
 
 std::optional<FloorSnap> SnapToFloors(const SitePose& pose, double height, const SiteSize& size, const std::vector<FloorTile>& floors);
 
+// 부지의 칸으로 센 기존 바닥의 자리. 앞면 왼쪽이 0 번 칸의 모서리다.
+struct LocalFloor
+{
+	std::int32_t X = 0;
+	std::int32_t Y = 0;
+	double Top = 0.0;
+};
+
+// 높이가 이보다 덜 다르면 이어진 바닥으로 본다.
+constexpr double JoinTolerance = 0.05;
+
+// 가리킨 자리를 덮는 바닥.
+std::optional<FloorTile> FloorUnder(const std::vector<FloorTile>& floors, double x, double y, double z);
+
+// 앞면 가운데에서 가장 가까운 바닥의 칸과 방향에 맞춘다.
+SitePose AlignToFloor(const SitePose& pose, const SiteSize& size, const FloorTile& floor);
+
+SitePose MoveAhead(const SitePose& pose, double meters);
+
+// 칸이나 방향이 어긋난 바닥은 뺀다.
+std::vector<LocalFloor> LocalFloors(const SitePose& pose, const std::vector<FloorTile>& floors);
+
 SitePose SnapToGrid(const SitePose& pose);
 
 // 바라보는 방향에 가장 가까운 공장의 축을 따라 옮긴다.

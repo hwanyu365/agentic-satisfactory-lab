@@ -2,6 +2,7 @@
 #include "Core/Decoration.cpp"
 #include "Core/FactoryPlan.cpp"
 #include "Core/RailPlan.cpp"
+#include "Core/RoadJunction.cpp"
 #include "Core/RoadPlan.cpp"
 #include "Core/SitePlacement.cpp"
 #include "Core/WayDesign.cpp"
