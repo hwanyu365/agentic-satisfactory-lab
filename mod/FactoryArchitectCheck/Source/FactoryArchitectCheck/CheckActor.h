@@ -159,6 +159,8 @@ private:
 	void CheckBelts();
 	void CheckRecipes();
 	void CheckBoosts();
+	void CheckSupplies();
+	void CheckDigging();
 	void GiveShards(int32 Count);
 	void CheckHeights();
 	void StartWays();
@@ -183,6 +185,14 @@ private:
 	void BuildAtWater();
 	void MeasureWater();
 	bool GivePower(UFGPowerConnectionComponent& Target);
+
+	struct FDigger
+	{
+		TWeakObjectPtr<class AFGBuildableResourceExtractor> Miner;
+		int32 Purity = 0;
+		int32 Grade = 0;
+	};
+	TArray<FDigger> Diggers;
 	void StartReload();
 	void StartReloaded();
 	// 저장한 뒤 모드가 없는 게임이 이어서 돌렸는가.

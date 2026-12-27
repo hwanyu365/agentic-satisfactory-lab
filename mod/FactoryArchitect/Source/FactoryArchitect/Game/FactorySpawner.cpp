@@ -13,6 +13,7 @@
 #include "Buildables/FGBuildablePipeline.h"
 #include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
+#include "Buildables/FGBuildableResourceExtractor.h"
 #include "Buildables/FGBuildableTrainPlatform.h"
 #include "Buildables/FGBuildableWaterPump.h"
 #include "Buildables/FGBuildableWidgetSign.h"
@@ -42,6 +43,8 @@
 #include "Misc/Paths.h"
 #include "Resources/FGBuildingDescriptor.h"
 #include "Resources/FGPowerShardDescriptor.h"
+#include "Resources/FGResourceDescriptor.h"
+#include "Resources/FGResourceNode.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY(LogFactoryArchitect);
@@ -992,6 +995,8 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.BeltPerMinute = Belt->GetSpeed() / 2.0;
 	Catalog.BeltMetersPerCost = Belt->GetMeshLength() / Meter;
 	LoadFasterBelts(World);
+	LoadMiners();
+	LoadPurities(World);
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
 	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
@@ -1123,6 +1128,59 @@ void FGameParts::LoadFasterBelts(UWorld& World)
 	}
 }
 
+void FGameParts::LoadMiners()
+{
+	Miners.Reset();
+	Catalog.Miners.clear();
+	if (!SizeMatches<AFGBuildableResourceExtractor>())
+	{
+		return;
+	}
+	double Slower = 0.0;
+	for (int32 Mark = 1; Mark <= 3; ++Mark)
+	{
+		FPart One = LoadPart(FString::Printf(TEXT("Recipes/Buildings/Recipe_MinerMk%d"), Mark));
+		const AFGBuildableResourceExtractor* Miner = One.IsValid() ? Cast<AFGBuildableResourceExtractor>(One.Class.GetDefaultObject()) : nullptr;
+		const double Seconds = Miner != nullptr ? Miner->GetDefaultExtractCycleTime() : 0.0;
+		const double PerMinute = Seconds > 0.0 ? Miner->GetNumExtractedItemsPerCycle() / Seconds * 60.0 : 0.0;
+		Step(FString::Printf(TEXT("miner %d digs %.1f/min"), Mark, PerMinute));
+		if (PerMinute <= Slower)
+		{
+			continue;
+		}
+		Slower = PerMinute;
+		Catalog.Miners.push_back({false, PerMinute});
+		Miners.Add(MoveTemp(One));
+	}
+}
+
+void FGameParts::LoadPurities(UWorld& World)
+{
+	Purities.Reset();
+	if (!SizeMatches<AFGResourceNode>())
+	{
+		return;
+	}
+	static const TCHAR* const Names[RP_MAX] = {TEXT("순도 낮음"), TEXT("순도 보통"), TEXT("순도 높음")};
+	double Slowness[RP_MAX] = {};
+	for (TActorIterator<AFGResourceNode> Node(&World); Node; ++Node)
+	{
+		if (const EResourcePurity Purity = Node->GetResourcePurity(); Purity < RP_MAX && Node->GetResourceNodeType() == EResourceNodeType::Node)
+		{
+			// 이름과 달리 한 번 캐는 시간에 곱하는 값이다.
+			Slowness[Purity] = Node->GetExtractionSpeedMultiplier();
+		}
+	}
+	for (int32 Purity = 0; Purity < RP_MAX; ++Purity)
+	{
+		Step(FString::Printf(TEXT("purity %d takes %.2f of the cycle"), Purity, Slowness[Purity]));
+		if (Slowness[Purity] > 0.0)
+		{
+			Purities.Add({FText::FromString(Names[Purity]), 1.0 / Slowness[Purity]});
+		}
+	}
+}
+
 void FGameParts::UpdateUnlocks(UWorld& World)
 {
 	const AFGRecipeManager* Manager = AFGRecipeManager::Get(&World);
@@ -1131,6 +1189,10 @@ void FGameParts::UpdateUnlocks(UWorld& World)
 	for (int32 Index = 0; Index < FasterBelts.Num(); ++Index)
 	{
 		Catalog.FasterBelts[static_cast<std::size_t>(Index)].Unlocked = Manager != nullptr && Manager->IsRecipeAvailable(FasterBelts[Index].Belt.Recipe) && Manager->IsRecipeAvailable(FasterBelts[Index].Lift.Recipe);
+	}
+	for (int32 Index = 0; Index < Miners.Num(); ++Index)
+	{
+		Catalog.Miners[static_cast<std::size_t>(Index)].Unlocked = Manager != nullptr && Manager->IsRecipeAvailable(Miners[Index].Recipe);
 	}
 	for (int32 Slot = 0; Slot < Parts.Num(); ++Slot)
 	{
@@ -1195,6 +1257,12 @@ FText FGameParts::SecondRawNameOf(const Request& Wanted) const
 {
 	const TSubclassOf<UFGItemDescriptor>& Second = UsedSecond[static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front())];
 	return Second ? UFGItemDescriptor::GetItemName(Second) : FText::GetEmpty();
+}
+
+bool FGameParts::IsMined(const Request& Wanted, bool bSecond) const
+{
+	const TSubclassOf<UFGItemDescriptor>& Item = (bSecond ? UsedSecond : Used)[static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front())];
+	return Item && Item->IsChildOf<UFGResourceDescriptor>() && UFGItemDescriptor::GetForm(Item) == EResourceForm::RF_SOLID;
 }
 
 int32 FGameParts::ElevatorNeed(UWorld& World, Product Item) const

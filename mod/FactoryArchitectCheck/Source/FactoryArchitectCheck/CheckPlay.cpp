@@ -621,6 +621,7 @@ void ACheckActor::CheckRecipes()
 	AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
 	const FMenuActions& Do = PlayInput::Actions();
 	Play->OpenMenu();
+	CheckSupplies();
 	Do.PickProduct(static_cast<int32>(Product::IronPlate));
 	Do.PickStoreys(1);
 	Do.SetRate(Play->LineRate * 2.0);
@@ -651,6 +652,53 @@ void ACheckActor::CheckRecipes()
 	Do.PickRecipe(static_cast<int32>(RecipeKind::IronAlloyIngot));
 	Do.Place();
 	AimAt(Plate + FVector(13000.0, 14000.0, 0.0));
+}
+
+// 게임에서 읽은 채굴 속도와 배율, 원료의 종류가 맞고, 해제한 채굴기로 광맥의 수가 나온다.
+void ACheckActor::CheckSupplies()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	const FGameParts& Parts = Play->Game;
+	const std::vector<MinerGrade>& Miners = Parts.Catalog.Miners;
+	Expect(Miners.size() == 3 && Miners[0].PerMinute == 60.0 && Miners[1].PerMinute == 120.0 && Miners[2].PerMinute == 240.0, FString::Printf(TEXT("%d miners"), static_cast<int32>(Miners.size())));
+	Expect(Parts.Purities.Num() == 3 && Parts.Purities[0].Speed == 0.5 && Parts.Purities[1].Speed == 1.0 && Parts.Purities[2].Speed == 2.0 && Parts.Purities[0].Name.ToString() == TEXT("순도 낮음") && Parts.Purities[2].Name.ToString() == TEXT("순도 높음"), FString::Printf(TEXT("%d purities"), Parts.Purities.Num()));
+	const auto Pick = [&](Product Item) {
+		Do.PickProduct(static_cast<int32>(Item));
+		Do.PickStoreys(1);
+		Do.SetRate(Play->LineRate * 2.0);
+		return Play->MenuState();
+	};
+	AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
+	TArray<TSubclassOf<UFGRecipe>> MinerRecipes;
+	for (const FPart& Miner : Parts.Miners)
+	{
+		MinerRecipes.Add(Miner.Recipe);
+	}
+	Manager->RemoveAvailableRecipes(MinerRecipes);
+	Play->RefreshMenu();
+	const FMenuState Early = Pick(Product::IronPlate);
+	Expect(Early.Blocked.IsEmpty() && Early.Supplies.IsEmpty() && !Early.SupplyNote.IsEmpty(), TEXT("without miners: ") + Early.SupplyNote.ToString());
+
+	Manager->AddAvailableRecipes(MinerRecipes);
+	Play->RefreshMenu();
+	// 광석이 아닌 원료와 물은 빠진다.
+	const TPair<Product, int32> Mined[] = {{Product::IronPlate, 1}, {Product::Concrete, 1}, {Product::SteelBeam, 2}, {Product::CircuitBoard, 0}, {Product::SmartPlating, 0}, {Product::CoalPower, 1}};
+	for (const TPair<Product, int32>& One : Mined)
+	{
+		const FMenuState Now = Pick(One.Key);
+		FString Text;
+		bool bFilled = Now.SupplyNote.IsEmpty() && Now.SupplyPurities.Num() == 3;
+		for (const FSupplyRow& Row : Now.Supplies)
+		{
+			bFilled &= Row.Cells.Num() == 3;
+			Text += TEXT(" | ") + Row.Raw.ToString();
+			for (const FSupplyCell& Cell : Row.Cells)
+			{
+				Text += FString::Printf(TEXT(", %s %s"), *Cell.Nodes.ToString(), *Cell.Belt.ToString());
+			}
+		}
+		Expect(Now.Blocked.IsEmpty() && bFilled && Now.Supplies.Num() == One.Value, FString::Printf(TEXT("%s takes %.1f and %.1f%s %s"), *Parts.NameOf(One.Key).ToString(), Now.OrePerMinute, Now.SecondOrePerMinute, *Text, *Now.Blocked.ToString()));
+	}
 }
 
 void ACheckActor::GiveShards(int32 Count)

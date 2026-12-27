@@ -1,5 +1,6 @@
 #include "ArchitectActor.h"
 
+#include "../Core/RawSupply.h"
 #include "../Core/SavedChoice.h"
 #include "../Ui/ArchitectHud.h"
 #include "../Ui/ArchitectMenu.h"
@@ -1181,6 +1182,7 @@ FMenuState AArchitectActor::MenuState() const
 	{
 		Note(InletOrder(State.Raw.ToString(), State.SecondRaw.ToString(), Chosen->Storeys));
 	}
+	FillSupplies(State);
 	if (const FString Text = WhyNotBoosted(*Chosen); !Text.IsEmpty())
 	{
 		Note(Text);
@@ -1221,6 +1223,42 @@ FMenuState AArchitectActor::MenuState() const
 		}
 	}
 	return State;
+}
+
+void AArchitectActor::FillSupplies(FMenuState& State) const
+{
+	const auto GradeOf = [](const FText& Name) {
+		const FString Text = Name.ToString();
+		int32 Space = INDEX_NONE;
+		return Text.FindLastChar(TEXT(' '), Space) ? Text.RightChop(Space + 1) : Text;
+	};
+	const auto AddRaw = [&](const FText& Raw, double PerMinute, bool bSecond) {
+		if (PerMinute <= 0.0 || !Game.IsMined(Request, bSecond))
+		{
+			return;
+		}
+		FSupplyRow Row{Raw};
+		for (const FNodePurity& Purity : Game.Purities)
+		{
+			const std::optional<NodeSupply> Supply = SupplyFrom(PerMinute, Purity.Speed, Game.Catalog);
+			if (!Supply)
+			{
+				State.SupplyNote = FText::FromString(TEXT("채굴기를 해제하면 원료를 캘 광맥의 수를 알려 드립니다."));
+				return;
+			}
+			Row.Cells.Add({FText::FromString(FString::Printf(TEXT("%d곳 · %s"), Supply->Nodes, *GradeOf(Game.Miners[static_cast<int32>(Supply->Miner)].Name))), FText::FromString(FString::Printf(TEXT("벨트 %s"), *GradeOf(Game.BeltOf(Supply->Belt).Name)))});
+		}
+		if (!Row.Cells.IsEmpty())
+		{
+			State.Supplies.Add(MoveTemp(Row));
+		}
+	};
+	for (const FNodePurity& Purity : Game.Purities)
+	{
+		State.SupplyPurities.Add(Purity.Name);
+	}
+	AddRaw(State.Raw, State.OrePerMinute, false);
+	AddRaw(State.SecondRaw, State.SecondOrePerMinute, true);
 }
 
 FString AArchitectActor::DescribeShortage(const Plan& Chosen) const

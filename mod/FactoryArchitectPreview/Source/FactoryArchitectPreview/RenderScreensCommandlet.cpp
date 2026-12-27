@@ -32,6 +32,23 @@ struct FItem
 	int32 Owned;
 };
 
+struct FGrades
+{
+	int32 Nodes;
+	int32 Miner;
+	int32 Belt;
+};
+
+FSupplyRow SupplyRow(const TCHAR* Raw, std::initializer_list<FGrades> Cells)
+{
+	FSupplyRow Row{FText::FromString(Raw)};
+	for (const FGrades& Cell : Cells)
+	{
+		Row.Cells.Add({FText::FromString(FString::Printf(TEXT("%d곳 · Mk.%d"), Cell.Nodes, Cell.Miner)), FText::FromString(FString::Printf(TEXT("벨트 Mk.%d"), Cell.Belt))});
+	}
+	return Row;
+}
+
 UTexture2D* LoadIcon(const TCHAR* Path)
 {
 	const FString Folder(Path);
@@ -82,6 +99,8 @@ FMenuState SampleMenu()
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
 	State.PerLine = 20;
+	State.SupplyPurities = {FText::FromString(TEXT("순도 낮음")), FText::FromString(TEXT("순도 보통")), FText::FromString(TEXT("순도 높음"))};
+	State.Supplies = {SupplyRow(TEXT("철 광석"), {{2, 2, 1}, {1, 2, 2}, {1, 1, 2}})};
 	State.Lines = 3;
 	State.MaxLines = 8;
 	State.StyleLocked = {false, false, false, false};
@@ -167,6 +186,12 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	const FMenuState Sample = SampleMenu();
 	Save(TEXT("menu_ready"), Menu(Sample), Full);
 	Save(TEXT("menu_ready_720"), Menu(Sample), FIntPoint(1280, 720));
+	{
+		FMenuState Early = Sample;
+		Early.Supplies.Reset();
+		Early.SupplyNote = FText::FromString(TEXT("채굴기를 해제하면 원료를 캘 광맥의 수를 알려 드립니다."));
+		Save(TEXT("menu_supply_locked_720"), Menu(Early), FIntPoint(1280, 720));
+	}
 	Save(TEXT("menu_ready_1440"), Menu(Sample), FIntPoint(2560, 1440));
 	Save(TEXT("menu_ready_2160"), Menu(Sample), FIntPoint(3840, 2160));
 
@@ -342,6 +367,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 
 	FMenuState Elevator = Assembled;
 	Elevator.Product = 17;
+	Elevator.Supplies.Reset();
 	Elevator.Raw = FText::FromString(TEXT("보강된 철판"));
 	Elevator.SecondRaw = FText::FromString(TEXT("회전자"));
 	Elevator.PerLine = 2;
@@ -361,6 +387,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	FMenuState Power = Assembled;
 	Power.bPower = true;
 	Power.Product = 20;
+	Power.Supplies = {SupplyRow(TEXT("석탄"), {{1, 2, 1}, {1, 1, 1}, {1, 1, 1}})};
 	Power.Raw = FText::FromString(TEXT("석탄"));
 	Power.SecondRaw = FText::FromString(TEXT("물"));
 	Power.PerLine = 75;
@@ -379,6 +406,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 
 	FMenuState Steel = Assembled;
 	Steel.Product = 13;
+	Steel.Supplies = {SupplyRow(TEXT("철 광석"), {{5, 3, 2}, {3, 3, 3}, {2, 3, 3}}), SupplyRow(TEXT("석탄"), {{5, 3, 2}, {3, 3, 3}, {2, 3, 3}})};
 	Steel.SecondRaw = FText::FromString(TEXT("석탄"));
 	Steel.PerLine = 11.25;
 	Steel.PerMinute = 135;
@@ -398,6 +426,9 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Steel.HeightMeters = 40;
 	Steel.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 철 광석 3개, 석탄 3개씩 번갈아 이어 주세요."))};
 	Save(TEXT("menu_steel"), Menu(Steel), Full);
+	Steel.Notes.Add(FText::FromString(TEXT("컨베이어 벨트 Mk.2(분당 120개) 이상으로 이어 주세요.")));
+	Steel.Notes.Add(FText::FromString(TEXT("소머슬룹 1개가 모자라 증폭하지 않습니다. 최대 생산은 분당 80개입니다.")));
+	Save(TEXT("menu_supply_most_720"), Menu(Steel), FIntPoint(1280, 720));
 	Save(TEXT("menu_steel_720"), Menu(Steel), FIntPoint(1280, 720));
 
 	for (std::size_t Shape = 8; Shape < 12; ++Shape)

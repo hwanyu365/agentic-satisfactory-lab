@@ -305,6 +305,10 @@ void ACheckActor::Start()
 	if (Scenario == TEXT("rates") || Scenario == TEXT("slow"))
 	{
 		const bool bSlow = Scenario == TEXT("slow");
+		if (!bSlow)
+		{
+			CheckDigging();
+		}
 		const auto AskRate = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}, std::initializer_list<RecipeKind> Boosted = {}) {
 			Request One{Item};
 			for (const RecipeKind Recipe : Recipes)
