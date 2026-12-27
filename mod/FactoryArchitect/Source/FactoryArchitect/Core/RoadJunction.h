@@ -29,6 +29,20 @@ bool InMouth(const RoadMouth& mouth, std::int32_t widthTiles, const Vector& at);
 // 입구를 지나는 차가 비워야 하는 너비의 반.
 double MouthHalfWidth(std::int32_t widthTiles);
 
+// 길 아래에 이미 지은 것. 높이의 기준은 부르는 쪽이 정한다.
+struct Obstacle
+{
+	double Ground = 0.0;
+	double Top = 0.0;
+	bool Rail = false;
+};
+
+// 이보다 높이 솟은 것은 길이 아니라 건물로 본다.
+constexpr double MaxObstacleMeters = 12.0;
+
+// 그 위를 건너는 길의 윗면이 넘어야 하는 높이. 건너기에 너무 높으면 비어 있다.
+std::optional<double> DeckOver(const Obstacle& below);
+
 // 치우는 부품 count 개의 재료를 뺀다.
 std::vector<ItemAmount> WithRefund(std::vector<ItemAmount> cost, const std::vector<ItemAmount>& part, std::int32_t count);
 }

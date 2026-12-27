@@ -981,6 +981,54 @@ bool IsMouthBlocked(const UWorld& World, const FTransform& Site, const RoadMouth
 	return OverlapsBuilding(World, Edge * Site, FBox(FVector(0.0, -Half, AboveBarrier) * Meter, FVector(Deep, Half, Tall) * Meter));
 }
 
+std::optional<Obstacle> ObstacleOn(UWorld& World, const FTransform& Site, const RoadLayout& Layout, std::size_t Index, double Ground, double Headroom)
+{
+	constexpr double Buried = 80.0;
+	constexpr double Thin = 5.0;
+	constexpr double Beside = 30.0;
+	const RoadSlice& Slice = Layout.Slices[Index];
+	const bool bAlong = Slice.Travel == Direction::Back;
+	const FVector Half = FVector((bAlong ? 0.5 : Layout.WidthTiles / 2.0) * TileMeters, (bAlong ? Layout.WidthTiles / 2.0 : 0.5) * TileMeters, 0.0) * Meter;
+	const FVector Center = Site.TransformPosition(FVector(Slice.X, Slice.Y, 0.0) * Meter);
+	const FTransform Here(Site.GetRotation(), FVector(Center.X, Center.Y, Ground));
+	if (!OverlapsBuilding(World, Here, FBox(-Half - FVector(0, 0, Buried), Half + FVector(0, 0, Headroom))))
+	{
+		return {};
+	}
+	Obstacle Found{Ground, Ground, false};
+	const FVector Highest = Here.GetLocation() + FVector(0, 0, (MaxObstacleMeters + 1.0) * Meter);
+	const FCollisionShape Shape = FCollisionShape::MakeBox(FVector(Half.X - Beside, Half.Y - Beside, Thin));
+	FCollisionObjectQueryParams Objects;
+	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const FCollisionQueryParams Params(FName(TEXT("FactoryArchitect")), false);
+	TArray<FOverlapResult> Above;
+	World.OverlapMultiByObjectType(Above, Highest, Site.GetRotation(), Objects, Shape, Params);
+	if (Above.ContainsByPredicate([](const FOverlapResult& One) { return IsBuilding(One.GetActor()); }))
+	{
+		Found.Top = Highest.Z;
+	}
+	TArray<FHitResult> Hits;
+	World.SweepMultiByObjectType(Hits, Highest, Here.GetLocation(), Site.GetRotation(), Objects, Shape, Params);
+	for (const FHitResult& Hit : Hits)
+	{
+		Found.Top = IsBuilding(Hit.GetActor()) ? FMath::Max(Found.Top, static_cast<double>(Hit.Location.Z) - Thin) : Found.Top;
+	}
+	for (TActorIterator<AFGBuildableRailroadTrack> Track(&World); Track && !Found.Rail; ++Track)
+	{
+		constexpr float Step = 200.0f;
+		for (float Along = 0.0f; Along <= Track->GetLength() && !Found.Rail; Along += Step)
+		{
+			FVector At;
+			FVector Ahead;
+			Track->GetWorldLocationAndDirectionAtDistance(Along, At, Ahead);
+			const FVector Local = Here.InverseTransformPosition(At);
+			Found.Rail = FMath::Abs(Local.X) <= Half.X + Step && FMath::Abs(Local.Y) <= Half.Y + Step && At.Z >= Ground - Meter && At.Z <= Found.Top + Meter;
+		}
+	}
+	return Found;
+}
+
 std::vector<FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double Radius)
 {
 	std::vector<FloorTile> Floors;

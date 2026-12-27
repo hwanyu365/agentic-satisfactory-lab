@@ -571,9 +571,9 @@ AArchitectActor::ESurface AArchitectActor::Classify(const FHitResult& Hit) const
 	return bIgnored ? ESurface::Ignored : ESurface::Ground;
 }
 
-bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface) const
+bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings) const
 {
-	constexpr int32 MaxIgnored = 16;
+	constexpr int32 MaxIgnored = 32;
 	FCollisionQueryParams Params(FName(TEXT("ArchitectActor")), false, GetCharacter());
 	for (int32 Attempt = 0; Attempt < MaxIgnored; ++Attempt)
 	{
@@ -583,7 +583,7 @@ bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVe
 			return false;
 		}
 		OutSurface = Classify(Hit);
-		if (OutSurface != ESurface::Ignored)
+		if (OutSurface != ESurface::Ignored && !(bThroughBuildings && OutSurface == ESurface::Building))
 		{
 			OutPoint = Hit.ImpactPoint;
 			return true;

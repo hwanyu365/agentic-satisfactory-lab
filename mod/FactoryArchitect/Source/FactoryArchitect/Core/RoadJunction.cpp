@@ -121,6 +121,18 @@ bool InMouth(const RoadMouth& mouth, std::int32_t widthTiles, const Vector& at)
 
 double MouthHalfWidth(std::int32_t widthTiles) { return widthTiles == 1 ? 2.0 : widthTiles * TileMeters / 2.0 - 1.5; }
 
+std::optional<double> DeckOver(const Obstacle& below)
+{
+	constexpr double Slab = 1.0;
+	constexpr double ForCars = 5.0;
+	constexpr double ForTrains = 7.0;
+	if (below.Top - below.Ground > MaxObstacleMeters)
+	{
+		return {};
+	}
+	return below.Top + Slab + (below.Rail ? ForTrains : ForCars);
+}
+
 std::vector<ItemAmount> WithRefund(std::vector<ItemAmount> cost, const std::vector<ItemAmount>& part, std::int32_t count)
 {
 	for (ItemAmount& item : cost)

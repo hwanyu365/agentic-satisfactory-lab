@@ -140,7 +140,7 @@ private:
 	std::vector<FactoryArchitect::ItemAmount> Owned() const;
 	bool CanPlace() const;
 	FSiteCheck CheckSite(const FSpot& At);
-	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface) const;
+	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings = false) const;
 	ESurface Classify(const FHitResult& Hit) const;
 
 	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();

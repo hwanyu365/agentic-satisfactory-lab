@@ -179,8 +179,10 @@ void AArchitectActor::PlanRoad()
 	bool bOnBuilding = false;
 	double Near = From.Z;
 	TArray<double> Highest;
-	for (const RoadSlice& Slice : Layout.Slices)
+	TArray<double> Decks;
+	for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
 	{
+		const RoadSlice& Slice = Layout.Slices[Index];
 		const bool bAlong = Slice.Travel == Direction::Back;
 		const FVector Half((bAlong ? 0.5 : Width / 2.0) * ArchitectRoad::Tile - ArchitectRoad::Inset, (bAlong ? Width / 2.0 : 0.5) * ArchitectRoad::Tile - ArchitectRoad::Inset, 0.0);
 		const int32 StepsX = bAlong ? 2 : Width * 2;
@@ -194,17 +196,23 @@ void AArchitectActor::PlanRoad()
 				Point.Z = Near;
 				FVector Hit;
 				ESurface Surface = ESurface::Ground;
-				if (!TraceSurface(Point + FVector(0, 0, ArchitectRoad::SearchUp), Point - FVector(0, 0, ArchitectRoad::SearchDown), Hit, Surface))
+				if (!TraceSurface(Point + FVector(0, 0, ArchitectRoad::SearchUp), Point - FVector(0, 0, ArchitectRoad::SearchDown), Hit, Surface, true))
 				{
 					RoadCheck.Problem = FString::Printf(TEXT("시작점에서 %.0f m 떨어진 곳의 땅을 찾을 수 없습니다."), Highest.Num() * TileMeters);
 					return;
 				}
-				bOnBuilding |= Surface == ESurface::Building;
 				Top = FMath::Max(Top, Hit.Z);
 			}
 		}
 		Highest.Add(Top);
 		Near = Top;
+		const bool bLast = Index + 1 == Layout.Slices.size();
+		// 기존 바닥에 이은 칸의 높이는 이미 정해져 있다.
+		const bool bHeld = (Index == 0 && Fixed.IsSet()) || (bLast && bJoins);
+		const std::optional<Obstacle> Below = bHeld ? std::optional<Obstacle>() : ObstacleOn(*GetWorld(), RoadCheck.Site, Layout, Index, Top, OnRail() ? ArchitectRoad::RailHeadroom : ArchitectRoad::Headroom);
+		const std::optional<double> Deck = Below ? DeckOver({Below->Ground / 100.0, Below->Top / 100.0, Below->Rail}) : std::optional<double>();
+		bOnBuilding |= Below && (Index == 0 || bLast || !Deck);
+		Decks.Add(Deck ? *Deck * 100.0 : Top);
 	}
 	double Base = Fixed.Get(Highest[0] + RoadClearance * 100.0);
 	std::optional<std::int32_t> End;
@@ -222,7 +230,7 @@ void AArchitectActor::PlanRoad()
 	}
 	RoadCheck.Site.SetLocation(FVector(Pose.X * 100.0, Pose.Y * 100.0, Base));
 	std::vector<double> Ground;
-	for (const double Top : Highest)
+	for (const double Top : Decks)
 	{
 		Ground.push_back((Top - Base) / 100.0);
 	}
@@ -283,6 +291,11 @@ void AArchitectActor::PlanRoad()
 			continue;
 		}
 		const int32 Levels = PillarLevels((Start.Z - Hit.Z) / 100.0);
+		const FVector Half(PillarMeters * 50.0, PillarMeters * 50.0, 0.0);
+		if (OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(Top - Half - FVector(0, 0, Levels * PillarMeters * 100.0), Top + Half)))
+		{
+			continue;
+		}
 		for (int32 Level = 0; Level < Levels; ++Level)
 		{
 			RoadCheck.Pillars.Add(Top - FVector(0, 0, (Level + 0.5) * PillarMeters * 100.0));

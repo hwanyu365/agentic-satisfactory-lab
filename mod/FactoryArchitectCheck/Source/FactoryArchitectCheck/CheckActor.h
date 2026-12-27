@@ -77,6 +77,7 @@ private:
 	void DescribeFlow(const FFactory& Factory);
 	void PourWater(FFactory& Factory, double DeltaSeconds);
 	void StartCrossing();
+	void PassOver(const FRoad& Below, const FString& Name);
 	void JoinRoad(const FVector& From, const FVector& Aim, const FactoryArchitect::RoadRequest& Request, const FString& Name);
 	void BuildRail(FRoad& Road);
 	void CheckJoined(const FRoad& Before, const FRoad& After);
