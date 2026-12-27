@@ -28,11 +28,12 @@ void SArchitectHud::Construct(const FArguments&, const TSharedRef<FTheme>& InThe
 	ChildSlot
 	[
 		SNew(SOverlay)
-		// 게임의 나침반 아래.
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 120, 0, 0)[MakeStatus()]
+		// 게임의 나침반과 그 아래에 뜨는 건물 이름표를 비켜 간다.
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 180, 0, 0)[MakeStatus()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 32, 0)[MakeKeys()]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0, 0, 32, 0)[MakeRoadKeys()]
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(32, 280, 0, 0)
+		// 게임이 왼쪽 가운데에 보이는 아이템 획득 목록의 위쪽.
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(32, 24, 0, 0)
 		[
 			SNew(SBox).WidthOverride(ToastWidth)[SAssignNew(ToastBox, SVerticalBox)]
 		]
@@ -178,7 +179,7 @@ TSharedRef<SWidget> SArchitectHud::MakeToast(uint32 Id, const Notice& Shown) con
 	return SNew(SBorder).BorderImage(&Theme->Panel).Padding(1)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(16, 14, 16, 12)
+			+ SVerticalBox::Slot().AutoHeight().Padding(16, 10, 16, 8)
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, 1, 14, 0)[SNew(SGlyph).Glyph(Glyph).Size(22).Color(Tint)]
@@ -210,7 +211,7 @@ void SArchitectHud::ShowNotices(const std::vector<Notice>& Notices, double InNow
 		ToastBox->ClearChildren();
 		for (const FToast& Toast : Toasts)
 		{
-			ToastBox->AddSlot().AutoHeight().Padding(0, 0, 0, 10)[Toast.Widget.ToSharedRef()];
+			ToastBox->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[Toast.Widget.ToSharedRef()];
 		}
 	}
 	for (const FToast& Toast : Toasts)
