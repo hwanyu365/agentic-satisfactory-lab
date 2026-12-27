@@ -17,6 +17,8 @@ function Get-LocalPath([string]$Key, [string]$Example) {
 
 function Get-Game { @(Get-Process | Where-Object { $_.ProcessName -like 'FactoryGame*' }) }
 
+function Get-CrashReporter { @(Get-Process | Where-Object { $_.ProcessName -like 'CrashReportClient*' -and $_.Path -like "$game\*" }) }
+
 function Get-SaveHashes {
     Get-ChildItem -LiteralPath $saves -Recurse -File -Filter '*.sav' | Where-Object { $_.Name -notlike "$session*" } |
         Sort-Object FullName | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.FullName)" }
@@ -46,6 +48,7 @@ New-Item -ItemType Directory -Path $backup | Out-Null
 Copy-Item -LiteralPath $saves -Destination $backup -Recurse
 Write-Output "saves backed up to $backup"
 $before = Get-SaveHashes
+$reporters = @(Get-CrashReporter | ForEach-Object { $_.Id })
 
 $code = 1
 $savesKept = $false
@@ -85,6 +88,9 @@ try {
 finally {
     # 시작할 때 게임이 꺼져 있었으므로 남아 있는 것은 이 스크립트가 켠 것이다.
     Get-Game | Stop-Process -Force -ErrorAction SilentlyContinue
+    # 화면 없는 시험에서 게임이 죽으면 오류 보고 프로그램이 창 없이 남아 사람이 닫을 수 없다.
+    $left = @(Get-CrashReporter | Where-Object { $reporters -notcontains $_.Id })
+    if ($left) { Write-Output "the game crashed. Stopping $($left.Count) crash reporter(s)"; $left | Stop-Process -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
     if (Test-Path -LiteralPath $installed) { Remove-Item -LiteralPath $installed -Recurse -Force }
     Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "$session*.sav" | Remove-Item -Force
