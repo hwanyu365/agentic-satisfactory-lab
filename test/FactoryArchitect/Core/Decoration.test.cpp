@@ -20,7 +20,7 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter};
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
 
 double LineRate(Product product)
@@ -44,6 +44,9 @@ double LineRate(Product product)
 	case Product::VersatileFramework: return 5.0;
 	case Product::SmartPlating: return 2.0;
 	case Product::AutomatedWiring: return 2.5;
+	case Product::EncasedBeam: return 6.0;
+	case Product::CircuitBoard: return 7.5;
+	case Product::AiLimiter: return 3.0;
 	default: return 15.0;
 	}
 }
@@ -101,6 +104,9 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SmartPlating)] = ProductionRecipe{30.0, 1.0, 1.0, 1.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::VersatileFramework)] = ProductionRecipe{24.0, 1.0, 2.0, 12.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AutomatedWiring)] = ProductionRecipe{24.0, 1.0, 1.0, 20.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::EncasedBeam)] = ProductionRecipe{10.0, 3.0, 1.0, 6.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CircuitBoard)] = ProductionRecipe{8.0, 2.0, 1.0, 4.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AiLimiter)] = ProductionRecipe{12.0, 5.0, 1.0, 20.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;

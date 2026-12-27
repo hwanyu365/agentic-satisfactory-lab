@@ -22,7 +22,7 @@ constexpr ItemId Plate = 5;
 constexpr ItemId Cement = 6;
 constexpr ItemId Silica = 7;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter};
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
@@ -40,14 +40,17 @@ int LanesPerLine(Product product)
 	case Product::Motor:
 	case Product::SmartPlating:
 	case Product::VersatileFramework:
-	case Product::AutomatedWiring: return 2;
+	case Product::AutomatedWiring:
+	case Product::EncasedBeam:
+	case Product::CircuitBoard:
+	case Product::AiLimiter: return 2;
 	default: return 1;
 	}
 }
 
 bool NeedsMerger(Product product) { return LanesPerLine(product) > 1; }
 
-bool JoinsTwoParts(Product product) { return product >= Product::Stator && product <= Product::AutomatedWiring; }
+bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || product >= Product::EncasedBeam; }
 
 bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || JoinsTwoParts(product); }
 
@@ -76,6 +79,9 @@ double LineRate(Product product)
 	case Product::VersatileFramework: return 5.0;
 	case Product::SmartPlating: return 2.0;
 	case Product::AutomatedWiring: return 2.5;
+	case Product::EncasedBeam: return 6.0;
+	case Product::CircuitBoard: return 7.5;
+	case Product::AiLimiter: return 3.0;
 	default: return 15.0;
 	}
 }
@@ -125,6 +131,9 @@ Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::SmartPlating)] = ProductionRecipe{30.0, 1.0, 1.0, 1.0};
 	catalog.Recipes[Index(RecipeKind::VersatileFramework)] = ProductionRecipe{24.0, 1.0, 2.0, 12.0};
 	catalog.Recipes[Index(RecipeKind::AutomatedWiring)] = ProductionRecipe{24.0, 1.0, 1.0, 20.0};
+	catalog.Recipes[Index(RecipeKind::EncasedBeam)] = ProductionRecipe{10.0, 3.0, 1.0, 6.0};
+	catalog.Recipes[Index(RecipeKind::CircuitBoard)] = ProductionRecipe{8.0, 2.0, 1.0, 4.0};
+	catalog.Recipes[Index(RecipeKind::AiLimiter)] = ProductionRecipe{12.0, 5.0, 1.0, 20.0};
 	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
@@ -671,7 +680,8 @@ TEST_CASE("TC#149 강철 품목은 주조소와 제작기가 한 줄이고 두 �
 TEST_CASE("TC#175 부품 둘을 받는 품목은 조립기 한 대가 한 줄이고 두 부품을 따로 센다")
 {
 	const std::tuple<Product, RecipeKind, double, double, double> expected[] = {{Product::Stator, RecipeKind::Stator, 5.0, 15.0, 40.0}, {Product::Motor, RecipeKind::Motor, 5.0, 10.0, 10.0}, {Product::SmartPlating, RecipeKind::SmartPlating, 2.0, 2.0, 2.0},
-		{Product::VersatileFramework, RecipeKind::VersatileFramework, 5.0, 2.5, 30.0}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring, 2.5, 2.5, 50.0}};
+		{Product::VersatileFramework, RecipeKind::VersatileFramework, 5.0, 2.5, 30.0}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring, 2.5, 2.5, 50.0},
+		{Product::EncasedBeam, RecipeKind::EncasedBeam, 6.0, 18.0, 36.0}, {Product::CircuitBoard, RecipeKind::CircuitBoard, 7.5, 15.0, 30.0}, {Product::AiLimiter, RecipeKind::AiLimiter, 3.0, 15.0, 60.0}};
 	for (const auto& [product, recipe, made, first, second] : expected)
 	{
 		CHECK(MaxLinesOf(product) == 4);
@@ -716,7 +726,7 @@ TEST_CASE("TC#177 남은 납품 수량을 만드는 데 걸리는 분을 올림�
 
 TEST_CASE("TC#150 두 원료를 받는 기계마다 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
 {
-	for (const Product product : {Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring})
+	for (const Product product : {Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter})
 	{
 		const Part machine = JoinsTwoParts(product) ? Part::Assembler : Part::Foundry;
 		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
@@ -781,7 +791,8 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 				belt.From.Placement ? next[*belt.From.Placement].push_back(*belt.To.Placement) : starts.push_back(*belt.To.Placement);
 			}
 		}
-		const std::map<Product, std::pair<double, double>> pairs = {{Product::Stator, {15.0, 40.0}}, {Product::Motor, {10.0, 10.0}}, {Product::SmartPlating, {2.0, 2.0}}, {Product::VersatileFramework, {2.5, 30.0}}, {Product::AutomatedWiring, {2.5, 50.0}}};
+		const std::map<Product, std::pair<double, double>> pairs = {{Product::Stator, {15.0, 40.0}}, {Product::Motor, {10.0, 10.0}}, {Product::SmartPlating, {2.0, 2.0}}, {Product::VersatileFramework, {2.5, 30.0}}, {Product::AutomatedWiring, {2.5, 50.0}},
+			{Product::EncasedBeam, {18.0, 36.0}}, {Product::CircuitBoard, {15.0, 30.0}}, {Product::AiLimiter, {15.0, 60.0}}};
 		const auto lane = [&](std::size_t at) {
 			if (JoinsTwoParts(product))
 			{
@@ -1465,7 +1476,7 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 {
 	const std::map<Product, double> oreOfLine = {{Product::IronPlate, 30.0}, {Product::IronRod, 15.0}, {Product::Screw, 10.0}, {Product::CopperSheet, 20.0}, {Product::Wire, 15.0}, {Product::Cable, 15.0}, {Product::Concrete, 45.0}, {Product::ReinforcedPlate, 40.0}, {Product::Rotor, 18.0},
 		{Product::Quickwire, 36.0}, {Product::QuartzCrystal, 37.5}, {Product::Silica, 22.5}, {Product::ModularFrame, 48.0}, {Product::SteelBeam, 90.0}, {Product::SteelPipe, 60.0},
-		{Product::Stator, 55.0}, {Product::Motor, 20.0}, {Product::SmartPlating, 4.0}, {Product::VersatileFramework, 32.5}, {Product::AutomatedWiring, 52.5}};
+		{Product::Stator, 55.0}, {Product::Motor, 20.0}, {Product::SmartPlating, 4.0}, {Product::VersatileFramework, 32.5}, {Product::AutomatedWiring, 52.5}, {Product::EncasedBeam, 54.0}, {Product::CircuitBoard, 45.0}, {Product::AiLimiter, 75.0}};
 	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
 		const std::size_t size = plan.Placements.size();
 		std::vector<std::vector<std::size_t>> next(size);

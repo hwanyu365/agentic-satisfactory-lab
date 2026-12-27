@@ -75,6 +75,9 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("다용도 골조")), LoadIcon(TEXT("Parts/SpaceElevatorParts/Desc_SpaceElevatorPart_2"))},
 		{FText::FromString(TEXT("자동 배선기")), LoadIcon(TEXT("Parts/SpaceElevatorParts/Desc_SpaceElevatorPart_3"))},
 		{FText::FromString(TEXT("석탄 발전")), nullptr},
+		{FText::FromString(TEXT("강화 산업용 빔")), LoadIcon(TEXT("Parts/SteelPlateReinforced/Desc_SteelPlateReinforced"))},
+		{FText::FromString(TEXT("회로 기판")), LoadIcon(TEXT("Parts/CircuitBoard/Desc_CircuitBoard"))},
+		{FText::FromString(TEXT("AI 제한기")), LoadIcon(TEXT("Parts/CircuitBoardHighSpeed/Desc_CircuitBoardHighSpeed"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;

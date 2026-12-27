@@ -78,7 +78,10 @@ Part MachineOf(RecipeKind recipe)
 	case RecipeKind::Motor:
 	case RecipeKind::SmartPlating:
 	case RecipeKind::VersatileFramework:
-	case RecipeKind::AutomatedWiring: return Part::Assembler;
+	case RecipeKind::AutomatedWiring:
+	case RecipeKind::EncasedBeam:
+	case RecipeKind::CircuitBoard:
+	case RecipeKind::AiLimiter: return Part::Assembler;
 	case RecipeKind::SteelIngot: return Part::Foundry;
 	case RecipeKind::CoalPower: return Part::CoalGenerator;
 	default: return Part::Constructor;
@@ -775,6 +778,9 @@ Production ProductionOf(Product product)
 	case Product::SmartPlating: return {{std::vector<RecipeKind>{RecipeKind::SmartPlating}}, {}};
 	case Product::VersatileFramework: return {{std::vector<RecipeKind>{RecipeKind::VersatileFramework}}, {}};
 	case Product::AutomatedWiring: return {{std::vector<RecipeKind>{RecipeKind::AutomatedWiring}}, {}};
+	case Product::EncasedBeam: return {{std::vector<RecipeKind>{RecipeKind::EncasedBeam}}, {}};
+	case Product::CircuitBoard: return {{std::vector<RecipeKind>{RecipeKind::CircuitBoard}}, {}};
+	case Product::AiLimiter: return {{std::vector<RecipeKind>{RecipeKind::AiLimiter}}, {}};
 	case Product::CoalPower: return {{std::vector<RecipeKind>{RecipeKind::CoalPower}}, {}};
 	default: return {{std::vector<RecipeKind>{RecipeKind::Concrete}}, {}};
 	}
@@ -795,7 +801,10 @@ bool TakesTwoInputs(RecipeKind recipe)
 	case RecipeKind::Motor:
 	case RecipeKind::SmartPlating:
 	case RecipeKind::VersatileFramework:
-	case RecipeKind::AutomatedWiring: return true;
+	case RecipeKind::AutomatedWiring:
+	case RecipeKind::EncasedBeam:
+	case RecipeKind::CircuitBoard:
+	case RecipeKind::AiLimiter: return true;
 	default: return false;
 	}
 }
