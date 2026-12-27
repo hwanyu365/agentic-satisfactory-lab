@@ -1,6 +1,7 @@
 #include "FactoryPlan.h"
 
 #include "BuildingShell.h"
+#include "ProductionBoost.h"
 #include "RecipeChoice.h"
 
 #include <algorithm>
@@ -784,7 +785,10 @@ std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style
 	return catalog.Unlocked[Index(part)] ? std::optional<std::size_t>(0) : std::nullopt;
 }
 
-PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned)
+namespace
+{
+// boosted 의 단계는 증폭한 레시피로 계산한다.
+PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned, const std::vector<RecipeKind>& boosted)
 {
 	if (!std::isfinite(request.PerMinute) || request.PerMinute <= 0.0)
 	{
@@ -820,8 +824,14 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 		}
 	}
 
-	const std::size_t beltGrade = BeltGradeFor(production, catalog);
-	const LineRates rates = RatesOf(production, catalog, PerMinuteOf(catalog, beltGrade));
+	const auto boostOf = [&](RecipeKind recipe) { return std::find(boosted.begin(), boosted.end(), recipe) != boosted.end() ? catalog.Boosts[Index(MachineOf(recipe))] : MachineBoost(); };
+	Catalog running = catalog;
+	for (const RecipeKind recipe : boosted)
+	{
+		running.Recipes[Index(recipe)]->OutputPerCycle *= boostOf(recipe).Output;
+	}
+	const std::size_t beltGrade = BeltGradeFor(production, running);
+	const LineRates rates = RatesOf(production, running, PerMinuteOf(running, beltGrade));
 	const std::int32_t most = MaxLinesOf(request);
 	const double linesPerStorey = std::max(1.0, std::ceil((request.PerMinute - ShownRateSlack) / (rates.Product * storeys) - 1e-9));
 	if (!(linesPerStorey <= most))
@@ -847,7 +857,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	plan.SecondOrePerMinute = rates.SecondOre * lines;
 	for (const RecipeKind recipe : recipes)
 	{
-		plan.MaxMegawatts += lines * MegawattsOf(MachineOf(recipe), catalog);
+		plan.MaxMegawatts += lines * MegawattsOf(MachineOf(recipe), catalog) * boostOf(recipe).Power;
 	}
 	const bool isStacked = storeys > 1;
 	plan.WidthTiles = static_cast<std::int32_t>(linesPerStorey) * TilesPerLine(production) + (isStacked ? 2 : 1);
@@ -862,6 +872,12 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	{
 		builder.AddEquipment(rates.Ore, rates.Product);
 	}
+	for (Placement& machine : plan.Placements)
+	{
+		machine.Shards = machine.Recipe ? boostOf(*machine.Recipe).Shards : 0;
+		plan.Shards += machine.Shards;
+	}
+	plan.Boost = plan.Shards > 0 ? BoostState::Applied : BoostState::Unused;
 	if (!request.WithBuilding)
 	{
 		return plan;
@@ -885,6 +901,35 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 		}
 	}
 	return plan;
+}
+
+}
+
+PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned)
+{
+	std::vector<RecipeKind> boosted = BoostStepsOf(request, catalog);
+	std::erase_if(boosted, [&](RecipeKind recipe) { return !IsBoosted(request, recipe); });
+	std::int32_t missing = 0;
+	if (boosted.empty() || catalog.BoostUnlocked)
+	{
+		PlanResult result = PlanWith(request, catalog, owned, boosted);
+		const Plan* plan = std::get_if<Plan>(&result);
+		missing = plan != nullptr ? plan->Shards - AmountOf(owned, catalog.BoostItem) : 0;
+		if (plan == nullptr || plan->Shards == 0 || missing <= 0)
+		{
+			return result;
+		}
+	}
+	Request plain = request;
+	plain.Boosted.clear();
+	plain.PerMinute = LimitedRate(plain, catalog);
+	PlanResult result = PlanWith(plain, catalog, owned, {});
+	if (Plan* plan = std::get_if<Plan>(&result))
+	{
+		plan->Boost = catalog.BoostUnlocked ? BoostState::Short : BoostState::Locked;
+		plan->MissingShards = missing;
+	}
+	return result;
 }
 
 OutsideBelts OutsideBeltsOf(const Plan& plan)
@@ -916,6 +961,7 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 		const std::int32_t units = placement.Kind == Part::Lift ? CostUnits(std::abs(placement.Rise), catalog.LiftMetersPerCost) : 1;
 		AddCost(total, faster != nullptr && placement.Kind == Part::Lift ? faster->LiftCost : catalog.Cost[SlotOf(placement.Style, placement.Kind)], units);
 	}
+	AddCost(total, {{catalog.BoostItem, plan.Shards}}, 1);
 	for (const Connection& connection : plan.Connections)
 	{
 		const double meters = Length(connection);
@@ -961,7 +1007,8 @@ std::optional<double> LineRateOf(const Request& request, const Catalog& catalog)
 	constexpr double smallest = 0.001;
 	Request one{request.Item, smallest, false};
 	one.Recipes = request.Recipes;
-	const PlanResult single = MakePlan(one, catalog, {});
+	one.Boosted = request.Boosted;
+	const PlanResult single = MakePlan(one, catalog, EnoughShards(catalog));
 	const Plan* line = std::get_if<Plan>(&single);
 	return line != nullptr ? std::optional<double>(line->MaxPerMinute) : std::nullopt;
 }

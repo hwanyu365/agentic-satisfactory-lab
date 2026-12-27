@@ -186,6 +186,10 @@ void CheckLayout(const Plan& plan)
 
 TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 {
+	for (std::size_t index = 0; index < RecipeCount; ++index)
+	{
+		CHECK(FactsOf(static_cast<RecipeKind>(index)).Kind == static_cast<RecipeKind>(index));
+	}
 	const std::tuple<RecipeKind, Product, const char*> expected[] = {
 		{RecipeKind::IronAlloyIngot, Product::IronPlate, "FC"},
 		{RecipeKind::BasicIronIngot, Product::IronPlate, "FC"},

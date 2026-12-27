@@ -3,6 +3,7 @@
 #include "Core/Decoration.cpp"
 #include "Core/FactoryPlan.cpp"
 #include "Core/NoticeQueue.cpp"
+#include "Core/ProductionBoost.cpp"
 #include "Core/RailBranch.cpp"
 #include "Core/RailPlan.cpp"
 #include "Core/RailSignal.cpp"

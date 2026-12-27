@@ -38,8 +38,10 @@
 #include "FGRailroadTrackConnectionComponent.h"
 #include "FGRecipeManager.h"
 #include "FGTrainPlatformConnection.h"
+#include "FGUnlockSubsystem.h"
 #include "Misc/Paths.h"
 #include "Resources/FGBuildingDescriptor.h"
+#include "Resources/FGPowerShardDescriptor.h"
 #include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY(LogFactoryArchitect);
@@ -920,6 +922,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.ConstructorMegawatts = MegawattsOf(Part::Constructor);
 	Catalog.AssemblerMegawatts = MegawattsOf(Part::Assembler);
 	Catalog.FoundryMegawatts = MegawattsOf(Part::Foundry);
+	LoadBoosts(World);
 	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
 		if (const FFloatProperty* Power = FindFProperty<FFloatProperty>(Light.Class, TEXT("mPowerConsumption")))
@@ -1047,6 +1050,39 @@ void FGameParts::LoadPower()
 	Step(FString::Printf(TEXT("power %.1fMW coal every %.2fs water %.2f extractor %.1f/min pipeUnit=%.1fm"), Megawatts, Production[Index].DurationSeconds, Production[Index].SecondInputPerCycle, ExtractorPerMinute, Catalog.PipeMetersPerCost));
 }
 
+void FGameParts::LoadBoosts(UWorld& World)
+{
+	const TSubclassOf<UFGPowerShardDescriptor> Shard = LoadGameClass<UFGPowerShardDescriptor>(TEXT("Prototype/WAT/Desc_WAT1"));
+	const AFGBuildableSubsystem* Buildables = AFGBuildableSubsystem::Get(&World);
+	const FBoolProperty* Overrides = FindFProperty<FBoolProperty>(AFGBuildableFactory::StaticClass(), TEXT("mOverrideProductionShardSlotSize"));
+	const FIntProperty* OwnSize = FindFProperty<FIntProperty>(AFGBuildableFactory::StaticClass(), TEXT("mProductionShardSlotSize"));
+	const FIntProperty* CommonSize = FindFProperty<FIntProperty>(AFGBuildableSubsystem::StaticClass(), TEXT("mDefaultProductionShardSlotSize"));
+	const FFloatProperty* PerShard = FindFProperty<FFloatProperty>(AFGBuildableFactory::StaticClass(), TEXT("mProductionShardBoostMultiplier"));
+	if (!SizeMatches<AFGUnlockSubsystem>() || !Shard || UFGPowerShardDescriptor::GetPowerShardType(Shard) != EPowerShardType::PST_ProductionBoost || Buildables == nullptr || Overrides == nullptr || OwnSize == nullptr || CommonSize == nullptr || PerShard == nullptr)
+	{
+		Step(TEXT("production boost is unknown"));
+		return;
+	}
+	Catalog.BoostItem = static_cast<ItemId>(Items.AddUnique(Shard));
+	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry})
+	{
+		const AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(PartOf(Kind).Class.GetDefaultObject());
+		if (Machine == nullptr || !Machine->CanChangeProductionBoost())
+		{
+			continue;
+		}
+		// 기계가 따로 정하지 않은 수는 월드에 놓일 때 채워진다.
+		const int32 Shards = Overrides->GetPropertyValue_InContainer(Machine) ? OwnSize->GetPropertyValue_InContainer(Machine) : CommonSize->GetPropertyValue_InContainer(Buildables);
+		const float Output = Machine->GetMinProductionBoost() + Shards * UFGPowerShardDescriptor::GetBoostValue(Shard) * PerShard->GetPropertyValue_InContainer(Machine);
+		const float Power = AFGBuildableFactory::CalcProductionBoostPowerConsumption(1.0f, Output, Machine->mProductionBoostPowerConsumptionExponent);
+		if (Shards > 0 && Output > 1.0f && Power > 0.0f)
+		{
+			Catalog.Boosts[static_cast<std::size_t>(Kind)] = {Shards, Output, Power};
+		}
+		Step(FString::Printf(TEXT("boost %s shards=%d output=%.2f power=%.2f"), *Machine->GetClass()->GetName(), Shards, Output, Power));
+	}
+}
+
 void FGameParts::LoadFasterBelts(UWorld& World)
 {
 	FasterBelts.Reset();
@@ -1090,6 +1126,8 @@ void FGameParts::LoadFasterBelts(UWorld& World)
 void FGameParts::UpdateUnlocks(UWorld& World)
 {
 	const AFGRecipeManager* Manager = AFGRecipeManager::Get(&World);
+	const AFGUnlockSubsystem* Unlocks = AFGUnlockSubsystem::Get(&World);
+	Catalog.BoostUnlocked = Unlocks != nullptr && Unlocks->GetIsBuildingProductionBoostUnlocked();
 	for (int32 Index = 0; Index < FasterBelts.Num(); ++Index)
 	{
 		Catalog.FasterBelts[static_cast<std::size_t>(Index)].Unlocked = Manager != nullptr && Manager->IsRecipeAvailable(FasterBelts[Index].Belt.Recipe) && Manager->IsRecipeAvailable(FasterBelts[Index].Lift.Recipe);
@@ -1447,6 +1485,25 @@ std::vector<std::size_t> CoveredWalls(UWorld& World, const FGameParts& Game, con
 	return Covered;
 }
 
+namespace
+{
+bool InsertShards(AFGBuildableFactory& Machine, const TSubclassOf<UFGItemDescriptor>& Shard, int32 Count, double Output)
+{
+	UFGInventoryComponent* Slots = Machine.GetPotentialInventory();
+	for (int32 Slot = 0; Slots != nullptr && Slot < Slots->GetSizeLinear(); ++Slot)
+	{
+		if (!Slots->IsItemAllowed(Shard, Slot))
+		{
+			continue;
+		}
+		Slots->AddStackToIndex(Slot, FInventoryStack(Count, Shard), true);
+		// 증폭은 게임이 다음 갱신 때 켠다. 지금은 켜질 배율만 알 수 있다.
+		return Slots->GetNumItems(Shard) == Count && FMath::IsNearlyEqual(Machine.GetCurrentMaxProductionBoost(), static_cast<float>(Output), 0.01f);
+	}
+	return false;
+}
+}
+
 FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars)
 {
 	FBuildOutcome Outcome;
@@ -1600,6 +1657,15 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	if (!Laid.IsEmpty() || !Platforms.IsEmpty())
 	{
 		RenewSignalBlocks(World);
+	}
+	for (std::size_t Index = 0; bBuilt && Index < Plan.Placements.size(); ++Index)
+	{
+		if (const Placement& One = Plan.Placements[Index]; One.Shards > 0)
+		{
+			AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(Actors[Index]);
+			const bool bFilled = Machine != nullptr && InsertShards(*Machine, Game.Items[static_cast<int32>(Game.Catalog.BoostItem)], One.Shards, Game.Catalog.Boosts[static_cast<std::size_t>(One.Kind)].Output);
+			bBuilt = bFilled || Spawner.Fail(TEXT("production boost"));
+		}
 	}
 	Outcome.bSucceeded = bBuilt;
 	Step(FString::Printf(TEXT("build end success=%d built=%d"), bBuilt, Outcome.Built.Num()));

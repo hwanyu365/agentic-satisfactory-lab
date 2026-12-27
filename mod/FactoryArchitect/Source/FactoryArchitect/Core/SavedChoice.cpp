@@ -33,7 +33,8 @@ void AddLine(std::string& text, std::string_view name, Number value)
 	text.append(name).append("=").append(digits, end).append("\n");
 }
 
-std::vector<RecipeKind> RecipesFrom(std::string_view text)
+// 품목마다 하나까지만 읽는다.
+std::vector<RecipeKind> RecipesFrom(std::string_view text, bool alternate)
 {
 	std::vector<RecipeKind> recipes;
 	while (!text.empty())
@@ -42,12 +43,22 @@ std::vector<RecipeKind> RecipesFrom(std::string_view text)
 		const std::optional<std::size_t> index = IndexIn(text.substr(0, comma), RecipeCount);
 		text.remove_prefix(comma == std::string_view::npos ? text.size() : comma + 1);
 		const std::optional<RecipeKind> recipe = index ? std::optional(static_cast<RecipeKind>(*index)) : std::nullopt;
-		if (recipe && IsAlternate(*recipe) && std::none_of(recipes.begin(), recipes.end(), [&](RecipeKind each) { return FactsOf(each).Base == FactsOf(*recipe).Base; }))
+		if (recipe && IsAlternate(*recipe) == alternate && *recipe != RecipeKind::CoalPower && std::none_of(recipes.begin(), recipes.end(), [&](RecipeKind each) { return FactsOf(each).Base == FactsOf(*recipe).Base; }))
 		{
 			recipes.push_back(*recipe);
 		}
 	}
 	return recipes;
+}
+
+void AddRecipes(std::string& text, std::string_view name, const std::vector<RecipeKind>& recipes)
+{
+	text.append(name).append("=");
+	for (const RecipeKind recipe : recipes)
+	{
+		text.append(text.back() == '=' ? "" : ",").append(std::to_string(static_cast<std::size_t>(recipe)));
+	}
+	text.append("\n");
 }
 }
 
@@ -60,12 +71,9 @@ std::string WriteChoice(const Request& request)
 	AddLine(text, "style", request.Style);
 	AddLine(text, "shape", request.Shape);
 	AddLine(text, "storeys", request.Storeys);
-	text.append("recipes=");
-	for (const RecipeKind recipe : request.Recipes)
-	{
-		text.append(text.back() == '=' ? "" : ",").append(std::to_string(static_cast<std::size_t>(recipe)));
-	}
-	return text.append("\n");
+	AddRecipes(text, "recipes", request.Recipes);
+	AddRecipes(text, "boosted", request.Boosted);
+	return text;
 }
 
 Request ReadChoice(std::string_view text, const Request& fallback)
@@ -112,7 +120,11 @@ Request ReadChoice(std::string_view text, const Request& fallback)
 		}
 		else if (name == "recipes")
 		{
-			request.Recipes = RecipesFrom(value);
+			request.Recipes = RecipesFrom(value, true);
+		}
+		else if (name == "boosted")
+		{
+			request.Boosted = RecipesFrom(value, false);
 		}
 		else if (name == "storeys")
 		{

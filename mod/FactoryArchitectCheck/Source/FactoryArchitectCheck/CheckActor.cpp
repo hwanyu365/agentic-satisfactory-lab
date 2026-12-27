@@ -20,6 +20,7 @@
 #include "FGPowerInfoComponent.h"
 #include "FGSignTypes.h"
 #include "FGTimeSubsystem.h"
+#include "FGUnlockSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "Kismet/GameplayStatics.h"
@@ -230,15 +231,23 @@ void ACheckActor::Start()
 			Fail(FString::Printf(TEXT("recipe %d is not usable"), static_cast<int32>(Index)));
 		}
 	}
+	if (Scenario != TEXT("play"))
+	{
+		UnlockBoost();
+	}
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
 	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
 
-	const auto Ask = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}) {
+	const auto Ask = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}, std::initializer_list<RecipeKind> Boosted = {}) {
 		Request One;
 		One.Item = Item;
 		for (const RecipeKind Recipe : Recipes)
 		{
 			One = WithRecipe(One, Recipe);
+		}
+		for (const RecipeKind Step : Boosted)
+		{
+			One = WithBoost(One, Step, true);
 		}
 		One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount;
 		One.Style = Style;
@@ -248,6 +257,10 @@ void ACheckActor::Start()
 		for (const RecipeKind Recipe : One.Recipes)
 		{
 			Name += FString::Printf(TEXT("-recipe%d"), static_cast<int32>(Recipe));
+		}
+		for (const RecipeKind Step : One.Boosted)
+		{
+			Name += FString::Printf(TEXT("-boost%d"), static_cast<int32>(Step));
 		}
 		Add(Name, One);
 	};
@@ -292,15 +305,19 @@ void ACheckActor::Start()
 	if (Scenario == TEXT("rates") || Scenario == TEXT("slow"))
 	{
 		const bool bSlow = Scenario == TEXT("slow");
-		const auto AskRate = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}) {
+		const auto AskRate = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}, std::initializer_list<RecipeKind> Boosted = {}) {
 			Request One{Item};
 			for (const RecipeKind Recipe : Recipes)
 			{
 				One = WithRecipe(One, Recipe);
 			}
+			for (const RecipeKind Step : Boosted)
+			{
+				One = WithBoost(One, Step, true);
+			}
 			if ((LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount < SlowPerMinute) == bSlow)
 			{
-				Ask(Item, LineCount, Style, Shape, Storeys, Recipes);
+				Ask(Item, LineCount, Style, Shape, Storeys, Recipes, Boosted);
 			}
 		};
 		for (std::size_t Item = 0; Item < ProductCount; ++Item)
@@ -325,6 +342,12 @@ void ACheckActor::Start()
 		AskRate(Product::SteelBeam, 2, 0, 0, 1, {RecipeKind::AluminumBeam});
 		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::CastScrew});
 		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::AdheredPlate});
+		// 증폭할 수 있는 기계마다 하나씩, 마지막과 앞 단계를 섞는다.
+		AskRate(Product::IronPlate, 2, 0, 0, 1, {}, {RecipeKind::IronPlate});
+		AskRate(Product::IronPlate, 4, 0, 0, 2, {}, {RecipeKind::IronPlate, RecipeKind::IronIngot});
+		AskRate(Product::SteelBeam, 2, 0, 0, 1, {}, {RecipeKind::SteelIngot});
+		AskRate(Product::EncasedBeam, 2, 0, 0, 1, {}, {RecipeKind::EncasedBeam});
+		AskRate(Product::Rotor, 2, 0, 0, 1, {}, {RecipeKind::Rotor, RecipeKind::Screw});
 		Then(0.0, [this] {
 			BuildAll();
 			UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
@@ -620,7 +643,8 @@ void ACheckActor::MeasureRates()
 			}
 		}
 		// 재는 구간의 양 끝에서 줄마다 한 묶음씩 어긋날 수 있다.
-		const double Batch = Game.Production[static_cast<std::size_t>(RecipeOf(Factory.Request))].OutputPerCycle;
+		const RecipeKind Last = RecipeOf(Factory.Request);
+		const double Batch = Game.Production[static_cast<std::size_t>(Last)].OutputPerCycle * (IsBoosted(Factory.Request, Last) ? Game.Catalog.Boosts[static_cast<std::size_t>(FactsOf(Last).Machine)].Output : 1.0);
 		const double Slack = FMath::Max(Wanted * 0.03, Factory.Plan.Lines * Batch / Minutes);
 		const FString Line = FString::Printf(TEXT("%s rate %.2f wanted %.2f idle machines %d"), *Factory.Name, Rate, Wanted, Idle);
 		if (FMath::Abs(Rate - Wanted) > Slack || Idle > 0)
@@ -633,7 +657,61 @@ void ACheckActor::MeasureRates()
 		}
 		CheckPower(Factory);
 		CheckUnits(Factory);
+		CheckBoost(Factory);
 	}
+}
+
+// 연구 조건은 이 시험의 대상이 아니다.
+void ACheckActor::UnlockBoost()
+{
+	const FBoolProperty* Unlocked = FindFProperty<FBoolProperty>(AFGUnlockSubsystem::StaticClass(), TEXT("mIsBuildingProductionBoostUnlocked"));
+	AFGUnlockSubsystem* Unlocks = AFGUnlockSubsystem::Get(GetWorld());
+	if (Unlocked == nullptr || Unlocks == nullptr)
+	{
+		Fail(TEXT("production boost cannot be unlocked"));
+		return;
+	}
+	Unlocked->SetPropertyValue_InContainer(Unlocks, true);
+	Game.Catalog.BoostUnlocked = true;
+}
+
+int32 ACheckActor::ShardsIn(AFGBuildable& Building, const FGameParts& Parts)
+{
+	int32 Shards = 0;
+	TArray<FInventoryStack> Back;
+	IFGDismantleInterface::Execute_GetDismantleRefund(&Building, Back, false);
+	for (const FInventoryStack& Stack : Back)
+	{
+		Shards += Stack.Item.GetItemClass() == Parts.Items[static_cast<int32>(Parts.Catalog.BoostItem)] ? Stack.NumItems : 0;
+	}
+	return Shards;
+}
+
+void ACheckActor::CheckBoost(const FFactory& Factory)
+{
+	int32 Shards = 0;
+	int32 Boosted = 0;
+	double Megawatts = 0.0;
+	for (const FBuiltPart& Part : Factory.Built)
+	{
+		if (AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Part.Actor.Get()))
+		{
+			Shards += ShardsIn(*Machine, Game);
+			Boosted += Machine->GetCurrentProductionBoost() > 1.5f ? 1 : 0;
+			Megawatts += Machine->GetProducingPowerConsumption();
+		}
+	}
+	double Wanted = Factory.Plan.MaxMegawatts;
+	int32 Machines = 0;
+	for (const Placement& One : Factory.Plan.Placements)
+	{
+		Wanted -= One.Kind == Part::CeilingLight ? Game.Catalog.LightMegawatts : 0.0;
+		Machines += One.Shards > 0 ? 1 : 0;
+	}
+	const bool bAsked = !Factory.Request.Boosted.empty();
+	const bool bGood = Shards == Factory.Plan.Shards && Boosted == Machines && FMath::IsNearlyEqual(Megawatts, Wanted, 0.1) && bAsked == (Shards > 0);
+	const FString Line = FString::Printf(TEXT("%s somersloops %d planned %d, boosted machines %d planned %d, %.1f MW planned %.1f"), *Factory.Name, Shards, Factory.Plan.Shards, Boosted, Machines, Megawatts, Wanted);
+	bGood ? Report(TEXT("ok ") + Line) : Fail(Line);
 }
 
 void ACheckActor::CheckSign(const FFactory& Factory)

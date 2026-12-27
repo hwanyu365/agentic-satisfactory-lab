@@ -241,10 +241,11 @@ void ACheckActor::CheckChains(const TCHAR* When, int32 Wanted)
 
 void ACheckActor::AskReload()
 {
-	const auto Ask = [this](const TCHAR* Name, Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, RecipeKind Recipe = RecipeKind::IronIngot) {
+	const auto Ask = [this](const TCHAR* Name, Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, RecipeKind Recipe = RecipeKind::IronIngot, std::optional<RecipeKind> Boosted = std::nullopt) {
 		Request One;
 		One.Item = Item;
 		One = WithRecipe(One, Recipe);
+		One = Boosted ? WithBoost(One, *Boosted, true) : One;
 		One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount;
 		One.Style = Style;
 		One.Shape = Shape;
@@ -258,6 +259,7 @@ void ACheckActor::AskReload()
 	Ask(TEXT("glass-terraced"), Product::IronPlate, 4, 2, 7, 1);
 	Ask(TEXT("concrete"), Product::IronPlate, 4, 3, 0, 1);
 	Ask(TEXT("alternate-recipe"), Product::Cable, 2, 0, 0, 1, RecipeKind::FusedWire);
+	Ask(TEXT("boosted"), Product::Rotor, 2, 0, 0, 2, RecipeKind::IronIngot, RecipeKind::Rotor);
 	Ask(TEXT("power"), Product::CoalPower, 2, 3, 4, 1);
 }
 

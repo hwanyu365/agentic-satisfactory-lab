@@ -24,6 +24,7 @@ using namespace ArchitectUi;
 namespace PlayCheck
 {
 const FVector Plate(-160000.0, -200000.0, 60000.0);
+const FVector BoostPlate = Plate + FVector(50000.0, 0.0, 0.0);
 constexpr double PlateSize = 40000.0;
 constexpr double Settle = 0.7;
 
@@ -126,6 +127,7 @@ void ACheckActor::ClickBuild(const FString& Name)
 		return;
 	}
 	const std::vector<ItemAmount> Cost = TotalCost(Play->ChosenPlan(), Play->Game.Catalog, Play->Current.Pillars.Num());
+	const int32 Shards = Play->ChosenPlan().Shards;
 	const std::vector<ItemAmount> Before = Play->Game.Owned(Player);
 	const TSet<AFGBuildable*> Old(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef());
 	// 자리가 차 있으면 새 알림은 보이지 않고 기다린다.
@@ -149,8 +151,10 @@ void ACheckActor::ClickBuild(const FString& Name)
 
 	int32 Refunds = 0;
 	int32 Bad = 0;
+	int32 Inside = 0;
 	for (AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
 	{
+		Inside += Old.Contains(One) ? 0 : ShardsIn(*One, Play->Game);
 		const int32 Slot = Old.Contains(One) ? INDEX_NONE : Play->Game.Parts.IndexOfByPredicate([&](const FPart& Part) { return Part.Class == One->GetClass(); });
 		if (Slot == INDEX_NONE)
 		{
@@ -185,6 +189,7 @@ void ACheckActor::ClickBuild(const FString& Name)
 		++Refunds;
 	}
 	Expect(Refunds > 0 && Bad == 0, FString::Printf(TEXT("%s refunds %d parts, %d off"), *Name, Refunds, Bad));
+	Expect(Inside == Shards, FString::Printf(TEXT("%s returns %d somersloops of %d"), *Name, Inside, Shards));
 }
 
 void ACheckActor::CheckLocks()
@@ -585,6 +590,27 @@ void ACheckActor::CheckHeights()
 		ClickBuild(TEXT("alternate recipe"));
 		const FString Second = Play->Game.SecondRawNameOf(Play->Request).ToString();
 		Expect(!Second.IsEmpty() && PlayCheck::LastNotice(*Play).Contains(Second), TEXT("notice names both ores: ") + PlayCheck::LastNotice(*Play));
+		CheckBoosts();
+	});
+	Then(Settle, [this] {
+		const int32 Shards = Play->ChosenPlan().Shards;
+		ClickBuild(TEXT("boosted"));
+		Expect(Shards == 2, FString::Printf(TEXT("boosted plan holds %d somersloops"), Shards));
+		Play->OpenMenu();
+		PlayInput::Actions().Place();
+		AimAt(BoostPlate);
+	});
+	BreakBuild(TEXT("boosted factory"), false, EBreak::InShards);
+	Then(0.0, [this] { GiveShards(1); });
+	Then(0.0, [this] {
+		Play->OpenMenu();
+		PlayInput::Actions().Place();
+		AimAt(BoostPlate);
+	});
+	Then(Settle, [this] {
+		ClickBuild(TEXT("short of somersloops"));
+		Expect(PlayCheck::LastNotice(*Play).Contains(Play->BoostItemName()), TEXT("notice says why it is not boosted: ") + PlayCheck::LastNotice(*Play));
+		Expect(Play->GetCharacter()->GetInventory()->GetNumItems(Play->Game.Items[static_cast<int32>(Play->Game.Catalog.BoostItem)]) == 1, TEXT("the only somersloop stays in the bag"));
 	});
 }
 
@@ -625,6 +651,54 @@ void ACheckActor::CheckRecipes()
 	Do.PickRecipe(static_cast<int32>(RecipeKind::IronAlloyIngot));
 	Do.Place();
 	AimAt(Plate + FVector(13000.0, 14000.0, 0.0));
+}
+
+void ACheckActor::GiveShards(int32 Count)
+{
+	UFGInventoryComponent* Bag = Play->GetCharacter()->GetInventory();
+	const TSubclassOf<UFGItemDescriptor> Shard = Play->Game.Items[static_cast<int32>(Play->Game.Catalog.BoostItem)];
+	Bag->Remove(Shard, Bag->GetNumItems(Shard));
+	Bag->AddStack(FInventoryStack(Count, Shard), true);
+}
+
+// 연구하고 가진 만큼만 증폭하고, 못 하면 이유를 보인다.
+void ACheckActor::CheckBoosts()
+{
+	using namespace PlayCheck;
+	const FMenuActions& Do = PlayInput::Actions();
+	const auto Noted = [](const FMenuState& Menu, const FString& Text) { return Menu.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Text); }); };
+	Play->OpenMenu();
+	Do.PickProduct(static_cast<int32>(Product::IronPlate));
+	Do.PickRecipe(static_cast<int32>(RecipeKind::IronIngot));
+	Do.PickStoreys(1);
+	Do.SetRate(80.0);
+	const FMenuState Plain = Play->MenuState();
+	Do.ToggleBoost(static_cast<int32>(RecipeKind::IronPlate));
+	const FMenuState Locked = Play->MenuState();
+	Expect(Plain.Lines == 4 && !Plain.Boosts.IsEmpty() && Locked.bBoostLocked && Locked.Lines == 4 && Noted(Locked, TEXT("연구")), FString::Printf(TEXT("not researched: lines %d -> %d"), Plain.Lines, Locked.Lines));
+
+	UnlockBoost();
+	Ground(BoostPlate - FVector(0.0, 0.0, 100.0), FVector(20000.0, 20000.0, 200.0));
+	Give(FullBag);
+	Play->RefreshMenu();
+	const FMenuState On = Play->MenuState();
+	Expect(!On.bBoostLocked && On.Boosts.Num() == 2 && On.Boosts[0].bOn && !On.Boosts[1].bOn && On.Lines == 2 && On.MaxPerMinute == 80.0 && On.OrePerMinute == 60.0, FString::Printf(TEXT("boosted: lines %d make %.0f from %.0f"), On.Lines, On.MaxPerMinute, On.OrePerMinute));
+	for (const FBoostCard& Card : On.Boosts)
+	{
+		Report(FString::Printf(TEXT("  %s | %s | %s | %d"), *Card.Name.ToString(), *Card.Shards.ToString(), *Card.Effect.ToString(), Card.bOn));
+	}
+	GiveShards(1);
+	Play->RefreshMenu();
+	const FMenuState Short = Play->MenuState();
+	Expect(Short.Lines == 4 && Noted(Short, TEXT("1개가 모자라")), FString::Printf(TEXT("one somersloop short: lines %d"), Short.Lines));
+	Do.PickProduct(static_cast<int32>(Product::IronRod));
+	Expect(Play->Request.Boosted.empty(), TEXT("another product starts without somersloops"));
+	Do.PickProduct(static_cast<int32>(Product::IronPlate));
+	Give(FullBag);
+	Do.ToggleBoost(static_cast<int32>(RecipeKind::IronPlate));
+	Do.SetRate(80.0);
+	Do.Place();
+	AimAt(Plate + FVector(-3000.0, 14000.0, 0.0));
 }
 
 // 벨트와 승강기를 모두 해제해야 빠른 등급을 쓴다.

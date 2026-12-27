@@ -53,6 +53,17 @@ struct FRecipeRow
 	TArray<FRecipeCard> Cards;
 };
 
+// 소머슬룹을 넣을 수 있는 생산 단계.
+struct FBoostCard
+{
+	int32 Recipe = 0;
+	FText Name;
+	UTexture2D* Icon = nullptr;
+	bool bOn = false;
+	FText Shards;
+	FText Effect;
+};
+
 struct FMenuState
 {
 	TArray<FProductCard> Products;
@@ -60,6 +71,9 @@ struct FMenuState
 	TArray<FRecipeRow> Recipes;
 	// 이 공장에 쓸 수 있지만 해제하지 않은 대체 레시피의 수.
 	int32 LockedRecipes = 0;
+	TArray<FBoostCard> Boosts;
+	bool bBoostLocked = false;
+	FText BoostOwned;
 	double PerMinute = 0.0;
 	double PerLine = 0.0;
 	// 모든 층의 합.
@@ -126,6 +140,7 @@ struct FMenuActions
 {
 	TFunction<void(int32)> PickProduct;
 	TFunction<void(int32)> PickRecipe;
+	TFunction<void(int32)> ToggleBoost;
 	TFunction<void(double)> SetRate;
 	TFunction<void(bool)> SetBuilding;
 	TFunction<void(std::size_t)> PickStyle;
@@ -173,6 +188,9 @@ private:
 	TSharedRef<SWidget> MakeProducts();
 	TSharedRef<SWidget> MakeRate();
 	TSharedRef<SWidget> MakeRecipes();
+	TSharedRef<SWidget> MakeBoosts();
+	// 카드보다 긴 글은 줄여 보인다.
+	TSharedRef<SWidget> Fit(const FText& Text, int32 Size, const FLinearColor& Tint) const;
 	FLookChoice FactoryLook() const;
 	FLookChoice DockLook() const;
 	TSharedRef<SWidget> MakeStyles(const FLookChoice& Look) const;
@@ -196,6 +214,7 @@ private:
 	TSharedRef<SWidget> MakeFooter() const;
 	void FillMaterials();
 	void FillRecipes();
+	void FillBoosts();
 	void FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& From);
 	const FSlateBrush* IconOf(UTexture2D* Texture);
 	int32 MissingOf(const FMaterialRow& Row) const { return State.bFree ? 0 : FMath::Max(0, Row.Needed - Row.Owned); }
@@ -212,6 +231,7 @@ private:
 	TSharedPtr<SVerticalBox> Materials;
 	TSharedPtr<SVerticalBox> Notes;
 	TSharedPtr<SVerticalBox> Recipes;
+	TSharedPtr<SBox> Boosts;
 	TSharedPtr<SVerticalBox> RoadMaterials;
 	TSharedPtr<SVerticalBox> RailMaterials;
 	TSharedPtr<SVerticalBox> DockMaterials;

@@ -42,6 +42,12 @@ bool& BreakAfterJoin()
 	return bBreak;
 }
 
+bool& BreakShards()
+{
+	static bool bBreak = false;
+	return bBreak;
+}
+
 int32& PutBeforeBreak()
 {
 	static int32 Put = 0;
@@ -51,14 +57,24 @@ int32& PutBeforeBreak()
 ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars)
 {
 	using namespace FactoryArchitect;
-	if (!BreakNext())
+	if (!BreakNext() && !BreakShards())
 	{
 		return ArchitectGame::Build(World, Game, Plan, Site, Pillars);
 	}
-	BreakNext() = false;
+	const bool bShards = BreakShards();
+	BreakNext() = BreakShards() = false;
 	FactoryArchitect::Plan Broken = Plan;
 	const bool bStation = std::any_of(Broken.Placements.begin(), Broken.Placements.end(), [](const Placement& One) { return One.Kind == Part::TrainStation || One.Kind == Part::FreightPlatform; });
-	if (bStation)
+	if (bShards)
+	{
+		// 앞 기계는 이미 채워져 있고, 이 기계의 자리보다 하나 많다.
+		const auto Last = std::find_if(Broken.Placements.rbegin(), Broken.Placements.rend(), [](const Placement& One) { return One.Shards > 0; });
+		if (Last != Broken.Placements.rend())
+		{
+			++Last->Shards;
+		}
+	}
+	else if (bStation)
 	{
 		// 플랫폼을 기존 선로에 이은 뒤에 서로 떨어진 토막을 놓다 실패한다.
 		RailTrack Apart = LoopTracks().front();

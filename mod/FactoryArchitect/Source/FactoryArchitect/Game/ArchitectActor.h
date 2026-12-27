@@ -22,6 +22,7 @@ class SArchitectMenu;
 enum class EMenuPage;
 struct FHudState;
 struct FMenuState;
+struct FBoostCard;
 struct FRecipeCard;
 struct FTheme;
 }
@@ -168,6 +169,11 @@ private:
 	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();
 	void SetProduct(FactoryArchitect::Product Product);
 	void PickRecipe(FactoryArchitect::RecipeKind Recipe);
+	void ToggleBoost(FactoryArchitect::RecipeKind Recipe);
+	ArchitectUi::FBoostCard BoostCardOf(FactoryArchitect::RecipeKind Recipe) const;
+	FString BoostItemName() const;
+	// 증폭했거나 켜지 않았으면 비어 있다.
+	FString WhyNotBoosted(const FactoryArchitect::Plan& Chosen) const;
 	ArchitectUi::FRecipeCard RecipeCardOf(FactoryArchitect::RecipeKind Recipe) const;
 	int32 StoreysToBuild() const;
 	void LimitRate();
