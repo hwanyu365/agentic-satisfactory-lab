@@ -325,6 +325,8 @@ void ACheckActor::CheckPlacing()
 		PlayInput::Actions().Place();
 		AimAt(Near);
 	});
+	Snap(TEXT("factory preview"), [this, Near] { AimAt(Near, 5000.0); });
+	Then(0.0, [this, Near] { AimAt(Near); });
 	Then(Settle, [this] {
 		const FHudState Hud = Play->HudState();
 		Expect(Play->Mode == APlayActor::EMode::Preview && Hud.Placing == EPlacing::Ready && !Play->Menu.IsValid(), TEXT("preview is ready ") + Hud.Reason.ToString());
@@ -638,6 +640,15 @@ void ACheckActor::StartPlay()
 			CheckMenu();
 			CheckPlacing();
 			CheckHeights();
+			SnapFrom(TEXT("power built"), Plate + FVector(-3000.0, -21000.0, 4000.0), Plate + FVector(3000.0, -15000.0, 800.0));
+			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock})
+			{
+				Snap(FString::Printf(TEXT("menu %d"), static_cast<int32>(Page)), [this, Page] {
+					Play->OpenMenu();
+					PlayInput::Actions().PickPage(Page);
+				});
+				Then(0.0, [this] { Play->HandleKey(EKeys::Escape, false); });
+			}
 		}
 	});
 }

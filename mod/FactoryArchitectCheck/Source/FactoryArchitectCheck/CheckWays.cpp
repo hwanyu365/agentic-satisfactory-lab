@@ -56,6 +56,11 @@ void HideSigns()
 void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 {
 	using namespace WaysCheck;
+	if (bBuilds)
+	{
+		constexpr double Far = 3500.0;
+		Snap(Name + TEXT(" preview"), [this, At] { AimAt(At, Far); });
+	}
 	Then(0.0, [this, At] { AimAt(At); });
 	Then(Settle, [this, Name, bBuilds] {
 		const FHudState Hud = Play->HudState();
@@ -91,6 +96,10 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		LastRise = Highest - Lowest;
 		Expect(bTaken && Off == 0 && Spent > 0, FString::Printf(TEXT("%s built %.0f m, rise %d m, pillars %d, spent %d items, %d kinds off, %s"), *Name, Length, LastRise, Pillars, Spent, Off, *Hud.Advice.ToString()));
 	});
+	if (bBuilds)
+	{
+		SnapFrom(Name + TEXT(" built"), At + FVector(-4000.0, -4000.0, 3000.0), At);
+	}
 }
 
 // 조준해 둔 것을 짓다 실패시키고, 세상과 가방이 짓기 전으로 돌아오는지 본다.
@@ -336,6 +345,8 @@ void ACheckActor::StartWays()
 	ClickWay(TEXT("signalled rail"), Pair, false);
 	ClickWay(TEXT("signalled rail"), Pair + FVector(11200.0, 0.0, 0.0), true);
 	CountSignals(2, TEXT("signalled rail"));
+	SnapFrom(TEXT("signal beside"), Pair + FVector(9000.0, -1500.0, 700.0), Pair + FVector(11000.0, 800.0, 400.0));
+	SnapFrom(TEXT("signal along"), Pair + FVector(8000.0, 800.0, 500.0), Pair + FVector(11000.0, 800.0, 300.0));
 	// 기차는 지나가지만 신호는 걸리는 높이의 다리.
 	const auto Span = [this, Pair](double Along, double Across) {
 		Then(0.0, [this, Pair, Along, Across] {
@@ -368,8 +379,11 @@ void ACheckActor::StartWays()
 		const FHudState Hud = Play->HudState();
 		Expect(Hud.Placing == EPlacing::Ready && Play->RoadCheck.Chosen.Signals.size() == 6, FString::Printf(TEXT("fork plans %d signals: "), static_cast<int32>(Play->RoadCheck.Chosen.Signals.size())) + Hud.Reason.ToString() + Hud.Advice.ToString());
 	});
+	SnapFrom(TEXT("fork planned"), Pair + FVector(1000.0, -3000.0, 4500.0), Pair + FVector(5500.0, 7000.0, 0.0));
 	ClickWay(TEXT("signalled fork"), Pair + FVector(10000.0, 7000.0, 0.0), true);
 	CountSignals(10, TEXT("signalled fork"));
+	SnapFrom(TEXT("fork above"), Pair + FVector(1000.0, -3000.0, 5000.0), Pair + FVector(6000.0, 1500.0, 0.0));
+	SnapFrom(TEXT("fork beside"), Pair + FVector(2500.0, 3500.0, 1200.0), Pair + FVector(5000.0, 800.0, 200.0));
 	CloseWay();
 	const FVector Glass = Flat + FVector(-24000.0, 27000.0, 0.0);
 	Then(0.0, [] { PlayInput::Actions().SetRail({true, false, 2, 0}); });
@@ -409,6 +423,8 @@ void ACheckActor::StartWays()
 		Expect(Play->Mode == APlayActor::EMode::Idle, TEXT("loop ends placing"));
 		Expect(!OpenRailEnd(*GetWorld(), Pair + FVector(24000.0, 0.0, 0.0), 1000.0, false), TEXT("loop leaves no open rail"));
 	});
+	SnapFrom(TEXT("loop above"), Pair + FVector(20000.0, -9000.0, 8000.0), Pair + FVector(30000.0, 800.0, 0.0));
+	SnapFrom(TEXT("loop low"), Pair + FVector(23000.0, -5000.0, 800.0), Pair + FVector(30000.0, 0.0, 200.0));
 	const FVector F = Flat + FVector(8000.0, 16000.0, 0.0);
 	Then(0.0, [this, F] {
 		for (const FVector& Aside : {FVector(0.0, 0.0, 0.0), FVector(0.0, 800.0, 0.0), FVector(0.0, 7000.0, 0.0), FVector(0.0, 7815.0, 0.0)})
@@ -511,6 +527,8 @@ void ACheckActor::StartWays()
 		Expect(YardSide > 0.9 && Now < -0.9, FString::Printf(TEXT("yard side %.0f turns to %.0f"), YardSide, Now));
 	});
 	ClickWay(TEXT("yard"), D + FVector(6000.0, 400.0, 20.0), true);
+	SnapFrom(TEXT("yard left"), D + FVector(2500.0, -5500.0, 2500.0), D + FVector(6000.0, -500.0, 300.0));
+	SnapFrom(TEXT("yard right"), D + FVector(2500.0, 6500.0, 2500.0), D + FVector(6000.0, 1500.0, 300.0));
 	Then(0.0, [this, D] {
 		Expect(Play->Mode == APlayActor::EMode::Idle, TEXT("yard ends placing"));
 		PutFloor(D + FVector(6000.0, 2400.0, 100.0));
@@ -557,6 +575,8 @@ void ACheckActor::StartWays()
 	RefuseWay(TEXT("station without materials"), B + FVector(20000.0, 0.0, 120.0), TEXT("개"));
 	Then(0.0, [this] { Give(FullBag); });
 	ClickWay(TEXT("station"), B + FVector(20000.0, 0.0, 120.0), true);
+	SnapFrom(TEXT("station left"), B + FVector(18000.0, -6000.0, 3500.0), B + FVector(24000.0, 500.0, 500.0));
+	SnapFrom(TEXT("station right"), B + FVector(27000.0, 7000.0, 2500.0), B + FVector(23000.0, 500.0, 500.0));
 	Then(0.0, [this] {
 		Expect(Play->Mode == APlayActor::EMode::Idle, TEXT("station ends placing"));
 	});
