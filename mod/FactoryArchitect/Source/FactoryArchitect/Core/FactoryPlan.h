@@ -148,6 +148,17 @@ struct Request
 	std::int32_t Storeys = 1;
 	// 고른 대체 레시피. 품목마다 하나까지다.
 	std::vector<RecipeKind> Recipes;
+	// 소머슬룹을 넣을 단계의 기본 레시피.
+	std::vector<RecipeKind> Boosted;
+};
+
+// 증폭용 아이템을 가득 넣은 기계 한 대.
+struct MachineBoost
+{
+	// 0 이면 증폭할 수 없는 기계다.
+	std::int32_t Shards = 0;
+	double Output = 1.0;
+	double Power = 1.0;
 };
 
 struct FasterBelt
@@ -173,6 +184,9 @@ struct Catalog
 	double BeltPerMinute = 0.0;
 	// 느린 것부터. 재료를 세는 길이는 기본 벨트와 같다.
 	std::vector<FasterBelt> FasterBelts;
+	bool BoostUnlocked = false;
+	ItemId BoostItem = 0;
+	std::array<MachineBoost, PartCount> Boosts;
 	double BeltMetersPerCost = 0.0;
 	double RailMetersPerCost = 0.0;
 	double BeamMetersPerCost = 0.0;
@@ -207,6 +221,8 @@ struct Placement
 	std::size_t Style = 0;
 	// 승강기만 쓴다. 자리는 투입구이고, 출력구는 이만큼 위나 아래(음수)에 있다.
 	double Rise = 0.0;
+	// 기계에 넣을 증폭용 아이템의 수.
+	std::int32_t Shards = 0;
 };
 
 struct Endpoint
@@ -293,6 +309,14 @@ struct BeamLine
 	Vector To;
 };
 
+enum class BoostState
+{
+	Unused,
+	Applied,
+	Locked,
+	Short
+};
+
 struct Plan
 {
 	// 모든 층의 합.
@@ -300,6 +324,10 @@ struct Plan
 	std::int32_t Storeys = 1;
 	// 0 은 기본 벨트, n 은 FasterBelts 의 n 번째.
 	std::size_t BeltGrade = 0;
+	// 증폭하지 못했으면 증폭 없는 계획이고, 그 이유다.
+	BoostState Boost = BoostState::Unused;
+	std::int32_t Shards = 0;
+	std::int32_t MissingShards = 0;
 	double StoreyMeters = 0.0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;

@@ -96,6 +96,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[MakeProducts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeRecipes()]
+									+ SVerticalBox::Slot().AutoHeight()[MakeBoosts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeStyles(FactoryLook())]
 									+ SVerticalBox::Slot().AutoHeight()[MakeShapes(FactoryLook())]]]
 								]
@@ -118,6 +119,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 		]
 	];
 	FillRecipes();
+	FillBoosts();
 	FillMaterials();
 }
 
@@ -125,6 +127,7 @@ void SArchitectMenu::Show(const FMenuState& InState)
 {
 	State = InState;
 	FillRecipes();
+	FillBoosts();
 	FillMaterials();
 	Invalidate(EInvalidateWidgetReason::LayoutAndVolatility);
 }
@@ -259,9 +262,6 @@ void SArchitectMenu::FillRecipes()
 		];
 		return;
 	}
-	const auto Fit = [this](const FText& Text, int32 Size, const FLinearColor& Tint) {
-		return SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)[SNew(SBox).Padding(0, 0, 4, 0)[Label(Text, Size, Tint)]];
-	};
 	for (int32 Index = 0; Index < State.Recipes.Num(); ++Index)
 	{
 		const FRecipeRow& Row = State.Recipes[Index];
@@ -290,6 +290,51 @@ void SArchitectMenu::FillRecipes()
 			+ SVerticalBox::Slot().AutoHeight()[FlushRight(Grid, 8.0f)]
 		];
 	}
+}
+
+TSharedRef<SWidget> SArchitectMenu::Fit(const FText& Text, int32 Size, const FLinearColor& Tint) const
+{
+	return SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)[SNew(SBox).Padding(0, 0, 4, 0)[Label(Text, Size, Tint)]];
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeBoosts()
+{
+	return SNew(SBox).Visibility_Lambda([this] { return State.Boosts.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+	[
+		Section(Say(TEXT("소머슬룹 증폭")),
+			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).Text_Lambda([this] { return State.bBoostLocked ? FText::GetEmpty() : State.BoostOwned; }),
+			SAssignNew(Boosts, SBox))
+	];
+}
+
+void SArchitectMenu::FillBoosts()
+{
+	constexpr int32 PerRow = 2;
+	if (State.bBoostLocked)
+	{
+		Boosts->SetContent(SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
+			.Text(Say(TEXT("MAM 에서 생산 증폭기를 연구하면, 기계에 소머슬룹을 넣어 같은 재료로 두 배를 만들 수 있습니다."))));
+		return;
+	}
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
+	for (int32 Slot = 0; Slot < State.Boosts.Num(); ++Slot)
+	{
+		const FBoostCard& One = State.Boosts[Slot];
+		Grid->AddSlot(Slot % PerRow, Slot / PerRow)
+		[
+			Card([bOn = One.bOn] { return bOn; }, true, [this, Recipe = One.Recipe] { Actions.ToggleBoost(Recipe); },
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)[SNew(SBox).WidthOverride(32).HeightOverride(32)[SNew(SImage).Image(IconOf(One.Icon))]]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[Fit(One.Name, 13, Color::Ink)]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[Fit(One.Shards, 11, Color::Muted)]
+					+ SVerticalBox::Slot().AutoHeight()[Fit(One.Effect, 11, Color::Muted)]
+				])
+		];
+	}
+	Boosts->SetContent(FlushRight(Grid, 8.0f));
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeRate()

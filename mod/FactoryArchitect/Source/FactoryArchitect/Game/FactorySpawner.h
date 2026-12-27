@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Core/ProductionBoost.h"
 #include "../Core/RecipeChoice.h"
 #include "../Core/RoadJunction.h"
 #include "../Core/RoadPlan.h"
@@ -78,6 +79,7 @@ struct FGameParts
 private:
 	void LoadFasterBelts(UWorld& World);
 	void LoadPower();
+	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);
 };
 

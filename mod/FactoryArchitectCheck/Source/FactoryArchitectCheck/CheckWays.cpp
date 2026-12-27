@@ -7,6 +7,7 @@
 #include "EngineUtils.h"
 #include "FGBuildableSubsystem.h"
 #include "FGCharacterPlayer.h"
+#include "FGCrate.h"
 #include "FGInventoryComponent.h"
 #include "FGRailroadTrackConnectionComponent.h"
 #include "FGRecipeManager.h"
@@ -123,9 +124,10 @@ void ACheckActor::BreakBuild(const FString& Name, bool bClears, EBreak Where)
 		}
 		PlayInput::PutBeforeBreak() = 0;
 		PlayInput::BreakNext() = Where == EBreak::InBuild;
-		PlayInput::BreakAfterJoin() = Where != EBreak::InBuild;
+		PlayInput::BreakShards() = Where == EBreak::InShards;
+		PlayInput::BreakAfterJoin() = Where == EBreak::SplittingRail || Where == EBreak::AtSeam;
 		Play->HandleMouse(EKeys::LeftMouseButton);
-		PlayInput::BreakNext() = PlayInput::BreakAfterJoin() = false;
+		PlayInput::BreakNext() = PlayInput::BreakAfterJoin() = PlayInput::BreakShards() = false;
 		const std::vector<ItemAmount> After = Play->Game.Owned(*Play->GetCharacter());
 		int32 Spent = 0;
 		for (std::size_t Index = 0; Index < Before.size(); ++Index)
@@ -138,6 +140,12 @@ void ACheckActor::BreakBuild(const FString& Name, bool bClears, EBreak Where)
 		Expect(!bClears || Clears > 0, FString::Printf(TEXT("%s would clear %d barriers"), *Name, Clears));
 	});
 	Then(UndoSeconds, [this, Name, Where] {
+		int32 Crates = 0;
+		for (TActorIterator<AFGCrate> One(GetWorld()); One; ++One)
+		{
+			++Crates;
+		}
+		Expect(Crates == 0, FString::Printf(TEXT("%s drops %d crates"), *Name, Crates));
 		const TArray<FString> Now = Standing(*GetWorld());
 		const std::vector<Notice>& Shown = Play->Notices.Visible();
 		const bool bLeft = std::any_of(Shown.begin(), Shown.end(), [](const Notice& One) { return FString(One.Title.c_str()).Contains(TEXT("되돌리지 못한")); });

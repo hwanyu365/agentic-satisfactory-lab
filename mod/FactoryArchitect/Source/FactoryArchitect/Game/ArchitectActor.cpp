@@ -936,7 +936,8 @@ void AArchitectActor::BuildHere()
 		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute), *Game.SecondRawNameOf(Request).ToString(), *Tidy(Chosen.SecondOrePerMinute)));
 		return;
 	}
-	const FString ProductBelts = (Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString()) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString());
+	const FString Unboosted = WhyNotBoosted(Chosen);
+	const FString ProductBelts = (Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString()) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString()) + (Unboosted.IsEmpty() ? FString() : TEXT(" ") + Unboosted);
 	if (Belts.SecondOre > 0)
 	{
 		const FString First = Game.RawNameOf(Request).ToString();
@@ -976,6 +977,7 @@ void AArchitectActor::Notify(NoticeKind Kind, const FString& Title, const FStrin
 void AArchitectActor::SetProduct(Product Item)
 {
 	Request.Item = Item;
+	Request.Boosted.clear();
 	Replan();
 	Request.PerMinute = LineRate * 2.0 * StoreysToBuild();
 	RefreshMenu();
@@ -991,12 +993,49 @@ void AArchitectActor::PickRecipe(RecipeKind Recipe)
 	RefreshMenu();
 }
 
+void AArchitectActor::ToggleBoost(RecipeKind Recipe)
+{
+	Request = WithBoost(Request, Recipe, !IsBoosted(Request, Recipe));
+	LimitRate();
+	RefreshMenu();
+}
+
+FBoostCard AArchitectActor::BoostCardOf(RecipeKind Recipe) const
+{
+	const TSubclassOf<UFGItemDescriptor>& Item = Game.Made[static_cast<std::size_t>(Recipe)];
+	FBoostCard Card{static_cast<int32>(Recipe), UFGItemDescriptor::GetItemName(Item), UFGItemDescriptor::GetSmallIcon(Item), IsBoosted(Request, Recipe)};
+	const PlanResult Boosted = MakePlan(WithBoost(Request, Recipe, true), Game.Catalog, EnoughShards(Game.Catalog));
+	if (const Plan* On = std::get_if<Plan>(&Boosted))
+	{
+		int32 Shards = 0;
+		for (const Placement& One : On->Placements)
+		{
+			Shards += One.Recipe == Recipe ? One.Shards : 0;
+		}
+		Card.Shards = FText::FromString(FString::Printf(TEXT("%s %d개"), *BoostItemName(), Shards));
+		Card.Effect = FText::FromString(FString::Printf(TEXT("원료 분당 %s개, 전력 %s MW"), *Tidy(On->OrePerMinute + On->SecondOrePerMinute), *Tidy(On->MaxMegawatts)));
+	}
+	return Card;
+}
+
+FString AArchitectActor::BoostItemName() const { return UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Game.Catalog.BoostItem)]).ToString(); }
+
+FString AArchitectActor::WhyNotBoosted(const Plan& Chosen) const
+{
+	switch (Chosen.Boost)
+	{
+	case BoostState::Locked: return TEXT("생산 증폭기를 연구하지 않아 증폭하지 않습니다.");
+	case BoostState::Short: return FString::Printf(TEXT("%s %d개가 모자라 증폭하지 않습니다. 최대 생산은 %s입니다."), *BoostItemName(), Chosen.MissingShards, *AmountText(Request.Item, Chosen.MaxPerMinute));
+	default: return FString();
+	}
+}
+
 FRecipeCard AArchitectActor::RecipeCardOf(RecipeKind Recipe) const
 {
 	FactoryArchitect::Request One = WithRecipe(Request, Recipe);
 	One.WithBuilding = false;
 	One.PerMinute = SmallestRate;
-	const PlanResult Line = MakePlan(One, Game.Catalog, {});
+	const PlanResult Line = MakePlan(One, Game.Catalog, EnoughShards(Game.Catalog));
 	FRecipeCard Card{static_cast<int32>(Recipe), UFGRecipe::GetRecipeName(Game.Recipes[static_cast<std::size_t>(Recipe)])};
 	if (const Plan* Single = std::get_if<Plan>(&Line))
 	{
@@ -1069,6 +1108,15 @@ FMenuState AArchitectActor::MenuState() const
 			Row.Cards.Add(RecipeCardOf(Choice));
 		}
 	}
+	State.bBoostLocked = !Game.Catalog.BoostUnlocked;
+	for (const RecipeKind Step : BoostStepsOf(Request, Game.Catalog))
+	{
+		State.Boosts.Add(BoostCardOf(Step));
+	}
+	if (const AFGCharacterPlayer* Player = GetCharacter(); Player != nullptr && !State.Boosts.IsEmpty())
+	{
+		State.BoostOwned = FText::FromString(FString::Printf(TEXT("가진 %s %d개"), *BoostItemName(), AmountIn(Game.Owned(*Player), Game.Catalog.BoostItem)));
+	}
 	State.PerMinute = Request.PerMinute;
 	State.PerLine = LineRate;
 	State.MaxLines = MaxLinesOf(Request);
@@ -1133,6 +1181,10 @@ FMenuState AArchitectActor::MenuState() const
 	{
 		Note(InletOrder(State.Raw.ToString(), State.SecondRaw.ToString(), Chosen->Storeys));
 	}
+	if (const FString Text = WhyNotBoosted(*Chosen); !Text.IsEmpty())
+	{
+		Note(Text);
+	}
 	if (Chosen->BeltGrade > 0)
 	{
 		Note(FasterBeltAdvice(Chosen->BeltGrade));
@@ -1193,7 +1245,8 @@ FHudState AArchitectActor::HudState() const
 	{
 		return State;
 	}
-	State.Title = FText::FromString(FString::Printf(TEXT("%s %s"), *Game.NameOf(Request.Item).ToString(), *AmountText(Request.Item, Request.PerMinute)));
+	const Plan* Shown = std::get_if<Plan>(&Result);
+	State.Title = FText::FromString(FString::Printf(TEXT("%s %s"), *Game.NameOf(Request.Item).ToString(), *AmountText(Request.Item, Shown != nullptr && Shown->Boost == BoostState::Short ? FMath::Min(Request.PerMinute, Shown->MaxPerMinute) : Request.PerMinute)));
 	State.bLocked = bLocked;
 	if (!bAiming)
 	{
@@ -1232,6 +1285,12 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 		if (Self.IsValid())
 		{
 			Self->PickRecipe(static_cast<RecipeKind>(Recipe));
+		}
+	};
+	Actions.ToggleBoost = [Self](int32 Recipe) {
+		if (Self.IsValid())
+		{
+			Self->ToggleBoost(static_cast<RecipeKind>(Recipe));
 		}
 	};
 	Actions.SetRate = Change([](AArchitectActor& Actor, double Rate) { Actor.Request.PerMinute = Rate; });

@@ -200,6 +200,19 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_recipes"), Menu(Recipes), Full);
 	Save(TEXT("menu_recipes_720"), Menu(Recipes), FIntPoint(1280, 720));
 
+	FMenuState Boost = Sample;
+	Boost.Boosts = {
+		{1, FText::FromString(TEXT("철판")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate")), true, FText::FromString(TEXT("소머슬룹 2개")), FText::FromString(TEXT("원료 분당 60개, 전력 40 MW"))},
+		{0, FText::FromString(TEXT("철 주괴")), LoadIcon(TEXT("Parts/IronIngot/Desc_IronIngot")), false, FText::FromString(TEXT("소머슬룹 2개")), FText::FromString(TEXT("원료 분당 30개, 전력 64 MW"))},
+	};
+	Boost.BoostOwned = FText::FromString(TEXT("가진 소머슬룹 1개"));
+	Boost.Notes = {FText::FromString(TEXT("소머슬룹 1개가 모자라 증폭하지 않습니다. 최대 생산은 분당 80개입니다."))};
+	Save(TEXT("menu_boost"), Menu(Boost), Full);
+	Save(TEXT("menu_boost_720"), Menu(Boost), FIntPoint(1280, 720));
+	Boost.bBoostLocked = true;
+	Boost.Notes.Reset();
+	Save(TEXT("menu_boost_locked"), Menu(Boost), Full);
+
 	FMenuState Locked = Sample;
 	Locked.Product = 1;
 	Locked.Products[1].bLocked = true;

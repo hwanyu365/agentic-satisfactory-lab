@@ -15,7 +15,7 @@ const Request Chosen{Product::Silica, 112.5, false, 2, 5, 3};
 
 bool Same(const Request& a, const Request& b)
 {
-	return a.Item == b.Item && a.PerMinute == b.PerMinute && a.WithBuilding == b.WithBuilding && a.Style == b.Style && a.Shape == b.Shape && a.Storeys == b.Storeys && a.Recipes == b.Recipes;
+	return a.Item == b.Item && a.PerMinute == b.PerMinute && a.WithBuilding == b.WithBuilding && a.Style == b.Style && a.Shape == b.Shape && a.Storeys == b.Storeys && a.Recipes == b.Recipes && a.Boosted == b.Boosted;
 }
 
 std::string Replaced(std::string text, const std::string& from, const std::string& to)
@@ -109,6 +109,27 @@ TEST_CASE("TC#272 고른 대체 레시피를 저장하고, 읽을 수 없는 번
 	{
 		CHECK(static_cast<std::size_t>(kinds[index]) == index);
 	}
+}
+
+TEST_CASE("TC#280 소머슬룹을 넣을 단계를 저장하고, 읽을 수 없는 번호만 버린다")
+{
+	Request request = Chosen;
+	request.Boosted = {RecipeKind::Screw, RecipeKind::IronIngot};
+	CHECK(ReadChoice(WriteChoice(request), Fallback).Boosted == request.Boosted);
+	CHECK(ReadChoice(WriteChoice(Chosen), request).Boosted.empty());
+	CHECK(ReadChoice("product=0\nrate=20\n", Fallback).Boosted.empty());
+
+	const auto number = [](RecipeKind kind) { return std::to_string(static_cast<std::size_t>(kind)); };
+	const auto read = [](const std::string& value) { return ReadChoice("boosted=" + value + "\n", Fallback).Boosted; };
+	const std::string screw = number(RecipeKind::Screw);
+	const std::vector<RecipeKind> only = {RecipeKind::Screw};
+	CHECK(read(screw) == only);
+	for (const std::string& broken : {std::string(), std::string("x"), std::string("-1"), std::string("1.5"), std::to_string(RecipeCount), number(RecipeKind::CastScrew), number(RecipeKind::CoalPower), screw})
+	{
+		CHECK(read(screw + "," + broken) == only);
+		CHECK(broken == screw || read(broken).empty());
+	}
+	CHECK(read(",,").empty());
 }
 
 TEST_CASE("TC#141 저장에 쓰는 번호가 가리키는 품목, 스타일, 형태는 바뀌지 않는다")

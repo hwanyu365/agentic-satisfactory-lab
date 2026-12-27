@@ -17,6 +17,8 @@ bool& OtherGameVersion();
 bool& BreakNext();
 // 켜 두면 다음 갈라짐이 기존 선로에 이어진 뒤 실패한다.
 bool& BreakAfterJoin();
+// 켜 두면 다음 건설이 마지막 기계에 소머슬룹을 넣다 실패한다.
+bool& BreakShards();
 int32& PutBeforeBreak();
 bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch);
 ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars);

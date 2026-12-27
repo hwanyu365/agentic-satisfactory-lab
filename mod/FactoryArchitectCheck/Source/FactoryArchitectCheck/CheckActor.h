@@ -130,6 +130,10 @@ private:
 	void Snap(const FString& Name, TFunction<void()> Point);
 	void SnapFrom(const FString& Name, const FVector& Eye, const FVector& Aim);
 	void MeasureRates();
+	void UnlockBoost();
+	void CheckBoost(const FFactory& Factory);
+	// 해체할 때 돌려받을 소머슬룹의 수.
+	static int32 ShardsIn(AFGBuildable& Building, const ArchitectGame::FGameParts& Parts);
 	void StartRoads();
 	void StartRails();
 	void StartPower();
@@ -154,6 +158,8 @@ private:
 	void CheckMenu();
 	void CheckBelts();
 	void CheckRecipes();
+	void CheckBoosts();
+	void GiveShards(int32 Count);
 	void CheckHeights();
 	void StartWays();
 	void LooseRail(const FVector& At);
@@ -190,7 +196,7 @@ private:
 	void CheckRefunds(const FFactory& Factory);
 	void FindInlet(FFactory& Factory, AFGBuildable* One);
 	void ClickWay(const FString& Name, const FVector& At, bool bBuilds);
-	enum class EBreak { InBuild, SplittingRail, AtSeam };
+	enum class EBreak { InBuild, SplittingRail, AtSeam, InShards };
 	void BreakBuild(const FString& Name, bool bClears, EBreak Where = EBreak::InBuild);
 	static TArray<FString> Standing(UWorld& World);
 	void RefuseWay(const FString& Name, const FVector& At, const FString& Why);

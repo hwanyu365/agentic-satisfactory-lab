@@ -26,7 +26,7 @@ foreach(number RANGE 1 15)
 endforeach()
 
 set(ARCHITECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mod/FactoryArchitect/Source/FactoryArchitect/Core")
-add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/BuildingShell.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/RailBranch.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RecipeChoice.cpp" "${ARCHITECT_DIR}/RailSignal.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/StationPlan.cpp" "${ARCHITECT_DIR}/WayDesign.cpp")
+add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/BuildingShell.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/ProductionBoost.cpp" "${ARCHITECT_DIR}/RailBranch.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RecipeChoice.cpp" "${ARCHITECT_DIR}/RailSignal.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/StationPlan.cpp" "${ARCHITECT_DIR}/WayDesign.cpp")
 target_include_directories(factory_architect_core PUBLIC "${ARCHITECT_DIR}")
 # 언리얼은 소스를 한 묶음으로 컴파일하므로 파일끼리 이름이 겹치면 여기서 먼저 실패하게 한다.
 get_target_property(architect_sources factory_architect_core SOURCES)
@@ -151,7 +151,7 @@ target_include_directories(choice_tests PRIVATE test/support)
 target_link_libraries(choice_tests PRIVATE factory_architect_core)
 
 add_test(NAME "choice all" COMMAND choice_tests)
-foreach(number 139 140 141 272)
+foreach(number 139 140 141 272 280)
   add_test(NAME "TC#${number}" COMMAND choice_tests "TC#${number}")
 endforeach()
 
@@ -162,6 +162,15 @@ target_link_libraries(recipe_tests PRIVATE factory_architect_core)
 add_test(NAME "recipe all" COMMAND recipe_tests)
 foreach(number RANGE 267 271)
   add_test(NAME "TC#${number}" COMMAND recipe_tests "TC#${number}")
+endforeach()
+
+add_executable(boost_tests test/FactoryArchitect/Core/ProductionBoost.test.cpp)
+target_include_directories(boost_tests PRIVATE test/support)
+target_link_libraries(boost_tests PRIVATE factory_architect_core)
+
+add_test(NAME "boost all" COMMAND boost_tests)
+foreach(number RANGE 275 279)
+  add_test(NAME "TC#${number}" COMMAND boost_tests "TC#${number}")
 endforeach()
 
 add_executable(notice_tests test/FactoryArchitect/Core/NoticeQueue.test.cpp)
