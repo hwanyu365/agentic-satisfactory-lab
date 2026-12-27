@@ -169,6 +169,13 @@ struct FasterBelt
 	std::vector<ItemAmount> LiftCost;
 };
 
+struct MinerGrade
+{
+	bool Unlocked = false;
+	// 배율이 1 인 순도에서 캐는 양.
+	double PerMinute = 0.0;
+};
+
 struct Catalog
 {
 	// 두 목록 모두 SlotOf 로 찾는다. 기계와 벨트는 첫 스타일 자리에만 있다.
@@ -184,6 +191,8 @@ struct Catalog
 	double BeltPerMinute = 0.0;
 	// 느린 것부터. 재료를 세는 길이는 기본 벨트와 같다.
 	std::vector<FasterBelt> FasterBelts;
+	// 느린 것부터.
+	std::vector<MinerGrade> Miners;
 	bool BoostUnlocked = false;
 	ItemId BoostItem = 0;
 	std::array<MachineBoost, PartCount> Boosts;

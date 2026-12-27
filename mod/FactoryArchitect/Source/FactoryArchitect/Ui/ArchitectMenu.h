@@ -64,6 +64,19 @@ struct FBoostCard
 	FText Effect;
 };
 
+struct FSupplyCell
+{
+	FText Nodes;
+	FText Belt;
+};
+
+struct FSupplyRow
+{
+	FText Raw;
+	// SupplyPurities 와 순서가 같다.
+	TArray<FSupplyCell> Cells;
+};
+
 struct FMenuState
 {
 	TArray<FProductCard> Products;
@@ -117,6 +130,11 @@ struct FMenuState
 	bool bFree = false;
 	TArray<FMaterialRow> Materials;
 	TArray<FText> Notes;
+	// 비어 있으면 광맥에서 캐는 원료가 없다.
+	TArray<FSupplyRow> Supplies;
+	TArray<FText> SupplyPurities;
+	// 광맥의 수를 정할 수 없는 이유.
+	FText SupplyNote;
 
 	EMenuPage Page = EMenuPage::Factory;
 	FactoryArchitect::RoadRequest Road;
@@ -213,6 +231,7 @@ private:
 	TAttribute<EVisibility> OnPage(EMenuPage Page) const;
 	TSharedRef<SWidget> MakeFooter() const;
 	void FillMaterials();
+	void FillSupplies();
 	void FillRecipes();
 	void FillBoosts();
 	void FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& From);
@@ -230,6 +249,7 @@ private:
 	TMap<UTexture2D*, TSharedPtr<FSlateBrush>> Icons;
 	TSharedPtr<SVerticalBox> Materials;
 	TSharedPtr<SVerticalBox> Notes;
+	TSharedPtr<SVerticalBox> Supplies;
 	TSharedPtr<SVerticalBox> Recipes;
 	TSharedPtr<SBox> Boosts;
 	TSharedPtr<SVerticalBox> RoadMaterials;

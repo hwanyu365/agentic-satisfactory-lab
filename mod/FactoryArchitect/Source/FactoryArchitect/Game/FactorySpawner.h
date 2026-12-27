@@ -39,12 +39,23 @@ struct FFasterBelt
 	FPart Lift;
 };
 
+struct FNodePurity
+{
+	FText Name;
+	// 채굴기의 속도에 곱한다.
+	double Speed = 0.0;
+};
+
 struct FGameParts
 {
 	// SlotOf 로 찾는다.
 	TArray<FPart> Parts;
 	// Catalog.FasterBelts 와 순서가 같다.
 	TArray<FFasterBelt> FasterBelts;
+	// Catalog.Miners 와 순서가 같다.
+	TArray<FPart> Miners;
+	// 느린 것부터.
+	TArray<FNodePurity> Purities;
 	TStaticArray<TSubclassOf<UFGRecipe>, FactoryArchitect::RecipeCount> Recipes;
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;
@@ -73,11 +84,15 @@ struct FGameParts
 	FText RawNameOf(const FactoryArchitect::Request& Wanted) const;
 	// 원료가 하나면 비어 있다.
 	FText SecondRawNameOf(const FactoryArchitect::Request& Wanted) const;
+	// 광맥에서 채굴기로 캐는 원료인가.
+	bool IsMined(const FactoryArchitect::Request& Wanted, bool bSecond) const;
 	// 우주 엘리베이터의 지금 단계에 더 넣어야 하는 수. 드는 부품이 아니면 0 이다.
 	int32 ElevatorNeed(UWorld& World, FactoryArchitect::Product Item) const;
 
 private:
 	void LoadFasterBelts(UWorld& World);
+	void LoadMiners();
+	void LoadPurities(UWorld& World);
 	void LoadPower();
 	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);

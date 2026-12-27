@@ -133,6 +133,7 @@ private:
 	FactoryArchitect::RoadRequest BedRequest() const;
 	ArchitectUi::FHudState RoadHudState() const;
 	void FillRoadMenu(ArchitectUi::FMenuState& State) const;
+	void FillSupplies(ArchitectUi::FMenuState& State) const;
 
 	bool Prepare();
 	void CloseMenu();

@@ -602,6 +602,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[MakeFacts()]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Supplies, SVerticalBox)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Notes, SVerticalBox)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)
 		[
@@ -663,12 +664,48 @@ void SArchitectMenu::FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& Fro
 	}
 }
 
+void SArchitectMenu::FillSupplies()
+{
+	Supplies->ClearChildren();
+	if (!CanPlace())
+	{
+		return;
+	}
+	if (!State.SupplyNote.IsEmpty())
+	{
+		Supplies->AddSlot().AutoHeight()[SNew(STextBlock).Text(State.SupplyNote).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted).AutoWrapText(true)];
+		return;
+	}
+	const auto AddRow = [this](const TSharedRef<SWidget>& Head, TFunctionRef<TSharedRef<SWidget>(int32)> Cell) {
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(0.8f).VAlign(VAlign_Center).Padding(0, 0, 8, 0)[Head];
+		for (int32 Index = 0; Index < State.SupplyPurities.Num(); ++Index)
+		{
+			Row->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center)[Cell(Index)];
+		}
+		Supplies->AddSlot().AutoHeight().Padding(0, 0, 0, 4)[Row];
+	};
+	if (State.Supplies.IsEmpty())
+	{
+		return;
+	}
+	AddRow(Label(Say(TEXT("광맥 · 채굴기")), 11, Color::Muted), [this](int32 Index) { return Label(State.SupplyPurities[Index], 11, Color::Muted); });
+	for (const FSupplyRow& Supply : State.Supplies)
+	{
+		AddRow(SNew(STextBlock).Text(Supply.Raw).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).OverflowPolicy(ETextOverflowPolicy::Ellipsis), [&](int32 Index) -> TSharedRef<SWidget> {
+			return SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[Label(Supply.Cells[Index].Nodes, 12, Color::Ink)]
+				+ SVerticalBox::Slot().AutoHeight()[Label(Supply.Cells[Index].Belt, 10, Color::Muted)];
+		});
+	}
+}
+
 void SArchitectMenu::FillMaterials()
 {
 	FillRows(*RoadMaterials, State.RoadMaterials);
 	FillRows(*RailMaterials, State.RoadMaterials);
 	FillRows(*DockMaterials, State.RoadMaterials);
 	FillRows(*Materials, CanPlace() ? State.Materials : TArray<FMaterialRow>());
+	FillSupplies();
 	Notes->ClearChildren();
 	if (!CanPlace())
 	{
