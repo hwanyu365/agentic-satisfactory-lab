@@ -34,6 +34,9 @@ enum class Product
 	VersatileFramework,
 	AutomatedWiring,
 	CoalPower,
+	EncasedBeam,
+	CircuitBoard,
+	AiLimiter,
 	Count
 };
 
@@ -65,6 +68,9 @@ enum class RecipeKind
 	SmartPlating,
 	VersatileFramework,
 	AutomatedWiring,
+	EncasedBeam,
+	CircuitBoard,
+	AiLimiter,
 	CoalPower,
 	Count
 };

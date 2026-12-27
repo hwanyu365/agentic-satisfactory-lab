@@ -113,6 +113,9 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::SmartPlating, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_1")},
 	{RecipeKind::VersatileFramework, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_2")},
 	{RecipeKind::AutomatedWiring, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_3")},
+	{RecipeKind::EncasedBeam, TEXT("Assembler/"), TEXT("Recipe_EncasedIndustrialBeam")},
+	{RecipeKind::CircuitBoard, TEXT("Assembler/"), TEXT("Recipe_CircuitBoard")},
+	{RecipeKind::AiLimiter, TEXT("Assembler/"), TEXT("Recipe_AILimiter")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
