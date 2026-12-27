@@ -8,6 +8,7 @@ struct RailRequest
 {
 	bool Double = false;
 	bool Asphalt = false;
+	std::size_t Design = 0;
 };
 
 // 선로를 까는 노반은 도로와 같은 토대와 경사로다.

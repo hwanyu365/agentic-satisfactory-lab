@@ -1,4 +1,5 @@
 #include "../Core/SitePlacement.h"
+#include "../Core/WayDesign.h"
 #include "ArchitectMenu.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -56,6 +57,51 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayCards(const TArray<T>& Choices, auto 
 	return SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, -8, 0)[Grid];
 }
 
+FRoadLook SArchitectMenu::WayLook(bool bRail) const
+{
+	return bRail ? FRoadLook{BedOf(State.Rail).WidthTiles, false, State.Rail.Asphalt, false, State.Rail.Double ? 2 : 1, State.Rail.Design}
+		: FRoadLook{State.Road.WidthTiles, State.Road.Steep, State.Road.Asphalt, State.Road.Barriers && !State.bBarrierLocked, 0, State.Road.Design};
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeDesignCards(bool bRail) const
+{
+	constexpr int32 DesignsPerRow = 3;
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
+	for (std::size_t Index = 0; Index < WayDesigns().size(); ++Index)
+	{
+		const auto IsLocked = [this, Index] { return State.DesignLocked.IsValidIndex(static_cast<int32>(Index)) && State.DesignLocked[static_cast<int32>(Index)]; };
+		const auto Pick = [this, bRail, Index] {
+			if (bRail)
+			{
+				RailRequest Next = State.Rail;
+				Next.Design = Index;
+				Actions.SetRail(Next);
+				return;
+			}
+			RoadRequest Next = State.Road;
+			Next.Design = Index;
+			Actions.SetRoad(Next);
+		};
+		Grid->AddSlot(static_cast<int32>(Index) % DesignsPerRow, static_cast<int32>(Index) / DesignsPerRow)
+		[
+			Card([this, bRail, Index] { return (bRail ? State.Rail.Design : State.Road.Design) == Index; }, true, Pick,
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0, 0, 0, 8)
+				[
+					SNew(SRoadView).DesiredSize(FVector2D(150, 78)).Look_Lambda([this, bRail, Index] { FRoadLook Look = WayLook(bRail); Look.Design = Index; return Look; })
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(RoadMenu::Text(WayDesigns()[Index].Name), 14, Color::Ink)]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2, 0, 0)
+				[
+					SNew(STextBlock).Font(Theme->Font(11))
+					.Text_Lambda([IsLocked, Index] { return RoadMenu::Text(IsLocked() ? TEXT("해제 필요") : WayDesigns()[Index].Detail); })
+					.ColorAndOpacity_Lambda([IsLocked] { return FSlateColor(IsLocked() ? Color::Warning : Color::Muted); })
+				])
+		];
+	}
+	return Section(RoadMenu::Text(TEXT("디자인")), SNullWidget::NullWidget, SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, -8, -8)[Grid]);
+}
+
 TSharedRef<SWidget> SArchitectMenu::MakeRailChoices() const
 {
 	using namespace RoadMenu;
@@ -63,6 +109,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeRailChoices() const
 	const auto Locked = [](const FMenuState& Now) { return Now.bRailLocked; };
 	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, MakeWayCards(Choices, [this] { return State.Rail; }, [this](const RailRequest& Next) { Actions.SetRail(Next); })); };
 	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[MakeDesignCards(true)]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("선로"), {
 			{TEXT("단선"), TEXT("한 줄, 폭 16 m"), [](RailRequest& Rail) { Rail.Double = false; }, [](const RailRequest& Rail) { return !Rail.Double; }, Locked},
 			{TEXT("복선"), TEXT("두 줄, 폭 24 m"), [](RailRequest& Rail) { Rail.Double = true; }, [](const RailRequest& Rail) { return Rail.Double; }, Locked}})]
@@ -80,6 +127,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeRoadChoices() const
 	};
 	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, MakeWayCards(Choices, [this] { return State.Road; }, [this](const RoadRequest& Next) { Actions.SetRoad(Next); })); };
 	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[MakeDesignCards(false)]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("도로 폭"), {Width(TEXT("8 m"), TEXT("한 대씩"), 1), Width(TEXT("16 m"), TEXT("두 대가 엇갈림"), 2), Width(TEXT("24 m"), TEXT("넓은 도로"), 3)})]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("오르막"), {
 			{TEXT("완만하게"), TEXT("8 m 가는 동안 1 m"), [](RoadRequest& Road) { Road.Steep = false; }, [](const RoadRequest& Road) { return !Road.Steep; }, Never},
@@ -109,12 +157,18 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 		[
 			SNew(SBorder).BorderImage(&Theme->Surface).Padding(FMargin(16, 14))
 			[
-				SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this, bRail] { return bRail ? FRoadLook{BedOf(State.Rail).WidthTiles, false, State.Rail.Asphalt, false, State.Rail.Double ? 2 : 1} : FRoadLook{State.Road.WidthTiles, State.Road.Steep, State.Road.Asphalt, State.Road.Barriers && !State.bBarrierLocked}; })
+				SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this, bRail] { return WayLook(bRail); })
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("1"), bRail ? TEXT("시작점을 클릭합니다. 기존 선로 끝이나 토대 가까이면 이어집니다.") : TEXT("시작점을 클릭합니다. 기존 토대 가까이면 이어집니다."))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("2"), bRail ? TEXT("끝점을 바라보면 선로가 그려집니다. 한 번 둥글게 돌 수 있습니다.") : TEXT("끝점을 바라보면 길이 그려집니다. 한 번 꺾을 수 있습니다."))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 20)[Guide(TEXT("3"), TEXT("클릭해서 짓습니다. 오르막과 기둥은 땅에 맞춰 놓입니다."))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 16)
+		[
+			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Warning).AutoWrapText(true)
+			.Text_Lambda([this] { return State.DesignNote; })
+			.Visibility_Lambda([this] { return State.DesignNote.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)
 		[
 			SNew(SHorizontalBox)

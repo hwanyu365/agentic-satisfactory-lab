@@ -1235,6 +1235,10 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 	{
 		AddCost(total, catalog.Cost[Index(Part::RailTrack)], RoundedUnits(track.Length, catalog.RailMetersPerCost));
 	}
+	for (const BeamLine& beam : plan.Beams)
+	{
+		AddCost(total, catalog.Cost[Index(beam.Kind)], BeamUnits(Length({Part::Beam, {{}, beam.From}, {{}, beam.To}}), catalog.BeamMetersPerCost));
+	}
 	for (const Connection& wire : plan.LightWires)
 	{
 		AddCost(total, catalog.Cost[Index(Part::PowerLine)], RoundedUnits(Length(wire), catalog.PowerLineMetersPerCost));
@@ -1290,6 +1294,14 @@ double OccupiedHeightMeters(const Plan& plan)
 		}
 	}
 	return height;
+}
+
+std::int32_t BeamUnits(double meters, double metersPerCost)
+{
+	// 게임은 단위 길이를 10 cm 까지 넘긴 빔을 한 단위 적게 센다.
+	constexpr double Slack = 0.1;
+	constexpr double Rounding = 1e-6;
+	return metersPerCost > 0.0 ? std::max(1, static_cast<std::int32_t>(std::ceil((meters - Slack) / metersPerCost - Rounding))) : 1;
 }
 
 std::int32_t RoundedUnits(double meters, double metersPerCost)

@@ -83,8 +83,8 @@ bool IsBuilding(const AActor* Actor);
 // 옆에 맞붙은 건물은 겹친 것으로 보지 않는다.
 bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local);
 
-// Headroom 은 윗면 위로 비어 있어야 하는 높이(cm)다.
-bool RoadOverlaps(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, double Headroom);
+// Headroom 은 윗면 위로 비어 있어야 하는 높이, Structure 는 얹을 구조물의 높이다(cm).
+bool RoadOverlaps(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, double Headroom, double Structure = 0.0);
 
 // 이미 있는 평평한 토대. 위치는 m 단위다.
 std::vector<FactoryArchitect::FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double Radius);

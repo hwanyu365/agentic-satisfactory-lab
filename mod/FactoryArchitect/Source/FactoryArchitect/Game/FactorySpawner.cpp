@@ -17,6 +17,7 @@
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "FGBuildableBeam.h"
 #include "FGBuildableSubsystem.h"
 #include "FGCentralStorageSubsystem.h"
 #include "FGCharacterPlayer.h"
@@ -191,7 +192,8 @@ double AssetYaw(Part Kind)
 	case Part::Constructor:
 	case Part::Assembler:
 	case Part::Foundry:
-	case Part::Sign: return -90.0;
+	case Part::Sign:
+	case Part::StreetLight: return -90.0;
 	case Part::GentleRoof:
 	case Part::SlopedRoof:
 	case Part::SteepRoof:
@@ -219,6 +221,12 @@ FTransform LocalTransform(const Placement& Item)
 		Local.Z -= FloorHalfHeight;
 	}
 	return FTransform(FRotator(0.0, YawOf(Item.Facing) + AssetYaw(Item.Kind), 0.0), Local);
+}
+
+FQuat BeamRotation(const FVector& Along)
+{
+	const bool bUpright = FVector::Parallel(Along.GetSafeNormal(), FVector::UpVector);
+	return FRotationMatrix::MakeFromXZ(Along, bUpright ? FVector::ForwardVector : FVector::UpVector).ToQuat();
 }
 
 // 모서리 경사로와 곡면 토대도 클래스와 크기 값이 평평한 토대와 같아 이름으로만 가려진다.
@@ -461,6 +469,24 @@ public:
 		return From.IsConnected() && To.IsConnected() ? true : Fail(TEXT("belt connection did not hold"));
 	}
 
+	bool Beam(const BeamLine& Item, TArray<FBuiltPart>& Into)
+	{
+		const FVector From = ToLocal(Item.From);
+		const FVector Along = ToLocal(Item.To) - From;
+		const FPart& What = Game.PartOf(Item.Kind);
+		const FTransform Transform = FTransform(BeamRotation(Along), From) * Site;
+		AFGBuildableBeam* Line = Cast<AFGBuildableBeam>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		if (Line == nullptr)
+		{
+			return Fail(TEXT("spawn beam"));
+		}
+		Line->SetBuiltWithRecipe(What.Recipe);
+		Line->SetLength(Along.Size());
+		Into.Add({Line, What.Class, What.Recipe, Transform});
+		Line->FinishSpawning(Transform);
+		return true;
+	}
+
 	bool Wire(const AActor& From, const AActor& To, TArray<FBuiltPart>& Into)
 	{
 		UFGPowerConnectionComponent* First = From.FindComponentByClass<UFGPowerConnectionComponent>();
@@ -523,11 +549,17 @@ const TArray<FRuntimeBuildableInstanceData>* LightweightsOf(UWorld& World, TSubc
 	return Subsystem != nullptr ? Subsystem->GetAllLightweightBuildableInstances().Find(Class) : nullptr;
 }
 
+// 한 점에서 갈라지는 빔은 방향으로만 가려진다.
+bool IsSamePlace(const FTransform& A, const FTransform& B)
+{
+	return A.GetLocation().Equals(B.GetLocation(), 0.5) && A.GetRotation().AngularDistance(B.GetRotation()) < 0.01;
+}
+
 int32 FindLightweight(UWorld& World, const FBuiltPart& Built)
 {
 	const TArray<FRuntimeBuildableInstanceData>* Instances = LightweightsOf(World, Built.Class);
 	return Instances == nullptr ? INDEX_NONE : Instances->IndexOfByPredicate([&](const FRuntimeBuildableInstanceData& Data) {
-		return Data.BuiltWithRecipe != nullptr && Data.Transform.Equals(Built.Transform, 0.5);
+		return Data.BuiltWithRecipe != nullptr && IsSamePlace(Data.Transform, Built.Transform);
 	});
 }
 
@@ -581,10 +613,12 @@ bool FGameParts::Load(UWorld& World)
 	const bool bUseLift = SizeMatches<AFGBuildableConveyorLift>();
 	const bool bUsePower = SizeMatches<AFGBuildableGeneratorFuel>() && SizeMatches<AFGBuildablePipeline>() && SizeMatches<UFGPipeConnectionComponent>();
 	const bool bUseRail = SizeMatches<AFGBuildableRailroadTrack>() && SizeMatches<UFGRailroadTrackConnectionComponent>();
+	const bool bUseBeam = SizeMatches<AFGBuildableBeam>() && StructMatches(*FBuildableBeamLightweightData::StaticStruct(), static_cast<int32>(sizeof(FBuildableBeamLightweightData)));
+	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam; };
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::CoalGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -711,6 +745,20 @@ bool FGameParts::Load(UWorld& World)
 			Step(TEXT("track structure is unknown"));
 			Rail = FPart();
 		}
+	}
+	for (const Part Kind : {Part::Beam, Part::ConcreteBeam, Part::CableBeam})
+	{
+		FPart& Beam = Parts[static_cast<int32>(SlotOf(0, Kind))];
+		const FFloatProperty* Unit = Beam.IsValid() && Beam.Class->IsChildOf<AFGBuildableBeam>() ? FindFProperty<FFloatProperty>(Beam.Class, TEXT("mLengthPerCost")) : nullptr;
+		const double Meters = Unit != nullptr ? Unit->GetPropertyValue_InContainer(Beam.Class.GetDefaultObject()) / Meter : 0.0;
+		// 재료는 한 단위 길이로 세므로 단위가 다른 빔은 쓰지 않는다.
+		if (Meters <= 0.0 || (Catalog.BeamMetersPerCost > 0.0 && Meters != Catalog.BeamMetersPerCost))
+		{
+			Step(TEXT("beam structure is unknown"));
+			Beam = FPart();
+			continue;
+		}
+		Catalog.BeamMetersPerCost = Meters;
 	}
 	LoadPower();
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
@@ -873,9 +921,11 @@ bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& L
 	return Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap) { return IsBuilding(Overlap.GetActor()); });
 }
 
-bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout, double Headroom)
+bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout, double Headroom, double Structure)
 {
 	constexpr double Slab = 100.0;
+	// 지붕은 바닥의 끝보다 조금 튀어나온다.
+	constexpr double Eaves = 50.0;
 	constexpr double Tile = TileMeters * Meter;
 	for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
 	{
@@ -884,8 +934,16 @@ bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout&
 		const FVector Half((bAlong ? 0.5 : Layout.WidthTiles / 2.0) * Tile, (bAlong ? Layout.WidthTiles / 2.0 : 0.5) * Tile, 0.0);
 		const FVector Center(Slice.X * Meter, Slice.Y * Meter, 0.0);
 		const double Low = FMath::Min(Layout.Levels[Index], Layout.Levels[Index + 1]) * Meter - Slab;
-		const double High = FMath::Max(Layout.Levels[Index], Layout.Levels[Index + 1]) * Meter + Headroom;
-		if (OverlapsBuilding(World, Site, FBox(Center - Half + FVector(0, 0, Low), Center + Half + FVector(0, 0, High))))
+		const double Top = FMath::Max(Layout.Levels[Index], Layout.Levels[Index + 1]) * Meter;
+		if (OverlapsBuilding(World, Site, FBox(Center - Half + FVector(0, 0, Low), Center + Half + FVector(0, 0, Top + Headroom))))
+		{
+			return true;
+		}
+		const FVector Ahead = FRotator(0.0, YawOf(Slice.Travel), 0.0).Vector() * Eaves;
+		FBox Above(Center - Half + FVector(0, 0, Top + Headroom - Slab), Center + Half + FVector(0, 0, Top + Structure));
+		Above = Index == 0 ? Above.Overlap(Above.ShiftBy(Ahead)) : Above;
+		Above = Index + 1 == Layout.Slices.size() ? Above.Overlap(Above.ShiftBy(-Ahead)) : Above;
+		if (Structure > Headroom && OverlapsBuilding(World, Site, Above))
 		{
 			return true;
 		}
@@ -1080,6 +1138,11 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	bBuilt = bBuilt && ConnectAll(Plan.Connections, Part::PowerLine);
 	Step(TEXT("build shell"));
 	bBuilt = bBuilt && PlaceAll(true);
+	Step(TEXT("build beams"));
+	for (std::size_t Index = 0; bBuilt && Index < Plan.Beams.size(); ++Index)
+	{
+		bBuilt = Spawner.Beam(Plan.Beams[Index], Outcome.Built);
+	}
 	Step(TEXT("build light wires"));
 	bBuilt = bBuilt && ConnectAll(Plan.LightWires, Part::PowerLine);
 	TArray<UFGRailroadTrackConnectionComponent*> OpenRails;

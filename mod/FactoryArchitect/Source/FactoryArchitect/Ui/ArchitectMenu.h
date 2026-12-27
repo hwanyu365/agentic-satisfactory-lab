@@ -90,6 +90,8 @@ struct FMenuState
 	bool bAsphaltLocked = false;
 	bool bBarrierLocked = false;
 	TArray<FMaterialRow> RoadMaterials;
+	TArray<bool> DesignLocked;
+	FText DesignNote;
 };
 
 struct FMenuActions
@@ -136,6 +138,8 @@ private:
 	TSharedRef<SWidget> MakeModeTab(const TCHAR* Name, EMenuPage Page) const;
 	TSharedRef<SWidget> MakeRoadChoices() const;
 	TSharedRef<SWidget> MakeRailChoices() const;
+	TSharedRef<SWidget> MakeDesignCards(bool bRail) const;
+	FRoadLook WayLook(bool bRail) const;
 	template <typename T>
 	TSharedRef<SWidget> MakeWayCards(const TArray<T>& Choices, auto Read, auto Write) const;
 	TSharedRef<SWidget> MakeWayResult(EMenuPage Page, TSharedPtr<SVerticalBox>& Rows);

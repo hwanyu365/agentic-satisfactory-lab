@@ -4,4 +4,5 @@
 #include "Core/RailPlan.cpp"
 #include "Core/RoadPlan.cpp"
 #include "Core/SitePlacement.cpp"
+#include "Core/WayDesign.cpp"
 #include "Game/FactorySpawner.cpp"

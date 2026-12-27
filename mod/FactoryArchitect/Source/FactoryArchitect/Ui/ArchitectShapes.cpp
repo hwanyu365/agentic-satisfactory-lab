@@ -1,6 +1,7 @@
 #include "ArchitectShapes.h"
 
 #include "../Core/Decoration.h"
+#include "../Core/WayDesign.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -227,7 +228,8 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 	const int32 Levels[Slices + 1] = {0, 0, 0, 1, 2, 3, 3, 3, 3, 3, 3};
 	const float Width = Now.WidthTiles * Tile;
 	const float Span = Slices * Tile * 0.92f + Width * 0.45f;
-	const float Unit = FMath::Min(Area.X / (Span + 4.0f), Area.Y / 42.0f);
+	const float Tall = Now.Design < FactoryArchitect::WayDesigns().size() ? static_cast<float>(FactoryArchitect::WayDesigns()[Now.Design].Height) : 0.0f;
+	const float Unit = FMath::Min(Area.X / (Span + 4.0f), Area.Y / FMath::Max(42.0f, 14.0f + Width * 0.55f + 3.0f * Rise + Tall));
 	const float Left = (Area.X - Span * Unit) * 0.5f;
 	// 폭은 왼쪽 위로, 진행 방향은 오른쪽으로 뻗는다.
 	const auto At = [&](float Along, float Across, float Height) {
@@ -290,6 +292,45 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 		Fence(Width - 0.3f, Layer + 4);
 		Fence(0.3f, Layer + 5);
 	}
-	return Layer + 5;
+	if (Now.Design == 0)
+	{
+		return Layer + 5;
+	}
+
+	FactoryArchitect::RoadLayout Layout;
+	Layout.WidthTiles = Now.WidthTiles;
+	Layout.Slices = FactoryArchitect::RoadSlices(Slices * Tile, 0.0, Now.WidthTiles);
+	for (const int32 Level : Levels)
+	{
+		Layout.Levels.push_back(static_cast<int32>(Level * Rise));
+	}
+	const FactoryArchitect::WayFrame Frame = FactoryArchitect::FrameOf(Layout, Now.Design);
+	const auto Where = [&](const FactoryArchitect::Vector& Point) { return At(Point.X, Width * 0.5f - Point.Y, Point.Z + 1.0f); };
+	const auto LayerOf = [&](double Right) { return Right > 0.5 ? Layer + 8 : Layer + 6; };
+	for (const FactoryArchitect::BeamLine& Beam : Frame.Beams)
+	{
+		const bool bCable = Beam.Kind == FactoryArchitect::Part::CableBeam;
+		const bool bConcrete = Beam.Kind == FactoryArchitect::Part::ConcreteBeam;
+		const FLinearColor Tint = Color::Rgb(bCable ? 0xAEB6BF : bConcrete ? 0xC9CAC4 : 0x7F9BB8);
+		Stroke(Out, LayerOf(FMath::Max(Beam.From.Y, Beam.To.Y)), Geometry, {Where(Beam.From), Where(Beam.To)}, Tint, FMath::Max(1.0f, Unit * (bCable ? 0.25f : 0.8f)));
+	}
+	for (const FactoryArchitect::Placement& One : Frame.Placements)
+	{
+		const FactoryArchitect::Vector& Center = One.Position;
+		if (One.Kind == FactoryArchitect::Part::StreetLight)
+		{
+			const double Reach = One.Facing == FactoryArchitect::Direction::Right ? 2.5 : -2.5;
+			const FVector2f Head = Where({Center.X, Center.Y + Reach, Center.Z + 9.0});
+			Stroke(Out, LayerOf(Center.Y), Geometry, {Where(Center), Where({Center.X, Center.Y, Center.Z + 9.0}), Head}, Color::Rgb(0xB9BEC4), FMath::Max(1.0f, Unit * 0.45f));
+			Stroke(Out, Layer + 9, Geometry, {Head - FVector2f(Unit, 0.0f), Head + FVector2f(Unit, 0.0f)}, Color::Rgb(0xFFD98A), FMath::Max(2.0f, Unit));
+			continue;
+		}
+		const int32 Slice = FMath::Clamp(FMath::FloorToInt32(Center.X / Tile), 0, Slices - 1);
+		const auto Corner = [&](int32 Edge, double Side) { return Where({static_cast<double>(Edge * Tile), Center.Y + Side, Layout.Levels[Edge] + FactoryArchitect::TileMeters}); };
+		FLinearColor Glass = Color::Rgb(0x8FC7E8);
+		Glass.A = 0.28f;
+		Quad(Out, Layer + 7, Geometry, {Corner(Slice, -4.0), Corner(Slice + 1, -4.0), Corner(Slice + 1, 4.0), Corner(Slice, 4.0)}, Glass);
+	}
+	return Layer + 9;
 }
 }
