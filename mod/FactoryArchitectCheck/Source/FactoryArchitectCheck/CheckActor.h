@@ -227,6 +227,8 @@ private:
 	TObjectPtr<APlayActor> Play;
 
 	int32 Frames = 0;
+	double StartedAt = 0.0;
+	int32 StartedFrame = 0;
 	int32 RunningItems = 0;
 	UPROPERTY()
 	TObjectPtr<AFGLocomotive> Engine;
