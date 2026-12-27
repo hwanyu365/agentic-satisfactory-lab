@@ -357,7 +357,7 @@ public:
 		return nullptr;
 	}
 
-	AFGBuildableConveyorBelt* Belt(const FVector& Start, const FVector& End, AFGBuildable* From, AFGBuildable* To, TArray<FBuiltPart>& Into)
+	AFGBuildableConveyorBelt* Belt(const FPart& What, const FVector& Start, const FVector& End, AFGBuildable* From, AFGBuildable* To, TArray<FBuiltPart>& Into)
 	{
 		UFGFactoryConnectionComponent* Out = From != nullptr ? FindPort(*From, Start, EFactoryConnectionDirection::FCD_OUTPUT) : nullptr;
 		UFGFactoryConnectionComponent* In = To != nullptr ? FindPort(*To, End, EFactoryConnectionDirection::FCD_INPUT) : nullptr;
@@ -366,7 +366,6 @@ public:
 			return nullptr;
 		}
 
-		const FPart& What = Game.PartOf(Part::Belt);
 		const FTransform Transform(Start);
 		AFGBuildableConveyorBelt* Line = Cast<AFGBuildableConveyorBelt>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 		if (Line == nullptr)
@@ -455,9 +454,8 @@ public:
 	}
 
 	// Start 는 물건이 들어오는 끝이고, 물건은 부지의 +X 쪽으로 흐른다.
-	AFGBuildableConveyorLift* Lift(const FVector& Start, double Rise, TArray<FBuiltPart>& Into)
+	AFGBuildableConveyorLift* Lift(const FPart& What, const FVector& Start, double Rise, TArray<FBuiltPart>& Into)
 	{
-		const FPart& What = Game.PartOf(Part::Lift);
 		const FTransform Transform = WorldTransform(Start, 180.0);
 		AFGBuildableConveyorLift* Line = Cast<AFGBuildableConveyorLift>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 		if (Line == nullptr)
@@ -939,6 +937,7 @@ bool FGameParts::Load(UWorld& World)
 	// 벨트 속력은 분당 운반량의 두 배로 저장된다.
 	Catalog.BeltPerMinute = Belt->GetSpeed() / 2.0;
 	Catalog.BeltMetersPerCost = Belt->GetMeshLength() / Meter;
+	LoadFasterBelts(World);
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
 	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
@@ -997,9 +996,53 @@ void FGameParts::LoadPower()
 	Step(FString::Printf(TEXT("power %.1fMW coal every %.2fs water %.2f extractor %.1f/min pipeUnit=%.1fm"), Megawatts, Production[Index].DurationSeconds, Production[Index].SecondInputPerCycle, ExtractorPerMinute, Catalog.PipeMetersPerCost));
 }
 
+void FGameParts::LoadFasterBelts(UWorld& World)
+{
+	FasterBelts.Reset();
+	if (!PartOf(Part::Lift).IsValid())
+	{
+		return;
+	}
+	const auto CostOf = [&](const FPart& One) {
+		std::vector<ItemAmount> Cost;
+		for (const FItemAmount& Each : UFGRecipe::GetIngredients(&World, One.Recipe))
+		{
+			Cost.push_back({static_cast<ItemId>(Items.AddUnique(Each.ItemClass)), Each.Amount});
+		}
+		return Cost;
+	};
+	double Slower = Catalog.BeltPerMinute;
+	for (int32 Mark = 2; Mark <= 6; ++Mark)
+	{
+		FFasterBelt One{LoadPart(FString::Printf(TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk%d"), Mark)), LoadPart(FString::Printf(TEXT("Recipes/Buildings/Recipe_ConveyorLiftMk%d"), Mark))};
+		if (!One.Belt.IsValid() || !One.Lift.IsValid())
+		{
+			continue;
+		}
+		const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(One.Belt.Class.GetDefaultObject());
+		const AFGBuildableConveyorLift* Lift = Cast<AFGBuildableConveyorLift>(One.Lift.Class.GetDefaultObject());
+		const FLiftFields Fields(One.Lift.Class.Get());
+		const double PerMinute = Belt != nullptr ? Belt->GetSpeed() / 2.0 : 0.0;
+		// 재료는 기본 벨트의 단위 길이로 세므로 단위가 다른 등급은 쓰지 않는다.
+		if (Lift == nullptr || !Fields.IsValid() || PerMinute <= Slower || Belt->GetMeshLength() / Meter != Catalog.BeltMetersPerCost || Fields.MeshHeight->GetPropertyValue_InContainer(Lift) / Meter != Catalog.LiftMetersPerCost)
+		{
+			Step(FString::Printf(TEXT("belt grade %d is unusable"), Mark));
+			continue;
+		}
+		Slower = PerMinute;
+		Catalog.FasterBelts.push_back({false, PerMinute, CostOf(One.Belt), CostOf(One.Lift)});
+		Step(FString::Printf(TEXT("belt grade %d carries %.1f/min"), Mark, PerMinute));
+		FasterBelts.Add(MoveTemp(One));
+	}
+}
+
 void FGameParts::UpdateUnlocks(UWorld& World)
 {
 	const AFGRecipeManager* Manager = AFGRecipeManager::Get(&World);
+	for (int32 Index = 0; Index < FasterBelts.Num(); ++Index)
+	{
+		Catalog.FasterBelts[static_cast<std::size_t>(Index)].Unlocked = Manager != nullptr && Manager->IsRecipeAvailable(FasterBelts[Index].Belt.Recipe) && Manager->IsRecipeAvailable(FasterBelts[Index].Lift.Recipe);
+	}
 	for (int32 Slot = 0; Slot < Parts.Num(); ++Slot)
 	{
 		Catalog.Unlocked[static_cast<std::size_t>(Slot)] = Manager != nullptr && Parts[Slot].IsValid() && Manager->IsRecipeAvailable(Parts[Slot].Recipe);
@@ -1369,7 +1412,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			{
 				continue;
 			}
-			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built) : IsPlatform(Item.Kind) ? Spawner.Platform(Game.PartOf(Item.Kind), LocalTransform(Item) * Site, Item.Facing == Direction::Right, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built);
+			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(Game.LiftOf(Plan.BeltGrade), ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built) : IsPlatform(Item.Kind) ? Spawner.Platform(Game.PartOf(Item.Kind), LocalTransform(Item) * Site, Item.Facing == Direction::Right, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built);
 			if (Building == nullptr)
 			{
 				return false;
@@ -1408,7 +1451,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			}
 			const FVector Start = Site.TransformPosition(ToLocal(Link.From.Position));
 			const FVector End = Site.TransformPosition(ToLocal(Link.To.Position));
-			const bool bConnected = Kind == Part::Belt ? Spawner.Belt(Start, End, ActorOf(Link.From), ActorOf(Link.To), Outcome.Built) != nullptr
+			const bool bConnected = Kind == Part::Belt ? Spawner.Belt(Game.BeltOf(Plan.BeltGrade), Start, End, ActorOf(Link.From), ActorOf(Link.To), Outcome.Built) != nullptr
 				: Kind == Part::Pipe ? Spawner.Pipe(Start, End, ActorOf(Link.From), ActorOf(Link.To), Outcome.Built) != nullptr
 				: Spawner.Wire(*ActorOf(Link.From), *ActorOf(Link.To), Outcome.Built);
 			if (!bConnected)

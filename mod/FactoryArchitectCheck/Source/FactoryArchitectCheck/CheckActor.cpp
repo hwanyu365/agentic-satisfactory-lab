@@ -196,6 +196,12 @@ void ACheckActor::Start()
 	}
 	KeepAlive.Add(Game.PlatformTrack.Recipe);
 	KeepAlive.Add(Game.PlatformTrack.Class);
+	for (std::size_t Index = 0; Index < Game.Catalog.FasterBelts.size(); ++Index)
+	{
+		const FFasterBelt& Faster = Game.FasterBelts[static_cast<int32>(Index)];
+		KeepAlive.Append({Faster.Belt.Recipe.Get(), Faster.Belt.Class.Get(), Faster.Lift.Recipe.Get(), Faster.Lift.Class.Get()});
+		Game.Catalog.FasterBelts[Index].Unlocked = true;
+	}
 	for (const TSubclassOf<UFGRecipe>& Recipe : Game.Recipes)
 	{
 		KeepAlive.Add(Recipe);
@@ -287,6 +293,7 @@ void ACheckActor::Start()
 		AskRate(Product::IronPlate, 4, 0, 0, 2);
 		AskRate(Product::IronPlate, 6, 0, 0, 3);
 		AskRate(Product::Rotor, 2, 0, 0, 2);
+		AskRate(Product::AiLimiter, 2, 0, 0, 2);
 		Then(0.0, [this] {
 			BuildAll();
 			UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
@@ -610,6 +617,9 @@ void ACheckActor::CheckSign(const FFactory& Factory)
 // 길이로 재료를 세는 부품은 게임이 해체할 때 돌려주는 몫과 받은 몫이 같아야 한다.
 void ACheckActor::CheckUnits(const FFactory& Factory)
 {
+	const TSubclassOf<AFGBuildable> BeltClass = Game.BeltOf(Factory.Plan.BeltGrade).Class;
+	const TSubclassOf<AFGBuildable> LiftClass = Game.LiftOf(Factory.Plan.BeltGrade).Class;
+	int32 OtherGrade = 0;
 	int32 RealBelts = 0;
 	int32 RealWires = 0;
 	int32 RealLifts = 0;
@@ -619,10 +629,12 @@ void ACheckActor::CheckUnits(const FFactory& Factory)
 		if (const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(One.Actor.Get()))
 		{
 			RealBelts += Belt->GetDismantleRefundReturnsMultiplier();
+			OtherGrade += Belt->GetClass() == BeltClass ? 0 : 1;
 		}
 		else if (const AFGBuildableConveyorLift* Lift = Cast<AFGBuildableConveyorLift>(One.Actor.Get()))
 		{
 			RealLifts += Lift->GetDismantleRefundReturnsMultiplier();
+			OtherGrade += Lift->GetClass() == LiftClass ? 0 : 1;
 		}
 		else if (const AFGBuildableWire* Wire = Cast<AFGBuildableWire>(One.Actor.Get()))
 		{
@@ -656,6 +668,7 @@ void ACheckActor::CheckUnits(const FFactory& Factory)
 	{
 		Lifts += One.Kind == Part::Lift ? CostUnits(FMath::Abs(One.Rise), Game.Catalog.LiftMetersPerCost) : 0;
 	}
+	Compare(*FString::Printf(TEXT("grade %d belts of another grade"), static_cast<int32>(Factory.Plan.BeltGrade)), OtherGrade, 0);
 	Compare(TEXT("belt"), RealBelts, Belts);
 	Compare(TEXT("wire"), RealWires, Wires);
 	Compare(TEXT("lift"), RealLifts, Lifts);

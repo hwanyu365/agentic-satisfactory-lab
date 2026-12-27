@@ -152,6 +152,7 @@ private:
 	void UndoBuild(const ArchitectGame::FBuildOutcome& Outcome);
 
 	FString WhyBlocked() const;
+	FString FasterBeltAdvice(std::size_t Grade) const;
 	ArchitectUi::FMenuState MenuState() const;
 	ArchitectUi::FHudState HudState() const;
 	void RefreshMenu();

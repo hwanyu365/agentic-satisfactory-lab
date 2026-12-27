@@ -31,10 +31,18 @@ struct FPart
 	bool IsValid() const { return Recipe && Class; }
 };
 
+struct FFasterBelt
+{
+	FPart Belt;
+	FPart Lift;
+};
+
 struct FGameParts
 {
 	// SlotOf 로 찾는다.
 	TArray<FPart> Parts;
+	// Catalog.FasterBelts 와 순서가 같다.
+	TArray<FFasterBelt> FasterBelts;
 	TStaticArray<TSubclassOf<UFGRecipe>, FactoryArchitect::RecipeCount> Recipes;
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;
@@ -50,6 +58,9 @@ struct FGameParts
 	// 게임의 재료 배율이 적용된 값을 담으므로 월드마다 다시 읽는다.
 	const FPart& PartOf(FactoryArchitect::Part Kind, std::size_t Style = 0) const { return Parts[static_cast<int32>(FactoryArchitect::SlotOf(Style, Kind))]; }
 
+	const FPart& BeltOf(std::size_t Grade) const { return Grade == 0 ? PartOf(FactoryArchitect::Part::Belt) : FasterBelts[static_cast<int32>(Grade) - 1].Belt; }
+	const FPart& LiftOf(std::size_t Grade) const { return Grade == 0 ? PartOf(FactoryArchitect::Part::Lift) : FasterBelts[static_cast<int32>(Grade) - 1].Lift; }
+
 	bool Load(UWorld& World);
 	void UpdateUnlocks(UWorld& World);
 	std::vector<FactoryArchitect::ItemAmount> Owned(const AFGCharacterPlayer& Player) const;
@@ -64,6 +75,7 @@ struct FGameParts
 	int32 ElevatorNeed(UWorld& World, FactoryArchitect::Product Item) const;
 
 private:
+	void LoadFasterBelts(UWorld& World);
 	void LoadPower();
 	void LoadStation(bool bUsable);
 };

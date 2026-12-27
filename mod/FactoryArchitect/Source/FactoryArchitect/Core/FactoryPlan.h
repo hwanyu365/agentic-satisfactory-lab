@@ -105,6 +105,14 @@ struct Request
 	std::int32_t Storeys = 1;
 };
 
+struct FasterBelt
+{
+	bool Unlocked = false;
+	double PerMinute = 0.0;
+	std::vector<ItemAmount> BeltCost;
+	std::vector<ItemAmount> LiftCost;
+};
+
 struct Catalog
 {
 	// 두 목록 모두 SlotOf 로 찾는다. 기계와 벨트는 첫 스타일 자리에만 있다.
@@ -118,6 +126,8 @@ struct Catalog
 	double FoundryMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
+	// 느린 것부터. 재료를 세는 길이는 기본 벨트와 같다.
+	std::vector<FasterBelt> FasterBelts;
 	double BeltMetersPerCost = 0.0;
 	double RailMetersPerCost = 0.0;
 	double BeamMetersPerCost = 0.0;
@@ -243,6 +253,8 @@ struct Plan
 	// 모든 층의 합.
 	std::int32_t Lines = 0;
 	std::int32_t Storeys = 1;
+	// 0 은 기본 벨트, n 은 FasterBelts 의 n 번째.
+	std::size_t BeltGrade = 0;
 	double StoreyMeters = 0.0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
