@@ -31,7 +31,8 @@ std::vector<double> GroundFromRail(const std::vector<RoadSlice>& slices, std::ve
 std::vector<RailTrack> RailTracks(const RoadLayout& layout, const std::vector<std::size_t>& cuts = {});
 
 // sinceSignal 은 이을 선로의 끝에서 처음 만나는 신호까지의 거리다. 이을 선로가 없으면 비운다.
-std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog, std::optional<double> sinceSignal = {});
+// isFork 면 layout 은 이미 지은 선로에서 갈라지는 가지다.
+std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog, std::optional<double> sinceSignal = {}, bool isFork = false);
 
 // 시작 변의 가운데가 복선의 가운데다.
 RoadLayout LoopLayout();

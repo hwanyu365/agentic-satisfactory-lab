@@ -48,8 +48,12 @@ FString WhyUnsignalled(const FGameParts& Game, const Plan& Chosen, std::size_t D
 {
 	if (Chosen.SignalLocked)
 	{
-		const FText& Name = Game.PartOf(Part::RailSignal).Name;
+		const FText& Name = Game.PartOf(*Chosen.SignalLocked).Name;
 		return FString::Printf(TEXT("%s 해제하지 않아 신호 없이 짓습니다."), Name.IsEmpty() ? TEXT("신호를") : *FString::Printf(TEXT("%s 부품을"), *Name.ToString()));
+	}
+	if (Chosen.SignalTooShort)
+	{
+		return TEXT("가지가 짧아 신호 없이 짓습니다. 끝점을 더 멀리 고르면 세울 수 있습니다.");
 	}
 	return Chosen.SignalBlocked ? FString::Printf(TEXT("%s의 구조물에 막혀 신호 없이 짓습니다."), WayDesigns()[Design].Name) : FString();
 }
@@ -300,9 +304,14 @@ void AArchitectActor::PlanRoad()
 	Layout.Levels = RoadLevels(Layout.Slices, Ground, Bed.Steep ? 2 : 1, Fixed.IsSet(), End);
 
 	const std::size_t Design = bFork ? 0 : Bed.Design;
-	const std::int32_t SignalTiles = bFork || !OnRail() || !Rail.Double ? 0 : Rail.SignalTiles;
-	const TOptional<double> Since = Join && SignalTiles > 0 ? SinceSignal(*GetWorld(), *Join, SignalTiles * TileMeters) : TOptional<double>();
-	const auto Made = OnRail() ? MakeRail(Layout, {Rail.Double, Rail.Asphalt, Design, SignalTiles}, Game.Catalog, Since ? std::optional<double>(*Since) : std::nullopt) : MakeRoad(Layout, Road, Game.Catalog);
+	const std::int32_t SignalTiles = (bFork && !RoadFork) || !OnRail() || !Rail.Double ? 0 : Rail.SignalTiles;
+	const TOptional<double> Since = Join && !bFork && SignalTiles > 0 ? SinceSignal(*GetWorld(), *Join, SignalTiles * TileMeters) : TOptional<double>();
+	auto Made = OnRail() ? MakeRail(Layout, {Rail.Double, Rail.Asphalt, Design, SignalTiles}, Game.Catalog, Since ? std::optional<double>(*Since) : std::nullopt, RoadFork.IsSet()) : MakeRoad(Layout, Road, Game.Catalog);
+	const FString Unsignalled = RoadFork && std::holds_alternative<Plan>(Made) ? WhyUnsignalledFork(*GetWorld(), RoadCheck.Site, std::get<Plan>(Made).Signals) : FString();
+	if (!Unsignalled.IsEmpty())
+	{
+		Made = MakeRail(Layout, {Rail.Double, Rail.Asphalt, Design, 0}, Game.Catalog);
+	}
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{
 		RoadCheck.Problem = FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString());
@@ -331,7 +340,7 @@ void AArchitectActor::PlanRoad()
 	{
 		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
-	else if (RoadCheck.Problem.IsEmpty() && std::any_of(RoadCheck.Chosen.Signals.begin(), RoadCheck.Chosen.Signals.end(), [&](const SignalPost& Post) { return OverlapsBuilding(*GetWorld(), RoadCheck.Site, ArchitectRoad::AboveTrain(Post)); }))
+	else if (RoadCheck.Problem.IsEmpty() && std::any_of(RoadCheck.Chosen.Signals.begin(), RoadCheck.Chosen.Signals.end(), [&](const SignalPost& Post) { return !Post.OnMain && OverlapsBuilding(*GetWorld(), RoadCheck.Site, ArchitectRoad::AboveTrain(Post)); }))
 	{
 		RoadCheck.Problem = TEXT("신호가 설 자리를 위의 건물이 막습니다. 끝점을 옮기거나 신호 없이 지어 주세요.");
 	}
@@ -362,7 +371,7 @@ void AArchitectActor::PlanRoad()
 	}
 	if (RoadStart)
 	{
-		ArchitectRoad::AddLine(RoadCheck.Advice, RoadFork && Rail.Double && Rail.SignalTiles > 0 ? FString(TEXT("갈라지는 구간은 신호 없이 짓습니다.")) : ArchitectRoad::WhyUnsignalled(Game, RoadCheck.Chosen, Design));
+		ArchitectRoad::AddLine(RoadCheck.Advice, !Unsignalled.IsEmpty() ? Unsignalled : ArchitectRoad::WhyUnsignalled(Game, RoadCheck.Chosen, Design));
 	}
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
 	if (!RoadCheck.Cleared.IsEmpty())
@@ -514,7 +523,7 @@ void AArchitectActor::ClickRoad()
 	}
 	const FRoadCheck Done = RoadCheck;
 	FBuildOutcome Outcome = Build(*GetWorld(), Game, Done.Chosen, Done.Site, Done.Pillars);
-	Outcome.bSucceeded = Outcome.bSucceeded && (!RoadFork || JoinFork(*GetWorld(), *RoadFork, Outcome));
+	Outcome.bSucceeded = Outcome.bSucceeded && (!RoadFork || (JoinFork(*GetWorld(), *RoadFork, Outcome) && SignalFork(*GetWorld(), Game, Done.Site, Done.Chosen.Signals, Outcome)));
 	if (!Outcome.bSucceeded)
 	{
 		StopPreview();

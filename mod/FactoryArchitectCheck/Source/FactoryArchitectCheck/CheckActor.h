@@ -106,10 +106,16 @@ private:
 	{
 		double Wait = 0.0;
 		TFunction<void()> Run;
+		TFunction<bool()> Ready;
 	};
 
 	void Start();
 	void Then(double Wait, TFunction<void()> Run);
+	// Ready 가 되면 바로, 늦어도 Most 초 뒤에 Run 을 한다.
+	void Until(double Most, TFunction<bool()> Ready, TFunction<void()> Run);
+	bool HasRidden() const;
+	bool HasDocked(const FStation& Station, bool bLoads) const;
+	bool HasWater();
 	void Finish();
 	void Report(const FString& Line);
 	void Fail(const FString& Line);
@@ -131,7 +137,8 @@ private:
 	void PassOver(const FRoad& Below, const FString& Name);
 	void JoinRoad(const FVector& From, const FVector& Aim, const FactoryArchitect::RoadRequest& Request, const FString& Name);
 	void StartForks();
-	void ForkFrom(const FVector& Aim, double Yaw, double Right, bool bDouble, const FString& Name);
+	// bBreak 면 마지막 신호에서 실패하고 되돌린다.
+	void ForkFrom(const FVector& Aim, double Yaw, double Right, bool bDouble, const FString& Name, int32 SignalTiles = 0, bool bBreak = false);
 	void CheckFork(int32 Index);
 	void StartPlay();
 	AActor* Ground(const FVector& Center, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator);
@@ -188,6 +195,11 @@ private:
 	void Expect(bool bGood, const FString& Line);
 	void StartStations();
 	void StartSignals();
+	void TellSignals(const FString& When, int32 Wrong);
+	void StartForkSignals();
+	void TellAspects();
+	void SweepRails(TFunctionRef<bool(const FVector&)> Wanted);
+	FString WhyNoForkSignals(const FVector& Aim, bool bAgainst = false);
 	bool AddLoop(const FVector& Near, const FString& Name);
 	void Ride(AFGBuildableRailroadTrack& Start, const FStation& Station, const TArray<FVector>& Through);
 	void CheckRide();
@@ -256,6 +268,7 @@ private:
 	TArray<FStep> Steps;
 	int32 NextStep = 0;
 	double Due = 0.0;
+	double WetSince = -1.0;
 	double MeasuredFrom = 0.0;
 	double Offset = 0.0;
 	double NextHeartbeat = 0.0;

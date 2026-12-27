@@ -10,6 +10,7 @@
 
 class AFGBuildable;
 class AFGCharacterPlayer;
+class UFGRailroadTrackConnectionComponent;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFactoryArchitect, Log, All);
 
@@ -80,12 +81,14 @@ struct FBuildOutcome
 	bool bSucceeded = false;
 	FString Problem;
 	TArray<FBuiltPart> Built;
+	// 짓는 동안 둘로 나눈 기존 선로.
+	TArray<const AActor*> Divided;
 };
 
 bool IsBuilding(const AActor* Actor);
 
 // 옆에 맞붙은 건물은 겹친 것으로 보지 않는다.
-bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local);
+bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails = true);
 
 // Headroom 은 윗면 위로 비어 있어야 하는 높이, Structure 는 얹을 구조물의 높이다(cm).
 bool RoadOverlaps(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, double Headroom, double Structure = 0.0);
@@ -122,6 +125,9 @@ int32 MendBeltChains(UWorld& World);
 
 // 철도망이 합쳐지거나 갈라진 뒤에는 게임이 신호 구간을 다시 나누지 않을 때가 있다 → 신호가 기차를 막지 못한다.
 void RenewSignalBlocks(UWorld& World);
+
+// 기차는 Before 에서 After 로 지난다.
+bool PlaceSignal(UWorld& World, const FGameParts& Game, bool bPath, const FTransform& Transform, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After, TArray<FBuiltPart>& Into);
 
 void Remove(UWorld& World, const TArray<FBuiltPart>& Built);
 int32 CountRemaining(UWorld& World, const TArray<FBuiltPart>& Built);

@@ -202,7 +202,7 @@ void ACheckActor::StartForks()
 	});
 }
 
-void ACheckActor::ForkFrom(const FVector& Aim, double Yaw, double Right, bool bDouble, const FString& Name)
+void ACheckActor::ForkFrom(const FVector& Aim, double Yaw, double Right, bool bDouble, const FString& Name, int32 SignalTiles, bool bBreak)
 {
 	const TOptional<FRailFork> Fork = RailForkAt(*GetWorld(), Aim, 500.0, Yaw, bDouble);
 	if (!Fork || !Fork->Problem.IsEmpty())
@@ -220,11 +220,24 @@ void ACheckActor::ForkFrom(const FVector& Aim, double Yaw, double Right, bool bD
 	Road.Layout.Levels.assign(Road.Layout.Slices.size() + 1, 0);
 	const std::vector<LocalFloor> Bed = LocalFloors(Pose, NearbyFloors(*GetWorld(), Fork->At.GetLocation(), 4000.0));
 	const std::size_t Laid = LaidSlices(Road.Layout, Bed, From.Z);
-	const Plan Whole = std::get<Plan>(MakeRail(Road.Layout, {bDouble}, Game.Catalog));
+	const Plan Whole = std::get<Plan>(MakeRail(Road.Layout, {bDouble, false, 0, SignalTiles}, Game.Catalog, {}, true));
 	Road.Place.Plan = WithoutLaid(Whole, Bed, From.Z);
+	std::vector<SignalPost>& Posts = Road.Place.Plan.Signals;
+	const FString Why = WhyUnsignalledFork(*GetWorld(), Road.Place.Site, Posts);
+	Expect(Why.IsEmpty() && Posts.empty() == (SignalTiles == 0), FString::Printf(TEXT("%s plans %d signals %s"), *Name, static_cast<int32>(Posts.size()), *Why));
+	if (bBreak && !Posts.empty())
+	{
+		Posts.back().At.Z += 50.0;
+	}
 	const bool bFree = !IsBranchBlocked(*GetWorld(), Road.Place.Site, Road.Layout, Road.Place.Plan.Tracks, Bed, Laid, ForkCheck::Headroom);
 	FBuildOutcome Outcome = Build(*GetWorld(), Game, Road.Place.Plan, Road.Place.Site, {});
-	const bool bJoined = Outcome.bSucceeded && JoinFork(*GetWorld(), *Fork, Outcome);
+	const bool bJoined = Outcome.bSucceeded && JoinFork(*GetWorld(), *Fork, Outcome) && SignalFork(*GetWorld(), Game, Road.Place.Site, Posts, Outcome);
+	if (bBreak)
+	{
+		Expect(!bJoined && Outcome.Problem == TEXT("fork signal"), Name + TEXT(" fails at its last signal: ") + Outcome.Problem);
+		Remove(*GetWorld(), Outcome.Built);
+		return;
+	}
 	const bool bTaken = IsBranchBlocked(*GetWorld(), Road.Place.Site, Road.Layout, Road.Place.Plan.Tracks, Bed, Laid, ForkCheck::Headroom);
 	const int32 Skipped = static_cast<int32>(Whole.Placements.size() - Road.Place.Plan.Placements.size());
 	const FString Line = FString::Printf(TEXT("%s free %d joined %d taken after %d old tiles %d laid slices %d %s"), *Name, bFree, bJoined, bTaken, Skipped, static_cast<int32>(Laid), *Outcome.Problem);

@@ -26,4 +26,10 @@ bool IsBranchBlocked(UWorld& World, const FTransform& Site, const FactoryArchite
 
 // 지은 가지를 기존 선로에 잇고 조작대를 세운다. 실패하면 이유를 Branch.Problem 에 적는다.
 bool JoinFork(UWorld& World, const FRailFork& Plan, FBuildOutcome& Branch);
+
+// 분기를 둘러싸는 신호를 이미 지은 선로에 세울 수 없으면 그 이유다. Posts 는 Site 의 좌표이고 OnMain 인 것만 본다.
+FString WhyUnsignalledFork(UWorld& World, const FTransform& Site, const std::vector<FactoryArchitect::SignalPost>& Posts);
+
+// 이미 지은 선로에 설 신호를 세운다. 실패하면 이유를 Branch.Problem 에 적는다.
+bool SignalFork(UWorld& World, const FGameParts& Game, const FTransform& Site, const std::vector<FactoryArchitect::SignalPost>& Posts, FBuildOutcome& Branch);
 }

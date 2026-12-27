@@ -90,13 +90,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
 - 검증 명령은 핵심 로직만 확인한다. 게임 연동부나 `.uplugin` 을 바꿨으면 PR 전에 로컬에서 모드도 빌드하고 결과를 PR 본문에 적는다 → CI 에는 언리얼 엔진과 게임 자료가 없다.
   - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-mod.ps1` (배포용은 `-Package`) → 언리얼 프로젝트의 모드 연결을 이 워크트리로 바꾼 뒤 빌드한다.
   - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. `-NoGpu` 를 붙이면 CPU 로 그린다 → 다른 작업이 GPU 를 쓰는 동안에도 볼 수 있다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
-  - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|rates|slow|roads|rails|fork|station|signals|yard|crossing|power|drive|play|ways|reload` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
+  - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|rates|slow|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|ways|reload` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
+    - 게임 안 동작이나 시험을 바꿨으면 관계있는 시나리오를 모두 최종 소스로 돌려 실패 0건일 때만 merge 한다 → 하나만 골라 돌리는 것은 원인을 찾는 동안에만 한다.
+      - 시험을 새로 만들거나 고쳤으면 결함을 일부러 넣어 실패하는지도 확인하고 PR 본문에 적는다 → 항상 통과하는 시험은 검수가 아니다.
+      - 기다리는 단계는 결과가 나오면 바로 넘어가고, 정한 시간은 실패로 판정하는 한도로만 쓴다.
     - 사진이 필요 없으면 `-NoGpu` 를 붙인다 → 화면을 그리지 않아 GPU 를 쓰지 않고, 사진 단계를 건너뛴다.
     - 시험 모드(`mod/FactoryArchitectCheck`)는 배포용 모드의 계산·건설 소스를 함께 컴파일한다 → 같은 소스를 시험하지만 설치된 배포 파일 자체는 시험하지 않는다.
       - `play`(공장)와 `ways`(도로·철도·역·트럭 정류장)는 조작 코드의 사본(`tools/copy-play-sources.ps1`)에 키·마우스·조준을 직접 넣는다 → 입력이 게임의 다른 기능에 넘어가는지는 돌려준 값으로만 본다.
       - `drive` 는 지은 도로와 다리에서 트럭을, 굽이와 비탈, 분기, 역이 있는 선로에서 기차를 끝까지 움직이고, 발전소에 물 추출기를 이어 발전량을 잰다.
       - `yard` 는 도로 옆에 트럭 정류장을 짓고, 트럭을 양쪽에서 몰아 들어와 서고 싣고 나가게 한 뒤 해체한다.
-      - `signals` 는 신호를 세운 복선을 이어 짓고 양 끝에 되돌림 고리를 지은 뒤, 게임이 신호마다 내린 판정을 읽고 기차로 한 바퀴 돌고 해체한다.
+      - `signals` 는 신호를 세운 복선을 이어 짓고 양 끝에 되돌림 고리를 지은 뒤, 게임이 신호마다 내린 판정을 읽고 신호를 따르는 자율 주행으로 두 고리를 돌고 해체한다.
+      - `forksignals` 는 분기마다 세운 신호의 판정을 읽고, 자율 주행으로 가지에서 본선에 합쳤다가 다른 가지로 갈라져 나가게 한다.
       - `reload` 는 지어서 저장한 뒤 게임을 다시 켜고 불러와, 모든 건물의 자리와 이음, 생산량을 저장하기 전과 비교하고 공장을 모두 해체한다.
     - 세이브를 백업하고 새 세션(`fa_autotest`)에서만 돈다. 끝나면 시험 모드와 그 세션의 세이브를 지우고, 다른 세이브의 해시가 그대로인지 알린다.
     - 소유자가 게임이나 영상 작업을 하는 동안에는 돌리지 않는다. 배포용 모드의 설치·교체는 여기에 포함되지 않는다.
