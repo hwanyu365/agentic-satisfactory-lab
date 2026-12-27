@@ -26,7 +26,13 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	// 다른 벨트나 승강기와 이어진 벨트에 실린 물건의 수.
+	static int32 ItemsOnJoinedBelts(UWorld& World);
+
 	FString Scenario;
+	int32 LoadedItems = 0;
+	int32 MendedItems = 0;
+	int32 MendedJoints = 0;
 
 private:
 	struct FInlet
@@ -114,7 +120,8 @@ private:
 	void StartReload();
 	void StartReloaded();
 	void AskReload();
-	void CheckChains(const TCHAR* When);
+	void CheckChains(const TCHAR* When, int32 Wanted = 0);
+	void SplitChains(const FFactory& Factory);
 	void BuildWays();
 	void CheckInside(const FFactory& Factory);
 	void ClimbStairs(const FFactory& Factory);
@@ -155,6 +162,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<APlayActor> Play;
 
+	int32 Frames = 0;
+	int32 RunningItems = 0;
 	int32 LastRise = 0;
 	int32 KnownRecipes = 0;
 	static constexpr int32 FullBag = 3000;

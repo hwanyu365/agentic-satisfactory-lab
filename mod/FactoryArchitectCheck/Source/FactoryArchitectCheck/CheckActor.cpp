@@ -107,6 +107,10 @@ void ACheckActor::Fail(const FString& Line)
 void ACheckActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (++Frames == 3)
+	{
+		RunningItems = ItemsOnJoinedBelts(*GetWorld());
+	}
 	const double Now = GetWorld()->GetTimeSeconds();
 	APlayerController* Controller = GetWorld()->GetFirstPlayerController();
 	if (bFinished || Now < SettleSeconds || Controller == nullptr || (!bStarted && Controller->GetPawn() == nullptr))
