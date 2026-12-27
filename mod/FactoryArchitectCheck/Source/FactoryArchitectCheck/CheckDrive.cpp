@@ -40,6 +40,7 @@ constexpr double StopWithin = 500.0;
 constexpr float Throttle = 0.35f;
 constexpr double Cruise = 25.0;
 constexpr double Crawl = 9.0;
+constexpr double FellOff = 150.0;
 constexpr double SharpTurn = 0.3;
 constexpr double StuckSeconds = 3.0;
 constexpr double BackSeconds = 2.5;
@@ -266,6 +267,11 @@ void ACheckActor::CheckTrain(const FStation& Station, bool bLoads)
 void ACheckActor::Drive(const TCHAR* Name, const TArray<FVector>& Turns)
 {
 	using namespace DriveCheck;
+	if (Turns.Contains(FVector::ZeroVector))
+	{
+		Fail(FString::Printf(TEXT("%s has no road"), Name));
+		return;
+	}
 	AFGCharacterPlayer* Player = Cast<AFGCharacterPlayer>(GetWorld()->GetFirstPlayerController()->GetPawn());
 	UClass* Class = LoadClass<AFGWheeledVehicle>(nullptr, TEXT("/Game/FactoryGame/Buildable/Vehicle/Truck/BP_Truck.BP_Truck_C"));
 	const FTransform Where((Turns[1] - Turns[0]).Rotation(), Turns[0] + FVector(0.0, 0.0, 250.0));
@@ -288,6 +294,14 @@ void ACheckActor::Drive(const TCHAR* Name, const TArray<FVector>& Turns)
 	if (!Car->DriverEnter(Player))
 	{
 		Fail(FString::Printf(TEXT("%s cannot enter the truck"), Name));
+		Car->Destroy();
+		Car = nullptr;
+		return;
+	}
+	RoadFloor = Turns[0].Z;
+	for (const FVector& Turn : Turns)
+	{
+		RoadFloor = FMath::Min(RoadFloor, Turn.Z);
 	}
 	Turning = Turns;
 	Turning.RemoveAt(0);
@@ -352,8 +366,8 @@ void ACheckActor::CheckDriven(const TCHAR* Name)
 	{
 		return;
 	}
-	const FString Line = FString::Printf(TEXT("truck %s: turns left %d, backed %d, at %s, lowest %.0f"), Name, Turning.Num(), Backed, *Car->GetActorLocation().ToCompactString(), CarFloor);
-	Expect(Turning.IsEmpty(), Line);
+	const FString Line = FString::Printf(TEXT("truck %s: turns left %d, backed %d, at %s, lowest %.0f over %.0f"), Name, Turning.Num(), Backed, *Car->GetActorLocation().ToCompactString(), CarFloor, RoadFloor);
+	Expect(Turning.IsEmpty() && CarFloor > RoadFloor - DriveCheck::FellOff, Line);
 	Turning.Empty();
 	Car->DriverLeave();
 	Car->Destroy();

@@ -191,6 +191,7 @@ private:
 
 	TArray<FVector> Turning;
 	double CarFloor = 0.0;
+	double RoadFloor = 0.0;
 	double LastMoved = 0.0;
 	double BackUntil = 0.0;
 	int32 Backed = 0;
