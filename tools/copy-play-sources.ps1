@@ -13,8 +13,14 @@ $required = @{
         @('return SNew(SArchitectMenu, Theme.ToSharedRef(), MenuState(), Actions);', 'PlayInput::Actions() = Actions; return SNew(SArchitectMenu, Theme.ToSharedRef(), MenuState(), Actions);'),
         @('if (!LayoutMatches())', 'if (PlayInput::OtherGameVersion() || !LayoutMatches())'),
         @('FSlateApplication::Get().GetModifierKeys()', 'PlayInput::Keys()'),
-        @('FSlateApplication::Get().RegisterInputPreProcessor(Input);', '')
+        @('FSlateApplication::Get().RegisterInputPreProcessor(Input);', ''),
+        @('= Build(*GetWorld(), Game, ', '= PlayInput::Build(*GetWorld(), Game, ')
     )
+    'ArchitectRoad.cpp'  = @(
+        @('= Build(*GetWorld(), Game, ', '= PlayInput::Build(*GetWorld(), Game, '),
+        @('JoinFork(*GetWorld(), *RoadFork, Outcome)', 'PlayInput::JoinFork(*GetWorld(), *RoadFork, Outcome)')
+    )
+    'ArchitectDock.cpp'  = @(, @('= Build(*GetWorld(), Game, ', '= PlayInput::Build(*GetWorld(), Game, '))
 }
 
 New-Item -ItemType Directory -Force -Path $to | Out-Null
@@ -28,7 +34,7 @@ foreach ($name in 'ArchitectActor.h', 'ArchitectActor.cpp', 'ArchitectRoad.cpp',
     $text = $text.Replace('AArchitectActor', 'APlayActor').Replace('"ArchitectActor.', '"PlayActor.').Replace('"../', '"')
     foreach ($header in 'RailFork.h', 'FactorySpawner.h') { $text = $text.Replace("`"$header`"", "`"Game/$header`"") }
     if ($name -eq 'ArchitectActor.h') { $text = $text.Replace('#include "CoreMinimal.h"', "#include `"Buildables/FGBuildable.h`"`r`n#include `"CoreMinimal.h`"") }
-    if ($name -eq 'ArchitectActor.cpp') { $text = $text.Replace('#include "PlayActor.h"', "#include `"PlayActor.h`"`r`n#include `"../PlayInput.h`"") }
+    if ($name -like '*.cpp') { $text = $text.Replace('#include "PlayActor.h"', "#include `"PlayActor.h`"`r`n#include `"../PlayInput.h`"") }
     $path = Join-Path $to $name.Replace('ArchitectActor', 'PlayActor')
     # 같은 내용을 다시 쓰면 매번 새로 컴파일한다.
     if (-not (Test-Path -LiteralPath $path) -or [IO.File]::ReadAllText($path) -cne $text) { [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($true))) }

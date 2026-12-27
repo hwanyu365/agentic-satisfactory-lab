@@ -185,6 +185,9 @@ private:
 	void CheckRefunds(const FFactory& Factory);
 	void FindInlet(FFactory& Factory, AFGBuildable* One);
 	void ClickWay(const FString& Name, const FVector& At, bool bBuilds);
+	enum class EBreak { InBuild, SplittingRail, AtSeam };
+	void BreakBuild(const FString& Name, bool bClears, EBreak Where = EBreak::InBuild);
+	static TArray<FString> Standing(UWorld& World);
 	void RefuseWay(const FString& Name, const FVector& At, const FString& Why);
 	void OpenWay(ArchitectUi::EMenuPage Page, double Yaw, const FString& Name);
 	void CloseWay();
@@ -257,6 +260,7 @@ private:
 	int32 LastRise = 0;
 	double YardSide = 0.0;
 	FString YardReasons;
+	TArray<FString> StoodBefore;
 	int32 KnownRecipes = 0;
 	static constexpr int32 FullBag = 3000;
 

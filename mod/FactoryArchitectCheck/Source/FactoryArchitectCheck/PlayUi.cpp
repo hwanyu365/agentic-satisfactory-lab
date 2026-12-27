@@ -6,6 +6,10 @@
 #include "Ui/ArchitectShapes.cpp"
 #include "Ui/ArchitectTheme.cpp"
 
+#include "Core/RailPlan.h"
+
+#include <algorithm>
+
 namespace PlayInput
 {
 FModifierKeysState& Keys()
@@ -24,5 +28,77 @@ bool& OtherGameVersion()
 {
 	static bool bOther = false;
 	return bOther;
+}
+
+bool& BreakNext()
+{
+	static bool bBreak = false;
+	return bBreak;
+}
+
+bool& BreakAfterJoin()
+{
+	static bool bBreak = false;
+	return bBreak;
+}
+
+int32& PutBeforeBreak()
+{
+	static int32 Put = 0;
+	return Put;
+}
+
+ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars)
+{
+	using namespace FactoryArchitect;
+	if (!BreakNext())
+	{
+		return ArchitectGame::Build(World, Game, Plan, Site, Pillars);
+	}
+	BreakNext() = false;
+	FactoryArchitect::Plan Broken = Plan;
+	const bool bStation = std::any_of(Broken.Placements.begin(), Broken.Placements.end(), [](const Placement& One) { return One.Kind == Part::TrainStation || One.Kind == Part::FreightPlatform; });
+	if (bStation)
+	{
+		// 플랫폼을 기존 선로에 이은 뒤에 서로 떨어진 토막을 놓다 실패한다.
+		RailTrack Apart = LoopTracks().front();
+		for (RailPoint& Point : Apart.Points)
+		{
+			Point.At.Z += 40.0;
+		}
+		Broken.Tracks = {Apart, Apart};
+	}
+	else if (!Broken.Tracks.empty())
+	{
+		// 앞 토막에서 떨어진 선로는 이을 수 없다 → 기존 선로에 이은 뒤에 실패한다.
+		RailTrack Apart = Broken.Tracks.front();
+		Apart.Line = Broken.Tracks.back().Line;
+		Broken.Tracks.push_back(Apart);
+	}
+	else
+	{
+		// 기계가 아닌 부품에는 레시피를 넣을 수 없다.
+		const auto Half = Broken.Placements.begin() + Broken.Placements.size() / 2;
+		const auto Shell = std::find_if(Half, Broken.Placements.end(), [](const Placement& One) { return One.Kind >= Part::Floor && One.Kind != Part::Sign; });
+		if (Shell != Broken.Placements.end())
+		{
+			Shell->Recipe = RecipeKind();
+		}
+	}
+	const ArchitectGame::FBuildOutcome Outcome = ArchitectGame::Build(World, Game, Broken, Site, Pillars);
+	PutBeforeBreak() = Outcome.bSucceeded ? 0 : Outcome.Built.Num();
+	return Outcome;
+}
+
+bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch)
+{
+	const bool bJoined = ArchitectGame::JoinFork(World, Plan, Branch);
+	if (!BreakAfterJoin())
+	{
+		return bJoined;
+	}
+	BreakAfterJoin() = false;
+	PutBeforeBreak() = bJoined ? Branch.Built.Num() : 0;
+	return false;
 }
 }

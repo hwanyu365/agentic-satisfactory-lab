@@ -446,6 +446,12 @@ void ACheckActor::CheckPlacing()
 		PlayInput::Actions().Place();
 		AimAt(Plate + FVector(4000.0, 6000.0, 0.0));
 	});
+	BreakBuild(TEXT("factory"), false);
+	Then(0.0, [this] {
+		Play->OpenMenu();
+		PlayInput::Actions().Place();
+		AimAt(Plate + FVector(4000.0, 6000.0, 0.0));
+	});
 	Then(Settle, [this] {
 		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("ready before the bag is emptied"));
 		Play->GetCharacter()->GetInventory()->Empty();

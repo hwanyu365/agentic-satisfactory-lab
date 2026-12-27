@@ -153,6 +153,8 @@ TArray<FString> Census(UWorld& World)
 }
 }
 
+TArray<FString> ACheckActor::Standing(UWorld& World) { return ReloadCheck::Census(World); }
+
 int32 ACheckActor::ItemsOnJoinedBelts(UWorld& World)
 {
 	// 물건은 줄이 있으면 줄에, 없으면 벨트에 있고, 벨트의 목록은 상속한 형식에서만 보인다.
