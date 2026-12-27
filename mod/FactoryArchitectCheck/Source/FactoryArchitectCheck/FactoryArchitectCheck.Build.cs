@@ -18,6 +18,7 @@ public class FactoryArchitectCheck : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"AbstractInstance",
+			"ChaosVehicles",
 			"DummyHeaders",
 			"FactoryGame",
 			"InputCore",
