@@ -331,6 +331,33 @@ TEST_CASE("TC#210 이어지는 폭의 난간만 고른다")
 	CHECK(MouthHalfWidth(1) == 2.0 && MouthHalfWidth(2) == 6.5 && MouthHalfWidth(3) == 10.5);
 }
 
+TEST_CASE("TC#213 아래 길에 차나 기차가 지날 높이를 두고 건넌다")
+{
+	constexpr double Slab = 1.0;
+	CHECK(!DeckOver({-3.0, 9.5, false}) && !DeckOver({0.0, 12.1, true}));
+	for (const auto& [below, clear] : {std::pair{Obstacle{0.0, 1.2, false}, 5.0}, std::pair{Obstacle{0.0, 0.6, true}, 7.0}, std::pair{Obstacle{-4.0, 8.0, false}, 5.0}})
+	{
+		const auto deck = DeckOver(below);
+		CHECK(deck.has_value());
+		CHECK(std::abs(deck.value_or(0.0) - Slab - clear - below.Top) < 1e-6);
+		for (const std::int32_t step : {1, 2})
+		{
+			for (const std::int32_t width : {1, 2, 3})
+			{
+				const auto slices = RoadSlices(240.0, 0.0, width);
+				std::vector<double> ground(slices.size(), 0.0);
+				for (const std::size_t over : {std::size_t{14}, std::size_t{15}})
+				{
+					ground[over] = deck.value_or(0.0);
+				}
+				const auto levels = RoadLevels(slices, ground, step);
+				CHECK(levels[14] - Slab >= below.Top + clear && levels[15] - Slab >= below.Top + clear && levels[16] - Slab >= below.Top + clear);
+				CHECK(levels.front() <= std::max(0.0, std::ceil(deck.value_or(0.0)) - 14.0 * step) && levels[15] < deck.value_or(0.0) + 1.0);
+			}
+		}
+	}
+}
+
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);

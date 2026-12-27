@@ -93,6 +93,9 @@ TArray<FBuiltPart> BarriersIn(UWorld& World, const FGameParts& Game, const FTran
 // 기존 도로 쪽 입구를 난간보다 높은 것이 막는지 본다.
 bool IsMouthBlocked(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadMouth& Mouth, std::int32_t WidthTiles);
 
+// 조각 하나를 땅에 붙여 놓을 때 부딪히는 건물. Ground 는 그 조각의 땅 높이이고 단위는 cm 다. 없으면 비어 있다.
+std::optional<FactoryArchitect::Obstacle> ObstacleOn(UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, std::size_t Index, double Ground, double Headroom);
+
 // 이미 있는 평평한 토대. 위치는 m 단위다.
 std::vector<FactoryArchitect::FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double Radius);
 

@@ -1,6 +1,9 @@
 #include "CheckActor.h"
+#include "Core/RailPlan.h"
 #include "Core/RoadJunction.h"
 #include "Engine/World.h"
+
+#include <algorithm>
 
 using namespace FactoryArchitect;
 using namespace ArchitectGame;
@@ -94,6 +97,40 @@ void ACheckActor::JoinRoad(const FVector& From, const FVector& Aim, const RoadRe
 	});
 }
 
+// 아래 길의 가운데를 직각으로 건너는 도로를 짓는다.
+void ACheckActor::PassOver(const FRoad& Below, const FString& Name)
+{
+	constexpr int32 Slices = 30;
+	constexpr double Run = Slices * TileMeters;
+	constexpr double GroundCm = -100.0;
+	FRoad Road;
+	Road.Place.Name = Name;
+	const FVector Middle = Below.Place.Site.TransformPosition(FVector(Below.Layout.Slices.size() * TileMeters / 2.0, 0.0, 0.0) * 100.0);
+	const FRotator Turned = Below.Place.Site.Rotator() + FRotator(0.0, 90.0, 0.0);
+	Road.Place.Site = FTransform(Turned, Middle - Turned.Vector() * Run * 50.0);
+	Road.Layout = CrossingCheck::Flat(2, Run);
+	std::vector<double> Ground;
+	int32 Over = 0;
+	bool bRail = false;
+	for (std::size_t Index = 0; Index < Road.Layout.Slices.size(); ++Index)
+	{
+		const std::optional<Obstacle> Found = ObstacleOn(*GetWorld(), Road.Place.Site, Road.Layout, Index, Road.Place.Site.GetLocation().Z + GroundCm, 400.0);
+		const std::optional<double> Deck = Found ? DeckOver({Found->Ground / 100.0, Found->Top / 100.0, Found->Rail}) : std::optional<double>();
+		Over += Deck ? 1 : 0;
+		bRail |= Found && Found->Rail;
+		Ground.push_back(Deck ? *Deck - Road.Place.Site.GetLocation().Z / 100.0 : 0.0);
+	}
+	Road.Layout.Levels = RoadLevels(Road.Layout.Slices, Ground, 1);
+	const bool bWantRail = !Below.Place.Plan.Tracks.empty();
+	const FString Line = FString::Printf(TEXT("%s slices over %d/%d rail %d/%d highest %d m"), *Name, Over, Below.Layout.WidthTiles, bRail, bWantRail, *std::max_element(Road.Layout.Levels.begin(), Road.Layout.Levels.end()));
+	const bool bFree = !RoadOverlaps(*GetWorld(), Road.Place.Site, Road.Layout, 400.0);
+	Over == Below.Layout.WidthTiles && bRail == bWantRail && bFree && Road.Layout.Levels.front() == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
+	Road.Place.Plan = std::get<Plan>(MakeRoad(Road.Layout, {2, false, false, true, 0}, Game.Catalog));
+	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Road.Place.Plan, Road.Place.Site, {});
+	Road.Place.Built = Outcome.Built;
+	Outcome.bSucceeded ? Roads.Add(Road) : (Fail(Name + TEXT(" build: ") + Outcome.Problem), 0);
+}
+
 void ACheckActor::StartCrossing()
 {
 	const auto Old = [this](const FString& Name, const FTransform& Site, std::size_t Design) {
@@ -108,6 +145,17 @@ void ACheckActor::StartCrossing()
 	};
 	Then(0.0, [this, Old] {
 		Old(TEXT("old"), CrossingCheck::Site, 0);
+		Old(TEXT("under"), FTransform(FRotator(0.0, 37.0, 0.0), CrossingCheck::At(0.0, 700.0)), 0);
+		FRoad Rail;
+		Rail.Place.Name = TEXT("under-rail");
+		Rail.Place.Site = FTransform(FRotator(0.0, 37.0, 0.0), CrossingCheck::At(0.0, 1100.0));
+		Rail.Layout.WidthTiles = 2;
+		Rail.Layout.Slices = RailSlices(160.0, 0.0, 2);
+		Rail.Layout.Levels.assign(Rail.Layout.Slices.size() + 1, 0);
+		Rail.Place.Plan = std::get<Plan>(MakeRail(Rail.Layout, {}, Game.Catalog));
+		const FBuildOutcome Outcome = Build(*GetWorld(), Game, Rail.Place.Plan, Rail.Place.Site, {});
+		Rail.Place.Built = Outcome.Built;
+		Outcome.bSucceeded ? Roads.Add(Rail) : (Fail(TEXT("under-rail build: ") + Outcome.Problem), 0);
 		Old(TEXT("lit"), FTransform(FRotator(0.0, 37.0, 0.0), CrossingCheck::At(0.0, 300.0)), 1);
 	});
 	Then(3.0, [this] {
@@ -118,6 +166,14 @@ void ACheckActor::StartCrossing()
 		JoinRoad(At(100.0, 45.0), At(100.0, 13.0), {1, false, false, true, 0}, TEXT("narrow-onto-old"));
 		// 가로등은 오른쪽 가장자리에 32 m 마다 선다.
 		JoinRoad(At(16.0, 310.0), At(16.0, 360.0), {2, false, false, true, 0}, TEXT("lamp-in-the-way"));
+		const TArray<FRoad> Before = Roads;
+		for (const FRoad& Road : Before)
+		{
+			if (Road.Place.Name.StartsWith(TEXT("under")))
+			{
+				PassOver(Road, TEXT("over-") + Road.Place.Name);
+			}
+		}
 	});
 	Then(4.0, [this] {
 		const int32 Lost = Roads[0].Place.Built.Num() - CountRemaining(*GetWorld(), Roads[0].Place.Built);
@@ -125,7 +181,15 @@ void ACheckActor::StartCrossing()
 		Lost == OpenedBarriers ? Report(TEXT("ok ") + Total) : Fail(Total);
 		for (const FRoad& Road : Roads)
 		{
-			MeasureRoad(Road);
+			// 선로가 있으면 바닥이 아니라 선로의 높이가 재진다.
+			if (Road.Place.Plan.Tracks.empty())
+			{
+				MeasureRoad(Road);
+			}
+			if (Road.Place.Name.StartsWith(TEXT("under")))
+			{
+				CheckClear(Road);
+			}
 		}
 	});
 }

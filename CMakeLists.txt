@@ -106,7 +106,7 @@ target_include_directories(junction_tests PRIVATE test/support)
 target_link_libraries(junction_tests PRIVATE factory_architect_core)
 
 add_test(NAME "junction all" COMMAND junction_tests)
-foreach(number RANGE 207 210)
+foreach(number 207 208 209 210 213)
   add_test(NAME "TC#${number}" COMMAND junction_tests "TC#${number}")
 endforeach()
 
