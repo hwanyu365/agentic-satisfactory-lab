@@ -235,6 +235,14 @@ void ACheckActor::Start()
 			{
 				Ask(Product::IronPlate, Shape % 2 == 0 ? 3 : 4, Style, Shape, Shape == 0 ? 2 : 1);
 			}
+			Ask(Product::CoalPower, 2, Style, Style, 1);
+		}
+		for (std::size_t Shape = 0; Shape < Shapes().size(); ++Shape)
+		{
+			if (Shapes()[Shape].Name == std::wstring_view(L"쌍둥이 탑"))
+			{
+				Ask(Product::IronPlate, 6, 0, Shape, 3);
+			}
 		}
 		Then(0.0, [this] { BuildAll(); });
 		Then(5.0, [this] {
@@ -245,7 +253,11 @@ void ACheckActor::Start()
 			Then(1.0, [this] {
 				for (const FFactory& Factory : Factories)
 				{
-					CheckPower(Factory);
+					// 여기서는 물을 주지 않아 발전소가 전기를 내지 않는다.
+					if (!MakesPower(Factory.Request.Item))
+					{
+						CheckPower(Factory);
+					}
 					CheckUnits(Factory);
 				}
 			});
@@ -657,6 +669,23 @@ void ACheckActor::Look(const FFactory& Factory, const FString& View, const FVect
 	Then(0.1, [] {});
 }
 
+void ACheckActor::Snap(const FString& Name, TFunction<void()> Point)
+{
+	if (!FApp::CanEverRender())
+	{
+		return;
+	}
+	const FString File = Folder / FPaths::MakeValidFileName(Name.Replace(TEXT(" "), TEXT("-"))) + TEXT(".png");
+	Then(0.0, MoveTemp(Point));
+	Then(PictureSeconds, [File] { FScreenshotRequest::RequestScreenshot(File, true, false); });
+	Then(0.1, [] {});
+}
+
+void ACheckActor::SnapFrom(const FString& Name, const FVector& Eye, const FVector& Aim)
+{
+	Snap(Name, [this, Eye, Aim] { Camera->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation()); });
+}
+
 void ACheckActor::Photograph(const FFactory& Factory)
 {
 	const double Width = Factory.Plan.WidthTiles * TileMeters;
@@ -666,6 +695,8 @@ void ACheckActor::Photograph(const FFactory& Factory)
 	Look(Factory, TEXT("back"), FVector(Depth + Width * 0.7 + 8.0, Width * 1.25, Height + 6.0), FVector(Depth * 0.7, Width * 0.5, Height * 0.4));
 	Look(Factory, TEXT("corner-left"), FVector(-7.0, -6.0, 3.0), FVector(2.0, 1.0, 4.0));
 	Look(Factory, TEXT("corner-door"), FVector(-4.0, Width + 9.0, 3.0), FVector(1.0, Width - 1.0, 4.0));
+	const double Door = CanopyY(Factory.Plan.WidthTiles);
+	Look(Factory, TEXT("door"), FVector(-11.0, Door, 2.0), FVector(2.0, Door, 4.0));
 	Look(Factory, TEXT("inside"), FVector(3.0, Width - 3.0, 2.5), FVector(Depth - 4.0, 4.0, 6.0));
 }
 

@@ -126,6 +126,9 @@ private:
 	int32 MadeBy(const FFactory& Factory) const;
 	void Look(const FFactory& Factory, const FString& View, const FVector& From, const FVector& To);
 	void Photograph(const FFactory& Factory);
+	// 게임의 표시와 함께 찍는다. 화면을 그리지 않으면 아무 단계도 더하지 않는다.
+	void Snap(const FString& Name, TFunction<void()> Point);
+	void SnapFrom(const FString& Name, const FVector& Eye, const FVector& Aim);
 	void MeasureRates();
 	void StartRoads();
 	void StartRails();
