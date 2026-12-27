@@ -327,6 +327,11 @@ void ACheckActor::Start()
 		StartStations();
 		return;
 	}
+	if (Scenario == TEXT("signals"))
+	{
+		StartSignals();
+		return;
+	}
 	if (Scenario == TEXT("rails"))
 	{
 		StartRails();

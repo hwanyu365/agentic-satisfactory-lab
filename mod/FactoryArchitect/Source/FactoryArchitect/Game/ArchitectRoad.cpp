@@ -1,3 +1,4 @@
+#include "../Core/RailSignal.h"
 #include "../Core/WayDesign.h"
 #include "../Ui/ArchitectHud.h"
 #include "../Ui/ArchitectMenu.h"
@@ -41,6 +42,36 @@ FString WhyBare(const FGameParts& Game, const Plan& Chosen, std::size_t Design)
 		return FString::Printf(TEXT("%s 해제하지 않아 %s 없이 짓습니다."), Name.IsEmpty() ? TEXT("디자인에 드는 부품을") : *FString::Printf(TEXT("%s 부품을"), *Name.ToString()), WayDesigns()[Design].Name);
 	}
 	return Chosen.DesignTooShort ? FString::Printf(TEXT("곧은 구간이 %.0f m 보다 짧아 %s 없이 짓습니다."), WayDesigns()[Design].MinTiles * TileMeters, WayDesigns()[Design].Name) : FString();
+}
+
+FString WhyUnsignalled(const FGameParts& Game, const Plan& Chosen, std::size_t Design)
+{
+	if (Chosen.SignalLocked)
+	{
+		const FText& Name = Game.PartOf(Part::RailSignal).Name;
+		return FString::Printf(TEXT("%s 해제하지 않아 신호 없이 짓습니다."), Name.IsEmpty() ? TEXT("신호를") : *FString::Printf(TEXT("%s 부품을"), *Name.ToString()));
+	}
+	return Chosen.SignalBlocked ? FString::Printf(TEXT("%s의 구조물에 막혀 신호 없이 짓습니다."), WayDesigns()[Design].Name) : FString();
+}
+
+// 신호 가운데 기차가 지날 높이보다 위로 솟은 자리. 이은 자리에서는 기존 길의 처마가 나와 있으므로 그 앞만 본다.
+FBox AboveTrain(const SignalPost& Post)
+{
+	constexpr double HalfDepth = 120.0;
+	constexpr double Eaves = 50.0;
+	const double Behind = Post.At.X < 1.0 ? Eaves : -HalfDepth;
+	const FVector At(Post.At.X, Post.At.Y, Post.At.Z);
+	const FVector Aside = (FVector(Post.Foot.X, Post.Foot.Y, Post.Foot.Z) - At).GetSafeNormal2D();
+	const FVector Onward = FVector(Aside.Y, -Aside.X, 0.0) * (Post.Ahead ? 1.0 : -1.0);
+	FBox Box(ForceInit);
+	Box += At * 100.0 + Aside * 90.0 + Onward * Behind + FVector(0.0, 0.0, RailHeadroom);
+	Box += At * 100.0 + Aside * 500.0 + Onward * HalfDepth + FVector(0.0, 0.0, SignalMeters * 100.0);
+	return Box;
+}
+
+void AddLine(FString& To, const FString& Line)
+{
+	To += Line.IsEmpty() ? FString() : (To.IsEmpty() ? TEXT("") : TEXT(" ")) + Line;
 }
 }
 
@@ -265,7 +296,9 @@ void AArchitectActor::PlanRoad()
 	Layout.Levels = RoadLevels(Layout.Slices, Ground, Bed.Steep ? 2 : 1, Fixed.IsSet(), End);
 
 	const std::size_t Design = bFork ? 0 : Bed.Design;
-	const auto Made = OnRail() ? MakeRail(Layout, {Rail.Double, Rail.Asphalt, Design}, Game.Catalog) : MakeRoad(Layout, Road, Game.Catalog);
+	const std::int32_t SignalTiles = bFork || !OnRail() || !Rail.Double ? 0 : Rail.SignalTiles;
+	const TOptional<double> Since = Join && SignalTiles > 0 ? SinceSignal(*GetWorld(), *Join, SignalTiles * TileMeters) : TOptional<double>();
+	const auto Made = OnRail() ? MakeRail(Layout, {Rail.Double, Rail.Asphalt, Design, SignalTiles}, Game.Catalog, Since ? std::optional<double>(*Since) : std::nullopt) : MakeRoad(Layout, Road, Game.Catalog);
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{
 		RoadCheck.Problem = FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString());
@@ -294,6 +327,10 @@ void AArchitectActor::PlanRoad()
 	{
 		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
+	else if (RoadCheck.Problem.IsEmpty() && std::any_of(RoadCheck.Chosen.Signals.begin(), RoadCheck.Chosen.Signals.end(), [&](const SignalPost& Post) { return OverlapsBuilding(*GetWorld(), RoadCheck.Site, ArchitectRoad::AboveTrain(Post)); }))
+	{
+		RoadCheck.Problem = TEXT("신호가 설 자리를 위의 건물이 막습니다. 끝점을 옮기거나 신호 없이 지어 주세요.");
+	}
 
 	std::vector<LocalFloor> Around = LocalFloors(Pose, StartFloors);
 	Around.insert(Around.end(), Onto.begin(), Onto.end());
@@ -317,7 +354,11 @@ void AArchitectActor::PlanRoad()
 	}
 	if (const FString Why = RoadFork && Bed.Design != 0 ? FString(TEXT("갈라지는 구간은 디자인 없이 짓습니다.")) : ArchitectRoad::WhyBare(Game, RoadCheck.Chosen, Design); RoadStart && !Why.IsEmpty())
 	{
-		RoadCheck.Advice += (RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" ")) + Why;
+		ArchitectRoad::AddLine(RoadCheck.Advice, Why);
+	}
+	if (RoadStart)
+	{
+		ArchitectRoad::AddLine(RoadCheck.Advice, RoadFork && Rail.Double && Rail.SignalTiles > 0 ? FString(TEXT("갈라지는 구간은 신호 없이 짓습니다.")) : ArchitectRoad::WhyUnsignalled(Game, RoadCheck.Chosen, Design));
 	}
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
 	if (!RoadCheck.Cleared.IsEmpty())
@@ -422,6 +463,10 @@ void AArchitectActor::DrawRoad()
 			Draw(Local(One.Position), Local(One.Position) + FVector(0, 0, 900.0), Ink, Thick);
 		}
 	}
+	for (const SignalPost& Post : RoadCheck.Chosen.Signals)
+	{
+		Draw(Local(Post.Foot), Local(Post.Foot) + FVector(0, 0, SignalMeters * 100.0), bGood ? FLinearColor::Green : Ink, Thick);
+	}
 	if (OnDock())
 	{
 		DrawDock();
@@ -484,7 +529,8 @@ void AArchitectActor::ClickRoad()
 	RoadFork.Reset();
 	RoadCheck = FRoadCheck();
 	const bool bLit = std::any_of(Done.Chosen.Placements.begin(), Done.Chosen.Placements.end(), [](const Placement& One) { return One.Kind == Part::StreetLight; });
-	Notify(NoticeKind::Success, OnRail() ? TEXT("철도를 지었습니다") : TEXT("도로를 지었습니다"), FString::Printf(TEXT("길이 %.0f m. %s이어서 지으려면 다음 끝점을 클릭하세요."), Done.Layout.Slices.size() * TileMeters, bLit ? TEXT("가로등은 전력선을 하나 이어야 켜집니다. ") : bForked ? TEXT("기차가 갈 쪽은 갈라지는 곳의 조작대로 바꿉니다. ") : TEXT("")));
+	const FString Notes = FString(bLit ? TEXT("가로등은 전력선을 하나 이어야 켜집니다. ") : TEXT("")) + (bForked ? TEXT("기차가 갈 쪽은 갈라지는 곳의 조작대로 바꿉니다. ") : TEXT("")) + (Done.Chosen.Signals.empty() ? TEXT("") : TEXT("끝의 신호는 두 선로를 서로 이을 때까지 오류로 표시됩니다. "));
+	Notify(NoticeKind::Success, OnRail() ? TEXT("철도를 지었습니다") : TEXT("도로를 지었습니다"), FString::Printf(TEXT("길이 %.0f m. %s이어서 지으려면 다음 끝점을 클릭하세요."), Done.Layout.Slices.size() * TileMeters, *Notes));
 }
 
 void AArchitectActor::BackFromRoad()
@@ -540,6 +586,7 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	const AFGCharacterPlayer* Character = GetCharacter();
 	State.bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();
 	State.bRailLocked = IsLocked(Part::RailTrack);
+	State.bSignalLocked = IsLocked(Part::RailSignal);
 	State.Dock = Dock;
 	if (OnDock())
 	{
@@ -569,8 +616,10 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 		}
 	}
 	const FactoryArchitect::RoadLayout Sample{Bed.WidthTiles, RoadSlices(RoadSampleSlices * TileMeters, 0.0, Bed.WidthTiles), std::vector<std::int32_t>(RoadSampleSlices + 1)};
-	const auto Made = OnRail() ? MakeRail(Sample, Rail, Game.Catalog) : MakeRoad(Sample, Road, Game.Catalog);
-	State.DesignNote = FText::FromString(ArchitectRoad::WhyBare(Game, std::get<Plan>(Made), Bed.Design));
+	const auto Made = OnRail() ? MakeRail(Sample, Rail, Game.Catalog, Rail.SignalTiles * TileMeters) : MakeRoad(Sample, Road, Game.Catalog);
+	FString Note = ArchitectRoad::WhyBare(Game, std::get<Plan>(Made), Bed.Design);
+	ArchitectRoad::AddLine(Note, ArchitectRoad::WhyUnsignalled(Game, std::get<Plan>(Made), Bed.Design));
+	State.DesignNote = FText::FromString(Note);
 	FillWayMaterials(State, TotalCost(std::get<Plan>(Made), Game.Catalog, 0));
 }
 

@@ -11,6 +11,7 @@
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildablePipeline.h"
+#include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "Buildables/FGBuildableTrainPlatform.h"
 #include "Buildables/FGBuildableWaterPump.h"
@@ -272,6 +273,33 @@ struct FPlatformFields
 	const FBoolProperty* Reversed;
 };
 
+struct FSignalFields
+{
+	explicit FSignalFields(const UClass* Class) : Guarded(FindFProperty<FArrayProperty>(Class, TEXT("mGuardedConnections"))), Observed(FindFProperty<FArrayProperty>(Class, TEXT("mObservedConnections"))) {}
+	bool IsValid() const { return Holds(Guarded) && Holds(Observed); }
+	void Set(AFGBuildableRailroadSignal& Signal, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After) const
+	{
+		Put(*Guarded, Signal, Before);
+		Put(*Observed, Signal, After);
+	}
+
+private:
+	static bool Holds(const FArrayProperty* Field)
+	{
+		const FObjectPropertyBase* Inner = Field != nullptr ? CastField<FObjectPropertyBase>(Field->Inner) : nullptr;
+		return Inner != nullptr && Inner->PropertyClass != nullptr && UFGRailroadTrackConnectionComponent::StaticClass()->IsChildOf(Inner->PropertyClass);
+	}
+	static void Put(const FArrayProperty& Field, AFGBuildableRailroadSignal& Signal, UFGRailroadTrackConnectionComponent& Joint)
+	{
+		FScriptArrayHelper Array(&Field, Field.ContainerPtrToValuePtr<void>(&Signal));
+		Array.Resize(1);
+		CastFieldChecked<FObjectPropertyBase>(Field.Inner)->SetObjectPropertyValue(Array.GetRawPtr(0), &Joint);
+	}
+
+	const FArrayProperty* Guarded;
+	const FArrayProperty* Observed;
+};
+
 bool IsPlatform(Part Kind) { return Kind == Part::TrainStation || Kind == Part::FreightPlatform; }
 
 class FSpawner
@@ -477,6 +505,29 @@ public:
 			return nullptr;
 		}
 		return Line;
+	}
+
+	// After 는 이음매에서 시작하는 토막이다.
+	bool Signal(const SignalPost& Post, const AFGBuildableRailroadTrack& After, TArray<FBuiltPart>& Into)
+	{
+		UFGRailroadTrackConnectionComponent* Start = After.GetConnection(0);
+		if (!Start->IsConnected())
+		{
+			return Fail(TEXT("signal is not between two tracks"));
+		}
+		UFGRailroadTrackConnectionComponent* End = Start->GetConnection();
+		const FPart& What = Game.PartOf(Part::RailSignal);
+		const FTransform Transform = WorldTransform(ToLocal(Post.At), YawOf(Post.Facing));
+		AFGBuildableRailroadSignal* Building = Cast<AFGBuildableRailroadSignal>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		if (Building == nullptr)
+		{
+			return Fail(TEXT("spawn signal"));
+		}
+		Building->SetBuiltWithRecipe(What.Recipe);
+		Into.Add({Building, What.Class, What.Recipe, Transform});
+		FSignalFields(What.Class).Set(*Building, Post.Ahead ? *End : *Start, Post.Ahead ? *Start : *End);
+		Building->FinishSpawning(Transform);
+		return true;
 	}
 
 	// 배치 도구가 하는 일을 대신한다: 플랫폼의 첫 연결구에서 둘째 연결구로 선로를 깔아 플랫폼에 맡긴다.
@@ -716,13 +767,14 @@ bool FGameParts::Load(UWorld& World)
 	const bool bUseLift = SizeMatches<AFGBuildableConveyorLift>();
 	const bool bUsePower = SizeMatches<AFGBuildableGeneratorFuel>() && SizeMatches<AFGBuildablePipeline>() && SizeMatches<UFGPipeConnectionComponent>();
 	const bool bUseRail = SizeMatches<AFGBuildableRailroadTrack>() && SizeMatches<UFGRailroadTrackConnectionComponent>();
+	const bool bUseSignal = bUseRail && SizeMatches<AFGBuildableRailroadSignal>();
 	const bool bUseBeam = SizeMatches<AFGBuildableBeam>() && StructMatches(*FBuildableBeamLightweightData::StaticStruct(), static_cast<int32>(sizeof(FBuildableBeamLightweightData)));
 	const bool bUseStation = bUseRail && SizeMatches<AFGBuildableTrainPlatform>() && SizeMatches<UFGTrainPlatformConnection>();
 	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam; };
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && (Kind != Part::RailSignal || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -849,6 +901,11 @@ bool FGameParts::Load(UWorld& World)
 			Step(TEXT("track structure is unknown"));
 			Rail = FPart();
 		}
+	}
+	if (FPart& Signal = Parts[static_cast<int32>(SlotOf(0, Part::RailSignal))]; Signal.IsValid() && (!Signal.Class->IsChildOf<AFGBuildableRailroadSignal>() || !FSignalFields(Signal.Class).IsValid()))
+	{
+		Step(TEXT("signal structure is unknown"));
+		Signal = FPart();
 	}
 	LoadStation(bUseStation);
 	for (const Part Kind : {Part::Beam, Part::ConcreteBeam, Part::CableBeam})
@@ -1402,6 +1459,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 		bBuilt = First->GetConnection(0)->IsConnected() && First->GetConnection(1)->IsConnected() ? true : Spawner.Fail(TEXT("station is not joined to the rail"));
 	}
 	AFGBuildableRailroadTrack* Before = nullptr;
+	TArray<AFGBuildableRailroadTrack*> Laid;
 	for (std::size_t Index = 0; bBuilt && Index < Plan.Tracks.size(); ++Index)
 	{
 		const RailTrack& Item = Plan.Tracks[Index];
@@ -1410,6 +1468,29 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 		AFGBuildableRailroadTrack* Track = Spawner.Track(Item, Outcome.Built);
 		bBuilt = Track != nullptr && (bFirst ? JoinOld(*Track->GetConnection(0)) : Spawner.JoinRails(*Before->GetConnection(1), *Track->GetConnection(0))) && (!bLast || JoinOld(*Track->GetConnection(1)));
 		Before = Track;
+		Laid.Add(Track);
+	}
+	// 게임은 선로를 놓을 때 겹치는 선로를 찾는데, 그때는 옆 토막과 이어지기 전이라 비탈에서는 그 토막도 겹친 것으로 센다 → 신호가 가른 두 구간이 하나로 합쳐진다.
+	TSet<AFGBuildableRailroadTrack*> Touched;
+	for (AFGBuildableRailroadTrack* Track : Laid)
+	{
+		for (const int32 End : {0, 1})
+		{
+			for (int32 One = 0; bBuilt && One < Track->GetConnection(End)->GetConnections().Num(); ++One)
+			{
+				Touched.Add(Track->GetConnection(End)->GetConnections()[One]->GetTrack());
+			}
+		}
+		Touched.Add(Track);
+	}
+	Touched.Remove(nullptr);
+	for (AFGBuildableRailroadTrack* Track : Touched)
+	{
+		Track->UpdateOverlappingTracks();
+	}
+	for (std::size_t Index = 0; bBuilt && Index < Plan.Signals.size(); ++Index)
+	{
+		bBuilt = Spawner.Signal(Plan.Signals[Index], *Laid[static_cast<int32>(Plan.Signals[Index].Track)], Outcome.Built);
 	}
 	for (int32 Index = 0; bBuilt && Index < Pillars.Num(); ++Index)
 	{

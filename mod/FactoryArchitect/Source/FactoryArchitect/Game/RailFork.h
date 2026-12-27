@@ -18,6 +18,9 @@ struct FRailFork
 // 조준한 선로에서 노반의 칸 경계에 맞는 자리를 찾는다. Radius 안에 선로가 없으면 비어 있다.
 TOptional<FRailFork> RailForkAt(UWorld& World, const FVector& Near, double Radius, double Yaw, bool bDouble);
 
+// Join 에서 떠나는 복선이 이을 두 선로를 거꾸로 따라가 처음 만나는 신호까지의 거리(m) 가운데 먼 쪽. Limit 보다 멀거나 분기를 만나면 Limit 이고, 이을 선로가 둘이 아니면 비어 있다.
+TOptional<double> SinceSignal(UWorld& World, const FTransform& Join, double Limit);
+
 // Laid 는 기존 노반에 걸친 앞쪽 조각의 수다. 단위는 cm 다.
 bool IsBranchBlocked(UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, const std::vector<FactoryArchitect::RailTrack>& Tracks, const std::vector<FactoryArchitect::LocalFloor>& Floors, std::size_t Laid, double Headroom);
 

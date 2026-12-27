@@ -1,5 +1,7 @@
 #include "RailPlan.h"
 
+#include "RailSignal.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -39,6 +41,8 @@ struct Node
 	Vector Along;
 	// 다음 점까지 가는 곡선의 접선 길이.
 	double Reach = 0.0;
+	// 굽이의 가운데 점에는 없다.
+	std::optional<std::size_t> Bound;
 };
 
 std::vector<Node> NodesOf(const RoadLayout& layout, double offset)
@@ -56,6 +60,7 @@ std::vector<Node> NodesOf(const RoadLayout& layout, double offset)
 		node.At = {slice.X + ahead.X * along - ahead.Y * offset, slice.Y + ahead.Y * along + ahead.X * offset, static_cast<double>(layout.Levels[boundary])};
 		node.Along = {ahead.X, ahead.Y, slope};
 		node.Reach = TileMeters;
+		node.Bound = boundary;
 		return node;
 	};
 
@@ -159,7 +164,7 @@ std::vector<double> GroundFromRail(const std::vector<RoadSlice>& slices, std::ve
 	return ground;
 }
 
-std::vector<RailTrack> RailTracks(const RoadLayout& layout)
+std::vector<RailTrack> RailTracks(const RoadLayout& layout, const std::vector<std::size_t>& cuts)
 {
 	using namespace RailGeometry;
 	const std::vector<double> offsets = layout.WidthTiles == DoubleWidth ? std::vector{-TrackOffset, TrackOffset} : std::vector{0.0};
@@ -173,7 +178,8 @@ std::vector<RailTrack> RailTracks(const RoadLayout& layout)
 		for (std::size_t index = 0; index + 1 < nodes.size(); ++index)
 		{
 			const double next = LengthBetween(nodes[index], nodes[index + 1]);
-			if (length + next > LongestTrack)
+			const bool isCut = index > first && nodes[index].Bound && std::find(cuts.begin(), cuts.end(), *nodes[index].Bound) != cuts.end();
+			if (isCut || length + next > LongestTrack)
 			{
 				tracks.push_back(TrackOf(nodes, first, index, number));
 				first = index;
@@ -186,7 +192,7 @@ std::vector<RailTrack> RailTracks(const RoadLayout& layout)
 	return tracks;
 }
 
-std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog)
+std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog, std::optional<double> sinceSignal)
 {
 	if (!catalog.Unlocked[SlotOf(0, Part::RailTrack)])
 	{
@@ -195,7 +201,16 @@ std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest&
 	auto made = MakeRoad(layout, BedOf(request), catalog);
 	if (Plan* plan = std::get_if<Plan>(&made))
 	{
-		plan->Tracks = RailTracks(layout);
+		SignalBounds signals;
+		if (request.Double && request.SignalTiles > 0)
+		{
+			signals = PlaceSignals(layout, plan->DesignLocked ? 0 : request.Design, request.SignalTiles, sinceSignal);
+			plan->SignalLocked = !catalog.Unlocked[SlotOf(0, Part::RailSignal)];
+			signals = plan->SignalLocked ? SignalBounds() : signals;
+			plan->SignalBlocked = signals.Blocked;
+		}
+		plan->Tracks = RailTracks(layout, signals.At);
+		plan->Signals = SignalPosts(layout, plan->Tracks, signals.At);
 	}
 	return made;
 }

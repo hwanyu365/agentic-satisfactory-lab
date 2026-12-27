@@ -201,6 +201,19 @@ struct RailTrack
 	double Length = 0.0;
 };
 
+// 기차는 두 토막의 이음매를 At 에서 Facing 으로 지난다.
+struct SignalPost
+{
+	// 이음매에서 시작하는 토막.
+	std::size_t Track = 0;
+	Vector At;
+	// 신호의 기둥이 서는 바닥.
+	Vector Foot;
+	Direction Facing = Direction::Back;
+	// 선로를 지은 방향으로 지나는 기차를 위한 신호.
+	bool Ahead = true;
+};
+
 // 굴뚝이 지나 지붕을 비우는 칸.
 struct RoofOpening
 {
@@ -237,6 +250,7 @@ struct Plan
 	std::vector<Placement> Placements;
 	std::vector<Connection> Connections;
 	std::vector<RailTrack> Tracks;
+	std::vector<SignalPost> Signals;
 	std::vector<BeamLine> Beams;
 	std::vector<RoofOpening> Openings;
 	// 외부 전력선을 이을 자리가 남은 전봇대.
@@ -252,6 +266,9 @@ struct Plan
 	// 고른 길 디자인이 빠졌으면 그 이유다. 해제하지 않은 부품은 SlotOf 의 값이다.
 	std::optional<std::size_t> DesignLocked;
 	bool DesignTooShort = false;
+	// 고른 신호가 빠진 이유다.
+	bool SignalLocked = false;
+	bool SignalBlocked = false;
 };
 
 struct InvalidRate
