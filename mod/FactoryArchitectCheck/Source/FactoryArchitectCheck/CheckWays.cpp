@@ -1,3 +1,4 @@
+#include "Algo/AllOf.h"
 #include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "CheckActor.h"
@@ -35,14 +36,17 @@ double HillTop(double X) { return Hill.Z + X * FMath::Tan(FMath::DegreesToRadian
 FVector OnHill(double X, double Y) { return FVector(Hill.X + X, Hill.Y + Y, HillTop(X)); }
 
 // 화면을 그리지 않는 게임은 가까운 역의 이름판을 그리다 멈춘다.
-void HideSigns(UWorld& World)
+void HideSigns()
 {
-	for (TObjectIterator<UFGTextRenderer> Sign; Sign && !FApp::CanEverRender(); ++Sign)
+	if (FApp::CanEverRender())
 	{
-		if (Sign->GetWorld() == &World)
-		{
-			Sign->PrimaryComponentTick.UnRegisterTickFunction();
-		}
+		return;
+	}
+	// 원본도 함께 끈다. 새로 짓는 역의 이름판은 원본의 값을 물려받는다.
+	for (TObjectIterator<UFGTextRenderer> Sign(RF_NoFlags); Sign; ++Sign)
+	{
+		Sign->PrimaryComponentTick.bCanEverTick = false;
+		Sign->PrimaryComponentTick.UnRegisterTickFunction();
 	}
 }
 }
@@ -67,7 +71,6 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		const FString Snap = Hud.Snap.ToString();
 		const int32 Pillars = Play->RoadCheck.Pillars.Num();
 		const bool bTaken = Play->HandleMouse(EKeys::LeftMouseButton);
-		WaysCheck::HideSigns(*GetWorld());
 		if (!bBuilds)
 		{
 			Expect(bTaken && Play->RoadStart.IsSet(), Name + TEXT(" start ") + Snap);
@@ -86,6 +89,68 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		const int32 Lowest = Levels.empty() ? 0 : *std::min_element(Levels.begin(), Levels.end());
 		LastRise = Highest - Lowest;
 		Expect(bTaken && Off == 0 && Spent > 0, FString::Printf(TEXT("%s built %.0f m, rise %d m, pillars %d, spent %d items, %d kinds off, %s"), *Name, Length, LastRise, Pillars, Spent, Off, *Hud.Advice.ToString()));
+	});
+}
+
+// 조준해 둔 것을 짓다 실패시키고, 세상과 가방이 짓기 전으로 돌아오는지 본다.
+void ACheckActor::BreakBuild(const FString& Name, bool bClears, EBreak Where)
+{
+	constexpr double UndoSeconds = 6.0;
+	Then(WaysCheck::Settle, [this, Name, bClears, Where] {
+		const FHudState Hud = Play->HudState();
+		if (Hud.Placing != EPlacing::Ready)
+		{
+			Fail(FString::Printf(TEXT("%s is not ready to break: %s"), *Name, *Hud.Reason.ToString()));
+			return;
+		}
+		const int32 Clears = Play->RoadCheck.Cleared.Num();
+		StoodBefore = Standing(*GetWorld());
+		const std::vector<ItemAmount> Before = Play->Game.Owned(*Play->GetCharacter());
+		// 앞의 알림이 남아 있으면 이번 알림이 줄을 서서 기다린다.
+		for (double Later = GetWorld()->GetTimeSeconds() + 3600.0; !Play->Notices.Visible().empty(); Later += 3600.0)
+		{
+			Play->Notices.Advance(Later);
+		}
+		PlayInput::PutBeforeBreak() = 0;
+		PlayInput::BreakNext() = Where == EBreak::InBuild;
+		PlayInput::BreakAfterJoin() = Where != EBreak::InBuild;
+		Play->HandleMouse(EKeys::LeftMouseButton);
+		PlayInput::BreakNext() = PlayInput::BreakAfterJoin() = false;
+		const std::vector<ItemAmount> After = Play->Game.Owned(*Play->GetCharacter());
+		int32 Spent = 0;
+		for (std::size_t Index = 0; Index < Before.size(); ++Index)
+		{
+			Spent += FMath::Abs(Before[Index].Amount - After[Index].Amount);
+		}
+		const std::vector<Notice>& Shown = Play->Notices.Visible();
+		const FString Told = Shown.empty() ? FString() : FString(Shown.back().Title.c_str());
+		Expect(PlayInput::PutBeforeBreak() > 0 && Spent == 0 && Told.Contains(TEXT("짓지 못했습니다")), FString::Printf(TEXT("%s breaks after %d parts, spent %d items: %s"), *Name, PlayInput::PutBeforeBreak(), Spent, *Told));
+		Expect(!bClears || Clears > 0, FString::Printf(TEXT("%s would clear %d barriers"), *Name, Clears));
+	});
+	Then(UndoSeconds, [this, Name, Where] {
+		const TArray<FString> Now = Standing(*GetWorld());
+		const std::vector<Notice>& Shown = Play->Notices.Visible();
+		const bool bLeft = std::any_of(Shown.begin(), Shown.end(), [](const Notice& One) { return FString(One.Title.c_str()).Contains(TEXT("되돌리지 못한")); });
+		bool bSame = Now == StoodBefore;
+		if (!bSame)
+		{
+			const TSet<FString> Old(StoodBefore);
+			const TSet<FString> New(Now);
+			// 기존 선로는 둘로 나뉜 채 남는다.
+			const auto OnlyRails = [](const TSet<FString>& Lines) {
+				return Algo::AllOf(Lines, [](const FString& Line) { return Line.Contains(TEXT("RailroadTrack")) || Line.StartsWith(TEXT("rail networks")); });
+			};
+			bSame = Where == EBreak::SplittingRail && Now.Num() > StoodBefore.Num() && OnlyRails(New.Difference(Old)) && OnlyRails(Old.Difference(New));
+			for (const FString& One : New.Difference(Old).Array())
+			{
+				Report(TEXT("  only after ") + One);
+			}
+			for (const FString& One : Old.Difference(New).Array())
+			{
+				Report(TEXT("  only before ") + One);
+			}
+		}
+		Expect(bSame && !bLeft && Play->Mode == APlayActor::EMode::Idle, FString::Printf(TEXT("%s is undone: %d parts stand, %d before"), *Name, Now.Num(), StoodBefore.Num()));
 	});
 }
 
@@ -149,6 +214,7 @@ void ACheckActor::LooseRail(const FVector& At)
 void ACheckActor::StartWays()
 {
 	using namespace WaysCheck;
+	HideSigns();
 	Ground(Flat - FVector(0.0, 0.0, 100.0), FVector(FlatSize, FlatSize, 200.0));
 	const FRotator Tilt(HillDegrees, 0.0, 0.0);
 	Ground(Hill - Tilt.RotateVector(FVector(0.0, 0.0, 100.0)), FVector(HillLength * 2.0, 50000.0, 200.0), Tilt);
@@ -196,6 +262,10 @@ void ACheckActor::StartWays()
 	CloseWay();
 
 	// 옆에서 와서 기존 도로에 닿고, 다른 하나는 위로 건넌다.
+	OpenWay(EMenuPage::Road, 90.0, TEXT("broken junction"));
+	ClickWay(TEXT("broken junction"), A + FVector(3000.0, -8000.0, 0.0), false);
+	Then(0.0, [this, A] { AimAt(A + FVector(3000.0, 100.0, 120.0)); });
+	BreakBuild(TEXT("junction"), true);
 	OpenWay(EMenuPage::Road, 90.0, TEXT("junction"));
 	ClickWay(TEXT("junction"), A + FVector(3000.0, -8000.0, 0.0), false);
 	ClickWay(TEXT("junction"), A + FVector(3000.0, 100.0, 120.0), true);
@@ -217,6 +287,21 @@ void ACheckActor::StartWays()
 	ClickWay(TEXT("rail"), B, false);
 	ClickWay(TEXT("rail"), B + FVector(12000.0, 0.0, 0.0), true);
 	CloseWay();
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("broken fork"));
+	ClickWay(TEXT("broken fork"), B + FVector(4000.0, 0.0, 150.0), false);
+	Then(0.0, [this, B] { AimAt(B + FVector(12000.0, 7000.0, 0.0)); });
+	BreakBuild(TEXT("fork"), false);
+	for (const EBreak Where : {EBreak::SplittingRail, EBreak::AfterJoin})
+	{
+		OpenWay(EMenuPage::Rail, 0.0, TEXT("broken after joining"));
+		ClickWay(TEXT("broken after joining"), B + FVector(4000.0, 0.0, 150.0), false);
+		Then(0.0, [this, B] { AimAt(B + FVector(12000.0, 7000.0, 0.0)); });
+		BreakBuild(Where == EBreak::AfterJoin ? TEXT("fork at a seam") : TEXT("fork after joining"), false, Where);
+	}
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("broken rail"));
+	ClickWay(TEXT("broken rail"), B + FVector(12000.0, 0.0, 120.0), false);
+	Then(0.0, [this, B] { AimAt(B + FVector(20000.0, 0.0, 0.0)); });
+	BreakBuild(TEXT("rail from the end"), false);
 	OpenWay(EMenuPage::Rail, 0.0, TEXT("fork"));
 	ClickWay(TEXT("fork"), B + FVector(4000.0, 0.0, 150.0), false);
 	Then(0.0, [this] { Expect(Play->RoadFork.IsSet(), TEXT("fork leaves the rail")); });
@@ -314,6 +399,9 @@ void ACheckActor::StartWays()
 	});
 	RefuseWay(TEXT("loop under a floor"), Pair + FVector(24050.0, 0.0, 120.0), TEXT("겹칩니다"));
 	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
+	Then(0.0, [this, Pair] { AimAt(Pair + FVector(24000.0, 0.0, 120.0)); });
+	BreakBuild(TEXT("loop"), false);
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("loop again"));
 	ClickWay(TEXT("loop"), Pair + FVector(24000.0, 0.0, 120.0), true);
 	Then(0.0, [this, Pair] {
 		Expect(Play->Mode == APlayActor::EMode::Idle, TEXT("loop ends placing"));
@@ -400,6 +488,9 @@ void ACheckActor::StartWays()
 	CloseWay();
 	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
 	Kind(true, {});
+	OpenWay(EMenuPage::Dock, 0.0, TEXT("broken yard"));
+	Then(0.0, [this, D] { AimAt(D + FVector(6000.0, 400.0, 20.0)); });
+	BreakBuild(TEXT("yard"), true);
 	OpenWay(EMenuPage::Dock, 0.0, TEXT("yard"));
 	RefuseWay(TEXT("yard between lamps"), E + FVector(2400.0, 400.0, 20.0), TEXT("가로등이나 구조물"));
 	RefuseWay(TEXT("yard away from roads"), Flat + FVector(20000.0, -5000.0, 0.0), TEXT("이미 지은 도로"));
@@ -445,6 +536,9 @@ void ACheckActor::StartWays()
 	RefuseWay(TEXT("yard behind another"), D + FVector(6000.0, -3600.0, 20.0), TEXT("다른 정류장"));
 	CloseWay();
 	Kind(false, {true, 1, 0});
+	OpenWay(EMenuPage::Dock, 0.0, TEXT("broken station"));
+	Then(0.0, [this, B] { AimAt(B + FVector(20000.0, 0.0, 120.0)); });
+	BreakBuild(TEXT("station"), false);
 
 	OpenWay(EMenuPage::Dock, 0.0, TEXT("station"));
 	RefuseWay(TEXT("station away from rails"), Flat + FVector(20000.0, -20000.0, 0.0), TEXT("선로 끝"));

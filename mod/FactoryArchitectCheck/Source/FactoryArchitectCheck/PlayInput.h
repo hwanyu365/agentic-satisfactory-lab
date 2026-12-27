@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Buildables/FGBuildable.h"
+#include "Game/FactorySpawner.h"
+#include "Game/RailFork.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "Ui/ArchitectMenu.h"
 
@@ -9,4 +12,12 @@ namespace PlayInput
 FModifierKeysState& Keys();
 ArchitectUi::FMenuActions& Actions();
 bool& OtherGameVersion();
+
+// 켜 두면 다음 건설이 부품을 절반쯤 놓은 뒤 실패한다.
+bool& BreakNext();
+// 켜 두면 다음 갈라짐이 기존 선로에 이어진 뒤 실패한다.
+bool& BreakAfterJoin();
+int32& PutBeforeBreak();
+bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch);
+ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars);
 }
