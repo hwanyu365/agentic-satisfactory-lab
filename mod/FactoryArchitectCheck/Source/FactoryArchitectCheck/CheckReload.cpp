@@ -14,6 +14,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "FGConveyorChainActor.h"
 #include "FGFactoryConnectionComponent.h"
 #include "FGGamePhaseManager.h"
 #include "FGInventoryComponent.h"
@@ -40,6 +41,7 @@ constexpr double MeasureSeconds = 240.0;
 constexpr double WalkSeconds = 75.0;
 constexpr float SpeedUp = 4.0f;
 constexpr int32 PaidParts = 7;
+constexpr int32 SplitJoints = 6;
 constexpr int32 ShownLines = 12;
 const TCHAR* const SaveName = TEXT("fa_autotest_reload");
 const TCHAR* const CensusFile = TEXT("census.txt");
@@ -146,22 +148,88 @@ TArray<FString> Census(UWorld& World)
 }
 }
 
-// 이어진 벨트와 승강기는 게임이 한 줄로 굴려야 한다. 갈라진 채 저장하면 불러올 때 게임이 멈춘다.
-void ACheckActor::CheckChains(const TCHAR* When)
+int32 ACheckActor::ItemsOnJoinedBelts(UWorld& World)
+{
+	// 물건은 줄이 있으면 줄에, 없으면 벨트에 있고, 벨트의 목록은 상속한 형식에서만 보인다.
+	struct FBelt : AFGBuildableConveyorBase
+	{
+		static int32 Held(const AFGBuildableConveyorBase& Belt) { return (Belt.*(&FBelt::mItems)).Num(); }
+	};
+	TSet<const AFGConveyorChainActor*> Chains;
+	int32 Items = 0;
+	for (TActorIterator<AFGBuildableConveyorBase> One(&World); One; ++One)
+	{
+		const auto Joined = [](const UFGFactoryConnectionComponent* Port) { return Port != nullptr && Port->IsConnected() && Port->GetConnection()->GetOwner()->IsA<AFGBuildableConveyorBase>(); };
+		if (!Joined(One->GetConnection0()) && !Joined(One->GetConnection1()))
+		{
+			continue;
+		}
+		Items += FBelt::Held(**One);
+		if (One->GetConveyorChainActor() != nullptr)
+		{
+			Chains.Add(One->GetConveyorChainActor());
+		}
+	}
+	for (const AFGConveyorChainActor* Chain : Chains)
+	{
+		Items += Chain->GetNumActualItems();
+	}
+	return Items;
+}
+
+// 줄이 갈라진 세이브도 열 수 있는지 보려고, 벨트를 혼자 등록한 뒤 승강기에 잇는다.
+void ACheckActor::SplitChains(const FFactory& Factory)
+{
+	AFGBuildableSubsystem* Subsystem = AFGBuildableSubsystem::Get(GetWorld());
+	int32 Links = 0;
+	int32 Kept = 0;
+	for (const FBuiltPart& One : Factory.Built)
+	{
+		AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(One.Actor.Get());
+		if (Belt == nullptr)
+		{
+			continue;
+		}
+		for (UFGFactoryConnectionComponent* Port : {Belt->GetConnection0(), Belt->GetConnection1()})
+		{
+			UFGFactoryConnectionComponent* Other = Port->GetConnection();
+			if (Other == nullptr || !Other->GetOwner()->IsA<AFGBuildableConveyorBase>())
+			{
+				continue;
+			}
+			// 승강기에서 나가는 벨트의 절반은 승강기와 한 줄로 남긴다 → 갈라진 줄에 벨트가 여럿인 경우도 생긴다.
+			if (Port == Belt->GetConnection0() && ++Kept % 2 == 0)
+			{
+				continue;
+			}
+			Port->ClearConnection();
+			Subsystem->RemoveConveyor(Belt);
+			Subsystem->AddConveyor(Belt);
+			Port->SetConnection(Other);
+			++Links;
+		}
+	}
+	Expect(Links == ReloadCheck::SplitJoints, FString::Printf(TEXT("%s split %d belts from lifts"), *Factory.Name, Links));
+}
+
+// 이어진 벨트와 승강기는 게임이 한 줄로 굴려야 한다.
+void ACheckActor::CheckChains(const TCHAR* When, int32 Wanted)
 {
 	int32 Links = 0;
 	int32 Split = 0;
+	int32 Idle = 0;
 	for (TActorIterator<AFGBuildableConveyorBase> One(GetWorld()); One; ++One)
 	{
+		Idle += One->GetConveyorChainActor() == nullptr ? 1 : 0;
 		const UFGFactoryConnectionComponent* Out = One->GetConnection1();
 		const AFGBuildableConveyorBase* Next = Out != nullptr && Out->IsConnected() ? Cast<AFGBuildableConveyorBase>(Out->GetConnection()->GetOwner()) : nullptr;
 		if (Next != nullptr)
 		{
 			++Links;
-			Split += One->GetConveyorChainActor() == nullptr || One->GetConveyorChainActor() != Next->GetConveyorChainActor() ? 1 : 0;
+			Split += One->GetConveyorChainActor() != Next->GetConveyorChainActor() ? 1 : 0;
 		}
 	}
-	Expect(Links > 0 && Split == 0, FString::Printf(TEXT("%s: belts joined to lifts %d, on different chains %d"), When, Links, Split));
+	Expect(Links > 0 && Split == Wanted && Idle == 0, FString::Printf(TEXT("%s: belts joined to lifts %d, on different chains %d, on no chain %d"), When, Links, Split, Idle));
 }
 
 void ACheckActor::AskReload()
@@ -222,6 +290,10 @@ void ACheckActor::StartReload()
 	});
 	Then(WarmSeconds, [this] {
 		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.0f);
+		SplitChains(Factories[0]);
+	});
+	Then(5.0, [this] {
+		CheckChains(TEXT("about to save"), SplitJoints);
 		AFGGamePhaseManager* Phases = AFGGamePhaseManager::Get(GetWorld());
 		const int32 Need = Game.ElevatorNeed(*GetWorld(), Product::SmartPlating);
 		const int32 Paid = Phases->PayOffOnTargetGamePhase(FItemAmount(Game.ProductOf(Product::SmartPlating), PaidParts));
@@ -389,6 +461,9 @@ void ACheckActor::StartReloaded()
 	AskReload();
 	Then(5.0, [this] {
 		CheckChains(TEXT("reloaded"));
+		Expect(MendedJoints == SplitJoints, FString::Printf(TEXT("mended %d joints of %d"), MendedJoints, SplitJoints));
+		// 세 프레임 동안 줄마다 물건이 하나쯤 드나든다.
+		Expect(LoadedItems > 0 && MendedItems == LoadedItems && FMath::Abs(RunningItems - LoadedItems) <= SplitJoints, FString::Printf(TEXT("items on joined belts: loaded %d, mended %d, running %d"), LoadedItems, MendedItems, RunningItems));
 		TArray<FString> Before;
 		FFileHelper::LoadFileToStringArray(Before, *(Folder / CensusFile));
 		TArray<FString> Now = Census(*GetWorld());

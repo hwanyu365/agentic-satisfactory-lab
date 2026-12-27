@@ -111,6 +111,9 @@ std::vector<std::size_t> CoveredWalls(UWorld& World, const FGameParts& Game, con
 // Pillars 는 부지 기준 위치다.
 FBuildOutcome Build(UWorld& World, const FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars);
 
+// 승강기와 벨트가 따로 묶인 자리를 한 줄로 다시 묶고 그 수를 돌려준다. 첫 프레임 전에 불러야 게임이 멈추지 않는다.
+int32 MendBeltChains(UWorld& World);
+
 void Remove(UWorld& World, const TArray<FBuiltPart>& Built);
 int32 CountRemaining(UWorld& World, const TArray<FBuiltPart>& Built);
 }

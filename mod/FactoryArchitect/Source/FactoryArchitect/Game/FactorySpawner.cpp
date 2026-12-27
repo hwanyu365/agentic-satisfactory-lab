@@ -22,6 +22,7 @@
 #include "FGBuildableSubsystem.h"
 #include "FGCentralStorageSubsystem.h"
 #include "FGCharacterPlayer.h"
+#include "FGConveyorChainActor.h"
 #include "FGFactoryConnectionComponent.h"
 #include "FGIconDatabaseSubsystem.h"
 #include "FGGamePhaseManager.h"
@@ -1426,6 +1427,40 @@ void Remove(UWorld& World, const TArray<FBuiltPart>& Built)
 		}
 	}
 	Step(FString::Printf(TEXT("remove total=%d actors=%d lightweights=%d missing=%d"), Built.Num(), Actors, Lightweights, Missing));
+}
+
+int32 MendBeltChains(UWorld& World)
+{
+	TSet<AFGConveyorChainActor*> Torn;
+	TArray<AFGBuildableConveyorBase*> Joints;
+	for (TActorIterator<AFGBuildableConveyorBase> One(&World); One; ++One)
+	{
+		const UFGFactoryConnectionComponent* Out = One->GetConnection1();
+		const AFGBuildableConveyorBase* Next = Out != nullptr && Out->IsConnected() ? Cast<AFGBuildableConveyorBase>(Out->GetConnection()->GetOwner()) : nullptr;
+		if (Next != nullptr && One->GetConveyorBucketID() == Next->GetConveyorBucketID() && One->GetConveyorChainActor() != Next->GetConveyorChainActor())
+		{
+			Torn.Add(One->GetConveyorChainActor());
+			Torn.Add(Next->GetConveyorChainActor());
+			Joints.Add(*One);
+		}
+	}
+	Torn.Remove(nullptr);
+	AFGBuildableSubsystem* Subsystem = AFGBuildableSubsystem::Get(&World);
+	for (AFGConveyorChainActor* Chain : Torn)
+	{
+		Subsystem->ForceDestroyChainActor(Chain);
+	}
+	// 줄을 지우기만 하면 게임이 새 줄을 만들지 않는다.
+	for (AFGBuildableConveyorBase* Belt : Joints)
+	{
+		Subsystem->RemoveConveyor(Belt);
+		Subsystem->AddConveyor(Belt);
+	}
+	if (!Joints.IsEmpty())
+	{
+		Step(FString::Printf(TEXT("mended belt joints %d, chains %d"), Joints.Num(), Torn.Num()));
+	}
+	return Joints.Num();
 }
 
 int32 CountRemaining(UWorld& World, const TArray<FBuiltPart>& Built)
