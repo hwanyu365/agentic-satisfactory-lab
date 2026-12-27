@@ -40,6 +40,7 @@
 #include "FGTrainPlatformConnection.h"
 #include "Misc/Paths.h"
 #include "Resources/FGBuildingDescriptor.h"
+#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY(LogFactoryArchitect);
 
@@ -1498,13 +1499,33 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	return Outcome;
 }
 
-void RenewSignalBlocks(UWorld& World)
+void RenewSignalBlocks(UWorld& World, int32 Tries)
 {
-	if (AFGRailroadSubsystem* Railroads = AFGRailroadSubsystem::Get(&World))
+	constexpr double LookSeconds = 0.5;
+	AFGRailroadSubsystem* Railroads = AFGRailroadSubsystem::Get(&World);
+	if (Railroads == nullptr)
 	{
-		// 게임이 공개한 함수 가운데 구간을 다시 나누게 하는 것은 이것뿐이다.
-		Railroads->Debug_MarkAllGraphsAsChanged();
+		return;
 	}
+	// 게임이 공개한 함수 가운데 구간을 다시 나누게 하는 것은 이것뿐이다.
+	Railroads->Debug_MarkAllGraphsAsChanged();
+	if (Tries <= 0)
+	{
+		return;
+	}
+	// 게임은 철도망을 다음 프레임부터 정리한다 → 지금 표시한 것이 그때 사라질 수 있다.
+	FTimerHandle Timer;
+	World.GetTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(Railroads, [Railroads, Tries] {
+		for (TActorIterator<AFGBuildableRailroadSignal> Signal(Railroads->GetWorld()); Signal; ++Signal)
+		{
+			if (!Signal->IsActorBeingDestroyed() && !Signal->GetObservedBlock().IsValid())
+			{
+				Step(FString::Printf(TEXT("signals lost their blocks, tries left %d"), Tries));
+				RenewSignalBlocks(*Railroads->GetWorld(), Tries - 1);
+				return;
+			}
+		}
+	}), LookSeconds, false);
 }
 
 bool PlaceSignal(UWorld& World, const FGameParts& Game, bool bPath, const FTransform& Transform, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After, TArray<FBuiltPart>& Into)

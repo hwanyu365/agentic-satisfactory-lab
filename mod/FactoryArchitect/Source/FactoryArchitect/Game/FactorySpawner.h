@@ -124,7 +124,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const FactoryArchitec
 int32 MendBeltChains(UWorld& World);
 
 // 철도망이 합쳐지거나 갈라진 뒤에는 게임이 신호 구간을 다시 나누지 않을 때가 있다 → 신호가 기차를 막지 못한다.
-void RenewSignalBlocks(UWorld& World);
+void RenewSignalBlocks(UWorld& World, int32 Tries = 5);
 
 // 기차는 Before 에서 After 로 지난다.
 bool PlaceSignal(UWorld& World, const FGameParts& Game, bool bPath, const FTransform& Transform, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After, TArray<FBuiltPart>& Into);
