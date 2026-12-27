@@ -1,4 +1,5 @@
 #include "Decoration.h"
+#include "RecipeChoice.h"
 
 #include <algorithm>
 #include <cmath>
@@ -115,7 +116,7 @@ public:
 	void AddSign()
 	{
 		Add(Decor::Sign, Part::Sign, true, [this](Plan& plan, std::size_t style) {
-			plan.Placements.push_back({Part::Sign, {SignX, TileMeters / 2.0, SignZ}, Direction::Front, RecipeOf(mRequest.Item), style});
+			plan.Placements.push_back({Part::Sign, {SignX, TileMeters / 2.0, SignZ}, Direction::Front, RecipeOf(mRequest), style});
 		});
 	}
 

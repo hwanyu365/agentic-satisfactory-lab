@@ -119,7 +119,7 @@ double Distance(const Connection& a, const Connection& b)
 TEST_CASE("TC#180 발전량에 맞는 발전기 수와 석탄과 물, 크기를 낸다")
 {
 	CHECK(MakesPower(Product::CoalPower) && !MakesPower(Product::IronPlate));
-	CHECK(MaxLinesOf(Product::CoalPower) == 4);
+	CHECK(MaxLinesOf({Product::CoalPower}) == 4);
 	for (int generators = 1; generators <= 4; ++generators)
 	{
 		const Plan plan = PowerPlan(generators);

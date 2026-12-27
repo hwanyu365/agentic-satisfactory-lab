@@ -1,0 +1,200 @@
+#pragma once
+
+#include "FactoryPlan.h"
+#include "TestRunner.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <optional>
+#include <vector>
+
+// 배치를 검사하는 시험들이 함께 쓰는 게임 수치와 부품의 모양.
+namespace PlanChecks
+{
+using namespace FactoryArchitect;
+using TestRunner::Near;
+
+constexpr ItemId Rod = 1;
+constexpr ItemId WireItem = 2;
+constexpr ItemId ReinforcedPlate = 3;
+constexpr ItemId Cable = 4;
+constexpr ItemId Plate = 5;
+constexpr ItemId Cement = 6;
+constexpr ItemId Silica = 7;
+
+inline std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
+inline std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
+
+inline Catalog FullCatalog()
+{
+	Catalog catalog;
+	std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), true);
+	const auto cost = [&](Part part, std::vector<ItemAmount> items) { catalog.Cost[Index(part)] = std::move(items); };
+	cost(Part::Smelter, {{Rod, 5}, {WireItem, 8}});
+	cost(Part::Constructor, {{ReinforcedPlate, 2}, {Cable, 8}});
+	cost(Part::Assembler, {{ReinforcedPlate, 8}, {Cable, 10}});
+	cost(Part::Splitter, {{Plate, 2}, {Cable, 2}});
+	cost(Part::Merger, {{Plate, 2}, {Rod, 2}});
+	cost(Part::PowerPole, {{WireItem, 3}, {Rod, 1}, {Cement, 1}});
+	cost(Part::Floor, {{Cement, 5}});
+	cost(Part::Wall, {{Cement, 2}});
+	cost(Part::WindowWall, {{Silica, 2}});
+	cost(Part::BeltWall, {{Cement, 2}});
+	cost(Part::LowWall, {{Cement, 2}});
+	cost(Part::TriangleHighLeft, {{Cement, 2}});
+	cost(Part::TriangleHighRight, {{Cement, 2}});
+	cost(Part::SlopedRoof, {{Cement, 3}});
+	cost(Part::FlatRoof, {{Cement, 3}});
+	cost(Part::Pillar, {{Cement, 5}});
+	catalog.Recipes[Index(RecipeKind::IronIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
+	catalog.Recipes[Index(RecipeKind::CopperIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::CopperSheet)] = ProductionRecipe{6.0, 2.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::Wire)] = ProductionRecipe{4.0, 1.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::Cable)] = ProductionRecipe{2.0, 2.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::ReinforcedPlate)] = ProductionRecipe{12.0, 6.0, 1.0, 12.0};
+	catalog.Recipes[Index(RecipeKind::Rotor)] = ProductionRecipe{15.0, 5.0, 1.0, 25.0};
+	catalog.Recipes[Index(RecipeKind::CateriumIngot)] = ProductionRecipe{4.0, 3.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::Quickwire)] = ProductionRecipe{5.0, 1.0, 5.0};
+	catalog.Recipes[Index(RecipeKind::QuartzCrystal)] = ProductionRecipe{8.0, 5.0, 3.0};
+	catalog.Recipes[Index(RecipeKind::Silica)] = ProductionRecipe{8.0, 3.0, 5.0};
+	catalog.Recipes[Index(RecipeKind::ModularFrame)] = ProductionRecipe{60.0, 3.0, 2.0, 12.0};
+	catalog.Recipes[Index(RecipeKind::SteelIngot)] = ProductionRecipe{4.0, 3.0, 3.0, 3.0};
+	catalog.Recipes[Index(RecipeKind::SteelBeam)] = ProductionRecipe{4.0, 4.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::SteelPipe)] = ProductionRecipe{6.0, 3.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::Stator)] = ProductionRecipe{12.0, 3.0, 1.0, 8.0};
+	catalog.Recipes[Index(RecipeKind::Motor)] = ProductionRecipe{12.0, 2.0, 1.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::SmartPlating)] = ProductionRecipe{30.0, 1.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::VersatileFramework)] = ProductionRecipe{24.0, 1.0, 2.0, 12.0};
+	catalog.Recipes[Index(RecipeKind::AutomatedWiring)] = ProductionRecipe{24.0, 1.0, 1.0, 20.0};
+	catalog.Recipes[Index(RecipeKind::EncasedBeam)] = ProductionRecipe{10.0, 3.0, 1.0, 6.0};
+	catalog.Recipes[Index(RecipeKind::CircuitBoard)] = ProductionRecipe{8.0, 2.0, 1.0, 4.0};
+	catalog.Recipes[Index(RecipeKind::AiLimiter)] = ProductionRecipe{12.0, 5.0, 1.0, 20.0};
+	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
+	catalog.SmelterMegawatts = 4.0;
+	catalog.ConstructorMegawatts = 4.0;
+	catalog.AssemblerMegawatts = 15.0;
+	catalog.FoundryMegawatts = 16.0;
+	catalog.BeltPerMinute = 60.0;
+	catalog.BeltMetersPerCost = 2.0;
+	catalog.PowerLineMetersPerCost = 25.0;
+	catalog.LiftMetersPerCost = 2.0;
+	return catalog;
+}
+
+inline std::vector<ItemAmount> Plenty()
+{
+	std::vector<ItemAmount> items;
+	for (ItemId item = Rod; item <= Silica; ++item)
+	{
+		items.push_back({item, 100000});
+	}
+	return items;
+}
+
+inline Vector Unit(Direction direction)
+{
+	switch (direction)
+	{
+	case Direction::Front: return {-1, 0, 0};
+	case Direction::Back: return {1, 0, 0};
+	case Direction::Left: return {0, -1, 0};
+	default: return {0, 1, 0};
+	}
+}
+
+inline double Dot(const Vector& a, const Vector& b) { return a.X * b.X + a.Y * b.Y + a.Z * b.Z; }
+
+struct PortSpec
+{
+	Vector Position;
+	Vector Normal;
+	bool Output = false;
+};
+
+inline std::vector<PortSpec> PortsOf(const Placement& p)
+{
+	const Vector flow = Unit(p.Facing);
+	const Vector side{-flow.Y, flow.X, 0};
+	const auto port = [&](double along, double across, double height, bool output) {
+		const Vector offset{flow.X * along + side.X * across, flow.Y * along + side.Y * across, height};
+		const double length = std::abs(along) + std::abs(across);
+		return PortSpec{{p.Position.X + offset.X, p.Position.Y + offset.Y, p.Position.Z + height}, {offset.X / length, offset.Y / length, 0}, output};
+	};
+	// 옆으로 비켜 있어도 앞뒤를 보는 연결구.
+	const auto facing = [&](double along, double across, double height, bool output) {
+		const double sign = along < 0 ? -1.0 : 1.0;
+		return PortSpec{{p.Position.X + flow.X * along + side.X * across, p.Position.Y + flow.Y * along + side.Y * across, p.Position.Z + height}, {flow.X * sign, flow.Y * sign, 0}, output};
+	};
+	switch (p.Kind)
+	{
+	case Part::Smelter: return {port(-3, 0, 1, false), port(2, 0, 1, true)};
+	case Part::Constructor: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
+	case Part::Assembler: return {facing(-6, 2, 1, false), facing(-6, -2, 1, false), facing(5, 0, 1, true)};
+	case Part::Foundry: return {facing(-3, 2, 1, false), facing(-3, -2, 1, false), facing(2, 2, 1, true)};
+	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
+	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
+	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
+	default: return {};
+	}
+}
+
+inline const PortSpec* FindPort(const std::vector<PortSpec>& ports, const Vector& position)
+{
+	for (const PortSpec& port : ports)
+	{
+		if (Near(port.Position.X, position.X) && Near(port.Position.Y, position.Y) && Near(port.Position.Z, position.Z))
+		{
+			return &port;
+		}
+	}
+	return nullptr;
+}
+
+struct Solid
+{
+	double MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
+};
+
+inline bool Clash(const Solid& a, const Solid& b)
+{
+	constexpr double Slack = 1e-6;
+	return a.MinX < b.MaxX - Slack && b.MinX < a.MaxX - Slack && a.MinY < b.MaxY - Slack && b.MinY < a.MaxY - Slack && a.MinZ < b.MaxZ - Slack && b.MinZ < a.MaxZ - Slack;
+}
+
+inline std::optional<Solid> SolidOf(const Placement& p)
+{
+	const auto around = [&](double front, double back, double side, double down, double up) {
+		return Solid{p.Position.X - front, p.Position.X + back, p.Position.Y - side, p.Position.Y + side, p.Position.Z - down, p.Position.Z + up};
+	};
+	switch (p.Kind)
+	{
+	case Part::Smelter: return around(5.0, 5.0, 2.5, 0.0, 9.0);
+	case Part::Constructor: return around(5.0, 5.0, 4.0, 0.0, 8.0);
+	case Part::Assembler: return around(8.5, 7.5, 4.5, 0.0, 10.75);
+	case Part::Foundry: return around(5.5, 4.5, 5.0, 0.0, 9.0);
+	case Part::Splitter:
+	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
+	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);
+	case Part::Lift: return around(2.0, 2.0, 1.0, std::max(0.0, -p.Rise) + 1.0, std::max(0.0, p.Rise) + 1.0);
+	case Part::Ramp: return around(4.0, 4.0, 4.0, 2.0, 2.0);
+	default: return std::nullopt;
+	}
+}
+
+struct Groups
+{
+	explicit Groups(std::size_t size) : Parent(size) { std::iota(Parent.begin(), Parent.end(), std::size_t{0}); }
+	std::size_t Find(std::size_t i) { return Parent[i] == i ? i : Parent[i] = Find(Parent[i]); }
+	void Join(std::size_t a, std::size_t b) { Parent[Find(a)] = Find(b); }
+	std::vector<std::size_t> Parent;
+};
+
+inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry; }
+
+inline bool IsBuildingPart(Part part) { return part >= Part::Floor; }
+}

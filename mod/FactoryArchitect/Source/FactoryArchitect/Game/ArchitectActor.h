@@ -22,6 +22,7 @@ class SArchitectMenu;
 enum class EMenuPage;
 struct FHudState;
 struct FMenuState;
+struct FRecipeCard;
 struct FTheme;
 }
 
@@ -166,6 +167,8 @@ private:
 
 	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();
 	void SetProduct(FactoryArchitect::Product Product);
+	void PickRecipe(FactoryArchitect::RecipeKind Recipe);
+	ArchitectUi::FRecipeCard RecipeCardOf(FactoryArchitect::RecipeKind Recipe) const;
 	int32 StoreysToBuild() const;
 	void LimitRate();
 	class AFGCharacterPlayer* GetCharacter() const;

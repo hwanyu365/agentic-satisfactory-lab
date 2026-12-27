@@ -50,11 +50,11 @@ UFGPipeConnectionComponent* OpenInlet(const TArray<FBuiltPart>& Built)
 
 void ACheckActor::StartPower()
 {
-	for (int32 Generators = 1; Generators <= MaxLinesOf(Product::CoalPower); ++Generators)
+	for (int32 Generators = 1; Generators <= MaxLinesOf({Product::CoalPower}); ++Generators)
 	{
 		Request One;
 		One.Item = Product::CoalPower;
-		One.PerMinute = LineRateOf(One.Item, Game.Catalog).value_or(0.0) * Generators;
+		One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * Generators;
 		One.Style = (Generators - 1) % Styles().size();
 		One.Shape = (Generators - 1) * 3 % Shapes().size();
 		Add(FString::Printf(TEXT("power%d-style%d-shape%d"), Generators, static_cast<int32>(One.Style), static_cast<int32>(One.Shape)), One);

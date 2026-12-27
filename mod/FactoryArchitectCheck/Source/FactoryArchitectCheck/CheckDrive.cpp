@@ -498,7 +498,7 @@ void ACheckActor::BuildAtWater()
 {
 	Request One;
 	One.Item = Product::CoalPower;
-	One.PerMinute = LineRateOf(One.Item, Game.Catalog).value_or(0.0) * 2;
+	One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * 2;
 	One.Style = 3;
 	Add(TEXT("at-water"), One);
 	Factories.Last().Site.AddToTranslation(FVector(80000.0, 0.0, 0.0));
