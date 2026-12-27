@@ -1,4 +1,5 @@
 #include "RoadPlan.h"
+#include "WayDesign.h"
 
 #include <algorithm>
 #include <array>
@@ -162,6 +163,7 @@ std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest&
 			plan.Placements.push_back({part, at, rise < 0 ? Opposite(slice.Travel) : slice.Travel});
 		}
 	}
+	AddDesign(plan, layout, request.Design, catalog);
 	if (!request.Barriers || !catalog.Unlocked[SlotOf(0, Part::Barrier)])
 	{
 		return plan;

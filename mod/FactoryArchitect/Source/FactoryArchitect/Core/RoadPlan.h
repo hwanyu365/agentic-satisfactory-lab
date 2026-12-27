@@ -10,6 +10,7 @@ struct RoadRequest
 	bool Steep = false;
 	bool Asphalt = false;
 	bool Barriers = true;
+	std::size_t Design = 0;
 };
 
 // 진행 방향으로 한 칸(8 m)씩 자른 조각. 위치는 조각의 가운데다.

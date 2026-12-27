@@ -126,7 +126,7 @@ RailTrack TrackOf(const std::vector<Node>& nodes, std::size_t first, std::size_t
 
 RoadRequest BedOf(const RailRequest& request)
 {
-	return {request.Double ? RailGeometry::DoubleWidth : RailGeometry::SingleWidth, false, request.Asphalt, false};
+	return {request.Double ? RailGeometry::DoubleWidth : RailGeometry::SingleWidth, false, request.Asphalt, false, request.Design};
 }
 
 std::vector<RoadSlice> RailSlices(double forward, double right, std::int32_t widthTiles)

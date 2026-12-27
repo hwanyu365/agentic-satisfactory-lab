@@ -206,7 +206,16 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Road.RoadMaterials = {Sample.Materials[0], Sample.Materials[1]};
 	Save(TEXT("menu_road"), Menu(Road), Full);
 	Save(TEXT("menu_road_720"), Menu(Road), FIntPoint(1280, 720));
-	Road.Road = {3, true, true, true};
+	for (const int32 Design : {1, 2, 3, 4, 5})
+	{
+		Road.Road.Design = Design;
+		Save(*FString::Printf(TEXT("menu_road_design%d_720"), Design), Menu(Road), FIntPoint(1280, 720));
+	}
+	Road.Road = {3, true, true, true, 5};
+	Save(TEXT("menu_road_wide_design"), Menu(Road), Full);
+	Road.Road = {3, true, true, true, 3};
+	Road.DesignLocked = {false, false, false, true, true, true};
+	Road.DesignNote = FText::FromString(TEXT("H 빔 부품을 해제하지 않아 트러스 다리 없이 짓습니다."));
 	Road.bAsphaltLocked = true;
 	Road.bBarrierLocked = true;
 	Road.RoadBlocked = FText::FromString(TEXT("아스팔트 토대 부품을 해제해야 합니다."));
@@ -216,7 +225,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Rail.Page = EMenuPage::Rail;
 	Rail.RoadMaterials = {Sample.Materials[0], Sample.Materials[1]};
 	Save(TEXT("menu_rail"), Menu(Rail), Full);
-	Rail.Rail = {true, true};
+	Rail.Rail = {true, true, 5};
 	Save(TEXT("menu_rail_double_720"), Menu(Rail), FIntPoint(1280, 720));
 	Rail.bRailLocked = true;
 	Rail.RoadMaterials.Reset();
@@ -441,8 +450,8 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("hud_road_start"), Hud(RoadStart, {}, 0), Full);
 	FHudState RoadEnd = RoadStart;
 	RoadEnd.bHasStart = true;
-	RoadEnd.Title = FText::FromString(TEXT("도로 폭 16 m · 길이 184 m"));
-	RoadEnd.Advice = FText::FromString(TEXT("시작 부분이 땅보다 3 m 높습니다. 끝 부분이 땅보다 12 m 높습니다."));
+	RoadEnd.Title = FText::FromString(TEXT("도로 폭 16 m · 트러스 다리 · 길이 184 m"));
+	RoadEnd.Advice = FText::FromString(TEXT("시작 부분이 땅보다 3 m 높습니다. 끝 부분이 땅보다 12 m 높습니다. 곧은 구간이 24 m 보다 짧아 트러스 다리 없이 짓습니다."));
 	Save(TEXT("hud_road_end_720"), Hud(RoadEnd, {}, 0), FIntPoint(1280, 720));
 	RoadEnd.Placing = EPlacing::Blocked;
 	RoadEnd.Advice = FText::GetEmpty();

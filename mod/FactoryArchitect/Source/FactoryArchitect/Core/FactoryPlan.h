@@ -114,6 +114,7 @@ struct Catalog
 	double BeltPerMinute = 0.0;
 	double BeltMetersPerCost = 0.0;
 	double RailMetersPerCost = 0.0;
+	double BeamMetersPerCost = 0.0;
 	double PowerLineMetersPerCost = 0.0;
 	double LiftMetersPerCost = 0.0;
 	double PipeMetersPerCost = 0.0;
@@ -207,6 +208,14 @@ struct RoofOpening
 	std::int32_t Y = 0;
 };
 
+// 두 점 사이에 곧게 놓이는 부품.
+struct BeamLine
+{
+	Part Kind = Part::Beam;
+	Vector From;
+	Vector To;
+};
+
 struct Plan
 {
 	// 모든 층의 합.
@@ -228,6 +237,7 @@ struct Plan
 	std::vector<Placement> Placements;
 	std::vector<Connection> Connections;
 	std::vector<RailTrack> Tracks;
+	std::vector<BeamLine> Beams;
 	std::vector<RoofOpening> Openings;
 	// 외부 전력선을 이을 자리가 남은 전봇대.
 	std::size_t ExternalPowerPole = 0;
@@ -239,6 +249,9 @@ struct Plan
 	// Decorate 가 채운다.
 	std::vector<DecorResult> Decorations;
 	std::vector<Connection> LightWires;
+	// 고른 길 디자인이 빠졌으면 그 이유다. 해제하지 않은 부품은 SlotOf 의 값이다.
+	std::optional<std::size_t> DesignLocked;
+	bool DesignTooShort = false;
 };
 
 struct InvalidRate
@@ -327,4 +340,5 @@ double OccupiedHeightMeters(const Plan& plan);
 std::int32_t CostUnits(double meters, double metersPerCost);
 // 게임은 벨트, 선로, 파이프, 전선을 반올림해 센다.
 std::int32_t RoundedUnits(double meters, double metersPerCost);
+std::int32_t BeamUnits(double meters, double metersPerCost);
 }

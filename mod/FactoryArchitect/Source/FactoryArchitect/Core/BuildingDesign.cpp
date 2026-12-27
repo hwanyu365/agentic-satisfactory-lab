@@ -208,6 +208,7 @@ Crown TwinTowers(int widthTiles, int depthTiles)
 #define WALLS L"Recipes/Buildings/Walls/"
 #define BUILDINGS L"Recipes/Buildings/"
 #define PILLARS L"Buildable/Building/Pillars/"
+#define BEAMS L"Prototype/Buildable/Beams/"
 #define ROOF L"Recipes/Buildings/Roof/"
 #define FOUNDATIONS L"Recipes/Buildings/Foundations/"
 #define ASPHALT_SET L"Buildable/Building/Foundation/AsphaltSet/"
@@ -245,6 +246,10 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SteepAsphaltRamp, ASPHALT_SET L"Recipe_Ramp_Asphalt_8x2"},
 				{Part::Barrier, BUILDINGS L"Fence/Recipe_Concrete_Barrier_01"},
 				{Part::RailTrack, BUILDINGS L"Recipe_RailroadTrack"},
+				{Part::StreetLight, L"Recipes/Buildings/Recipe_StreetLight"},
+				{Part::Beam, BEAMS L"Recipe_Beam_H"},
+				{Part::ConcreteBeam, BEAMS L"Recipe_Beam_Concrete"},
+				{Part::CableBeam, BEAMS L"Recipe_Beam_Cable"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Metal"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Orange_01"},
 				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Square"},
@@ -340,6 +345,7 @@ const std::vector<ShapeDefinition>& Shapes()
 #undef WALLS
 #undef BUILDINGS
 #undef PILLARS
+#undef BEAMS
 #undef ROOF
 #undef FOUNDATIONS
 #undef STEEL_SET
