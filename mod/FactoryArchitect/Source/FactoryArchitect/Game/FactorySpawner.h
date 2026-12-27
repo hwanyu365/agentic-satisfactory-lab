@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Core/RoadJunction.h"
 #include "../Core/RoadPlan.h"
 #include "../Core/SitePlacement.h"
 #include "CoreMinimal.h"
@@ -85,6 +86,12 @@ bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& L
 
 // Headroom 은 윗면 위로 비어 있어야 하는 높이, Structure 는 얹을 구조물의 높이다(cm).
 bool RoadOverlaps(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, double Headroom, double Structure = 0.0);
+
+// 새 도로가 닿는 변에 서 있는 기존 도로의 난간.
+TArray<FBuiltPart> BarriersIn(UWorld& World, const FGameParts& Game, const FTransform& Site, const FactoryArchitect::RoadMouth& Mouth, std::int32_t WidthTiles);
+
+// 기존 도로 쪽 입구를 난간보다 높은 것이 막는지 본다.
+bool IsMouthBlocked(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadMouth& Mouth, std::int32_t WidthTiles);
 
 // 이미 있는 평평한 토대. 위치는 m 단위다.
 std::vector<FactoryArchitect::FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double Radius);

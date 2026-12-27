@@ -267,6 +267,11 @@ void ACheckActor::Start()
 		StartRoads();
 		return;
 	}
+	if (Scenario == TEXT("crossing"))
+	{
+		StartCrossing();
+		return;
+	}
 	if (Scenario == TEXT("rails"))
 	{
 		StartRails();

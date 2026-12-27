@@ -951,6 +951,36 @@ bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout&
 	return false;
 }
 
+TArray<FBuiltPart> BarriersIn(UWorld& World, const FGameParts& Game, const FTransform& Site, const RoadMouth& Mouth, std::int32_t WidthTiles)
+{
+	TArray<FBuiltPart> Found;
+	const FPart& What = Game.PartOf(Part::Barrier);
+	const TArray<FRuntimeBuildableInstanceData>* Instances = What.Class ? LightweightsOf(World, What.Class) : nullptr;
+	if (Instances == nullptr)
+	{
+		return Found;
+	}
+	for (const FRuntimeBuildableInstanceData& Data : *Instances)
+	{
+		const FVector At = Site.InverseTransformPosition(Data.Transform.GetLocation()) / Meter;
+		if (Data.BuiltWithRecipe != nullptr && InMouth(Mouth, WidthTiles, {At.X, At.Y, At.Z}))
+		{
+			Found.Add({nullptr, What.Class, Data.BuiltWithRecipe, Data.Transform});
+		}
+	}
+	return Found;
+}
+
+bool IsMouthBlocked(const UWorld& World, const FTransform& Site, const RoadMouth& Mouth, std::int32_t WidthTiles)
+{
+	constexpr double Deep = 2.0;
+	constexpr double AboveBarrier = 1.0;
+	constexpr double Tall = 5.0;
+	const FTransform Edge(FRotator(0.0, YawOf(Mouth.Into), 0.0), ToLocal(Mouth.At));
+	const double Half = MouthHalfWidth(WidthTiles);
+	return OverlapsBuilding(World, Edge * Site, FBox(FVector(0.0, -Half, AboveBarrier) * Meter, FVector(Deep, Half, Tall) * Meter));
+}
+
 std::vector<FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double Radius)
 {
 	std::vector<FloorTile> Floors;

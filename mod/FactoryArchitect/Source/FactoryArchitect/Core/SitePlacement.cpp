@@ -115,6 +115,51 @@ std::optional<FloorSnap> SnapToFloors(const SitePose& pose, double height, const
 	return best;
 }
 
+std::optional<FloorTile> FloorUnder(const std::vector<FloorTile>& floors, double x, double y, double z)
+{
+	constexpr double Reach = 1.5;
+	const auto found = std::find_if(floors.begin(), floors.end(), [&](const FloorTile& floor) {
+		const Point local = Rotate({x - floor.X, y - floor.Y}, -floor.Yaw);
+		return std::abs(local.X) <= HalfFloor && std::abs(local.Y) <= HalfFloor && std::abs(floor.Top - z) <= Reach;
+	});
+	return found == floors.end() ? std::optional<FloorTile>() : *found;
+}
+
+SitePose AlignToFloor(const SitePose& pose, const SiteSize& size, const FloorTile& floor)
+{
+	const double turned = QuarterTurn(pose.Yaw - floor.Yaw);
+	const Point half = Rotate({0.0, size.Width / 2.0}, pose.Yaw);
+	const SitePose facing = PoseFromFront(pose.X + half.X, pose.Y + half.Y, floor.Yaw + turned, size);
+	const Point origin = Rotate({facing.X - floor.X, facing.Y - floor.Y}, -floor.Yaw);
+	const Box box = Footprint(origin, turned, size);
+	const Point shift = Rotate({ToTileEdge(box.Min.X) - box.Min.X, ToTileEdge(box.Min.Y) - box.Min.Y}, floor.Yaw);
+	return {facing.X + shift.X, facing.Y + shift.Y, facing.Yaw};
+}
+
+SitePose MoveAhead(const SitePose& pose, double meters)
+{
+	const Point step = Rotate({meters, 0.0}, pose.Yaw);
+	return {pose.X + step.X, pose.Y + step.Y, pose.Yaw};
+}
+
+std::vector<LocalFloor> LocalFloors(const SitePose& pose, const std::vector<FloorTile>& floors)
+{
+	constexpr double YawTolerance = 0.1;
+	std::vector<LocalFloor> local;
+	for (const FloorTile& floor : floors)
+	{
+		const Point at = Rotate({floor.X - pose.X, floor.Y - pose.Y}, -pose.Yaw);
+		const double x = std::round(at.X / TileMeters - 0.5);
+		const double y = std::round(at.Y / TileMeters - 0.5);
+		const bool isAligned = std::abs(at.X - (x + 0.5) * TileMeters) <= JoinTolerance && std::abs(at.Y - (y + 0.5) * TileMeters) <= JoinTolerance;
+		if (isAligned && std::abs(std::remainder(floor.Yaw - pose.Yaw, 90.0)) <= YawTolerance)
+		{
+			local.push_back({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y), floor.Top});
+		}
+	}
+	return local;
+}
+
 SitePose SnapToGrid(const SitePose& pose) { return {ToTileEdge(pose.X), ToTileEdge(pose.Y), QuarterTurn(pose.Yaw)}; }
 
 SitePose Nudge(const SitePose& pose, double viewYaw, double forward, double right)

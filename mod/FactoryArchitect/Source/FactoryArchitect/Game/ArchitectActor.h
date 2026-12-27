@@ -95,6 +95,7 @@ private:
 		FactoryArchitect::RoadLayout Layout;
 		FactoryArchitect::Plan Chosen;
 		TArray<FVector> Pillars;
+		TArray<ArchitectGame::FBuiltPart> Cleared;
 		std::vector<FactoryArchitect::ItemAmount> Cost;
 		FString Problem;
 		FString Advice;
