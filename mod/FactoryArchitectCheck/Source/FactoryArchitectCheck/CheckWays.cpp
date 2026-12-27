@@ -1,0 +1,243 @@
+#include "Buildables/FGBuildableRailroadTrack.h"
+#include "CheckActor.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "FGBuildableSubsystem.h"
+#include "FGCharacterPlayer.h"
+#include "FGInventoryComponent.h"
+#include "FGRailroadTrackConnectionComponent.h"
+#include "FGRecipeManager.h"
+#include "GameFramework/PlayerController.h"
+#include "Play/PlayActor.h"
+#include "PlayInput.h"
+#include "Ui/ArchitectHud.h"
+
+#include <algorithm>
+
+using namespace FactoryArchitect;
+using namespace ArchitectGame;
+using namespace ArchitectUi;
+
+namespace WaysCheck
+{
+const FVector Flat(-160000.0, -200000.0, 60000.0);
+constexpr double FlatSize = 60000.0;
+constexpr double Settle = 0.7;
+// 기울기 1/8 이 한 칸에 1 m 다. 그보다 완만해야 보통 경사로도 따라간다.
+constexpr double HillDegrees = 5.0;
+constexpr double HillLength = 30000.0;
+const FVector Hill = Flat + FVector(0.0, -60000.0, 0.0);
+
+double HillTop(double X) { return Hill.Z + X * FMath::Tan(FMath::DegreesToRadians(HillDegrees)); }
+FVector OnHill(double X, double Y) { return FVector(Hill.X + X, Hill.Y + Y, HillTop(X)); }
+}
+
+// 조준하고 누른다. 끝점을 누르면 줄어든 재료가 계획과 같은지 본다.
+void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
+{
+	using namespace WaysCheck;
+	Then(0.0, [this, At] { AimAt(At); });
+	Then(Settle, [this, Name, bBuilds] {
+		const FHudState Hud = Play->HudState();
+		if (Hud.Placing != EPlacing::Ready)
+		{
+			Fail(FString::Printf(TEXT("%s is not ready: %s"), *Name, *Hud.Reason.ToString()));
+			return;
+		}
+		const AFGCharacterPlayer& Player = *Play->GetCharacter();
+		const std::vector<ItemAmount> Cost = Play->RoadCheck.Cost;
+		const std::vector<ItemAmount> Before = Play->Game.Owned(Player);
+		const double Length = Play->RoadCheck.Layout.Slices.size() * TileMeters;
+		const std::vector<std::int32_t> Levels = Play->RoadCheck.Layout.Levels;
+		const FString Snap = Hud.Snap.ToString();
+		const int32 Pillars = Play->RoadCheck.Pillars.Num();
+		const bool bTaken = Play->HandleMouse(EKeys::LeftMouseButton);
+		if (!bBuilds)
+		{
+			Expect(bTaken && Play->RoadStart.IsSet(), Name + TEXT(" start ") + Snap);
+			return;
+		}
+		const std::vector<ItemAmount> After = Play->Game.Owned(Player);
+		int32 Off = 0;
+		int32 Spent = 0;
+		for (const ItemAmount& One : Cost)
+		{
+			const int32 Used = Before[One.Item].Amount - After[One.Item].Amount;
+			Spent += Used;
+			Off += Used == One.Amount ? 0 : 1;
+		}
+		const int32 Highest = Levels.empty() ? 0 : *std::max_element(Levels.begin(), Levels.end());
+		const int32 Lowest = Levels.empty() ? 0 : *std::min_element(Levels.begin(), Levels.end());
+		LastRise = Highest - Lowest;
+		Expect(bTaken && Off == 0 && Spent > 0, FString::Printf(TEXT("%s built %.0f m, rise %d m, pillars %d, spent %d items, %d kinds off, %s"), *Name, Length, LastRise, Pillars, Spent, Off, *Hud.Advice.ToString()));
+	});
+}
+
+void ACheckActor::RefuseWay(const FString& Name, const FVector& At, const FString& Why)
+{
+	Then(0.0, [this, At] { AimAt(At); });
+	Then(WaysCheck::Settle, [this, Name, Why] {
+		const int32 Buildings = AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef().Num();
+		const std::vector<ItemAmount> Before = Play->Game.Owned(*Play->GetCharacter());
+		Play->HandleMouse(EKeys::LeftMouseButton);
+		const std::vector<ItemAmount> After = Play->Game.Owned(*Play->GetCharacter());
+		int32 Spent = 0;
+		for (std::size_t Index = 0; Index < Before.size(); ++Index)
+		{
+			Spent += Before[Index].Amount - After[Index].Amount;
+		}
+		const FHudState Hud = Play->HudState();
+		const bool bSame = AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef().Num() == Buildings && Spent == 0;
+		Expect(bSame && Hud.Placing != EPlacing::Ready && Hud.Reason.ToString().Contains(Why), Name + TEXT(" refused: ") + Hud.Reason.ToString());
+	});
+}
+
+void ACheckActor::OpenWay(EMenuPage Page, double Yaw, const FString& Name)
+{
+	Then(0.1, [this, Page, Yaw, Name] {
+		GetWorld()->GetFirstPlayerController()->SetControlRotation(FRotator(0.0, Yaw, 0.0));
+		Play->OpenMenu();
+		PlayInput::Actions().PickPage(Page);
+		const FMenuState Menu = Play->MenuState();
+		int32 Short = 0;
+		for (const FMaterialRow& Row : Menu.RoadMaterials)
+		{
+			Short += Row.Owned < Row.Needed ? 1 : 0;
+		}
+		Expect(Menu.RoadBlocked.IsEmpty() && Menu.RoadMaterials.Num() > 0 && Short == 0, FString::Printf(TEXT("%s menu shows %d materials %s"), *Name, Menu.RoadMaterials.Num(), *Menu.RoadBlocked.ToString()));
+		PlayInput::Actions().Place();
+	});
+}
+
+void ACheckActor::CloseWay()
+{
+	Then(0.0, [this] {
+		Play->HandleKey(EKeys::Escape, false);
+		Expect(Play->Mode == APlayActor::EMode::Idle, TEXT("escape ends"));
+	});
+}
+
+void ACheckActor::StartWays()
+{
+	using namespace WaysCheck;
+	Ground(Flat - FVector(0.0, 0.0, 100.0), FVector(FlatSize, FlatSize, 200.0));
+	const FRotator Tilt(HillDegrees, 0.0, 0.0);
+	Ground(Hill - Tilt.RotateVector(FVector(0.0, 0.0, 100.0)), FVector(HillLength * 2.0, 50000.0, 200.0), Tilt);
+	APawn* Pawn = GetWorld()->GetFirstPlayerController()->GetPawn();
+	Pawn->SetCanBeDamaged(false);
+	Pawn->TeleportTo(Flat + FVector(-29000.0, 29000.0, 200.0), FRotator::ZeroRotator);
+	Play = GetWorld()->SpawnActor<APlayActor>();
+	Then(1.0, [this] {
+		Play->OpenMenu();
+		AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
+		PlayInput::Actions().PickPage(EMenuPage::Rail);
+		if (Play->MenuState().bRailLocked)
+		{
+			Expect(!Play->MenuState().RoadBlocked.IsEmpty(), TEXT("locked rail: ") + Play->MenuState().RoadBlocked.ToString());
+		}
+		PlayInput::Actions().PickPage(EMenuPage::Dock);
+		if (!Play->Game.Catalog.Unlocked[SlotOf(0, Part::TrainStation)])
+		{
+			Expect(!Play->MenuState().RoadBlocked.IsEmpty(), TEXT("locked station: ") + Play->MenuState().RoadBlocked.ToString());
+		}
+		for (const FPart& One : Play->Game.Parts)
+		{
+			if (One.IsValid() && !Manager->IsRecipeAvailable(One.Recipe))
+			{
+				Manager->AddAvailableRecipe(One.Recipe);
+			}
+		}
+		Give(FullBag);
+		Play->HandleKey(EKeys::Escape, false);
+	});
+
+	const FVector A = Flat + FVector(-20000.0, -20000.0, 0.0);
+	OpenWay(EMenuPage::Road, 0.0, TEXT("road"));
+	ClickWay(TEXT("road"), A, false);
+	ClickWay(TEXT("road"), A + FVector(8000.0, 0.0, 0.0), true);
+	ClickWay(TEXT("road goes on"), A + FVector(16000.0, 6400.0, 0.0), true);
+	Then(0.0, [this] { Expect(Play->RoadJoin.IsSet() && Play->HudState().Snap.ToString().Contains(TEXT("이어 짓기")), TEXT("next stretch starts at the end")); });
+	Then(0.0, [this] { Give(0); });
+	RefuseWay(TEXT("road without materials"), A + FVector(16000.0, 12000.0, 0.0), TEXT("개"));
+	Then(0.0, [this] { Give(FullBag); });
+	CloseWay();
+	OpenWay(EMenuPage::Road, 0.0, TEXT("edge road"));
+	ClickWay(TEXT("edge road"), Flat + FVector(19700.0, -10000.0, 0.0), false);
+	RefuseWay(TEXT("road off the ground"), Flat + FVector(29990.0, -10000.0, 0.0), TEXT("땅을 찾을 수 없습니다"));
+	CloseWay();
+
+	// 옆에서 와서 기존 도로에 닿고, 다른 하나는 위로 건넌다.
+	OpenWay(EMenuPage::Road, 90.0, TEXT("junction"));
+	ClickWay(TEXT("junction"), A + FVector(3000.0, -8000.0, 0.0), false);
+	ClickWay(TEXT("junction"), A + FVector(3000.0, 100.0, 120.0), true);
+	CloseWay();
+	OpenWay(EMenuPage::Road, 90.0, TEXT("bridge"));
+	ClickWay(TEXT("bridge"), A + FVector(6000.0, -8400.0, 0.0), false);
+	ClickWay(TEXT("bridge"), A + FVector(6000.0, 9000.0, 0.0), true);
+	Then(0.0, [this] { Expect(LastRise >= 5, FString::Printf(TEXT("bridge rises %d m over the road"), LastRise)); });
+	CloseWay();
+
+	OpenWay(EMenuPage::Road, 0.0, TEXT("hill road"));
+	ClickWay(TEXT("hill road"), OnHill(-20000.0, -10000.0), false);
+	ClickWay(TEXT("hill road"), OnHill(-6000.0, -10000.0), true);
+	Then(0.0, [this] { Expect(LastRise >= 8, FString::Printf(TEXT("hill road rises %d m"), LastRise)); });
+	CloseWay();
+
+	const FVector B = Flat + FVector(-24000.0, 6000.0, 0.0);
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("rail"));
+	ClickWay(TEXT("rail"), B, false);
+	ClickWay(TEXT("rail"), B + FVector(12000.0, 0.0, 0.0), true);
+	CloseWay();
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("fork"));
+	ClickWay(TEXT("fork"), B + FVector(4000.0, 0.0, 150.0), false);
+	Then(0.0, [this] { Expect(Play->RoadFork.IsSet(), TEXT("fork leaves the rail")); });
+	ClickWay(TEXT("fork"), B + FVector(12000.0, 7000.0, 0.0), true);
+	CloseWay();
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("rail from the end"));
+	ClickWay(TEXT("rail from the end"), B + FVector(12000.0, 0.0, 120.0), false);
+	Then(0.0, [this] { Expect(Play->RoadJoin.IsSet() && Play->bRoadFromRail, TEXT("joins the old rail")); });
+	ClickWay(TEXT("rail from the end"), B + FVector(20000.0, 0.0, 0.0), true);
+	CloseWay();
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("hill rail"));
+	ClickWay(TEXT("hill rail"), OnHill(-20000.0, 5000.0), false);
+	ClickWay(TEXT("hill rail"), OnHill(-6000.0, 5000.0), true);
+	Then(0.0, [this] { Expect(LastRise >= 7, FString::Printf(TEXT("hill rail rises %d m"), LastRise)); });
+	CloseWay();
+
+	// 토대 없이 땅에 바로 놓인 선로.
+	const FVector C = Flat + FVector(-20000.0, 22000.0, 0.0);
+	Then(0.0, [this, C] {
+		const FPart& Rail = Play->Game.PartOf(Part::RailTrack);
+		AFGBuildableRailroadTrack* Track = Cast<AFGBuildableRailroadTrack>(AFGBuildableSubsystem::Get(GetWorld())->BeginSpawnBuildable(Rail.Class, FTransform(C)));
+		Track->SetBuiltWithRecipe(Rail.Recipe);
+		TArray<FSplinePointData> Points;
+		Points.Emplace(FVector::ZeroVector, FVector(3600.0, 0.0, 0.0));
+		Points.Emplace(FVector(3600.0, 0.0, 0.0), FVector(3600.0, 0.0, 0.0));
+		*Track->GetMutableSplinePointData() = Points;
+		Track->FinishSpawning(FTransform(C));
+	});
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("rail on the ground"));
+	ClickWay(TEXT("rail on the ground"), C + FVector(3650.0, 0.0, 0.0), false);
+	Then(0.0, [this] { Expect(Play->RoadJoin.IsSet() && Play->bRoadFromRail, TEXT("joins the rail on the ground")); });
+	ClickWay(TEXT("rail on the ground"), C + FVector(12000.0, 0.0, 0.0), true);
+	CloseWay();
+	Then(2.0, [this, C] {
+		int32 Joined = 0;
+		for (TActorIterator<AFGBuildableRailroadTrack> Track(GetWorld()); Track; ++Track)
+		{
+			Joined += Track->GetActorLocation().Equals(C, 10.0) && Track->GetConnection(1)->IsConnected() ? 1 : 0;
+		}
+		Expect(Joined == 1, TEXT("rail on the ground is connected"));
+	});
+
+	// 화면을 그리지 않는 게임은 가까운 역의 이름판을 그리다 멈춘다 → 역을 지으면 바로 끝낸다.
+	OpenWay(EMenuPage::Dock, 0.0, TEXT("station"));
+	RefuseWay(TEXT("station away from rails"), Flat + FVector(20000.0, -20000.0, 0.0), TEXT("선로 끝"));
+	Then(0.0, [this] { Give(0); });
+	RefuseWay(TEXT("station without materials"), B + FVector(20000.0, 0.0, 120.0), TEXT("개"));
+	Then(0.0, [this] { Give(FullBag); });
+	ClickWay(TEXT("station"), B + FVector(20000.0, 0.0, 120.0), true);
+	Then(0.0, [this] {
+		Expect(Play->Mode == APlayActor::EMode::Idle, TEXT("station ends placing"));
+	});
+}

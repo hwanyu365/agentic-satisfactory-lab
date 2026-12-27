@@ -1,0 +1,637 @@
+#include "Camera/CameraActor.h"
+#include "CheckActor.h"
+#include "Components/BoxComponent.h"
+#include "Engine/NetDriver.h"
+#include "Engine/World.h"
+#include "FGBuildableSubsystem.h"
+#include "FGCentralStorageSubsystem.h"
+#include "FGCharacterPlayer.h"
+#include "FGCircuitConnectionComponent.h"
+#include "FGInventoryComponent.h"
+#include "FGPlayerState.h"
+#include "FGRecipeManager.h"
+#include "GameFramework/PlayerController.h"
+#include "Play/PlayActor.h"
+#include "PlayInput.h"
+#include "Ui/ArchitectHud.h"
+
+#include <algorithm>
+
+using namespace FactoryArchitect;
+using namespace ArchitectGame;
+using namespace ArchitectUi;
+
+namespace PlayCheck
+{
+const FVector Plate(-160000.0, -200000.0, 60000.0);
+constexpr double PlateSize = 40000.0;
+constexpr double Settle = 0.7;
+
+struct FSpotState
+{
+	FVector At = FVector::ZeroVector;
+	double Depth = 0.0;
+	double Width = 0.0;
+};
+
+FVector SiteOf(const APlayActor& Play) { return Play.Current.Site.GetLocation(); }
+
+FString LastNotice(const APlayActor& Play)
+{
+	const std::vector<Notice>& Shown = Play.Notices.Visible();
+	return Shown.empty() ? FString() : FString(Shown.back().Title.c_str()) + TEXT(" ") + Shown.back().Body.c_str();
+}
+
+std::vector<ItemAmount> PlentyFor(const APlayActor& Play)
+{
+	std::vector<ItemAmount> Items;
+	for (int32 Index = 0; Index < Play.Game.Items.Num(); ++Index)
+	{
+		Items.push_back({static_cast<ItemId>(Index), MAX_int32 / 2});
+	}
+	return Items;
+}
+}
+
+AActor* ACheckActor::Ground(const FVector& Center, const FVector& Size, const FRotator& Turn)
+{
+	AActor* Slab = GetWorld()->SpawnActor<AActor>();
+	UBoxComponent* Box = NewObject<UBoxComponent>(Slab);
+	Slab->SetRootComponent(Box);
+	Box->SetBoxExtent(Size / 2.0);
+	Box->SetCollisionProfileName(TEXT("BlockAll"));
+	Box->RegisterComponent();
+	Slab->SetActorLocationAndRotation(Center, Turn);
+	return Slab;
+}
+
+void ACheckActor::AimAt(const FVector& Target, double Behind)
+{
+	const FVector Eye = Target + FVector(-Behind, 0.0, 1500.0);
+	Camera->SetActorLocationAndRotation(Eye, (Target - Eye).Rotation());
+}
+
+void ACheckActor::Hold(bool bShift, bool bControl) { PlayInput::Keys() = FModifierKeysState(bShift, false, bControl, false, false, false, false, false, false); }
+
+void ACheckActor::PutFloor(const FVector& At)
+{
+	Plan One;
+	Placement Floor;
+	Floor.Kind = Part::Floor;
+	One.Placements.push_back(Floor);
+	const FBuildOutcome Outcome = Build(*GetWorld(), Play->Game, One, FTransform(At), {});
+	if (!Outcome.bSucceeded)
+	{
+		Fail(TEXT("floor in the way: ") + Outcome.Problem);
+	}
+}
+
+void ACheckActor::Stock(int32 Each)
+{
+	TArray<FItemAmount> Items;
+	for (const TSubclassOf<UFGItemDescriptor>& Item : Play->Game.Items)
+	{
+		Items.Add(FItemAmount(Item, Each));
+	}
+	AFGCentralStorageSubsystem* Central = AFGCentralStorageSubsystem::Get(GetWorld());
+	const FArrayProperty* Stored = FindFProperty<FArrayProperty>(Central->GetClass(), TEXT("mStoredItems"));
+	*Stored->ContainerPtrToValuePtr<TArray<FItemAmount>>(Central) = Items;
+}
+
+void ACheckActor::Give(int32 Each)
+{
+	UFGInventoryComponent* Bag = Play->GetCharacter()->GetInventory();
+	Bag->Empty();
+	Bag->Resize(2000);
+	for (const TSubclassOf<UFGItemDescriptor>& Item : Play->Game.Items)
+	{
+		const int32 Stack = UFGItemDescriptor::GetStackSize(Item);
+		for (int32 Left = Each; Left > 0; Left -= Stack)
+		{
+			Bag->AddStack(FInventoryStack(FMath::Min(Left, Stack), Item), true);
+		}
+	}
+}
+
+void ACheckActor::Expect(bool bGood, const FString& Line) { bGood ? Report(TEXT("ok ") + Line) : Fail(Line); }
+
+// 자리를 잡은 공장을 클릭해 짓고, 줄어든 재료와 해체할 때 돌려받을 재료를 센다.
+void ACheckActor::ClickBuild(const FString& Name)
+{
+	const AFGCharacterPlayer& Player = *Play->GetCharacter();
+	const FHudState Hud = Play->HudState();
+	if (Play->Mode != APlayActor::EMode::Preview || Hud.Placing != EPlacing::Ready)
+	{
+		Fail(FString::Printf(TEXT("%s is not ready: %s"), *Name, *Hud.Reason.ToString()));
+		return;
+	}
+	const std::vector<ItemAmount> Cost = TotalCost(Play->ChosenPlan(), Play->Game.Catalog, Play->Current.Pillars.Num());
+	const std::vector<ItemAmount> Before = Play->Game.Owned(Player);
+	const TSet<AFGBuildable*> Old(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef());
+	const bool bTaken = Play->HandleMouse(EKeys::LeftMouseButton);
+	const std::vector<ItemAmount> After = Play->Game.Owned(Player);
+	int32 Wrong = 0;
+	int32 Spent = 0;
+	for (std::size_t Index = 0; Index < Before.size(); ++Index)
+	{
+		int32 Wanted = 0;
+		for (const ItemAmount& One : Cost)
+		{
+			Wanted += One.Item == Before[Index].Item ? One.Amount : 0;
+		}
+		Spent += Before[Index].Amount - After[Index].Amount;
+		Wrong += Before[Index].Amount - After[Index].Amount == Wanted ? 0 : 1;
+	}
+	Expect(bTaken && Wrong == 0 && Spent > 0, FString::Printf(TEXT("%s spent %d items, %d kinds off"), *Name, Spent, Wrong));
+	Expect(Play->Mode == APlayActor::EMode::Idle && PlayCheck::LastNotice(*Play).Contains(TEXT("지었습니다")), Name + TEXT(" notice: ") + PlayCheck::LastNotice(*Play));
+
+	int32 Refunds = 0;
+	int32 Bad = 0;
+	for (AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
+	{
+		const int32 Slot = Old.Contains(One) ? INDEX_NONE : Play->Game.Parts.IndexOfByPredicate([&](const FPart& Part) { return Part.Class == One->GetClass(); });
+		if (Slot == INDEX_NONE)
+		{
+			continue;
+		}
+		const Part Kind = static_cast<Part>(static_cast<std::size_t>(Slot) % PartCount);
+		const bool bByLength = Kind == Part::Belt || Kind == Part::Lift || Kind == Part::Pipe || Kind == Part::PowerLine;
+		TArray<FInventoryStack> Back;
+		IFGDismantleInterface::Execute_GetDismantleRefund(One, Back, false);
+		// 기계에 이은 전선은 기계와 함께 해체된다.
+		int32 Wires = 0;
+		TInlineComponentArray<UFGCircuitConnectionComponent*> Sockets(One);
+		for (const UFGCircuitConnectionComponent* Socket : Sockets)
+		{
+			Wires += Socket->GetNumConnections();
+		}
+		const std::vector<ItemAmount>& Wire = Play->Game.Catalog.Cost[SlotOf(0, Part::PowerLine)];
+		for (const ItemAmount& Paid : Play->Game.Catalog.Cost[static_cast<std::size_t>(Slot)])
+		{
+			int32 Got = 0;
+			for (const FInventoryStack& Stack : Back)
+			{
+				Got += Stack.Item.GetItemClass() == Play->Game.Items[static_cast<int32>(Paid.Item)] ? Stack.NumItems : 0;
+			}
+			const bool bWithWires = Wire.front().Item == Paid.Item && Got > Paid.Amount && Got <= Paid.Amount + Wires * Wire.front().Amount * 4;
+			if (Got != Paid.Amount && !bWithWires && !(bByLength && Got > 0 && Got % Paid.Amount == 0))
+			{
+				++Bad;
+				Report(FString::Printf(TEXT("%s returns %d of %d"), *One->GetClass()->GetName(), Got, Paid.Amount));
+			}
+		}
+		++Refunds;
+	}
+	Expect(Refunds > 0 && Bad == 0, FString::Printf(TEXT("%s refunds %d parts, %d off"), *Name, Refunds, Bad));
+}
+
+void ACheckActor::CheckLocks()
+{
+	using namespace PlayCheck;
+	AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
+	const int32 Known = Manager->GetAllAvailableRecipes().Num();
+	const FMenuActions& Do = PlayInput::Actions();
+
+	Do.PickProduct(static_cast<int32>(Product::SmartPlating));
+	Do.SetRate(7.0);
+	Do.PickStoreys(2);
+	Do.PickStoreys(1);
+	const FString Why = Play->MenuState().Blocked.ToString();
+	Expect(Play->Request.PerMinute == 7.0 && Why.Contains(TEXT("먼저 해제해야 합니다")), FString::Printf(TEXT("locked item keeps rate %.1f: %s"), Play->Request.PerMinute, *Why));
+	Do.Place();
+	Expect(Play->Mode == APlayActor::EMode::Menu, TEXT("locked item cannot be placed"));
+
+	Do.PickProduct(static_cast<int32>(Product::IronPlate));
+	if (!Play->Game.Catalog.Unlocked[SlotOf(0, Part::Lift)])
+	{
+		Do.PickStoreys(2);
+		const FString Lift = Play->MenuState().Blocked.ToString();
+		Expect(Lift.Contains(Play->Game.PartOf(Part::Lift).Name.ToString()) && !Play->CanPlace(), TEXT("two storeys without lifts: ") + Lift);
+		Do.PickStoreys(1);
+	}
+	const std::vector<ItemAmount> Rich = PlentyFor(*Play);
+	int32 Worse = 0;
+	int32 Changed = Manager->GetAllAvailableRecipes().Num() == Known ? 0 : 1;
+	std::size_t Missing = MAX_int32;
+	std::size_t Placed = 0;
+	for (int32 Slot = 0; Slot < Play->Game.Parts.Num(); ++Slot)
+	{
+		const FPart& One = Play->Game.Parts[Slot];
+		if (!One.IsValid() || Play->Game.Catalog.Unlocked[static_cast<std::size_t>(Slot)])
+		{
+			continue;
+		}
+		Manager->AddAvailableRecipe(One.Recipe);
+		const int32 Now = Manager->GetAllAvailableRecipes().Num();
+		Play->RefreshMenu();
+		Changed += Manager->GetAllAvailableRecipes().Num() == Now ? 0 : 1;
+		const Plan* Chosen = std::get_if<Plan>(&Play->Result);
+		if (!Play->Game.Catalog.Unlocked[static_cast<std::size_t>(Slot)])
+		{
+			Fail(TEXT("unlock is not seen: ") + One.Name.ToString());
+		}
+		if (Chosen != nullptr)
+		{
+			Worse += Chosen->Placements.size() < Placed ? 1 : 0;
+			Placed = Chosen->Placements.size();
+			if (Chosen->Missing.size() != Missing)
+			{
+				Report(FString::Printf(TEXT("%s unlocked, %d kinds missing, %d placements"), *One.Name.ToString(), static_cast<int32>(Chosen->Missing.size()), static_cast<int32>(Chosen->Placements.size())));
+			}
+			Missing = Chosen->Missing.size();
+		}
+	}
+	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
+	{
+		if (Play->Game.Recipes[Index] && !Play->Game.Catalog.Recipes[Index])
+		{
+			Manager->AddAvailableRecipe(Play->Game.Recipes[Index]);
+		}
+	}
+	Play->RefreshMenu();
+	const Plan* Full = std::get_if<Plan>(&Play->Result);
+	const Plan Dressed = Full != nullptr ? Decorate(*Full, Play->Request, Play->Game.Catalog, Rich, 0) : Plan();
+	const bool bLockedDecor = std::any_of(Dressed.Decorations.begin(), Dressed.Decorations.end(), [](const DecorResult& One) { return One.State == DecorState::Locked; });
+	Expect(Full != nullptr && Full->Missing.empty() && Dressed.Substituted.empty() && !bLockedDecor && Worse == 0, FString::Printf(TEXT("everything unlocked builds the whole factory, missing %d substituted %d locked decor %d worse %d"), Full != nullptr ? static_cast<int32>(Full->Missing.size()) : -1, static_cast<int32>(Dressed.Substituted.size()), bLockedDecor, Worse));
+	Expect(Changed == 0, TEXT("the menu unlocks nothing by itself"));
+	KnownRecipes = Manager->GetAllAvailableRecipes().Num();
+}
+
+void ACheckActor::CheckMenu()
+{
+	using namespace PlayCheck;
+	const FMenuActions& Do = PlayInput::Actions();
+	const auto Total = [](const FMenuState& State) {
+		int32 Sum = 0;
+		for (const FMaterialRow& Row : State.Materials)
+		{
+			Sum += Row.Needed;
+		}
+		return Sum;
+	};
+	const auto Same = [](const FMenuState& A, const FMenuState& B) {
+		bool bSame = A.Materials.Num() == B.Materials.Num();
+		for (int32 Index = 0; bSame && Index < A.Materials.Num(); ++Index)
+		{
+			bSame = A.Materials[Index].Needed == B.Materials[Index].Needed && A.Materials[Index].Name.EqualTo(B.Materials[Index].Name);
+		}
+		return bSame;
+	};
+	const FMenuState Base = Play->MenuState();
+	const auto Differs = [&](const TCHAR* Name, bool bMore) {
+		const FMenuState Now = Play->MenuState();
+		Expect(Now.Blocked.IsEmpty() && !Same(Now, Base) && bMore, FString::Printf(TEXT("%s: items %d -> %d, lines %d -> %d, height %.1f -> %.1f"), Name, Total(Base), Total(Now), Base.Lines, Now.Lines, Base.HeightMeters, Now.HeightMeters));
+	};
+	Do.SetRate(Play->LineRate * 4.0);
+	Differs(TEXT("rate"), Play->MenuState().Lines == 4);
+	Do.SetRate(100000.0);
+	Expect(Play->MenuState().Blocked.ToString().Contains(TEXT("너무 큽니다")), TEXT("too large: ") + Play->MenuState().Blocked.ToString());
+	Do.SetRate(-1.0);
+	Expect(Play->MenuState().Blocked.ToString().Contains(TEXT("올바른")), TEXT("bad rate: ") + Play->MenuState().Blocked.ToString());
+	Do.SetRate(Play->LineRate * 2.0);
+	Do.PickStyle(1);
+	Differs(TEXT("style"), Play->MenuState().Style == 1);
+	Do.PickStyle(0);
+	Do.PickShape(1);
+	Differs(TEXT("shape"), Play->MenuState().Shape == 1);
+	Do.PickShape(0);
+	Do.SetBuilding(false);
+	Differs(TEXT("no building"), Total(Play->MenuState()) < Total(Base));
+	Do.SetBuilding(true);
+
+	Do.PickStoreys(3);
+	const double OneStorey = Play->LineRate * MaxLinesOf(Play->Request.Item);
+	Do.SetRate(OneStorey * 3.0);
+	Expect(Play->CanPlace(), FString::Printf(TEXT("three storeys make %.0f"), Play->Request.PerMinute));
+	Do.PickStoreys(1);
+	Expect(Play->CanPlace() && Play->Request.PerMinute == OneStorey, FString::Printf(TEXT("one storey lowers the rate to %.0f"), Play->Request.PerMinute));
+	Do.PickStoreys(3);
+	Do.SetRate(OneStorey * 3.0);
+	Do.SetBuilding(false);
+	Expect(Play->CanPlace() && Play->Request.PerMinute == OneStorey, FString::Printf(TEXT("no building lowers the rate to %.0f"), Play->Request.PerMinute));
+	Do.SetBuilding(true);
+	Do.PickStoreys(1);
+	Do.PickProduct(static_cast<int32>(Product::IronPlate));
+}
+
+void ACheckActor::CheckPlacing()
+{
+	using namespace PlayCheck;
+	static FSpotState First;
+	const FVector Near = Plate + FVector(-12000.0, -12000.0, 0.0);
+	Then(0.0, [this, Near] {
+		Give(FullBag);
+		GetWorld()->GetFirstPlayerController()->SetControlRotation(FRotator::ZeroRotator);
+		PlayInput::Actions().Place();
+		AimAt(Near);
+	});
+	Then(Settle, [this] {
+		const FHudState Hud = Play->HudState();
+		Expect(Play->Mode == APlayActor::EMode::Preview && Hud.Placing == EPlacing::Ready && !Play->Menu.IsValid(), TEXT("preview is ready ") + Hud.Reason.ToString());
+		const auto Moves = [this](const TCHAR* Name, const FKey& Key, const FVector& Wanted) {
+			const FVector Before = SiteOf(*Play);
+			const bool bTaken = Play->HandleKey(Key, false);
+			const FVector Moved = (SiteOf(*Play) - Before) / 100.0;
+			Expect(bTaken && Moved.Equals(Wanted, 0.01), FString::Printf(TEXT("%s moves %s"), Name, *Moved.ToCompactString()));
+		};
+		Moves(TEXT("up"), EKeys::Up, FVector(1, 0, 0));
+		Expect(Play->bLocked && Play->HudState().bLocked, TEXT("arrow locks the place"));
+		Moves(TEXT("down"), EKeys::Down, FVector(-1, 0, 0));
+		Moves(TEXT("right"), EKeys::Right, FVector(0, 1, 0));
+		Moves(TEXT("left"), EKeys::Left, FVector(0, -1, 0));
+		Moves(TEXT("page up"), EKeys::PageUp, FVector(0, 0, 1));
+		Expect(Play->HudState().Snap.ToString().Contains(TEXT("1 m 올림")), Play->HudState().Snap.ToString());
+		Moves(TEXT("page down"), EKeys::PageDown, FVector(0, 0, -1));
+		Hold(true, false);
+		Moves(TEXT("shift up"), EKeys::Up, FVector(8, 0, 0));
+		Moves(TEXT("shift page up"), EKeys::PageUp, FVector(0, 0, 4));
+		Moves(TEXT("shift page down"), EKeys::PageDown, FVector(0, 0, -4));
+		Moves(TEXT("shift down"), EKeys::Down, FVector(-8, 0, 0));
+		Hold(false, false);
+		const double Yaw = Play->Current.Site.Rotator().Yaw;
+		const bool bWheel = Play->HandleWheel(1.0f);
+		Expect(bWheel && FMath::IsNearlyEqual(FMath::Abs(FRotator::NormalizeAxis(Play->Current.Site.Rotator().Yaw - Yaw)), 90.0, 0.01), TEXT("wheel turns a locked place"));
+		Play->HandleWheel(-1.0f);
+		Expect(!Play->HandleKey(EKeys::W, false) && Play->HandleKey(EKeys::LeftControl, false), TEXT("walking keys stay with the game, control does not"));
+		Play->HandleKey(EKeys::H, false);
+		Expect(!Play->bLocked, TEXT("H unlocks"));
+	});
+	Then(Settle, [this] {
+		Play->HandleKey(EKeys::H, false);
+		First.At = SiteOf(*Play);
+		AimAt(Plate + FVector(5000.0, 0.0, 0.0));
+	});
+	Then(Settle, [this] {
+		Expect(SiteOf(*Play).Equals(First.At, 1.0), TEXT("locked place ignores the aim"));
+		Play->HandleKey(EKeys::H, false);
+		Hold(false, true);
+		AimAt(Plate + FVector(-12030.0, -12170.0, 0.0));
+	});
+	Then(Settle, [this] {
+		First.At = SiteOf(*Play);
+		First.Depth = Play->SizeOfSite().Depth * 100.0;
+		First.Width = Play->SizeOfSite().Width * 100.0;
+		Expect(Play->HudState().Snap.ToString().Contains(TEXT("격자")), TEXT("control snaps: ") + Play->HudState().Snap.ToString());
+		const FMenuState Shown = Play->MenuState();
+		int32 Off = 0;
+		for (const ItemAmount& One : TotalCost(Play->ChosenPlan(), Play->Game.Catalog, Play->Current.Pillars.Num()))
+		{
+			const FText Name = UFGItemDescriptor::GetItemName(Play->Game.Items[static_cast<int32>(One.Item)]);
+			const FMaterialRow* Row = Shown.Materials.FindByPredicate([&](const FMaterialRow& Each) { return Each.Name.EqualTo(Name); });
+			Off += Row != nullptr && Row->Needed == One.Amount ? 0 : 1;
+		}
+		Expect(Off == 0, TEXT("flat ground costs what the menu shows"));
+		ClickBuild(TEXT("first"));
+		Play->OpenMenu();
+		PlayInput::Actions().Place();
+		AimAt(Plate + FVector(4333.0, 5777.0, 0.0));
+	});
+	Then(Settle, [this] {
+		const FVector Apart = (SiteOf(*Play) - First.At) / 800.0;
+		const auto Whole = [](double Value) { return FMath::IsNearlyEqual(Value, FMath::RoundToDouble(Value), 0.001); };
+		Expect(Whole(Apart.X) && Whole(Apart.Y), FString::Printf(TEXT("control keeps one grid: %.3f %.3f tiles apart"), Apart.X, Apart.Y));
+		Hold(false, false);
+	});
+
+	struct FSide
+	{
+		const TCHAR* Name;
+		double X;
+		double Y;
+		double Behind;
+		bool bFree;
+	};
+	for (const FSide& Side : {FSide{TEXT("right"), 0.0, 1.0, 600.0, true}, FSide{TEXT("left"), 0.0, -1.0, 600.0, true}, FSide{TEXT("front"), -1.0, 0.0, 600.0, false}, FSide{TEXT("back"), 1.0, 0.0, -600.0, false}})
+	{
+		Then(0.0, [this, Side] { AimAt(FVector(First.At.X + Side.X * First.Depth + 70.0, First.At.Y + (0.5 + Side.Y) * First.Width + 60.0, Plate.Z), Side.Behind); });
+		Then(Settle, [this, Side] {
+			const FVector Gap = SiteOf(*Play) - First.At - FVector(Side.X * First.Depth, Side.Y * First.Width, 0.0);
+			const FString Why = Play->Current.Problem;
+			Expect(Play->Spot.Snap == APlayActor::ESnap::Floor && Gap.IsNearlyZero(1.0), FString::Printf(TEXT("%s side joins the floor, off by %s cm"), Side.Name, *Gap.ToCompactString()));
+			Expect(Side.bFree ? Why.IsEmpty() && Play->Current.CoveredWalls.size() > 0 && Play->Current.BlockedDecor.empty() : !Why.IsEmpty(), FString::Printf(TEXT("%s side: %s covered walls %d, blocked decor %d"), Side.Name, *Why, static_cast<int32>(Play->Current.CoveredWalls.size()), static_cast<int32>(Play->Current.BlockedDecor.size())));
+		});
+	}
+	Then(0.0, [this] { AimAt(FVector(First.At.X + 1200.0, First.At.Y + First.Width * 0.8, Plate.Z)); });
+	Then(Settle, [this] {
+		Expect(Play->Current.Problem.Contains(TEXT("겹칩니다")), TEXT("on top of a factory: ") + Play->Current.Problem);
+		AimAt(FVector(First.At.X + 70.0, First.At.Y + 1.5 * First.Width + 60.0, Plate.Z));
+	});
+
+	// 차원 저장소를 먼저 쓰는 설정.
+	Then(Settle, [this] {
+		AFGPlayerState* State = Play->GetCharacter()->GetPlayerState<AFGPlayerState>();
+		State->SetTakeFromInventoryBeforeCentralStorage(false);
+		Give(FullBag);
+		Stock(30);
+		const Plan Whole = Decorate(std::get<Plan>(Play->Result), Play->Request, Play->Game.Catalog, Play->Owned(), 0);
+		const int32 Fewer = static_cast<int32>(Whole.Placements.size()) - static_cast<int32>(Play->ChosenPlan().Placements.size());
+		Expect(Fewer > 0 && Fewer == static_cast<int32>(Play->Current.CoveredWalls.size()), FString::Printf(TEXT("shared wall is single, %d fewer parts"), Fewer));
+		const std::vector<ItemAmount> Cost = TotalCost(Play->ChosenPlan(), Play->Game.Catalog, Play->Current.Pillars.Num());
+		ClickBuild(TEXT("beside"));
+		CheckOrder(TEXT("storage first"), Cost, false, FullBag, 30);
+		State->SetTakeFromInventoryBeforeCentralStorage(true);
+		Give(30);
+		Stock(FullBag);
+		Play->OpenMenu();
+		PlayInput::Actions().Place();
+		AimAt(Plate + FVector(-12000.0, 6000.0, 0.0));
+	});
+	Then(Settle, [this] {
+		const std::vector<ItemAmount> Cost = TotalCost(Play->ChosenPlan(), Play->Game.Catalog, Play->Current.Pillars.Num());
+		ClickBuild(TEXT("third"));
+		CheckOrder(TEXT("bag first"), Cost, true, 30, FullBag);
+		Stock(0);
+		Play->OpenMenu();
+		Give(FullBag);
+		PlayInput::Actions().Place();
+		AimAt(Plate + FVector(4000.0, 6000.0, 0.0));
+	});
+	Then(Settle, [this] {
+		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("ready before the bag is emptied"));
+		Play->GetCharacter()->GetInventory()->Empty();
+		const int32 Buildings = AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef().Num();
+		Play->HandleMouse(EKeys::LeftMouseButton);
+		const FHudState Hud = Play->HudState();
+		Expect(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef().Num() == Buildings && Play->Mode == APlayActor::EMode::Preview && Hud.Placing == EPlacing::Short, TEXT("emptied bag builds nothing: ") + Hud.Reason.ToString());
+		Play->HandleMouse(EKeys::RightMouseButton);
+		Expect(Play->Mode == APlayActor::EMode::Menu, TEXT("right click goes back to the menu"));
+		Expect(Play->HandleKey(EKeys::Escape, false) && Play->Mode == APlayActor::EMode::Idle && !Play->HandleKey(EKeys::Escape, false), TEXT("escape closes the menu"));
+	});
+}
+
+void ACheckActor::CheckOrder(const FString& Name, const std::vector<ItemAmount>& Cost, bool bBagFirst, int32 Bag, int32 Stored)
+{
+	int32 Off = 0;
+	int32 Both = 0;
+	for (const ItemAmount& One : Cost)
+	{
+		const TSubclassOf<UFGItemDescriptor> Item = Play->Game.Items[static_cast<int32>(One.Item)];
+		const int32 BagLeft = Play->GetCharacter()->GetInventory()->GetNumItems(Item);
+		const int32 FirstUsed = FMath::Min(One.Amount, bBagFirst ? Bag : Stored);
+		const int32 Wanted = Bag - (bBagFirst ? FirstUsed : One.Amount - FirstUsed);
+		Off += BagLeft == Wanted ? 0 : 1;
+		Both += FirstUsed < One.Amount ? 1 : 0;
+	}
+	Expect(Off == 0 && Both > 0, FString::Printf(TEXT("%s: %d kinds from both places, %d off"), *Name, Both, Off));
+}
+
+void ACheckActor::CheckHeights()
+{
+	using namespace PlayCheck;
+	const auto Look = [this](const FVector& Target) {
+		return [this, Target] {
+			if (Play->Mode != APlayActor::EMode::Preview)
+			{
+				Play->OpenMenu();
+				PlayInput::Actions().Place();
+			}
+			AimAt(Target);
+		};
+	};
+	constexpr double Side = 8000.0;
+	const auto Shelf = [this](const FVector& Middle, double Height) { Ground(Middle + FVector(0.0, 0.0, Height / 2.0), FVector(Side, Side, Height)); };
+	const FVector Low = Plate + FVector(-50000.0, 0.0, 0.0);
+	const FVector High = Plate + FVector(-50000.0, 12000.0, 0.0);
+	const FVector Slope = Plate + FVector(-50000.0, -14000.0, 0.0);
+	const double LowTop = 1500.0;
+	const double HighTop = 2500.0;
+	Then(0.0, [this, Shelf, Low, High, Slope] {
+		Give(FullBag);
+		Ground(Plate + FVector(-50000.0, 0.0, -100.0), FVector(20000.0, PlateSize, 200.0));
+		Shelf(Low, 1500.0);
+		Shelf(High, 2500.0);
+		Ground(Slope + FVector(0.0, 0.0, 1200.0), FVector(9000.0, 9000.0, 200.0), FRotator(12.0, 0.0, 0.0));
+	});
+	Then(0.5, Look(Low + FVector(Side / 2.0 - 800.0, 0.0, LowTop)));
+	Then(Settle, [this] {
+		Expect(Play->Current.Problem.IsEmpty() && Play->Current.Pillars.Num() > 0, FString::Printf(TEXT("15 m drop stands on %d pillars %s"), Play->Current.Pillars.Num(), *Play->Current.Problem));
+		CheckPillars(TEXT("15 m drop"));
+		PutFloor(Play->Current.Site.TransformPosition(FVector(Play->SizeOfSite().Depth * 100.0 - 600.0, 1200.0, -900.0)));
+	});
+	Then(Settle, [this] { Expect(Play->Current.Problem.Contains(TEXT("겹칩니다")), TEXT("building under the floor: ") + Play->Current.Problem); });
+	Then(0.0, Look(High + FVector(Side / 2.0 - 800.0, 0.0, HighTop)));
+	Then(Settle, [this] { Expect(Play->Current.Problem.Contains(TEXT("25.0m")) && Play->Current.Problem.Contains(TEXT("20m 까지")), TEXT("25 m drop: ") + Play->Current.Problem); });
+	Then(0.0, Look(Low + FVector(-Side / 2.0 + 20.0, 0.0, LowTop)));
+	Then(Settle, [this] { Expect(Play->Current.Problem.IsEmpty() && Play->HudState().Advice.ToString().Contains(TEXT("낮습니다")), TEXT("door over the edge: ") + Play->Current.Problem + Play->HudState().Advice.ToString()); });
+	Then(0.0, Look(Slope + FVector(-1000.0, 0.0, 1200.0)));
+	Then(Settle, [this] {
+		CheckPillars(TEXT("slope"));
+		ClickBuild(TEXT("slope"));
+	});
+	Then(0.0, Look(Plate + FVector(12000.0, -12000.0, 0.0)));
+	Then(Settle, [this] {
+		Play->HandleKey(EKeys::H, false);
+		PutFloor(Play->Current.Site.TransformPosition(FVector(-400.0, CanopyY(static_cast<std::size_t>(Play->SizeOfSite().Width / TileMeters)) * 100.0, 800.0)));
+	});
+	Then(Settle, [this] {
+		const FHudState Hud = Play->HudState();
+		Expect(Hud.Placing == EPlacing::Ready && Hud.Advice.ToString().Contains(TEXT("자리가 막혀")) && Hud.Advice.ToString().Contains(TEXT("입구 지붕")), TEXT("building over the door: ") + Hud.Reason.ToString() + Hud.Advice.ToString());
+		Play->HandleKey(EKeys::Escape, false);
+		Play->OpenMenu();
+		PlayInput::Actions().SetBuilding(false);
+		PlayInput::Actions().Place();
+		AimAt(Plate + FVector(12000.0, 5000.0, 0.0));
+	});
+	Then(Settle, [this] {
+		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("machines only: ") + Play->HudState().Reason.ToString());
+		Play->HandleKey(EKeys::H, false);
+		PutFloor(Play->Current.Site.TransformPosition(FVector(800.0, 800.0, 600.0)));
+	});
+	Then(Settle, [this] {
+		Expect(Play->Current.Problem.Contains(TEXT("겹칩니다")), TEXT("floor 6 m over the machines: ") + Play->Current.Problem);
+		Play->HandleKey(EKeys::Escape, false);
+		Play->OpenMenu();
+		PlayInput::Actions().SetBuilding(true);
+		PlayInput::Actions().PickProduct(static_cast<int32>(Product::CoalPower));
+		PlayInput::Actions().SetRate(150.0);
+		Give(5);
+		Play->RefreshMenu();
+		const FMenuState Menu = Play->MenuState();
+		int32 Short = 0;
+		for (const FMaterialRow& Row : Menu.Materials)
+		{
+			Short += Row.Owned < Row.Needed ? 1 : 0;
+		}
+		Expect(Menu.bPower && Menu.Blocked.IsEmpty() && Menu.Generators == 2 && Short > 0, FString::Printf(TEXT("power 150 MW: %d generators, %.0f MW, %d materials short %s"), Menu.Generators, Menu.MaxPerMinute, Short, *Menu.Blocked.ToString()));
+		PlayInput::Actions().Place();
+		AimAt(Plate + FVector(2000.0, -15000.0, 0.0));
+	});
+	Then(Settle, [this] {
+		Expect(Play->HudState().Placing == EPlacing::Short && Play->HudState().Title.ToString().Contains(TEXT("MW")), TEXT("power without materials: ") + Play->HudState().Reason.ToString());
+		Give(FullBag);
+	});
+	Then(Settle, [this] {
+		ClickBuild(TEXT("power"));
+		Expect(AFGRecipeManager::Get(GetWorld())->GetAllAvailableRecipes().Num() == KnownRecipes, TEXT("building unlocks nothing"));
+	});
+}
+
+// 기둥 자리가 앞뒤와 옆으로 대칭이고, 줄마다 땅까지 이어지는지 본다.
+void ACheckActor::CheckPillars(const FString& Name)
+{
+	const SiteSize Size = Play->SizeOfSite();
+	const TArray<FVector>& Pillars = Play->Current.Pillars;
+	const auto Lowest = [&](double X, double Y) {
+		double Bottom = MAX_dbl;
+		for (const FVector& One : Pillars)
+		{
+			Bottom = FMath::Abs(One.X - X) < 1.0 && FMath::Abs(One.Y - Y) < 1.0 ? FMath::Min(Bottom, One.Z - PillarMeters * 50.0) : Bottom;
+		}
+		return Bottom;
+	};
+	int32 Lopsided = 0;
+	int32 Floating = 0;
+	double Longest = 0.0;
+	std::vector<double> Along = PillarOffsets(Size.Depth);
+	for (const double X : Along)
+	{
+		const bool bMirrored = std::any_of(Along.begin(), Along.end(), [&](double Other) { return FMath::IsNearlyEqual(Other, Size.Depth - X, 0.01); });
+		Lopsided += bMirrored ? 0 : 1;
+	}
+	for (const FVector& One : Pillars)
+	{
+		Lopsided += FMath::IsNearlyEqual(Lowest(One.X, One.Y), Lowest(One.X, Size.Width * 100.0 - One.Y), 1.0) ? 0 : 1;
+		const double Bottom = Lowest(One.X, One.Y);
+		const FVector Foot = Play->Current.Site.TransformPosition(FVector(One.X, One.Y, 0.0));
+		FVector Hit;
+		APlayActor::ESurface Surface = APlayActor::ESurface::Ground;
+		const bool bGround = Play->TraceSurface(Foot, Foot - FVector(0.0, 0.0, 6000.0), Hit, Surface, true);
+		Floating += bGround && Foot.Z + Bottom <= Hit.Z + 1.0 ? 0 : 1;
+		Longest = FMath::Max(Longest, -Bottom);
+	}
+	Expect(Pillars.Num() > 0 && Lopsided == 0 && Floating == 0, FString::Printf(TEXT("%s pillars %d, longest %.1f m, lopsided %d, floating %d"), *Name, Pillars.Num(), Longest / 100.0, Lopsided, Floating));
+}
+
+// 배포용 모드의 조작 코드를 그대로 움직인다.
+void ACheckActor::StartPlay()
+{
+	using namespace PlayCheck;
+	Ground(Plate - FVector(0.0, 0.0, 100.0), FVector(PlateSize, PlateSize, 200.0));
+	APawn* Pawn = GetWorld()->GetFirstPlayerController()->GetPawn();
+	Pawn->SetCanBeDamaged(false);
+	Pawn->TeleportTo(Plate + FVector(-19000.0, 19000.0, 200.0), FRotator::ZeroRotator);
+	Play = GetWorld()->SpawnActor<APlayActor>();
+	Then(1.0, [this] {
+		// 드라이버만 두면 소켓을 열지 않고 멀티플레이로 판정된다.
+		UNetDriver* Driver = NewObject<UNetDriver>(GetWorld(), LoadClass<UNetDriver>(nullptr, TEXT("/Script/OnlineSubsystemUtils.IpNetDriver")));
+		*FindFProperty<FNameProperty>(Driver->GetClass(), TEXT("NetDriverName"))->ContainerPtrToValuePtr<FName>(Driver) = NAME_GameNetDriver;
+		GetWorld()->SetNetDriver(Driver);
+		const bool bShared = Play->GetNetMode() != NM_Standalone;
+		Play->OpenMenu();
+		GetWorld()->SetNetDriver(nullptr);
+		Expect(bShared && Play->Mode == APlayActor::EMode::Idle && LastNotice(*Play).Contains(TEXT("싱글플레이")), TEXT("multiplayer: ") + LastNotice(*Play));
+		PlayInput::OtherGameVersion() = true;
+		Play->OpenMenu();
+		PlayInput::OtherGameVersion() = false;
+		Expect(Play->Mode == APlayActor::EMode::Idle && LastNotice(*Play).Contains(TEXT("게임 버전")), TEXT("other game version: ") + LastNotice(*Play));
+		Play->OpenMenu();
+		Expect(Play->Mode == APlayActor::EMode::Menu && Play->Menu.IsValid(), TEXT("menu opens"));
+		if (Play->Mode == APlayActor::EMode::Menu)
+		{
+			CheckLocks();
+			CheckMenu();
+			CheckPlacing();
+			CheckHeights();
+		}
+	});
+}

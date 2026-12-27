@@ -38,6 +38,7 @@ function Set-ModLink([string]$Name) {
 Set-ModLink $Mod
 # 시험 모드는 배포용 모드의 소스를 함께 컴파일한다.
 if ($Mod -eq 'FactoryArchitectCheck') { Set-ModLink 'FactoryArchitect' }
+& "$PSScriptRoot\copy-play-sources.ps1"
 # 언리얼 빌드는 연결된 모드를 모두 컴파일한다 → 다른 워크트리를 가리키는 연결이 섞이면 서로 맞지 않는 소스로 실패한다.
 foreach ($other in Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'mod') -Directory) {
     $existing = Get-Item -LiteralPath (Join-Path $mods $other.Name) -Force -ErrorAction SilentlyContinue
