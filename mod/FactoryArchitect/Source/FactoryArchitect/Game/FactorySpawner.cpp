@@ -660,6 +660,16 @@ public:
 	FBuildOutcome& Outcome;
 };
 
+TSoftClassPtr<UFGSignPrefabWidget> LayoutWithNameAndIcon(const TArray<TSoftClassPtr<UFGSignPrefabWidget>>& Layouts)
+{
+	const TSoftClassPtr<UFGSignPrefabWidget>* Found = Layouts.FindByPredicate([](const TSoftClassPtr<UFGSignPrefabWidget>& Layout) {
+		const UClass* Loaded = Layout.LoadSynchronous();
+		const UFGSignPrefabWidget* Look = Loaded != nullptr ? Loaded->GetDefaultObject<UFGSignPrefabWidget>() : nullptr;
+		return Look != nullptr && Look->bContainsIcon && Look->GetCachedBoundTextElements().Contains(TEXT("Name"));
+	});
+	return Found != nullptr ? *Found : Layouts[0];
+}
+
 // 아이콘 번호는 세이브마다 다를 수 있어 그림으로 찾는다.
 void WriteSign(UWorld& World, AFGBuildable& Building, TSubclassOf<UFGItemDescriptor> Item)
 {
@@ -676,7 +686,7 @@ void WriteSign(UWorld& World, AFGBuildable& Building, TSubclassOf<UFGItemDescrip
 	const UFGSignTypeDescriptor* Defaults = Type.GetDefaultObject();
 	FPrefabSignData Data;
 	Sign->GetSignPrefabData(Data);
-	Data.PrefabLayout = Layouts[0];
+	Data.PrefabLayout = LayoutWithNameAndIcon(Layouts);
 	Data.SignTypeDesc = Type;
 	Data.TextElementData.Add(TEXT("Name"), UFGItemDescriptor::GetItemName(Item).ToString());
 	Data.TextElementData.Add(TEXT("Other_Text"), FString());
