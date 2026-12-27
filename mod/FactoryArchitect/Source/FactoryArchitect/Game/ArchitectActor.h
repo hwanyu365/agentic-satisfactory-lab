@@ -3,6 +3,7 @@
 #include "../Core/Decoration.h"
 #include "../Core/NoticeQueue.h"
 #include "../Core/RailPlan.h"
+#include "../Core/StationPlan.h"
 #include "RailFork.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
@@ -110,6 +111,15 @@ private:
 	void ClickRoad();
 	void BackFromRoad();
 	bool OnRail() const;
+	bool OnDock() const;
+	void PlacePillars();
+	void CheckShortage();
+	void PlanDock();
+	void DrawDock();
+	void BuildDock();
+	ArchitectUi::FHudState DockHudState() const;
+	void FillDockMenu(ArchitectUi::FMenuState& State) const;
+	void FillWayMaterials(ArchitectUi::FMenuState& State, const std::vector<FactoryArchitect::ItemAmount>& Costs) const;
 	FactoryArchitect::RoadRequest BedRequest() const;
 	ArchitectUi::FHudState RoadHudState() const;
 	void FillRoadMenu(ArchitectUi::FMenuState& State) const;
@@ -168,6 +178,7 @@ private:
 	bool bLocked = false;
 	static FactoryArchitect::RoadRequest Road;
 	static FactoryArchitect::RailRequest Rail;
+	static FactoryArchitect::StationRequest Dock;
 	static ArchitectUi::EMenuPage Page;
 	TOptional<FVector> RoadStart;
 	// 방금 지은 길이나 기존 선로의 끝. 이어 지을 때 이 자리와 방향에서 떠난다.

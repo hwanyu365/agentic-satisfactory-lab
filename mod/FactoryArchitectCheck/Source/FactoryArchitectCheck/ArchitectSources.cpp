@@ -6,6 +6,7 @@
 #include "Core/RoadJunction.cpp"
 #include "Core/RoadPlan.cpp"
 #include "Core/SitePlacement.cpp"
+#include "Core/StationPlan.cpp"
 #include "Core/WayDesign.cpp"
 #include "Game/FactorySpawner.cpp"
 #include "Game/RailFork.cpp"

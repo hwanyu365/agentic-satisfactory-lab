@@ -232,6 +232,18 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Rail.RoadBlocked = FText::FromString(TEXT("철도 선로를 해제해야 합니다."));
 	Save(TEXT("menu_rail_locked_720"), Menu(Rail), FIntPoint(1280, 720));
 
+	FMenuState Dock = Sample;
+	Dock.Page = EMenuPage::Dock;
+	Dock.RoadMaterials = {Sample.Materials[0], Sample.Materials[1]};
+	Save(TEXT("menu_dock"), Menu(Dock), Full);
+	Dock.Dock = {4, true};
+	Save(TEXT("menu_dock_long_720"), Menu(Dock), FIntPoint(1280, 720));
+	Dock.Dock = {1, false};
+	Dock.bAsphaltLocked = true;
+	Dock.RoadMaterials.Reset();
+	Dock.RoadBlocked = FText::FromString(TEXT("기차역 부품을 해제해야 합니다."));
+	Save(TEXT("menu_dock_locked_720"), Menu(Dock), FIntPoint(1280, 720));
+
 	FMenuState Concrete = Sample;
 	Concrete.Product = 6;
 	Concrete.Products[3].bLocked = true;
@@ -463,6 +475,16 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	RailEnd.Title = FText::FromString(TEXT("복선 철도 · 길이 184 m"));
 	RailEnd.Snap = FText::FromString(TEXT("기존 선로에 이음"));
 	Save(TEXT("hud_rail_end_720"), Hud(RailEnd, {}, 0), FIntPoint(1280, 720));
+	FHudState Station = RoadStart;
+	Station.bDock = true;
+	Station.Title = FText::FromString(TEXT("기차역 · 화물 2칸"));
+	Station.Snap = FText::FromString(TEXT("기존 선로에 이음"));
+	Station.Advice = FText::FromString(TEXT("벨트는 화살표, 전력은 노란 표시에 이어 주세요."));
+	Save(TEXT("hud_dock_720"), Hud(Station, {}, 0), FIntPoint(1280, 720));
+	Station.Placing = EPlacing::Blocked;
+	Station.Snap = Station.Advice = FText::GetEmpty();
+	Station.Reason = FText::FromString(TEXT("복선의 끝에는 놓을 수 없습니다. 플랫폼이 옆 선로를 덮습니다. 단선으로 떼어 낸 뒤 지어 주세요."));
+	Save(TEXT("hud_dock_blocked_720"), Hud(Station, {}, 0), FIntPoint(1280, 720));
 	FlushRenderingCommands();
 	return Failures;
 }

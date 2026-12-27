@@ -11,6 +11,7 @@
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildablePipeline.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
+#include "Buildables/FGBuildableTrainPlatform.h"
 #include "Buildables/FGBuildableWaterPump.h"
 #include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
@@ -32,6 +33,7 @@
 #include "FGPowerConnectionComponent.h"
 #include "FGRailroadTrackConnectionComponent.h"
 #include "FGRecipeManager.h"
+#include "FGTrainPlatformConnection.h"
 #include "Misc/Paths.h"
 #include "Resources/FGBuildingDescriptor.h"
 
@@ -204,7 +206,9 @@ double AssetYaw(Part Kind)
 	case Part::SteepAsphaltRamp:
 	case Part::GentleTriangleHighRight:
 	case Part::TriangleHighRight:
-	case Part::SteepTriangleHighRight: return 180.0;
+	case Part::SteepTriangleHighRight:
+	case Part::TrainStation: return 180.0;
+	case Part::FreightPlatform: return -90.0;
 	case Part::CoalGenerator:
 	case Part::PipeJunction: return 90.0;
 	default: return 0.0;
@@ -249,6 +253,24 @@ struct FLiftFields
 	const FArrayProperty* Snapped;
 	const FFloatProperty* MeshHeight;
 };
+
+// 공개된 함수가 없어 이름으로 찾는 플랫폼의 값.
+struct FPlatformFields
+{
+	explicit FPlatformFields(const UClass* Class)
+		: Track(FindFProperty<FObjectPropertyBase>(Class, TEXT("mRailroadTrack"))), First(FindFProperty<FObjectPropertyBase>(Class, TEXT("mPlatformConnection0"))), Second(FindFProperty<FObjectPropertyBase>(Class, TEXT("mPlatformConnection1"))), Reversed(FindFProperty<FBoolProperty>(Class, TEXT("mIsOrientationReversed")))
+	{
+	}
+	bool IsValid() const { return Track != nullptr && First != nullptr && Second != nullptr && Reversed != nullptr; }
+	UFGTrainPlatformConnection* End(const AFGBuildableTrainPlatform& Platform, bool bSecond) const { return Cast<UFGTrainPlatformConnection>((bSecond ? Second : First)->GetObjectPropertyValue_InContainer(&Platform)); }
+
+	const FObjectPropertyBase* Track;
+	const FObjectPropertyBase* First;
+	const FObjectPropertyBase* Second;
+	const FBoolProperty* Reversed;
+};
+
+bool IsPlatform(Part Kind) { return Kind == Part::TrainStation || Kind == Part::FreightPlatform; }
 
 class FSpawner
 {
@@ -448,6 +470,78 @@ public:
 		return Line;
 	}
 
+	// 배치 도구가 하는 일을 대신한다: 플랫폼의 첫 연결구에서 둘째 연결구로 선로를 깔아 플랫폼에 맡긴다.
+	AFGBuildable* Platform(const FPart& What, const FTransform& Transform, bool bReversed, TArray<FBuiltPart>& Into)
+	{
+		const FPart& Rail = Game.PlatformTrack;
+		const FPlatformFields Fields(What.Class);
+		AFGBuildableTrainPlatform* Building = Cast<AFGBuildableTrainPlatform>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		const UFGTrainPlatformConnection* First = Building != nullptr ? Fields.End(*Building, false) : nullptr;
+		const UFGTrainPlatformConnection* Second = Building != nullptr ? Fields.End(*Building, true) : nullptr;
+		if (First == nullptr || Second == nullptr)
+		{
+			if (Building != nullptr)
+			{
+				Building->Destroy();
+			}
+			Fail(FString::Printf(TEXT("spawn %s"), *What.Class->GetName()));
+			return nullptr;
+		}
+		const FVector Local = First->GetRelativeLocation();
+		const FTransform From(Transform.TransformPosition(Local));
+		const FVector Along = Transform.TransformVectorNoScale(Second->GetRelativeLocation() - Local);
+		AFGBuildableRailroadTrack* Line = Cast<AFGBuildableRailroadTrack>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(Rail.Class, From));
+		if (Line == nullptr)
+		{
+			Building->Destroy();
+			Fail(TEXT("spawn platform track"));
+			return nullptr;
+		}
+		Line->SetBuiltWithRecipe(Rail.Recipe);
+		Line->SetIsOwnedByPlatform(true);
+		TArray<FSplinePointData>& Points = *Line->GetMutableSplinePointData();
+		Points = {FSplinePointData(FVector::ZeroVector, Along, Along), FSplinePointData(Along, Along, Along)};
+		// 치울 때는 거꾸로 돌아 플랫폼이 선로보다 먼저 사라진다.
+		Into.Add({Line, Rail.Class, Rail.Recipe, From});
+		Line->FinishSpawning(From);
+		Building->SetBuiltWithRecipe(What.Recipe);
+		Fields.Track->SetObjectPropertyValue_InContainer(Building, Line);
+		Fields.Reversed->SetPropertyValue_InContainer(Building, bReversed);
+		Into.Add({Building, What.Class, What.Recipe, Transform});
+		Building->FinishSpawning(Transform);
+		for (const bool bSecond : {false, true})
+		{
+			const UFGTrainPlatformConnection* End = Fields.End(*Building, bSecond);
+			if (End == nullptr || End->GetRailroadConnectionReference() == nullptr)
+			{
+				Fail(TEXT("platform track"));
+				return nullptr;
+			}
+		}
+		return Building;
+	}
+
+	// 앞뒤로 맞닿은 두 플랫폼. 선로망은 놓은 순간에만 합쳐지므로 놓자마자 잇는다.
+	bool JoinPlatforms(const AFGBuildable& Before, const AFGBuildable& After)
+	{
+		const auto EndNear = [](const AFGBuildable& Platform, const FVector& Other) {
+			const FPlatformFields Fields(Platform.GetClass());
+			const AFGBuildableTrainPlatform& Mine = *CastChecked<AFGBuildableTrainPlatform>(&Platform);
+			UFGTrainPlatformConnection *First = Fields.End(Mine, false), *Second = Fields.End(Mine, true);
+			return FVector::DistSquared(First->GetComponentLocation(), Other) < FVector::DistSquared(Second->GetComponentLocation(), Other) ? First : Second;
+		};
+		UFGTrainPlatformConnection* From = EndNear(Before, After.GetActorLocation());
+		UFGTrainPlatformConnection* To = EndNear(After, Before.GetActorLocation());
+		if (!JoinRails(*From->GetRailroadConnectionReference(), *To->GetRailroadConnectionReference()))
+		{
+			return false;
+		}
+		// 게임의 함수는 한쪽만 바꾼다.
+		From->AttachToConnection(To);
+		To->SetConnectedTo(From);
+		return From->GetConnectedTo() == To && To->GetConnectedTo() == From ? true : Fail(TEXT("platform connection did not hold"));
+	}
+
 	bool JoinRails(UFGRailroadTrackConnectionComponent& From, UFGRailroadTrackConnectionComponent& To)
 	{
 		const double Gap = FVector::Dist(From.GetConnectorLocation(), To.GetConnectorLocation());
@@ -614,6 +708,7 @@ bool FGameParts::Load(UWorld& World)
 	const bool bUsePower = SizeMatches<AFGBuildableGeneratorFuel>() && SizeMatches<AFGBuildablePipeline>() && SizeMatches<UFGPipeConnectionComponent>();
 	const bool bUseRail = SizeMatches<AFGBuildableRailroadTrack>() && SizeMatches<UFGRailroadTrackConnectionComponent>();
 	const bool bUseBeam = SizeMatches<AFGBuildableBeam>() && StructMatches(*FBuildableBeamLightweightData::StaticStruct(), static_cast<int32>(sizeof(FBuildableBeamLightweightData)));
+	const bool bUseStation = bUseRail && SizeMatches<AFGBuildableTrainPlatform>() && SizeMatches<UFGTrainPlatformConnection>();
 	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam; };
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
@@ -746,6 +841,7 @@ bool FGameParts::Load(UWorld& World)
 			Rail = FPart();
 		}
 	}
+	LoadStation(bUseStation);
 	for (const Part Kind : {Part::Beam, Part::ConcreteBeam, Part::CableBeam})
 	{
 		FPart& Beam = Parts[static_cast<int32>(SlotOf(0, Kind))];
@@ -774,6 +870,21 @@ bool FGameParts::Load(UWorld& World)
 	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
 	return true;
+}
+
+void FGameParts::LoadStation(bool bUsable)
+{
+	PlatformTrack = bUsable ? LoadPart(TEXT("Recipes/Buildings/Recipe_RailroadTrackIntegrated")) : FPart();
+	const bool bTrack = PlatformTrack.IsValid() && PlatformTrack.Class->IsChildOf<AFGBuildableRailroadTrack>();
+	for (const Part Kind : {Part::TrainStation, Part::FreightPlatform})
+	{
+		FPart& Platform = Parts[static_cast<int32>(SlotOf(0, Kind))];
+		if (Platform.IsValid() && (!bTrack || !Platform.Class->IsChildOf<AFGBuildableTrainPlatform>() || !FPlatformFields(Platform.Class).IsValid()))
+		{
+			Step(TEXT("platform structure is unknown"));
+			Platform = FPart();
+		}
+	}
 }
 
 void FGameParts::LoadPower()
@@ -899,7 +1010,7 @@ FText FGameParts::NameOf(const Locked& Locked) const
 	if (const Part* Kind = std::get_if<Part>(&Locked.Missing))
 	{
 		const FText& Name = PartOf(*Kind).Name;
-		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : TEXT("");
+		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : *Kind == Part::TrainStation ? TEXT("기차역") : *Kind == Part::FreightPlatform ? TEXT("화물 플랫폼") : TEXT("");
 		return Name.IsEmpty() ? FText::FromString(Unloaded) : Name;
 	}
 	return UFGRecipe::GetRecipeName(Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]);
@@ -1158,6 +1269,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	Step(FString::Printf(TEXT("build start lines=%d storeys=%d placements=%d connections=%d pillars=%d site=%s"), Plan.Lines, Plan.Storeys, static_cast<int32>(Plan.Placements.size()), static_cast<int32>(Plan.Connections.size()), Pillars.Num(), *Site.ToString()));
 
 	std::vector<AFGBuildable*> Actors(Plan.Placements.size(), nullptr);
+	TArray<AFGBuildable*> Platforms;
 	const auto PlaceAll = [&](bool bShell) {
 		for (std::size_t Index = 0; Index < Plan.Placements.size(); ++Index)
 		{
@@ -1166,12 +1278,16 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			{
 				continue;
 			}
-			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built);
+			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built) : IsPlatform(Item.Kind) ? Spawner.Platform(Game.PartOf(Item.Kind), LocalTransform(Item) * Site, Item.Facing == Direction::Right, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built);
 			if (Building == nullptr)
 			{
 				return false;
 			}
 			Actors[Index] = Building;
+			if (IsPlatform(Item.Kind))
+			{
+				Platforms.Add(Building);
+			}
 			if (Item.Kind == Part::Sign)
 			{
 				if (Item.Recipe)
@@ -1230,7 +1346,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	Step(TEXT("build light wires"));
 	bBuilt = bBuilt && ConnectAll(Plan.LightWires, Part::PowerLine);
 	TArray<UFGRailroadTrackConnectionComponent*> OpenRails;
-	if (bBuilt && !Plan.Tracks.empty())
+	if (bBuilt && (!Plan.Tracks.empty() || !Platforms.IsEmpty()))
 	{
 		Step(TEXT("build tracks"));
 		ForEachOpenRail(World, [&](UFGRailroadTrackConnectionComponent& Rail) { OpenRails.Add(&Rail); });
@@ -1241,6 +1357,23 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 		});
 		return Old == nullptr || Spawner.JoinRails(Mine, **Old);
 	};
+	for (int32 Index = 0; bBuilt && Index < Platforms.Num(); ++Index)
+	{
+		bBuilt = Index == 0 || Spawner.JoinPlatforms(*Platforms[Index - 1], *Platforms[Index]);
+	}
+	for (AFGBuildable* Platform : Platforms)
+	{
+		AFGBuildableRailroadTrack* Own = CastChecked<AFGBuildableTrainPlatform>(Platform)->GetTrackPosition().Track.Get();
+		for (const int32 End : {0, 1})
+		{
+			bBuilt = bBuilt && Own != nullptr && (Own->GetConnection(End)->IsConnected() || JoinOld(*Own->GetConnection(End)));
+		}
+	}
+	if (bBuilt && !Platforms.IsEmpty())
+	{
+		const AFGBuildableRailroadTrack* First = CastChecked<AFGBuildableTrainPlatform>(Platforms[0])->GetTrackPosition().Track.Get();
+		bBuilt = First->GetConnection(0)->IsConnected() && First->GetConnection(1)->IsConnected() ? true : Spawner.Fail(TEXT("station is not joined to the rail"));
+	}
 	AFGBuildableRailroadTrack* Before = nullptr;
 	for (std::size_t Index = 0; bBuilt && Index < Plan.Tracks.size(); ++Index)
 	{

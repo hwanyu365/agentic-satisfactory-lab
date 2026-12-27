@@ -66,6 +66,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeModeTab(TEXT("공장 짓기"), EMenuPage::Factory)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로 짓기"), EMenuPage::Road)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("철도 짓기"), EMenuPage::Rail)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("하역장 짓기"), EMenuPage::Dock)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
@@ -90,6 +91,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Road))[MakeRoadChoices()]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Rail))[MakeRailChoices()]]
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Dock))[MakeDockChoices()]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Factory))[SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[MakeProducts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
@@ -105,6 +107,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 							+ SWidgetSwitcher::Slot()[MakeResult()]
 							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Road, RoadMaterials)]
 							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Rail, RailMaterials)]
+							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Dock, DockMaterials)]
 						]
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
@@ -541,6 +544,7 @@ void SArchitectMenu::FillMaterials()
 {
 	FillRows(*RoadMaterials, State.RoadMaterials);
 	FillRows(*RailMaterials, State.RoadMaterials);
+	FillRows(*DockMaterials, State.RoadMaterials);
 	FillRows(*Materials, CanPlace() ? State.Materials : TArray<FMaterialRow>());
 	Notes->ClearChildren();
 	if (!CanPlace())
@@ -579,6 +583,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 					return WhyNot();
 				}
 				const int32 Short = ShortCount();
+				if (State.Page == EMenuPage::Dock)
+				{
+					return Say(Short > 0 ? TEXT("재료가 부족합니다. 자리는 미리 잡아 볼 수 있습니다.") : TEXT("선로 끝을 고를 때 기둥까지 재료를 다시 계산합니다."));
+				}
 				if (State.Page != EMenuPage::Factory)
 				{
 					return Say(Short > 0 ? TEXT("길게 짓기에는 재료가 모자랄 수 있습니다. 짧게 나눠 지을 수 있습니다.") : TEXT("끝점을 고를 때 실제 재료를 다시 계산합니다."));

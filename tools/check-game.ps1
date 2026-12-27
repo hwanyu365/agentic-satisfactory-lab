@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'crossing', 'power')]
+    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'station', 'crossing', 'power')]
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,

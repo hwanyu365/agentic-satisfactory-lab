@@ -8,6 +8,8 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
+#include <array>
+
 using namespace FactoryArchitect;
 
 namespace ArchitectUi
@@ -118,6 +120,21 @@ TSharedRef<SWidget> SArchitectMenu::MakeRailChoices() const
 			{TEXT("아스팔트"), TEXT("어두운 포장"), [](RailRequest& Rail) { Rail.Asphalt = true; }, [](const RailRequest& Rail) { return Rail.Asphalt; }, NoAsphalt}})];
 }
 
+TSharedRef<SWidget> SArchitectMenu::MakeDockChoices() const
+{
+	using namespace RoadMenu;
+	using FChoice = TChoice<StationRequest>;
+	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, MakeWayCards(Choices, [this] { return State.Dock; }, [this](const StationRequest& Next) { Actions.SetDock(Next); })); };
+	const auto Cars = [](const TCHAR* Name, const TCHAR* Detail, int32 Count) {
+		return FChoice{Name, Detail, [Count](StationRequest& Dock) { Dock.Cars = Count; }, [Count](const StationRequest& Dock) { return Dock.Cars == Count; }, Never};
+	};
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("화물 플랫폼"), {Cars(TEXT("1칸"), TEXT("길이 32 m"), 1), Cars(TEXT("2칸"), TEXT("길이 48 m"), 2), Cars(TEXT("3칸"), TEXT("길이 64 m"), 3), Cars(TEXT("4칸"), TEXT("길이 80 m"), 4)})]
+		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("바닥"), {
+			{TEXT("콘크리트"), TEXT("기본 토대"), [](StationRequest& Dock) { Dock.Asphalt = false; }, [](const StationRequest& Dock) { return !Dock.Asphalt; }, Never},
+			{TEXT("아스팔트"), TEXT("어두운 포장"), [](StationRequest& Dock) { Dock.Asphalt = true; }, [](const StationRequest& Dock) { return Dock.Asphalt; }, NoAsphalt}})];
+}
+
 TSharedRef<SWidget> SArchitectMenu::MakeRoadChoices() const
 {
 	using namespace RoadMenu;
@@ -144,6 +161,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 {
 	using namespace RoadMenu;
 	const bool bRail = Page == EMenuPage::Rail;
+	const bool bDock = Page == EMenuPage::Dock;
+	const auto Steps = bDock ? std::array{TEXT("이어지지 않은 선로 끝을 바라봅니다. 역이 그 끝에 이어집니다."), TEXT("화살표가 벨트를 이을 쪽입니다. R 키로 반대쪽으로 바꿉니다."), TEXT("클릭해서 짓습니다. 맨 끝이 역이고 그 앞이 화물 플랫폼입니다.")}
+		: std::array{bRail ? TEXT("시작점을 클릭합니다. 기존 선로 끝이나 토대 가까이면 이어집니다.") : TEXT("시작점을 클릭합니다. 기존 토대 가까이면 이어집니다."), bRail ? TEXT("끝점을 바라보면 선로가 그려집니다. 한 번 둥글게 돌 수 있습니다.") : TEXT("끝점을 바라보면 길이 그려집니다. 한 번 꺾을 수 있습니다."), TEXT("클릭해서 짓습니다. 오르막과 기둥은 땅에 맞춰 놓입니다.")};
+	const TSharedRef<SWidget> Picture = bDock ? StaticCastSharedRef<SWidget>(SNew(SStationView).Look_Lambda([this] { return State.Dock; })) : StaticCastSharedRef<SWidget>(SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this, bRail] { return WayLook(bRail); }));
 	const auto Guide = [this](const TCHAR* Key, const TCHAR* What) {
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -157,12 +178,12 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 		[
 			SNew(SBorder).BorderImage(&Theme->Surface).Padding(FMargin(16, 14))
 			[
-				SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this, bRail] { return WayLook(bRail); })
+				Picture
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("1"), bRail ? TEXT("시작점을 클릭합니다. 기존 선로 끝이나 토대 가까이면 이어집니다.") : TEXT("시작점을 클릭합니다. 기존 토대 가까이면 이어집니다."))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("2"), bRail ? TEXT("끝점을 바라보면 선로가 그려집니다. 한 번 둥글게 돌 수 있습니다.") : TEXT("끝점을 바라보면 길이 그려집니다. 한 번 꺾을 수 있습니다."))]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 20)[Guide(TEXT("3"), TEXT("클릭해서 짓습니다. 오르막과 기둥은 땅에 맞춰 놓입니다."))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("1"), Steps[0])]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("2"), Steps[1])]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 20)[Guide(TEXT("3"), Steps[2])]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 16)
 		[
 			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Warning).AutoWrapText(true)
@@ -174,7 +195,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.0f)
 			[
-				Label(Text(FString::Printf(TEXT("재료 · 평지 %.0f m 기준"), RoadSampleSlices * TileMeters)), 12, Color::Muted)
+				Label(Text(bDock ? FString(TEXT("재료 · 평지 기준")) : FString::Printf(TEXT("재료 · 평지 %.0f m 기준"), RoadSampleSlices * TileMeters)), 12, Color::Muted)
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[

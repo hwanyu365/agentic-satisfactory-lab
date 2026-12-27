@@ -168,6 +168,8 @@ void ACheckActor::Start()
 		KeepAlive.Add(Part.Recipe);
 		KeepAlive.Add(Part.Class);
 	}
+	KeepAlive.Add(Game.PlatformTrack.Recipe);
+	KeepAlive.Add(Game.PlatformTrack.Class);
 	for (const TSubclassOf<UFGRecipe>& Recipe : Game.Recipes)
 	{
 		KeepAlive.Add(Recipe);
@@ -275,6 +277,11 @@ void ACheckActor::Start()
 	if (Scenario == TEXT("fork"))
 	{
 		StartForks();
+		return;
+	}
+	if (Scenario == TEXT("station"))
+	{
+		StartStations();
 		return;
 	}
 	if (Scenario == TEXT("rails"))
