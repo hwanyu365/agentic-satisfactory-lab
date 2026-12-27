@@ -111,9 +111,11 @@ struct LineRates
 	double SecondOre = 0.0;
 };
 
-LineRates LaneRates(const std::vector<RecipeKind>& stages, const Catalog& catalog)
+double PerMinuteOf(const Catalog& catalog, std::size_t beltGrade) { return beltGrade == 0 ? catalog.BeltPerMinute : catalog.FasterBelts[beltGrade - 1].PerMinute; }
+
+LineRates LaneRates(const std::vector<RecipeKind>& stages, const Catalog& catalog, double beltPerMinute)
 {
-	double flow = catalog.BeltPerMinute;
+	double flow = beltPerMinute;
 	double productPerOre = 1.0;
 	double secondPerOre = 0.0;
 	for (const RecipeKind stage : stages)
@@ -124,15 +126,15 @@ LineRates LaneRates(const std::vector<RecipeKind>& stages, const Catalog& catalo
 		if (recipe.SecondInputPerCycle > 0.0)
 		{
 			secondPerOre = recipe.SecondInputPerCycle / recipe.InputPerCycle;
-			consumed = std::min(consumed, catalog.BeltPerMinute / secondPerOre);
+			consumed = std::min(consumed, beltPerMinute / secondPerOre);
 		}
-		flow = std::min(catalog.BeltPerMinute, consumed * ratio);
+		flow = std::min(beltPerMinute, consumed * ratio);
 		productPerOre *= ratio;
 	}
 	return {flow, flow / productPerOre, flow / productPerOre * secondPerOre};
 }
 
-LineRates RatesOf(const Production& production, const Catalog& catalog)
+LineRates RatesOf(const Production& production, const Catalog& catalog, double beltPerMinute)
 {
 	if (MakesPower(production))
 	{
@@ -140,17 +142,33 @@ LineRates RatesOf(const Production& production, const Catalog& catalog)
 		const double cycles = 60.0 / recipe.DurationSeconds;
 		return {recipe.OutputPerCycle, cycles * recipe.InputPerCycle, cycles * recipe.SecondInputPerCycle};
 	}
-	LineRates made = LaneRates(production.Lanes.front(), catalog);
+	LineRates made = LaneRates(production.Lanes.front(), catalog, beltPerMinute);
 	for (std::size_t assembly = 0; assembly < production.Assemblies.size(); ++assembly)
 	{
-		const LineRates lane = LaneRates(production.Lanes[assembly + 1], catalog);
+		const LineRates lane = LaneRates(production.Lanes[assembly + 1], catalog, beltPerMinute);
 		const ProductionRecipe& recipe = *catalog.Recipes[Index(production.Assemblies[assembly])];
-		const double cycles = std::min({60.0 / recipe.DurationSeconds, made.Product / recipe.InputPerCycle, lane.Product / recipe.SecondInputPerCycle, catalog.BeltPerMinute / recipe.OutputPerCycle});
+		const double cycles = std::min({60.0 / recipe.DurationSeconds, made.Product / recipe.InputPerCycle, lane.Product / recipe.SecondInputPerCycle, beltPerMinute / recipe.OutputPerCycle});
 		const double madeUse = cycles * recipe.InputPerCycle / made.Product;
 		const double laneUse = cycles * recipe.SecondInputPerCycle / lane.Product;
 		made = {cycles * recipe.OutputPerCycle, made.Ore * madeUse + lane.Ore * laneUse};
 	}
 	return made;
+}
+
+std::size_t BeltGradeFor(const Production& production, const Catalog& catalog)
+{
+	std::size_t chosen = 0;
+	double most = RatesOf(production, catalog, catalog.BeltPerMinute).Product;
+	for (std::size_t grade = 1; grade <= catalog.FasterBelts.size(); ++grade)
+	{
+		const double product = catalog.FasterBelts[grade - 1].Unlocked ? RatesOf(production, catalog, PerMinuteOf(catalog, grade)).Product : 0.0;
+		if (product > most + 1e-9)
+		{
+			chosen = grade;
+			most = product;
+		}
+	}
+	return chosen;
 }
 
 double MegawattsOf(Part machine, const Catalog& catalog)
@@ -481,7 +499,7 @@ private:
 
 	std::size_t LinesPerBelt(Part junction, double perLine) const
 	{
-		return Has(junction) ? static_cast<std::size_t>(std::max(1.0, std::floor(mCatalog.BeltPerMinute / perLine + 1e-9))) : 1;
+		return Has(junction) ? static_cast<std::size_t>(std::max(1.0, std::floor(PerMinuteOf(mCatalog, mPlan.BeltGrade) / perLine + 1e-9))) : 1;
 	}
 
 	void AddInlets(const std::vector<std::vector<std::size_t>>& machines, std::size_t groupSize)
@@ -882,7 +900,8 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 		}
 	}
 
-	const LineRates rates = RatesOf(production, catalog);
+	const std::size_t beltGrade = BeltGradeFor(production, catalog);
+	const LineRates rates = RatesOf(production, catalog, PerMinuteOf(catalog, beltGrade));
 	const std::int32_t most = MaxLinesOf(request.Item);
 	const double linesPerStorey = std::max(1.0, std::ceil((request.PerMinute - ShownRateSlack) / (rates.Product * storeys) - 1e-9));
 	if (!(linesPerStorey <= most))
@@ -901,6 +920,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	Plan plan;
 	plan.Lines = static_cast<std::int32_t>(lines);
 	plan.Storeys = storeys;
+	plan.BeltGrade = beltGrade;
 	plan.StoreyMeters = StoreyMetersOf(request.Item);
 	plan.MaxPerMinute = rates.Product * lines;
 	plan.OrePerMinute = rates.Ore * lines;
@@ -970,16 +990,17 @@ OutsideBelts OutsideBeltsOf(const Plan& plan)
 std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std::int32_t pillars)
 {
 	std::vector<ItemAmount> total;
+	const FasterBelt* faster = plan.BeltGrade > 0 ? &catalog.FasterBelts[plan.BeltGrade - 1] : nullptr;
 	for (const Placement& placement : plan.Placements)
 	{
 		const std::int32_t units = placement.Kind == Part::Lift ? CostUnits(std::abs(placement.Rise), catalog.LiftMetersPerCost) : 1;
-		AddCost(total, catalog.Cost[SlotOf(placement.Style, placement.Kind)], units);
+		AddCost(total, faster != nullptr && placement.Kind == Part::Lift ? faster->LiftCost : catalog.Cost[SlotOf(placement.Style, placement.Kind)], units);
 	}
 	for (const Connection& connection : plan.Connections)
 	{
 		const double meters = Length(connection);
 		const std::int32_t units = connection.Kind == Part::Belt ? RoundedUnits(meters, catalog.BeltMetersPerCost) : connection.Kind == Part::Pipe ? RoundedUnits(meters, catalog.PipeMetersPerCost) : RoundedUnits(meters, catalog.PowerLineMetersPerCost);
-		AddCost(total, catalog.Cost[Index(connection.Kind)], units);
+		AddCost(total, faster != nullptr && connection.Kind == Part::Belt ? faster->BeltCost : catalog.Cost[Index(connection.Kind)], units);
 	}
 	for (const RailTrack& track : plan.Tracks)
 	{

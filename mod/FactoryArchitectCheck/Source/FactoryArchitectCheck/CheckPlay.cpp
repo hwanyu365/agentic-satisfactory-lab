@@ -571,7 +571,39 @@ void ACheckActor::CheckHeights()
 	Then(Settle, [this] {
 		ClickBuild(TEXT("power"));
 		Expect(AFGRecipeManager::Get(GetWorld())->GetAllAvailableRecipes().Num() == KnownRecipes, TEXT("building unlocks nothing"));
+		CheckBelts();
 	});
+	Then(Settle, [this] {
+		ClickBuild(TEXT("faster belts"));
+		const FString Name = Play->Game.BeltOf(1).Name.ToString();
+		Expect(PlayCheck::LastNotice(*Play).Contains(Name), TEXT("notice names the belt: ") + PlayCheck::LastNotice(*Play));
+	});
+}
+
+// 벨트와 승강기를 모두 해제해야 빠른 등급을 쓴다.
+void ACheckActor::CheckBelts()
+{
+	using namespace PlayCheck;
+	AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
+	const FFasterBelt& Faster = Play->Game.FasterBelts[0];
+	const auto ExpectRate = [&](const TCHAR* Name, double Rate, bool bNamed) {
+		Play->RefreshMenu();
+		const FMenuState Menu = Play->MenuState();
+		const bool bNoted = Menu.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Faster.Belt.Name.ToString()); });
+		Expect(FMath::IsNearlyEqual(Play->LineRate, Rate, 0.01) && bNoted == bNamed, FString::Printf(TEXT("%s: one line makes %.1f, belt named %d"), Name, Play->LineRate, bNoted));
+	};
+	Play->OpenMenu();
+	PlayInput::Actions().PickProduct(static_cast<int32>(Product::AiLimiter));
+	ExpectRate(TEXT("basic belts"), 3.0, false);
+	Manager->AddAvailableRecipe(Faster.Belt.Recipe);
+	ExpectRate(TEXT("faster belt without its lift"), 3.0, false);
+	Manager->AddAvailableRecipe(Faster.Lift.Recipe);
+	ExpectRate(TEXT("faster belt and lift"), 5.0, true);
+	PlayInput::Actions().PickStoreys(2);
+	PlayInput::Actions().SetRate(10.0);
+	Play->RefreshMenu();
+	PlayInput::Actions().Place();
+	AimAt(Plate + FVector(14000.0, -15000.0, 0.0));
 }
 
 // 기둥 자리가 앞뒤와 옆으로 대칭이고, 줄마다 땅까지 이어지는지 본다.

@@ -304,6 +304,14 @@ bool AArchitectActor::Prepare()
 				Keep(Part.Class);
 			}
 		}
+		for (const FFasterBelt& Faster : Game.FasterBelts)
+		{
+			for (const FPart& Part : {Faster.Belt, Faster.Lift})
+			{
+				Keep(Part.Recipe);
+				Keep(Part.Class);
+			}
+		}
 		if (Game.PlatformTrack.IsValid())
 		{
 			Keep(Game.PlatformTrack.Recipe);
@@ -920,7 +928,7 @@ void AArchitectActor::BuildHere()
 		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request.Item).ToString(), *Tidy(Chosen.OrePerMinute), *Game.SecondRawNameOf(Request.Item).ToString(), *Tidy(Chosen.SecondOrePerMinute)));
 		return;
 	}
-	const FString ProductBelts = Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString();
+	const FString ProductBelts = (Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString()) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString());
 	if (Belts.SecondOre > 0)
 	{
 		const FString First = Game.RawNameOf(Request.Item).ToString();
@@ -932,6 +940,8 @@ void AArchitectActor::BuildHere()
 	const FString OreBelts = Belts.Ore > 1 ? FString::Printf(TEXT(" %d개(합계 분당 %s개)"), Belts.Ore, *Tidy(Chosen.OrePerMinute)) : FString::Printf(TEXT("(분당 %s개)"), *Tidy(Chosen.OrePerMinute));
 	Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("%s 벨트%s와 전력(%s MW)을 연결해 주세요.%s"), *Game.RawNameOf(Request.Item).ToString(), *OreBelts, *Tidy(Chosen.MaxMegawatts), *ProductBelts));
 }
+
+FString AArchitectActor::FasterBeltAdvice(std::size_t Grade) const { return FString::Printf(TEXT("%s(분당 %s개) 이상으로 이어 주세요."), *Game.BeltOf(Grade).Name.ToString(), *Tidy(Game.Catalog.FasterBelts[Grade - 1].PerMinute)); }
 
 void AArchitectActor::UndoBuild(const FBuildOutcome& Outcome)
 {
@@ -1070,6 +1080,10 @@ FMenuState AArchitectActor::MenuState() const
 	else if (Chosen->SecondOrePerMinute > 0.0)
 	{
 		Note(InletOrder(State.Raw.ToString(), State.SecondRaw.ToString(), Chosen->Storeys));
+	}
+	if (Chosen->BeltGrade > 0)
+	{
+		Note(FasterBeltAdvice(Chosen->BeltGrade));
 	}
 	if (const int32 Need = Game.ElevatorNeed(*GetWorld(), Request.Item); Need > 0)
 	{

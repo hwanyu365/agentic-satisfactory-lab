@@ -21,6 +21,10 @@ constexpr ItemId Cable = 4;
 constexpr ItemId Plate = 5;
 constexpr ItemId Cement = 6;
 constexpr ItemId Silica = 7;
+constexpr ItemId Usual = 50;
+constexpr ItemId Quick = 51;
+constexpr ItemId Faster = 52;
+constexpr ItemId Fastest = 53;
 
 const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter};
 
@@ -713,6 +717,72 @@ TEST_CASE("TC#175 부품 둘을 받는 품목은 조립기 한 대가 한 줄이
 	hungry.Recipes[Index(RecipeKind::Stator)] = ProductionRecipe{12.0, 3.0, 1.0, 24.0};
 	CHECK(Near(Make(Product::Stator, 1.0, hungry).SecondOrePerMinute, 60.0));
 	CHECK(Near(Make(Product::Stator, 1.0, hungry).MaxPerMinute, 2.5));
+}
+
+Catalog WithFasterBelts(std::initializer_list<std::size_t> unlocked)
+{
+	Catalog catalog = FullCatalog();
+	catalog.FasterBelts = {{false, 120.0, {{Quick, 1}}, {{Quick, 2}}}, {false, 270.0, {{Faster, 1}}, {{Faster, 2}}}, {false, 480.0, {{Fastest, 1}}, {{Fastest, 2}}}};
+	for (const std::size_t grade : unlocked)
+	{
+		catalog.FasterBelts[grade - 1].Unlocked = true;
+	}
+	return catalog;
+}
+
+TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴다")
+{
+	const auto limiter = [](std::initializer_list<std::size_t> unlocked) { return Make(Product::AiLimiter, 1.0, WithFasterBelts(unlocked)); };
+	CHECK(limiter({}).BeltGrade == 0 && Near(limiter({}).MaxPerMinute, 3.0));
+	CHECK(limiter({1}).BeltGrade == 1 && Near(limiter({1}).MaxPerMinute, 5.0));
+	CHECK(limiter({2}).BeltGrade == 2 && Near(limiter({2}).MaxPerMinute, 5.0));
+	CHECK(limiter({1, 2, 3}).BeltGrade == 1);
+	CHECK(limiter({2, 3}).BeltGrade == 2);
+	CHECK(Near(limiter({1}).OrePerMinute, 25.0) && Near(limiter({1}).SecondOrePerMinute, 100.0));
+	CHECK(Near(*LineRateOf(Product::AiLimiter, WithFasterBelts({1})), 5.0));
+
+	Catalog hungry = WithFasterBelts({1, 2, 3});
+	hungry.Recipes[Index(RecipeKind::AiLimiter)]->SecondInputPerCycle = 60.0;
+	CHECK(Make(Product::AiLimiter, 1.0, hungry).BeltGrade == 3 && Near(Make(Product::AiLimiter, 1.0, hungry).MaxPerMinute, 5.0));
+	hungry.FasterBelts[2].Unlocked = false;
+	CHECK(Make(Product::AiLimiter, 1.0, hungry).BeltGrade == 2 && Near(Make(Product::AiLimiter, 1.0, hungry).MaxPerMinute, 4.5));
+
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		const Product product = static_cast<Product>(index);
+		if (product == Product::AiLimiter)
+		{
+			continue;
+		}
+		const double rate = *LineRateOf(product, FullCatalog()) * MaxLinesOf(product);
+		const Plan usual = Make(product, rate);
+		const Plan rich = Make(product, rate, WithFasterBelts({1, 2, 3}));
+		CHECK(rich.BeltGrade == 0);
+		CHECK(rich.Lines == usual.Lines && Near(rich.MaxPerMinute, usual.MaxPerMinute));
+		CHECK(rich.Connections.size() == usual.Connections.size() && rich.Placements.size() == usual.Placements.size());
+	}
+}
+
+TEST_CASE("TC#265 고른 등급의 벨트와 승강기로 재료를 센다")
+{
+	const auto amount = [](const std::vector<ItemAmount>& items, ItemId id) {
+		const auto found = std::find_if(items.begin(), items.end(), [&](const ItemAmount& item) { return item.Item == id; });
+		return found == items.end() ? 0 : found->Amount;
+	};
+	for (const int storeys : {1, 3})
+	{
+		Catalog catalog = WithFasterBelts({1});
+		catalog.Cost[Index(Part::Belt)] = {{Usual, 1}};
+		catalog.Cost[Index(Part::Lift)] = {{Usual, 2}};
+		const Request request{Product::AiLimiter, 1.0, true, 0, 0, storeys};
+		const auto quick = std::get<Plan>(MakePlan(request, catalog, {}));
+		const std::vector<ItemAmount> fast = TotalCost(quick, catalog, 0);
+		catalog.FasterBelts[0].Unlocked = false;
+		const std::vector<ItemAmount> slow = TotalCost(std::get<Plan>(MakePlan(request, catalog, {})), catalog, 0);
+		CHECK(quick.BeltGrade == 1);
+		CHECK(amount(fast, Usual) == 0 && amount(slow, Quick) == 0);
+		CHECK(amount(fast, Quick) > 0 && amount(fast, Quick) == amount(slow, Usual));
+	}
 }
 
 TEST_CASE("TC#177 남은 납품 수량을 만드는 데 걸리는 분을 올림한다")

@@ -152,6 +152,7 @@ private:
 	void Hold(bool bShift, bool bControl);
 	void CheckLocks();
 	void CheckMenu();
+	void CheckBelts();
 	void CheckHeights();
 	void StartWays();
 	void LooseRail(const FVector& At);
