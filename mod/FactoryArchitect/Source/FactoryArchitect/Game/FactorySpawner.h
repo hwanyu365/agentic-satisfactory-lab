@@ -120,6 +120,9 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const FactoryArchitec
 // 승강기와 벨트가 따로 묶인 자리를 한 줄로 다시 묶고 그 수를 돌려준다. 첫 프레임 전에 불러야 게임이 멈추지 않는다.
 int32 MendBeltChains(UWorld& World);
 
+// 철도망이 합쳐지거나 갈라진 뒤에는 게임이 신호 구간을 다시 나누지 않을 때가 있다 → 신호가 기차를 막지 못한다.
+void RenewSignalBlocks(UWorld& World);
+
 void Remove(UWorld& World, const TArray<FBuiltPart>& Built);
 int32 CountRemaining(UWorld& World, const TArray<FBuiltPart>& Built);
 }

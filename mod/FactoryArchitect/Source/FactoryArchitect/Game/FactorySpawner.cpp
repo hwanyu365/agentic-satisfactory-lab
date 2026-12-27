@@ -34,6 +34,7 @@
 #include "FGPipeConnectionComponent.h"
 #include "FGPlayerState.h"
 #include "FGPowerConnectionComponent.h"
+#include "FGRailroadSubsystem.h"
 #include "FGRailroadTrackConnectionComponent.h"
 #include "FGRecipeManager.h"
 #include "FGTrainPlatformConnection.h"
@@ -1496,9 +1497,22 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	{
 		bBuilt = Spawner.Spawn(Game.PartOf(Part::Pillar), Spawner.WorldTransform(Pillars[Index], 0.0), Outcome.Built) != nullptr;
 	}
+	if (!Laid.IsEmpty() || !Platforms.IsEmpty())
+	{
+		RenewSignalBlocks(World);
+	}
 	Outcome.bSucceeded = bBuilt;
 	Step(FString::Printf(TEXT("build end success=%d built=%d"), bBuilt, Outcome.Built.Num()));
 	return Outcome;
+}
+
+void RenewSignalBlocks(UWorld& World)
+{
+	if (AFGRailroadSubsystem* Railroads = AFGRailroadSubsystem::Get(&World))
+	{
+		// 게임이 공개한 함수 가운데 구간을 다시 나누게 하는 것은 이것뿐이다.
+		Railroads->Debug_MarkAllGraphsAsChanged();
+	}
 }
 
 void Remove(UWorld& World, const TArray<FBuiltPart>& Built)
@@ -1525,6 +1539,10 @@ void Remove(UWorld& World, const TArray<FBuiltPart>& Built)
 		{
 			++Missing;
 		}
+	}
+	if (Built.ContainsByPredicate([](const FBuiltPart& Item) { return Item.Class != nullptr && (Item.Class->IsChildOf<AFGBuildableRailroadTrack>() || Item.Class->IsChildOf<AFGBuildableTrainPlatform>()); }))
+	{
+		RenewSignalBlocks(World);
 	}
 	Step(FString::Printf(TEXT("remove total=%d actors=%d lightweights=%d missing=%d"), Built.Num(), Actors, Lightweights, Missing));
 }
