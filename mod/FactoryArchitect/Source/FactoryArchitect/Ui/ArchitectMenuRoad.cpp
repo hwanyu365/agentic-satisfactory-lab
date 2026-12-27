@@ -113,13 +113,15 @@ TSharedRef<SWidget> SArchitectMenu::MakeRailChoices() const
 	const auto Signals = [](const TCHAR* Name, const TCHAR* Detail, int32 Tiles) {
 		return FChoice{Name, Detail, [Tiles](RailRequest& Rail) { Rail.SignalTiles = Tiles; }, [Tiles](const RailRequest& Rail) { return Rail.SignalTiles == Tiles; }, [Tiles](const FMenuState& Now) { return Tiles > 0 && Now.bSignalLocked; }};
 	};
-	const TAttribute<EVisibility> OnDouble = TAttribute<EVisibility>::CreateLambda([this] { return State.Rail.Double ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; });
+	const TAttribute<EVisibility> OnBed = TAttribute<EVisibility>::CreateLambda([this] { return State.Rail.Loop ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; });
+	const TAttribute<EVisibility> OnDouble = TAttribute<EVisibility>::CreateLambda([this] { return State.Rail.Double && !State.Rail.Loop ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; });
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[MakeDesignCards(true)]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnBed)[MakeDesignCards(true)]]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("선로"), {
-			{TEXT("단선"), TEXT("한 줄, 폭 16 m"), [](RailRequest& Rail) { Rail.Double = false; }, [](const RailRequest& Rail) { return !Rail.Double; }, Locked},
-			{TEXT("복선"), TEXT("두 줄, 폭 24 m"), [](RailRequest& Rail) { Rail.Double = true; }, [](const RailRequest& Rail) { return Rail.Double; }, Locked}})]
-		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnDouble)[Section(Text(TEXT("신호")), Label(Text(TEXT("세우면 선로마다 한 방향. 양 끝에서 두 선로를 이어야 돌아옵니다.")), 12, Color::Muted), MakeWayCards(TArray<FChoice>{Signals(TEXT("없음"), TEXT("선로만"), 0), Signals(TEXT("96 m 마다"), TEXT("짧은 기차 여러 대"), 12), Signals(TEXT("192 m 마다"), TEXT("긴 기차"), 24)}, [this] { return State.Rail; }, [this](const RailRequest& Next) { Actions.SetRail(Next); }))]]
+			{TEXT("단선"), TEXT("한 줄, 폭 16 m"), [](RailRequest& Rail) { Rail.Double = Rail.Loop = false; }, [](const RailRequest& Rail) { return !Rail.Double && !Rail.Loop; }, Locked},
+			{TEXT("복선"), TEXT("두 줄, 폭 24 m"), [](RailRequest& Rail) { Rail.Double = true; Rail.Loop = false; }, [](const RailRequest& Rail) { return Rail.Double && !Rail.Loop; }, Locked},
+			{TEXT("되돌림 고리"), TEXT("복선 끝을 이음"), [](RailRequest& Rail) { Rail.Loop = true; }, [](const RailRequest& Rail) { return Rail.Loop; }, Locked}})]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnDouble)[Section(Text(TEXT("신호")), Label(Text(TEXT("세우면 선로마다 한 방향. 양 끝에 되돌림 고리를 이어야 돌아옵니다.")), 12, Color::Muted), MakeWayCards(TArray<FChoice>{Signals(TEXT("없음"), TEXT("선로만"), 0), Signals(TEXT("96 m 마다"), TEXT("짧은 기차 여러 대"), 12), Signals(TEXT("192 m 마다"), TEXT("긴 기차"), 24)}, [this] { return State.Rail; }, [this](const RailRequest& Next) { Actions.SetRail(Next); }))]]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("노반"), {
 			{TEXT("콘크리트"), TEXT("기본 토대"), [](RailRequest& Rail) { Rail.Asphalt = false; }, [](const RailRequest& Rail) { return !Rail.Asphalt; }, Never},
 			{TEXT("아스팔트"), TEXT("어두운 포장"), [](RailRequest& Rail) { Rail.Asphalt = true; }, [](const RailRequest& Rail) { return Rail.Asphalt; }, NoAsphalt}})];
@@ -203,9 +205,14 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 	const auto Yard = std::array{TEXT("이미 지은 도로의 바닥을 바라봅니다. 가까운 쪽 가장자리에 붙습니다."), TEXT("흰 화살표에 벨트를, 주황 화살표에 연료를 잇습니다. R 키로 도로 반대쪽에 놓습니다."), TEXT("클릭해서 짓습니다. 트럭은 초록 선으로 드나듭니다.")};
 	const auto Steps = bDock ? std::array{TEXT("이어지지 않은 선로 끝을 바라봅니다. 역이 그 끝에 이어집니다."), TEXT("화살표가 벨트를 이을 쪽입니다. R 키로 반대쪽으로 바꿉니다."), TEXT("클릭해서 짓습니다. 맨 끝이 역이고 그 앞이 화물 플랫폼입니다.")}
 		: std::array{bRail ? TEXT("시작점을 클릭합니다. 기존 선로 끝이나 토대 가까이면 이어집니다.") : TEXT("시작점을 클릭합니다. 기존 토대 가까이면 이어집니다."), bRail ? TEXT("끝점을 바라보면 선로가 그려집니다. 한 번 둥글게 돌 수 있습니다.") : TEXT("끝점을 바라보면 길이 그려집니다. 한 번 꺾을 수 있습니다."), TEXT("클릭해서 짓습니다. 오르막과 기둥은 땅에 맞춰 놓입니다.")};
-	const TSharedRef<SWidget> Picture = bDock ? StaticCastSharedRef<SWidget>(SNew(SStationView).Look_Lambda([this] { return State.Dock; })) : StaticCastSharedRef<SWidget>(SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this, bRail] { return WayLook(bRail); }));
+	const auto Loop = std::array{TEXT("이어지지 않은 복선의 끝을 바라봅니다. 고리가 그 끝에 이어집니다."), TEXT("앞으로 48 m, 폭 40 m 의 평평한 자리가 있어야 합니다."), TEXT("클릭해서 짓습니다. 기차가 고리를 돌아 옆 선로로 돌아옵니다.")};
+	const auto OnlyLoop = [this](bool bLoop) { return TAttribute<EVisibility>::CreateLambda([this, bLoop] { return State.Rail.Loop == bLoop ? EVisibility::HitTestInvisible : EVisibility::Collapsed; }); };
+	const TSharedRef<SWidget> Picture = bDock ? StaticCastSharedRef<SWidget>(SNew(SStationView).Look_Lambda([this] { return State.Dock; })) : bRail ? StaticCastSharedRef<SWidget>(SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyLoop(false))[SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this] { return WayLook(true); })]]
+			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyLoop(true))[SNew(SLoopView).Asphalt_Lambda([this] { return State.Rail.Asphalt; })]])
+		: StaticCastSharedRef<SWidget>(SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this] { return WayLook(false); }));
 	const auto Step = [&](std::size_t Index) {
-		return TAttribute<FText>::CreateLambda([this, bDock, Rail = Steps[Index], Trucks = Yard[Index]] { return Text(bDock && State.Dock.Trucks ? Trucks : Rail); });
+		return TAttribute<FText>::CreateLambda([this, bDock, bRail, Way = Steps[Index], Trucks = Yard[Index], Round = Loop[Index]] { return Text(bDock && State.Dock.Trucks ? Trucks : bRail && State.Rail.Loop ? Round : Way); });
 	};
 	const auto Guide = [this](const TCHAR* Key, const TAttribute<FText>& What) {
 		return SNew(SHorizontalBox)
@@ -237,7 +244,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.0f)
 			[
-				Label(Text(bDock ? FString(TEXT("재료 · 평지 기준")) : FString::Printf(TEXT("재료 · 평지 %.0f m 기준"), RoadSampleSlices * TileMeters)), 12, Color::Muted)
+				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).Text_Lambda([this, bDock, bRail] { return Text(bDock || (bRail && State.Rail.Loop) ? FString(TEXT("재료 · 평지 기준")) : FString::Printf(TEXT("재료 · 평지 %.0f m 기준"), RoadSampleSlices * TileMeters)); })
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[

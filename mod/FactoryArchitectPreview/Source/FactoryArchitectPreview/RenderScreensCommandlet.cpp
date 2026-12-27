@@ -229,6 +229,9 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_rail_double_720"), Menu(Rail), FIntPoint(1280, 720));
 	Rail.Rail = {true, false, 1, 12};
 	Save(TEXT("menu_rail_signal"), Menu(Rail), Full);
+	Rail.Rail = {true, false, 1, 12, true};
+	Save(TEXT("menu_rail_loop"), Menu(Rail), Full);
+	Save(TEXT("menu_rail_loop_720"), Menu(Rail), FIntPoint(1280, 720));
 	Rail.Rail = {true, false, 2, 24};
 	Rail.bSignalLocked = true;
 	Rail.DesignNote = FText::FromString(TEXT("유리 지붕 길의 구조물에 막혀 신호 없이 짓습니다."));
@@ -504,6 +507,12 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	RailEnd.Title = FText::FromString(TEXT("복선 철도 · 길이 184 m"));
 	RailEnd.Snap = FText::FromString(TEXT("기존 선로에 이음"));
 	Save(TEXT("hud_rail_end_720"), Hud(RailEnd, {}, 0), FIntPoint(1280, 720));
+	FHudState Loop = RoadStart;
+	Loop.bRail = Loop.bDock = Loop.bLoop = true;
+	Loop.Title = FText::FromString(TEXT("되돌림 고리"));
+	Loop.Snap = FText::FromString(TEXT("기존 선로에 이음"));
+	Loop.Advice = FText::FromString(TEXT("기차가 고리를 돌아 옆 선로로 돌아옵니다."));
+	Save(TEXT("hud_rail_loop_720"), Hud(Loop, {}, 0), FIntPoint(1280, 720));
 	FHudState Station = RoadStart;
 	Station.bDock = true;
 	Station.Title = FText::FromString(TEXT("기차역 · 화물 2칸"));

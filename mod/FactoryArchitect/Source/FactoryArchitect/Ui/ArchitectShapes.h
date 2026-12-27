@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Core/BuildingDesign.h"
+#include "../Core/RailPlan.h"
 #include "../Core/StationPlan.h"
 #include "ArchitectTheme.h"
 #include "Widgets/SLeafWidget.h"
@@ -60,6 +61,21 @@ public:
 private:
 	TAttribute<FRoadLook> Look;
 	FVector2D Wanted;
+};
+
+class SLoopView : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SLoopView) {}
+		SLATE_ATTRIBUTE(bool, Asphalt)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& Args) { Asphalt = Args._Asphalt; }
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(420, 170); }
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;
+
+private:
+	TAttribute<bool> Asphalt;
 };
 
 class SStationView : public SLeafWidget

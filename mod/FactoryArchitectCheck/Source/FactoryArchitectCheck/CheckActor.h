@@ -13,6 +13,7 @@
 class UFGPipeConnectionComponent;
 class UFGPowerConnectionComponent;
 class AFGBuildableStorage;
+class AFGBuildableRailroadTrack;
 class AFGFreightWagon;
 class AFGLocomotive;
 class AFGWheeledVehicle;
@@ -143,6 +144,7 @@ private:
 	void CheckMenu();
 	void CheckHeights();
 	void StartWays();
+	void LooseRail(const FVector& At);
 	void StartDrive();
 	void KeepPlayer();
 	void StartYards();
@@ -186,6 +188,9 @@ private:
 	void Expect(bool bGood, const FString& Line);
 	void StartStations();
 	void StartSignals();
+	bool AddLoop(const FVector& Near, const FString& Name);
+	void Ride(AFGBuildableRailroadTrack& Start, const FStation& Station, const TArray<FVector>& Through);
+	void CheckRide();
 	TArray<ArchitectGame::FBuiltPart> LayRail(const FString& Name, const FTransform& Site);
 	void BuildStation(FStation& Station);
 	void CheckStation(const FStation& Station);
@@ -233,6 +238,8 @@ private:
 	double BackUntil = 0.0;
 	int32 Backed = 0;
 	bool bDocked = false;
+	TArray<FVector> Riding;
+	double Rode = 0.0;
 	int32 LastRise = 0;
 	double YardSide = 0.0;
 	FString YardReasons;

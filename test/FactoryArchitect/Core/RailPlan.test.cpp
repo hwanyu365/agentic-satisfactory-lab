@@ -302,6 +302,109 @@ TEST_CASE("TC#194 기존 선로를 이으면 첫 오르막까지는 노반이 �
 	CHECK(std::abs(GroundFromRail(RailSlices(40.0, 0.0, 2), std::vector<double>(5, -2.0)).front() + 1.8) < 1e-9);
 }
 
+TEST_CASE("TC#255 고리는 오른쪽 선로의 끝에서 떠나 왼쪽 선로의 끝으로 돌아온다")
+{
+	const RoadLayout layout = LoopLayout();
+	const std::vector<RailTrack> tracks = LoopTracks();
+	CHECK(layout.Slices.size() == 6 && layout.WidthTiles == 5);
+	CHECK(tracks.size() == 2);
+	if (tracks.empty())
+	{
+		return;
+	}
+	const double middle = layout.WidthTiles * TileMeters / 2.0;
+	const RailPoint& start = tracks.front().Points.front();
+	const RailPoint& end = tracks.back().Points.back();
+	CHECK(Distance(start.At, {0.0, middle + 4.0, 0.0}) < 1e-6);
+	CHECK(Distance(end.At, {0.0, middle - 4.0, 0.0}) < 1e-6);
+	CHECK(start.Leave.X > 0.0 && std::abs(start.Leave.Y) < 1e-6);
+	CHECK(end.Arrive.X < 0.0 && std::abs(end.Arrive.Y) < 1e-6);
+	for (std::size_t index = 0; index + 1 < tracks.size(); ++index)
+	{
+		const RailPoint& last = tracks[index].Points.back();
+		const RailPoint& first = tracks[index + 1].Points.front();
+		CHECK(Distance(last.At, first.At) < 1e-6);
+		CHECK((last.Arrive.X * first.Leave.X + last.Arrive.Y * first.Leave.Y) / (std::hypot(last.Arrive.X, last.Arrive.Y) * std::hypot(first.Leave.X, first.Leave.Y)) > 0.9999);
+	}
+}
+
+TEST_CASE("TC#255 고리의 굽이는 게임이 허락하는 반지름이고 노반 안에 있다")
+{
+	constexpr double Inset = 2.5;
+	const RoadLayout layout = LoopLayout();
+	CHECK(!LoopTracks().empty());
+	for (const RailTrack& track : LoopTracks())
+	{
+		CHECK(track.Length > 0.0 && track.Length <= LongestTrack);
+		double walked = 0.0;
+		const std::vector<Sample> samples = Samples(track);
+		for (std::size_t index = 0; index < samples.size(); ++index)
+		{
+			const Sample& sample = samples[index];
+			walked += index > 0 ? Distance(samples[index - 1].At, sample.At) : 0.0;
+			const double flat = std::hypot(sample.First.X, sample.First.Y);
+			const double turn = std::abs(sample.First.X * sample.Second.Y - sample.First.Y * sample.Second.X);
+			CHECK(turn > 0.0 && flat * flat * flat / turn >= TightestBend);
+			CHECK(sample.At.Z == 0.0 && sample.First.Z == 0.0);
+			for (const double side : {-Inset, Inset})
+			{
+				CHECK(SurfaceAt(layout, sample.At.X - sample.First.Y / flat * side, sample.At.Y + sample.First.X / flat * side) == 0.0);
+			}
+		}
+		CHECK(std::abs(walked - track.Length) < 0.1);
+	}
+}
+
+TEST_CASE("TC#256 고리의 재료는 바닥 30칸과 선로의 합이다")
+{
+	constexpr ItemId Slab = 91;
+	constexpr ItemId Rail = 92;
+	Catalog catalog;
+	std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), true);
+	catalog.Cost[SlotOf(0, Part::Floor)] = {{Slab, 1}};
+	catalog.Cost[SlotOf(0, Part::RailTrack)] = {{Rail, 1}};
+	catalog.RailMetersPerCost = 1.0;
+	RailRequest request;
+	request.Loop = true;
+	request.Double = true;
+	request.Design = 1;
+	request.SignalTiles = 12;
+	const auto made = MakeLoop(request, catalog);
+	CHECK(std::holds_alternative<Plan>(made));
+	const Plan& plan = std::get<Plan>(made);
+	CHECK(plan.Placements.size() == 30);
+	CHECK(plan.Signals.empty() && plan.Beams.empty());
+	double length = 0.0;
+	for (const RailTrack& track : plan.Tracks)
+	{
+		length += track.Length;
+	}
+	int slabs = 0;
+	int rails = 0;
+	for (const auto& [item, amount] : TotalCost(plan, catalog, 0))
+	{
+		slabs += item == Slab ? static_cast<int>(amount) : 0;
+		rails += item == Rail ? static_cast<int>(amount) : 0;
+	}
+	CHECK(slabs == 30);
+	CHECK(length > 100.0 && std::abs(rails - length) <= 2.0);
+}
+
+TEST_CASE("TC#256 고리에 쓸 부품을 해제하지 않았으면 그 부품을 알린다")
+{
+	for (const Part part : {Part::RailTrack, Part::Floor, Part::AsphaltFloor})
+	{
+		Catalog catalog;
+		std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), true);
+		catalog.Unlocked[SlotOf(0, part)] = false;
+		RailRequest request;
+		request.Loop = true;
+		request.Asphalt = part == Part::AsphaltFloor;
+		const auto made = MakeLoop(request, catalog);
+		CHECK(std::holds_alternative<Locked>(made) && std::get<Part>(std::get<Locked>(made).Missing) == part);
+	}
+}
+
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);

@@ -16,6 +16,9 @@ constexpr std::int32_t DoubleWidth = 3;
 constexpr double TrackOffset = 4.0;
 constexpr double LongestTrack = 100.0;
 constexpr double BuriedMeters = 0.3;
+constexpr std::int32_t LoopWidth = 5;
+constexpr std::int32_t LoopSlices = 6;
+constexpr double LoopRadius = 17.0;
 
 struct Heading
 {
@@ -127,6 +130,24 @@ RailTrack TrackOf(const std::vector<Node>& nodes, std::size_t first, std::size_t
 	}
 	return track;
 }
+
+// 수평으로 도는 원호의 점을 덧붙인다. 마지막 점의 접선 길이는 다음 원호가 정한다.
+void AddArc(std::vector<Node>& nodes, double& heading, double turn, int pieces)
+{
+	const double side = turn > 0.0 ? LoopRadius : -LoopRadius;
+	const double step = turn / pieces;
+	for (int piece = 0; piece < pieces; ++piece)
+	{
+		const Vector at = nodes.back().At;
+		const Vector center{at.X - side * std::sin(heading), at.Y + side * std::cos(heading), at.Z};
+		nodes.back().Reach = 4.0 * std::tan(std::abs(step) / 4.0) * LoopRadius;
+		heading += step;
+		Node next;
+		next.At = {center.X + side * std::sin(heading), center.Y - side * std::cos(heading), at.Z};
+		next.Along = {std::cos(heading), std::sin(heading), 0.0};
+		nodes.push_back(next);
+	}
+}
 }
 
 RoadRequest BedOf(const RailRequest& request)
@@ -211,6 +232,43 @@ std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest&
 		}
 		plan->Tracks = RailTracks(layout, signals.At);
 		plan->Signals = SignalPosts(layout, plan->Tracks, signals.At);
+	}
+	return made;
+}
+
+RoadLayout LoopLayout()
+{
+	using namespace RailGeometry;
+	return {LoopWidth, RoadSlices(LoopSlices * TileMeters, 0.0, LoopWidth), std::vector<std::int32_t>(LoopSlices + 1)};
+}
+
+std::vector<RailTrack> LoopTracks()
+{
+	using namespace RailGeometry;
+	// 벌어지는 굽이와 크게 도는 굽이는 두 중심을 잇는 선 위에서 만난다.
+	const double spread = std::acos((TrackOffset + LoopRadius) / (2.0 * LoopRadius));
+	std::vector<Node> nodes(1);
+	nodes.front().At = {0.0, LoopWidth * TileMeters / 2.0 + TrackOffset, 0.0};
+	nodes.front().Along = {1.0, 0.0, 0.0};
+	double heading = 0.0;
+	AddArc(nodes, heading, spread, 2);
+	AddArc(nodes, heading, -std::numbers::pi / 2.0 - spread, 4);
+	const std::size_t farthest = nodes.size() - 1;
+	AddArc(nodes, heading, -std::numbers::pi / 2.0 - spread, 4);
+	AddArc(nodes, heading, spread, 2);
+	return {TrackOf(nodes, 0, farthest, 0), TrackOf(nodes, farthest, nodes.size() - 1, 0)};
+}
+
+std::variant<Plan, Locked> MakeLoop(const RailRequest& request, const Catalog& catalog)
+{
+	if (!catalog.Unlocked[SlotOf(0, Part::RailTrack)])
+	{
+		return Locked{Part::RailTrack};
+	}
+	auto made = MakeRoad(LoopLayout(), {RailGeometry::LoopWidth, false, request.Asphalt, false}, catalog);
+	if (Plan* plan = std::get_if<Plan>(&made))
+	{
+		plan->Tracks = LoopTracks();
 	}
 	return made;
 }

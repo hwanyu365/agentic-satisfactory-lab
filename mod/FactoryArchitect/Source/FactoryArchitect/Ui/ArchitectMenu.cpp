@@ -602,9 +602,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 					return WhyNot();
 				}
 				const int32 Short = ShortCount();
-				if (State.Page == EMenuPage::Dock)
+				const bool bLoop = State.Page == EMenuPage::Rail && State.Rail.Loop;
+				if (State.Page == EMenuPage::Dock || bLoop)
 				{
-					return Say(Short > 0 ? TEXT("재료가 부족합니다. 자리는 미리 잡아 볼 수 있습니다.") : State.Dock.Trucks ? TEXT("도로 옆을 고를 때 기둥까지 재료를 다시 계산합니다.") : TEXT("선로 끝을 고를 때 기둥까지 재료를 다시 계산합니다."));
+					return Say(Short > 0 ? TEXT("재료가 부족합니다. 자리는 미리 잡아 볼 수 있습니다.") : !bLoop && State.Dock.Trucks ? TEXT("도로 옆을 고를 때 기둥까지 재료를 다시 계산합니다.") : TEXT("선로 끝을 고를 때 기둥까지 재료를 다시 계산합니다."));
 				}
 				if (State.Page != EMenuPage::Factory)
 				{

@@ -30,6 +30,7 @@ struct FHudState
 	bool bRail = false;
 	bool bDock = false;
 	bool bYard = false;
+	bool bLoop = false;
 	bool bHasStart = false;
 };
 
