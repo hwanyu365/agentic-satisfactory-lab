@@ -212,6 +212,9 @@ struct SignalPost
 	Direction Facing = Direction::Back;
 	// 선로를 지은 방향으로 지나는 기차를 위한 신호.
 	bool Ahead = true;
+	bool Path = false;
+	// 이미 지은 선로에 선다 → Track 을 쓰지 않는다.
+	bool OnMain = false;
 };
 
 // 굴뚝이 지나 지붕을 비우는 칸.
@@ -267,8 +270,9 @@ struct Plan
 	std::optional<std::size_t> DesignLocked;
 	bool DesignTooShort = false;
 	// 고른 신호가 빠진 이유다.
-	bool SignalLocked = false;
+	std::optional<Part> SignalLocked;
 	bool SignalBlocked = false;
+	bool SignalTooShort = false;
 };
 
 struct InvalidRate

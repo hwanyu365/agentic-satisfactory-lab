@@ -40,6 +40,7 @@
 #include "FGTrainPlatformConnection.h"
 #include "Misc/Paths.h"
 #include "Resources/FGBuildingDescriptor.h"
+#include "TimerManager.h"
 
 DEFINE_LOG_CATEGORY(LogFactoryArchitect);
 
@@ -517,18 +518,7 @@ public:
 			return Fail(TEXT("signal is not between two tracks"));
 		}
 		UFGRailroadTrackConnectionComponent* End = Start->GetConnection();
-		const FPart& What = Game.PartOf(Part::RailSignal);
-		const FTransform Transform = WorldTransform(ToLocal(Post.At), YawOf(Post.Facing));
-		AFGBuildableRailroadSignal* Building = Cast<AFGBuildableRailroadSignal>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
-		if (Building == nullptr)
-		{
-			return Fail(TEXT("spawn signal"));
-		}
-		Building->SetBuiltWithRecipe(What.Recipe);
-		Into.Add({Building, What.Class, What.Recipe, Transform});
-		FSignalFields(What.Class).Set(*Building, Post.Ahead ? *End : *Start, Post.Ahead ? *Start : *End);
-		Building->FinishSpawning(Transform);
-		return true;
+		return PlaceSignal(World, Game, Post.Path, WorldTransform(ToLocal(Post.At), YawOf(Post.Facing)), Post.Ahead ? *End : *Start, Post.Ahead ? *Start : *End, Into) ? true : Fail(TEXT("spawn signal"));
 	}
 
 	// 배치 도구가 하는 일을 대신한다: 플랫폼의 첫 연결구에서 둘째 연결구로 선로를 깔아 플랫폼에 맡긴다.
@@ -775,7 +765,7 @@ bool FGameParts::Load(UWorld& World)
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && (Kind != Part::RailSignal || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -903,10 +893,13 @@ bool FGameParts::Load(UWorld& World)
 			Rail = FPart();
 		}
 	}
-	if (FPart& Signal = Parts[static_cast<int32>(SlotOf(0, Part::RailSignal))]; Signal.IsValid() && (!Signal.Class->IsChildOf<AFGBuildableRailroadSignal>() || !FSignalFields(Signal.Class).IsValid()))
+	for (const Part Kind : {Part::RailSignal, Part::PathSignal})
 	{
-		Step(TEXT("signal structure is unknown"));
-		Signal = FPart();
+		if (FPart& Signal = Parts[static_cast<int32>(SlotOf(0, Kind))]; Signal.IsValid() && (!Signal.Class->IsChildOf<AFGBuildableRailroadSignal>() || !FSignalFields(Signal.Class).IsValid()))
+		{
+			Step(TEXT("signal structure is unknown"));
+			Signal = FPart();
+		}
 	}
 	LoadStation(bUseStation);
 	for (const Part Kind : {Part::Beam, Part::ConcreteBeam, Part::CableBeam})
@@ -1088,7 +1081,7 @@ bool IsBuilding(const AActor* Actor)
 	return Actor != nullptr && (Actor->IsA<AFGBuildable>() || Actor->IsA<AAbstractInstanceManager>() || Actor->IsA<AFGLightweightBuildableSubsystem>());
 }
 
-bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local)
+bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails)
 {
 	constexpr double TouchDepth = 30.0;
 	FCollisionObjectQueryParams Objects;
@@ -1096,7 +1089,7 @@ bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& L
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	TArray<FOverlapResult> Overlaps;
 	World.OverlapMultiByObjectType(Overlaps, Site.TransformPosition(Local.GetCenter()), Site.GetRotation(), Objects, FCollisionShape::MakeBox(Local.GetExtent() - FVector(TouchDepth)), FCollisionQueryParams(FName(TEXT("FactoryArchitect")), false));
-	return Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap) { return IsBuilding(Overlap.GetActor()); });
+	return Overlaps.ContainsByPredicate([&](const FOverlapResult& Overlap) { return IsBuilding(Overlap.GetActor()) && (bCountsRails || !Overlap.GetActor()->IsA<AFGBuildableRailroadTrack>()); });
 }
 
 bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout, double Headroom, double Structure)
@@ -1491,7 +1484,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	}
 	for (std::size_t Index = 0; bBuilt && Index < Plan.Signals.size(); ++Index)
 	{
-		bBuilt = Spawner.Signal(Plan.Signals[Index], *Laid[static_cast<int32>(Plan.Signals[Index].Track)], Outcome.Built);
+		bBuilt = Plan.Signals[Index].OnMain || Spawner.Signal(Plan.Signals[Index], *Laid[static_cast<int32>(Plan.Signals[Index].Track)], Outcome.Built);
 	}
 	for (int32 Index = 0; bBuilt && Index < Pillars.Num(); ++Index)
 	{
@@ -1506,13 +1499,48 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	return Outcome;
 }
 
-void RenewSignalBlocks(UWorld& World)
+void RenewSignalBlocks(UWorld& World, int32 Tries)
 {
-	if (AFGRailroadSubsystem* Railroads = AFGRailroadSubsystem::Get(&World))
+	constexpr double LookSeconds = 0.5;
+	AFGRailroadSubsystem* Railroads = AFGRailroadSubsystem::Get(&World);
+	if (Railroads == nullptr)
 	{
-		// 게임이 공개한 함수 가운데 구간을 다시 나누게 하는 것은 이것뿐이다.
-		Railroads->Debug_MarkAllGraphsAsChanged();
+		return;
 	}
+	// 게임이 공개한 함수 가운데 구간을 다시 나누게 하는 것은 이것뿐이다.
+	Railroads->Debug_MarkAllGraphsAsChanged();
+	if (Tries <= 0)
+	{
+		return;
+	}
+	// 게임은 철도망을 다음 프레임부터 정리한다 → 지금 표시한 것이 그때 사라질 수 있다.
+	FTimerHandle Timer;
+	World.GetTimerManager().SetTimer(Timer, FTimerDelegate::CreateWeakLambda(Railroads, [Railroads, Tries] {
+		for (TActorIterator<AFGBuildableRailroadSignal> Signal(Railroads->GetWorld()); Signal; ++Signal)
+		{
+			if (!Signal->IsActorBeingDestroyed() && !Signal->GetObservedBlock().IsValid())
+			{
+				Step(FString::Printf(TEXT("signals lost their blocks, tries left %d"), Tries));
+				RenewSignalBlocks(*Railroads->GetWorld(), Tries - 1);
+				return;
+			}
+		}
+	}), LookSeconds, false);
+}
+
+bool PlaceSignal(UWorld& World, const FGameParts& Game, bool bPath, const FTransform& Transform, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After, TArray<FBuiltPart>& Into)
+{
+	const FPart& What = Game.PartOf(bPath ? Part::PathSignal : Part::RailSignal);
+	AFGBuildableRailroadSignal* Building = Cast<AFGBuildableRailroadSignal>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+	if (Building == nullptr)
+	{
+		return false;
+	}
+	Building->SetBuiltWithRecipe(What.Recipe);
+	Into.Add({Building, What.Class, What.Recipe, Transform});
+	FSignalFields(What.Class).Set(*Building, Before, After);
+	Building->FinishSpawning(Transform);
+	return true;
 }
 
 void Remove(UWorld& World, const TArray<FBuiltPart>& Built)

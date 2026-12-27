@@ -271,12 +271,18 @@ void ACheckActor::StartWays()
 	OpenWay(EMenuPage::Rail, 0.0, TEXT("signalled fork"));
 	RefuseWay(TEXT("fork at a signal"), Pair + FVector(9600.0, 400.0, 150.0), TEXT("신호가 선 자리"));
 	ClickWay(TEXT("signalled fork"), Pair + FVector(4000.0, 0.0, 150.0), false);
-	Then(0.0, [this, Pair] { AimAt(Pair + FVector(10000.0, 4000.0, 0.0)); });
+	Then(0.0, [this, Pair] { AimAt(Pair + FVector(6000.0, 2000.0, 0.0)); });
 	Then(Settle, [this] {
 		const FHudState Hud = Play->HudState();
-		Expect(Play->RoadFork.IsSet() && Hud.Placing == EPlacing::Ready && Hud.Advice.ToString().Contains(TEXT("갈라지는 구간은 신호 없이")), TEXT("fork goes without signals: ") + Hud.Reason.ToString() + Hud.Advice.ToString());
+		Expect(Play->RoadFork.IsSet() && Hud.Placing == EPlacing::Ready && Hud.Advice.ToString().Contains(TEXT("가지가 짧아 신호 없이")), TEXT("short fork goes without signals: ") + Hud.Reason.ToString() + Hud.Advice.ToString());
 	});
-	Then(0.0, [this] { Play->HandleMouse(EKeys::RightMouseButton); });
+	Then(0.0, [this, Pair] { AimAt(Pair + FVector(10000.0, 7000.0, 0.0)); });
+	Then(Settle, [this] {
+		const FHudState Hud = Play->HudState();
+		Expect(Hud.Placing == EPlacing::Ready && Play->RoadCheck.Chosen.Signals.size() == 6, FString::Printf(TEXT("fork plans %d signals: "), static_cast<int32>(Play->RoadCheck.Chosen.Signals.size())) + Hud.Reason.ToString() + Hud.Advice.ToString());
+	});
+	ClickWay(TEXT("signalled fork"), Pair + FVector(10000.0, 7000.0, 0.0), true);
+	CountSignals(10, TEXT("signalled fork"));
 	CloseWay();
 	const FVector Glass = Flat + FVector(-24000.0, 27000.0, 0.0);
 	Then(0.0, [] { PlayInput::Actions().SetRail({true, false, 2, 0}); });
@@ -288,7 +294,7 @@ void ACheckActor::StartWays()
 	OpenWay(EMenuPage::Rail, 0.0, TEXT("signalled rail from glass"));
 	ClickWay(TEXT("signalled rail from glass"), Glass + FVector(4800.0, 0.0, 100.0), false);
 	ClickWay(TEXT("signalled rail from glass"), Glass + FVector(9600.0, 0.0, 0.0), true);
-	CountSignals(6, TEXT("signalled rail from glass"));
+	CountSignals(12, TEXT("signalled rail from glass"));
 	CloseWay();
 	Then(0.0, [] {
 		RailRequest Loop;

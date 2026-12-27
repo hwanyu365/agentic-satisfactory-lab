@@ -88,7 +88,7 @@ target_include_directories(signal_tests PRIVATE test/support)
 target_link_libraries(signal_tests PRIVATE factory_architect_core)
 
 add_test(NAME "signal all" COMMAND signal_tests)
-foreach(number RANGE 248 253)
+foreach(number 248 249 250 251 252 253 258 259 260)
   add_test(NAME "TC#${number}" COMMAND signal_tests "TC#${number}")
 endforeach()
 

@@ -89,7 +89,9 @@ ACheckActor::ACheckActor()
 	PrimaryActorTick.bCanEverTick = true;
 }
 
-void ACheckActor::Then(double Wait, TFunction<void()> Run) { Steps.Add({Wait, MoveTemp(Run)}); }
+void ACheckActor::Then(double Wait, TFunction<void()> Run) { Steps.Add({Wait, MoveTemp(Run), nullptr}); }
+
+void ACheckActor::Until(double Most, TFunction<bool()> Ready, TFunction<void()> Run) { Steps.Add({Most, MoveTemp(Run), MoveTemp(Ready)}); }
 
 void ACheckActor::Report(const FString& Line)
 {
@@ -151,7 +153,7 @@ void ACheckActor::Tick(float DeltaSeconds)
 		Finish();
 		return;
 	}
-	if (Now >= Due)
+	if (Now >= Due || (Steps[NextStep].Ready && Steps[NextStep].Ready()))
 	{
 		// 실행 중에 단계가 더해지면 배열이 옮겨진다.
 		const TFunction<void()> Run = Steps[NextStep++].Run;
@@ -330,6 +332,11 @@ void ACheckActor::Start()
 	if (Scenario == TEXT("signals"))
 	{
 		StartSignals();
+		return;
+	}
+	if (Scenario == TEXT("forksignals"))
+	{
+		StartForkSignals();
 		return;
 	}
 	if (Scenario == TEXT("rails"))

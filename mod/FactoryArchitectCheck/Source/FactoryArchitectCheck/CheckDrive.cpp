@@ -35,6 +35,8 @@ const FVector RailAt(-60000.0, -330000.0, 60000.0);
 constexpr double RideSeconds = 90.0;
 constexpr double DriveSeconds = 60.0;
 constexpr double PumpSeconds = 300.0;
+constexpr double WetSeconds = 90.0;
+constexpr double Standing = 5.0;
 constexpr double WagonGap = 1700.0;
 constexpr double TurnWithin = 700.0;
 constexpr double StopWithin = 500.0;
@@ -152,11 +154,11 @@ void ACheckActor::StartDrive()
 		}
 		SendTrain(Stations[0], true);
 	});
-	Then(RideSeconds, [this] { CheckTrain(Stations[0], true); });
+	Until(RideSeconds, [this] { return HasDocked(Stations[0], true); }, [this] { CheckTrain(Stations[0], true); });
 	Then(1.0, [this] { SendTrain(Stations[1], false); });
-	Then(RideSeconds, [this] { CheckTrain(Stations[1], false); });
+	Until(RideSeconds, [this] { return HasDocked(Stations[1], false); }, [this] { CheckTrain(Stations[1], false); });
 	Then(0.0, [this] { BuildAtWater(); });
-	Then(PumpSeconds, [this] { MeasureWater(); });
+	Until(PumpSeconds, [this] { return HasWater(); }, [this] { MeasureWater(); });
 }
 
 // 굽이와 비탈을 지나 곧은 선로로 이어지는 선로와, 그 끝의 역.
@@ -249,6 +251,35 @@ void ACheckActor::SendTrain(const FStation& Station, bool bLoads)
 	Table->AddStop(0, Stop);
 	Train->SetSelfDrivingEnabled(true);
 	bDocked = false;
+}
+
+bool ACheckActor::HasRidden() const { return Engine == nullptr || (Riding.IsEmpty() && Engine->GetVelocity().Size() < DriveCheck::Standing); }
+
+bool ACheckActor::HasDocked(const FStation& Station, bool bLoads) const
+{
+	const TArray<AFGBuildableTrainPlatformCargo*> Docks = DriveCheck::Of<AFGBuildableTrainPlatformCargo>(Station.Built);
+	if (Engine == nullptr || Wagon == nullptr || Docks.IsEmpty())
+	{
+		return true;
+	}
+	const TSubclassOf<UFGItemDescriptor> Load = Game.ProductOf(Product::IronPlate);
+	const int32 OnWagon = Wagon->GetFreightInventory()->GetNumItems(Load);
+	const int32 OnDock = Docks[0]->GetInventory()->GetNumItems(Load);
+	return bDocked && (bLoads ? OnWagon > 0 && OnDock == 0 : OnWagon == 0 && OnDock > 0);
+}
+
+// 처음 고인 물이 떨어진 뒤에도 돌아야 하므로 얼마 동안 이어지는지 본다.
+bool ACheckActor::HasWater()
+{
+	const TArray<AFGBuildableGeneratorFuel*> Burners = DriveCheck::Of<AFGBuildableGeneratorFuel>(Factories.Last().Built);
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Burners.IsEmpty() || Burners.ContainsByPredicate([](const AFGBuildableGeneratorFuel* One) { return !One->IsProducing(); }))
+	{
+		WetSince = -1.0;
+		return false;
+	}
+	WetSince = WetSince < 0.0 ? Now : WetSince;
+	return Now - WetSince > DriveCheck::WetSeconds;
 }
 
 void ACheckActor::CheckTrain(const FStation& Station, bool bLoads)

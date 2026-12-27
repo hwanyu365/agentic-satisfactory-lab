@@ -213,7 +213,7 @@ std::vector<RailTrack> RailTracks(const RoadLayout& layout, const std::vector<st
 	return tracks;
 }
 
-std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog, std::optional<double> sinceSignal)
+std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog, std::optional<double> sinceSignal, bool isFork)
 {
 	if (!catalog.Unlocked[SlotOf(0, Part::RailTrack)])
 	{
@@ -225,13 +225,24 @@ std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest&
 		SignalBounds signals;
 		if (request.Double && request.SignalTiles > 0)
 		{
-			signals = PlaceSignals(layout, plan->DesignLocked ? 0 : request.Design, request.SignalTiles, sinceSignal);
-			plan->SignalLocked = !catalog.Unlocked[SlotOf(0, Part::RailSignal)];
-			signals = plan->SignalLocked ? SignalBounds() : signals;
-			plan->SignalBlocked = signals.Blocked;
+			for (const Part kind : {Part::PathSignal, Part::RailSignal})
+			{
+				const bool isUsed = kind == Part::RailSignal || isFork;
+				plan->SignalLocked = isUsed && !catalog.Unlocked[SlotOf(0, kind)] ? std::optional(kind) : plan->SignalLocked;
+			}
+			if (!plan->SignalLocked)
+			{
+				signals = isFork ? PlaceForkSignals(layout, request.SignalTiles) : PlaceSignals(layout, plan->DesignLocked ? 0 : request.Design, request.SignalTiles, sinceSignal);
+				plan->SignalTooShort = isFork && signals.At.empty();
+				plan->SignalBlocked = signals.Blocked;
+			}
 		}
 		plan->Tracks = RailTracks(layout, signals.At);
 		plan->Signals = SignalPosts(layout, plan->Tracks, signals.At);
+		if (isFork && !signals.At.empty())
+		{
+			EncloseFork(layout, plan->Signals);
+		}
 	}
 	return made;
 }

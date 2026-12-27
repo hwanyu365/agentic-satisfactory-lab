@@ -54,18 +54,14 @@ bool IsClear(const RoadLayout& layout, const WayFrame& frame, std::size_t bound)
 		return one.Kind == Part::StreetLight ? along(one.Position) < HalfDepth + Margin : along(one.Position) < TileMeters / 2.0 + HalfDepth && across(one.Position) < LineOffset + Far + TileMeters / 2.0;
 	});
 }
-}
 
-SignalBounds PlaceSignals(const RoadLayout& layout, std::size_t design, std::int32_t spacingTiles, std::optional<double> sinceSignal)
+// from 에서 since 만큼 지난 것으로 보고 끝까지 세운다. open 보다 앞에는 세우지 않는다.
+SignalBounds Repeat(const RoadLayout& layout, std::size_t design, std::int32_t spacingTiles, std::size_t from, double since, std::size_t open)
 {
-	using namespace SignalGeometry;
 	const WayFrame frame = FrameOf(layout, design);
 	const double spacing = spacingTiles * TileMeters;
 	const std::size_t count = layout.Slices.size();
 	SignalBounds bounds;
-	double since = std::min(sinceSignal.value_or(0.0), spacing);
-	std::size_t from = 0;
-	std::size_t open = sinceSignal ? 0 : 1;
 	const auto isFree = [&](std::size_t bound) { return IsStraight(layout, bound) && IsClear(layout, frame, bound); };
 	while (since + static_cast<double>(count - from) * TileMeters > spacing)
 	{
@@ -92,7 +88,37 @@ SignalBounds PlaceSignals(const RoadLayout& layout, std::size_t design, std::int
 		from = bound;
 		open = bound + 1;
 	}
+	return bounds;
+}
+
+std::size_t TurnOf(const RoadLayout& layout)
+{
+	return static_cast<std::size_t>(std::find_if(layout.Slices.begin(), layout.Slices.end(), [&](const RoadSlice& slice) { return slice.Travel != layout.Slices.front().Travel; }) - layout.Slices.begin());
+}
+}
+
+SignalBounds PlaceSignals(const RoadLayout& layout, std::size_t design, std::int32_t spacingTiles, std::optional<double> sinceSignal)
+{
+	const double since = std::min(sinceSignal.value_or(0.0), spacingTiles * TileMeters);
+	SignalBounds bounds = SignalGeometry::Repeat(layout, design, spacingTiles, 0, since, sinceSignal ? 0 : 1);
 	bounds.Blocked = design != 0 && bounds.At.empty() && !PlaceSignals(layout, 0, spacingTiles, sinceSignal).At.empty();
+	return bounds;
+}
+
+SignalBounds PlaceForkSignals(const RoadLayout& layout, std::int32_t spacingTiles)
+{
+	using namespace SignalGeometry;
+	std::size_t first = TurnOf(layout);
+	while (first < layout.Slices.size() && !IsStraight(layout, first))
+	{
+		++first;
+	}
+	if (first >= layout.Slices.size())
+	{
+		return {};
+	}
+	SignalBounds bounds = Repeat(layout, 0, spacingTiles, first, 0.0, first + 1);
+	bounds.At.insert(bounds.At.begin(), first);
 	return bounds;
 }
 
@@ -113,5 +139,22 @@ std::vector<SignalPost> SignalPosts(const RoadLayout& layout, const std::vector<
 		}
 	}
 	return posts;
+}
+
+void EncloseFork(const RoadLayout& layout, std::vector<SignalPost>& posts)
+{
+	using namespace SignalGeometry;
+	posts[1].Path = true;
+	const double middle = layout.Slices.front().Y;
+	const double turned = layout.Slices[TurnOf(layout)].X + layout.WidthTiles * TileMeters / 2.0;
+	const double past = std::ceil(turned / TileMeters - 1e-6) * TileMeters;
+	for (const double x : {-TileMeters, past})
+	{
+		for (const bool isAhead : {true, false})
+		{
+			const double side = isAhead ? 1.0 : -1.0;
+			posts.push_back({0, {x, middle + side * LineOffset, 0.0}, {x, middle + side * (LineOffset + MastOffset), 0.0}, isAhead ? Direction::Back : Direction::Front, isAhead, isAhead == (x < 0.0), true});
+		}
+	}
 }
 }

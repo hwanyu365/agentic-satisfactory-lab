@@ -50,6 +50,7 @@ enum class Part
 	Barrier,
 	RailTrack,
 	RailSignal,
+	PathSignal,
 	StreetLight,
 	Beam,
 	ConcreteBeam,
