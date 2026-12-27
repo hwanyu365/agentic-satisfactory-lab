@@ -48,6 +48,7 @@ constexpr double SlowPerMinute = 10.0;
 constexpr double SlowWarmSeconds = 2700.0;
 constexpr double SlowMeasureSeconds = 900.0;
 constexpr float SpeedUp = 4.0f;
+constexpr double FrameSeconds = 1.0 / 60.0;
 constexpr double PictureSeconds = 1.0;
 constexpr double GeneratorMegawatts = 1000.0;
 constexpr float NoonSeconds = 12.0f * 3600.0f;
@@ -173,6 +174,14 @@ void ACheckActor::Start()
 		Failures = Lines.FilterByPredicate([](const FString& Line) { return Line.StartsWith(TEXT("FAIL")); }).Num();
 	}
 	Report(FString::Printf(TEXT("scenario %s"), *Scenario));
+	StartedAt = FPlatformTime::Seconds();
+	StartedFrame = Frames;
+	// 화면이 없으면 실제 시간을 기다리지 않는다. 배속과 달리 차와 기차의 물리 계산 간격이 커지지 않는다.
+	if (!FApp::CanEverRender())
+	{
+		FApp::SetFixedDeltaTime(FrameSeconds);
+		FApp::SetUseFixedTimeStep(true);
+	}
 	if (!LayoutMatches() || !Game.Load(*GetWorld()))
 	{
 		Fail(TEXT("game parts"));
@@ -663,6 +672,7 @@ void ACheckActor::Photograph(const FFactory& Factory)
 void ACheckActor::Finish()
 {
 	bFinished = true;
+	Report(FString::Printf(TEXT("took %.0f s for %.0f s of game in %d frames"), FPlatformTime::Seconds() - StartedAt, GetWorld()->GetTimeSeconds(), Frames - StartedFrame));
 	Report(FString::Printf(TEXT("finished failures=%d"), Failures));
 	FPlatformMisc::RequestExit(false);
 }
