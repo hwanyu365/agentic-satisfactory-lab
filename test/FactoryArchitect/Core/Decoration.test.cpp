@@ -214,7 +214,7 @@ std::optional<Box> DecorBox(const Placement& p)
 	{
 	case Part::Pier: return Around(p, 1.0, 1.0, 2.0, 2.0);
 	case Part::Canopy: return Around(p, 4.0, 4.0, 0.25, 0.25);
-	case Part::Sign: return Around(p, 0.1, 1.0, 1.0, 1.0);
+	case Part::Sign: return Around(p, 0.1, 1.0, 1.5, 1.5);
 	case Part::CeilingLight:
 	{
 		Box box = Around(p, 5.5, 6.5, 0.85, 0.0);

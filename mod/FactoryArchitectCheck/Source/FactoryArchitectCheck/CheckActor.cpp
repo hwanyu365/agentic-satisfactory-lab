@@ -7,6 +7,7 @@
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildablePipeline.h"
 #include "Buildables/FGBuildableStorage.h"
+#include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -17,6 +18,7 @@
 #include "FGInventoryComponent.h"
 #include "FGPowerConnectionComponent.h"
 #include "FGPowerInfoComponent.h"
+#include "FGSignTypes.h"
 #include "FGTimeSubsystem.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
@@ -259,6 +261,7 @@ void ACheckActor::Start()
 						CheckPower(Factory);
 					}
 					CheckUnits(Factory);
+					CheckSign(Factory);
 				}
 			});
 		});
@@ -574,6 +577,33 @@ void ACheckActor::MeasureRates()
 		}
 		CheckPower(Factory);
 		CheckUnits(Factory);
+	}
+}
+
+void ACheckActor::CheckSign(const FFactory& Factory)
+{
+	int32 Signs = 0;
+	for (const FBuiltPart& One : Factory.Built)
+	{
+		const AFGBuildableWidgetSign* Sign = Cast<AFGBuildableWidgetSign>(One.Actor.Get());
+		if (Sign == nullptr)
+		{
+			continue;
+		}
+		++Signs;
+		FPrefabSignData Data;
+		Sign->GetSignPrefabData(Data);
+		const UClass* Layout = Data.PrefabLayout.LoadSynchronous();
+		const UFGSignPrefabWidget* Look = Layout != nullptr ? Layout->GetDefaultObject<UFGSignPrefabWidget>() : nullptr;
+		const FString* Written = Data.TextElementData.Find(TEXT("Name"));
+		const bool bName = Look != nullptr && Look->GetCachedBoundTextElements().Contains(TEXT("Name")) && Written != nullptr && !Written->IsEmpty();
+		const bool bIcon = Look != nullptr && Look->bContainsIcon && Data.IconElementData.Contains(TEXT("Icon"));
+		const FString Line = FString::Printf(TEXT("%s sign %s name '%s' shown %d icon shown %d"), *Factory.Name, *GetNameSafe(Layout), Written != nullptr ? **Written : TEXT(""), bName, bIcon);
+		bName && bIcon ? Report(TEXT("ok ") + Line) : Fail(Line);
+	}
+	if (Signs != 1)
+	{
+		Fail(FString::Printf(TEXT("%s signs %d"), *Factory.Name, Signs));
 	}
 }
 

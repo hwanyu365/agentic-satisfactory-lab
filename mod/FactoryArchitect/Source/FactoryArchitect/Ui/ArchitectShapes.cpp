@@ -204,8 +204,9 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	}
 	if (Now.bSign)
 	{
-		Block(3.0f, 5.0f, 5.0f, 7.0f, Tint(0x15181D));
-		Block(3.5f, 4.5f, 5.5f, 6.5f, Tint(0xE59344));
+		Block(3.0f, 5.0f, 4.5f, 7.5f, Tint(0x15181D));
+		Block(3.5f, 4.5f, 5.8f, 6.8f, Tint(0xE59344));
+		Block(3.4f, 4.6f, 5.0f, 5.3f, Tint(0xE59344));
 	}
 	Stroke(Out, Layer + 4, Geometry, Roof, Tint(Colors.Roof), bDetailed ? 5.0f : 2.5f);
 	return Layer + 4;

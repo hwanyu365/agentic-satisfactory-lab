@@ -222,6 +222,7 @@ private:
 	void CheckSpace(const FRoad& Before, const FTransform& Next, double Headroom, double Structure = 0.0);
 	void CheckPower(const FFactory& Factory);
 	void CheckUnits(const FFactory& Factory);
+	void CheckSign(const FFactory& Factory);
 
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> KeepAlive;

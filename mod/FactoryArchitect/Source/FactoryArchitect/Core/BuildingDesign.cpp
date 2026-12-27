@@ -257,7 +257,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::TruckStation, BUILDINGS L"Recipe_TruckStation"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Metal"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Orange_01"},
-				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Square"},
+				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Portrait"},
 				{Part::CeilingLight, BUILDINGS L"Recipe_CeilingLight"},
 				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Metal"},
 			}},
