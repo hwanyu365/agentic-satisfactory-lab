@@ -11,7 +11,11 @@
 #include "CheckActor.generated.h"
 
 class UFGPipeConnectionComponent;
+class UFGPowerConnectionComponent;
 class AFGBuildableStorage;
+class AFGFreightWagon;
+class AFGLocomotive;
+class AFGWheeledVehicle;
 class APlayActor;
 class UBoxComponent;
 class ACameraActor;
@@ -117,6 +121,18 @@ private:
 	void CheckMenu();
 	void CheckHeights();
 	void StartWays();
+	void StartDrive();
+	void KeepPlayer();
+	void BuildRailTrip();
+	void PowerStation(const FStation& Station);
+	void SendTrain(const FStation& Station, bool bLoads);
+	void CheckTrain(const FStation& Station, bool bLoads);
+	void Drive(const TCHAR* Name, const TArray<FVector>& Turns);
+	void Steer();
+	void CheckDriven(const TCHAR* Name);
+	void BuildAtWater();
+	void MeasureWater();
+	bool GivePower(UFGPowerConnectionComponent& Target);
 	void StartReload();
 	void StartReloaded();
 	void AskReload();
@@ -164,6 +180,21 @@ private:
 
 	int32 Frames = 0;
 	int32 RunningItems = 0;
+	UPROPERTY()
+	TObjectPtr<AFGLocomotive> Engine;
+
+	UPROPERTY()
+	TObjectPtr<AFGFreightWagon> Wagon;
+
+	UPROPERTY()
+	TObjectPtr<AFGWheeledVehicle> Car;
+
+	TArray<FVector> Turning;
+	double CarFloor = 0.0;
+	double LastMoved = 0.0;
+	double BackUntil = 0.0;
+	int32 Backed = 0;
+	bool bDocked = false;
 	int32 LastRise = 0;
 	int32 KnownRecipes = 0;
 	static constexpr int32 FullBag = 3000;

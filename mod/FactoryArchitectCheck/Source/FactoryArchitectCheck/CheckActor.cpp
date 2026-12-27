@@ -122,6 +122,7 @@ void ACheckActor::Tick(float DeltaSeconds)
 		PourWater(Factory, DeltaSeconds);
 	}
 	Walk();
+	Steer();
 	if (Now >= NextHeartbeat)
 	{
 		NextHeartbeat = Now + HeartbeatSeconds;
@@ -306,6 +307,11 @@ void ACheckActor::Start()
 		StartReloaded();
 		return;
 	}
+	if (Scenario == TEXT("drive"))
+	{
+		StartDrive();
+		return;
+	}
 	if (Scenario == TEXT("ways"))
 	{
 		StartWays();
@@ -437,8 +443,6 @@ void ACheckActor::Supply(FFactory& Factory)
 		return;
 	}
 
-	AFGBuildableGenerator* Generator = SpawnBuilding<AFGBuildableGenerator>(World, TEXT("/Game/FactoryGame/Buildable/Factory/GeneratorBiomass/Build_GeneratorBiomass_Automated.Build_GeneratorBiomass_Automated_C"), FTransform(Hidden + FVector(0.0, 1500.0, 0.0)));
-	UFGPowerConnectionComponent* Source = Generator != nullptr ? Generator->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
 	AFGBuildable* Pole = nullptr;
 	const FVector PoleAt = ToWorld(Factory.Site, Factory.Plan.Placements[Factory.Plan.ExternalPowerPole].Position);
 	for (const FBuiltPart& Part : Factory.Built)
@@ -449,19 +453,28 @@ void ACheckActor::Supply(FFactory& Factory)
 		}
 	}
 	UFGPowerConnectionComponent* Target = Pole != nullptr ? Pole->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
-	AFGBuildableWire* Wire = Source != nullptr && Target != nullptr ? Cast<AFGBuildableWire>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(Game.PartOf(FactoryArchitect::Part::PowerLine).Class, FTransform(PoleAt))) : nullptr;
-	if (Wire == nullptr || Source->GetPowerInfo() == nullptr)
+	if (Target == nullptr || !GivePower(*Target))
 	{
 		Fail(Factory.Name + TEXT(" power"));
-		return;
 	}
-	const bool bWired = Wire->Connect(Source, Target);
-	Wire->FinishSpawning(FTransform(PoleAt));
-	if (!bWired)
+}
+
+// 땅속에 숨긴 발전기에 전선으로 잇는다.
+bool ACheckActor::GivePower(UFGPowerConnectionComponent& Target)
+{
+	UWorld& World = *GetWorld();
+	const FTransform At(Target.GetComponentLocation());
+	AFGBuildableGenerator* Generator = SpawnBuilding<AFGBuildableGenerator>(World, TEXT("/Game/FactoryGame/Buildable/Factory/GeneratorBiomass/Build_GeneratorBiomass_Automated.Build_GeneratorBiomass_Automated_C"), FTransform(At.GetLocation() - FVector(0.0, 0.0, 3500.0)));
+	UFGPowerConnectionComponent* Source = Generator != nullptr ? Generator->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
+	AFGBuildableWire* Wire = Source != nullptr ? Cast<AFGBuildableWire>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(Game.PartOf(FactoryArchitect::Part::PowerLine).Class, At)) : nullptr;
+	if (Wire == nullptr || Source->GetPowerInfo() == nullptr)
 	{
-		Fail(Factory.Name + TEXT(" power wire"));
+		return false;
 	}
+	const bool bWired = Wire->Connect(Source, &Target);
+	Wire->FinishSpawning(At);
 	Source->GetPowerInfo()->SetBaseProduction(GeneratorMegawatts);
+	return bWired;
 }
 
 void ACheckActor::Refill(const FFactory& Factory) const
