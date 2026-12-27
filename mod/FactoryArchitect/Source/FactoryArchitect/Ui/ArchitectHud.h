@@ -31,6 +31,7 @@ struct FHudState
 	bool bDock = false;
 	bool bYard = false;
 	bool bLoop = false;
+	bool bMine = false;
 	bool bHasStart = false;
 };
 

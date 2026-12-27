@@ -175,6 +175,38 @@ TSharedRef<SWidget> SArchitectMenu::MakeDockChoices()
 		+ SVerticalBox::Slot().AutoHeight()[MakeShapes(DockLook())];
 }
 
+void SArchitectMenu::FillMiners()
+{
+	using namespace RoadMenu;
+	Miners->ClearChildren();
+	const auto AddRow = [this](const TSharedRef<SWidget>& Head, const TArray<FText>& Cells, int32 Size, const FLinearColor& Ink) {
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.4f).VAlign(VAlign_Center)[Head];
+		for (const FText& Cell : Cells)
+		{
+			Row->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(Cell, Size, Ink)];
+		}
+		return Row;
+	};
+	const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(16, 0, 16, 8)[AddRow(Label(Text(TEXT("채굴기")), 12, Color::Muted), State.MinePurities, 12, Color::Muted)];
+	for (const FMinerRow& Miner : State.Miners)
+	{
+		const TSharedRef<SWidget> Head = SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Label(Miner.Name, 14, Miner.bLocked ? Color::Muted : Color::Ink)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[Label(Text(Miner.bLocked ? TEXT("해제 필요") : TEXT("쓸 수 있음")), 11, Miner.bLocked ? Color::Warning : Color::Good)];
+		Rows->AddSlot().AutoHeight().Padding(0, 0, 0, 8)
+		[
+			SNew(SBorder).BorderImage(&Theme->Raised).Padding(FMargin(16, 12))[AddRow(Head, Miner.Rates, 14, Miner.bLocked ? Color::Muted : Color::Ink)]
+		];
+	}
+	Miners->AddSlot().AutoHeight()[Section(Text(TEXT("광맥 하나에서 나오는 양")), SNullWidget::NullWidget, Rows)];
+	Miners->AddSlot().AutoHeight()
+	[
+		SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).AutoWrapText(true)
+		.Text(Text(TEXT("입구에 필요한 양을 채우는 가장 느린 채굴기와 벨트로 짓습니다. 광맥 하나는 입구 하나에 잇습니다.")))
+	];
+}
+
 TSharedRef<SWidget> SArchitectMenu::MakeRoadChoices() const
 {
 	using namespace RoadMenu;
@@ -203,11 +235,13 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 	const bool bRail = Page == EMenuPage::Rail;
 	const bool bDock = Page == EMenuPage::Dock;
 	const auto Yard = std::array{TEXT("이미 지은 도로의 바닥을 바라봅니다. 가까운 쪽 가장자리에 붙습니다."), TEXT("흰 화살표에 벨트를, 주황 화살표에 연료를 잇습니다. R 키로 도로 반대쪽에 놓습니다."), TEXT("클릭해서 짓습니다. 트럭은 초록 선으로 드나듭니다.")};
-	const auto Steps = bDock ? std::array{TEXT("이어지지 않은 선로 끝을 바라봅니다. 역이 그 끝에 이어집니다."), TEXT("화살표가 벨트를 이을 쪽입니다. R 키로 반대쪽으로 바꿉니다."), TEXT("클릭해서 짓습니다. 맨 끝이 역이고 그 앞이 화물 플랫폼입니다.")}
+	const bool bMine = Page == EMenuPage::Mine;
+	const auto Steps = bMine ? std::array{TEXT("비어 있는 광맥을 바라보고 클릭합니다. 순도와 분당 나오는 양이 보입니다."), TEXT("공장의 비어 있는 원료 입구를 바라보면 벨트가 그려집니다. 채굴기와 벨트의 등급은 필요한 양에 맞춰 정해집니다."), TEXT("클릭해서 짓습니다. 채굴기의 전력은 직접 이어 주세요.")}
+		: bDock ? std::array{TEXT("이어지지 않은 선로 끝을 바라봅니다. 역이 그 끝에 이어집니다."), TEXT("화살표가 벨트를 이을 쪽입니다. R 키로 반대쪽으로 바꿉니다."), TEXT("클릭해서 짓습니다. 맨 끝이 역이고 그 앞이 화물 플랫폼입니다.")}
 		: std::array{bRail ? TEXT("시작점을 클릭합니다. 기존 선로 끝이나 토대 가까이면 이어집니다.") : TEXT("시작점을 클릭합니다. 기존 토대 가까이면 이어집니다."), bRail ? TEXT("끝점을 바라보면 선로가 그려집니다. 한 번 둥글게 돌 수 있습니다.") : TEXT("끝점을 바라보면 길이 그려집니다. 한 번 꺾을 수 있습니다."), TEXT("클릭해서 짓습니다. 오르막과 기둥은 땅에 맞춰 놓입니다.")};
 	const auto Loop = std::array{TEXT("이어지지 않은 복선의 끝을 바라봅니다. 고리가 그 끝에 이어집니다."), TEXT("앞으로 48 m, 폭 40 m 의 평평한 자리가 있어야 합니다."), TEXT("클릭해서 짓습니다. 기차가 고리를 돌아 옆 선로로 돌아옵니다.")};
 	const auto OnlyLoop = [this](bool bLoop) { return TAttribute<EVisibility>::CreateLambda([this, bLoop] { return State.Rail.Loop == bLoop ? EVisibility::HitTestInvisible : EVisibility::Collapsed; }); };
-	const TSharedRef<SWidget> Picture = bDock ? StaticCastSharedRef<SWidget>(SNew(SStationView).Look_Lambda([this] { return State.Dock; })) : bRail ? StaticCastSharedRef<SWidget>(SNew(SVerticalBox)
+	const TSharedRef<SWidget> Picture = bMine ? StaticCastSharedRef<SWidget>(SNew(SMineView)) : bDock ? StaticCastSharedRef<SWidget>(SNew(SStationView).Look_Lambda([this] { return State.Dock; })) : bRail ? StaticCastSharedRef<SWidget>(SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyLoop(false))[SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this] { return WayLook(true); })]]
 			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyLoop(true))[SNew(SLoopView).Asphalt_Lambda([this] { return State.Rail.Asphalt; })]])
 		: StaticCastSharedRef<SWidget>(SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this] { return WayLook(false); }));
@@ -244,7 +278,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.0f)
 			[
-				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).Text_Lambda([this, bDock, bRail] { return Text(bDock || (bRail && State.Rail.Loop) ? FString(TEXT("재료 · 평지 기준")) : FString::Printf(TEXT("재료 · 평지 %.0f m 기준"), RoadSampleSlices * TileMeters)); })
+				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).Text_Lambda([this, bDock, bRail, bMine] { return Text(bMine ? FString(TEXT("재료 · 평지 50 m 기준")) : bDock || (bRail && State.Rail.Loop) ? FString(TEXT("재료 · 평지 기준")) : FString::Printf(TEXT("재료 · 평지 %.0f m 기준"), RoadSampleSlices * TileMeters)); })
 			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[

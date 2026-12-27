@@ -313,6 +313,16 @@ bool AArchitectActor::Prepare()
 				Keep(Part.Class);
 			}
 		}
+		for (const FPart& Miner : Game.Miners)
+		{
+			Keep(Miner.Recipe);
+			Keep(Miner.Class);
+		}
+		if (Game.BeltPole.IsValid())
+		{
+			Keep(Game.BeltPole.Recipe);
+			Keep(Game.BeltPole.Class);
+		}
 		if (Game.PlatformTrack.IsValid())
 		{
 			Keep(Game.PlatformTrack.Recipe);

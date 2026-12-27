@@ -1,5 +1,7 @@
 #include "FactorySpawner.h"
 
+#include "MineFinder.h"
+
 #include "AbstractInstanceManager.h"
 #include "Buildables/FGBuildableAttachmentMerger.h"
 #include "Buildables/FGBuildableAttachmentSplitter.h"
@@ -11,6 +13,7 @@
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildablePipeline.h"
+#include "Buildables/FGBuildablePole.h"
 #include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "Buildables/FGBuildableResourceExtractor.h"
@@ -369,7 +372,7 @@ public:
 		return false;
 	}
 
-	AFGBuildable* Spawn(const FPart& What, const FTransform& Transform, TArray<FBuiltPart>& Into)
+	AFGBuildable* Spawn(const FPart& What, const FTransform& Transform, TArray<FBuiltPart>& Into, TFunctionRef<void(AFGBuildable&)> Prepare = [](AFGBuildable&) {})
 	{
 		AFGBuildable* Building = AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform);
 		if (Building == nullptr)
@@ -379,6 +382,7 @@ public:
 		}
 		Building->SetBuiltWithRecipe(What.Recipe);
 		Into.Add({Building, What.Class, What.Recipe, Transform});
+		Prepare(*Building);
 		Building->FinishSpawning(Transform);
 		return Building;
 	}
@@ -413,6 +417,12 @@ public:
 			return nullptr;
 		}
 
+		return Lay(What, Start, End - Start, End - Start, End - Start, Out, In, Into);
+	}
+
+	// Leave 와 Arrive 는 양 끝에서 곡선이 나아가는 방향이다.
+	AFGBuildableConveyorBelt* Lay(const FPart& What, const FVector& Start, const FVector& Span, const FVector& Leave, const FVector& Arrive, UFGFactoryConnectionComponent* Out, UFGFactoryConnectionComponent* In, TArray<FBuiltPart>& Into)
+	{
 		const FTransform Transform(Start);
 		AFGBuildableConveyorBelt* Line = Cast<AFGBuildableConveyorBelt>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 		if (Line == nullptr)
@@ -422,18 +432,18 @@ public:
 		}
 		Line->SetBuiltWithRecipe(What.Recipe);
 		Into.Add({Line, What.Class, What.Recipe, Transform});
-		const FVector Span = End - Start;
 		TArray<FSplinePointData>& Points = *Line->GetMutableSplinePointData();
 		Points.Reset();
-		Points.Add(FSplinePointData(FVector::ZeroVector, Span));
-		Points.Add(FSplinePointData(Span, Span));
+		Points.Add(FSplinePointData(FVector::ZeroVector, Leave));
+		Points.Add(FSplinePointData(Span, Arrive));
 		Line->FinishSpawning(Transform);
 
 		if ((Out != nullptr && !Join(*Out, *Line->GetConnection0())) || (In != nullptr && !Join(*Line->GetConnection1(), *In)))
 		{
 			return nullptr;
 		}
-		if (Cast<AFGBuildableConveyorBase>(From) != nullptr || Cast<AFGBuildableConveyorBase>(To) != nullptr)
+		const auto IsBelt = [](const UFGFactoryConnectionComponent* Port) { return Port != nullptr && Port->GetOwner()->IsA<AFGBuildableConveyorBase>(); };
+		if (IsBelt(Out) || IsBelt(In))
 		{
 			// 게임은 벨트가 들어올 때의 이음만 보고 한 줄로 묶는다. 갈라진 채 저장하면 불러올 때 게임이 멈춘다.
 			AFGBuildableSubsystem* Subsystem = AFGBuildableSubsystem::Get(&World);
@@ -995,7 +1005,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.BeltPerMinute = Belt->GetSpeed() / 2.0;
 	Catalog.BeltMetersPerCost = Belt->GetMeshLength() / Meter;
 	LoadFasterBelts(World);
-	LoadMiners();
+	LoadMiners(World);
 	LoadPurities(World);
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
 	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
@@ -1088,6 +1098,16 @@ void FGameParts::LoadBoosts(UWorld& World)
 	}
 }
 
+std::vector<ItemAmount> FGameParts::CostOf(UWorld& World, const FPart& One)
+{
+	std::vector<ItemAmount> Cost;
+	for (const FItemAmount& Each : UFGRecipe::GetIngredients(&World, One.Recipe))
+	{
+		Cost.push_back({static_cast<ItemId>(Items.AddUnique(Each.ItemClass)), Each.Amount});
+	}
+	return Cost;
+}
+
 void FGameParts::LoadFasterBelts(UWorld& World)
 {
 	FasterBelts.Reset();
@@ -1095,14 +1115,6 @@ void FGameParts::LoadFasterBelts(UWorld& World)
 	{
 		return;
 	}
-	const auto CostOf = [&](const FPart& One) {
-		std::vector<ItemAmount> Cost;
-		for (const FItemAmount& Each : UFGRecipe::GetIngredients(&World, One.Recipe))
-		{
-			Cost.push_back({static_cast<ItemId>(Items.AddUnique(Each.ItemClass)), Each.Amount});
-		}
-		return Cost;
-	};
 	double Slower = Catalog.BeltPerMinute;
 	for (int32 Mark = 2; Mark <= 6; ++Mark)
 	{
@@ -1122,15 +1134,17 @@ void FGameParts::LoadFasterBelts(UWorld& World)
 			continue;
 		}
 		Slower = PerMinute;
-		Catalog.FasterBelts.push_back({false, PerMinute, CostOf(One.Belt), CostOf(One.Lift)});
+		Catalog.FasterBelts.push_back({false, PerMinute, CostOf(World, One.Belt), CostOf(World, One.Lift)});
 		Step(FString::Printf(TEXT("belt grade %d carries %.1f/min"), Mark, PerMinute));
 		FasterBelts.Add(MoveTemp(One));
 	}
 }
 
-void FGameParts::LoadMiners()
+void FGameParts::LoadMiners(UWorld& World)
 {
 	Miners.Reset();
+	BeltPole = FPart();
+	BeltPoleHeights.Reset();
 	Catalog.Miners.clear();
 	if (!SizeMatches<AFGBuildableResourceExtractor>())
 	{
@@ -1149,9 +1163,32 @@ void FGameParts::LoadMiners()
 			continue;
 		}
 		Slower = PerMinute;
-		Catalog.Miners.push_back({false, PerMinute});
+		Catalog.Miners.push_back({false, PerMinute, CostOf(World, One)});
 		Miners.Add(MoveTemp(One));
 	}
+	FPart Stand = SizeMatches<AFGBuildablePole>() ? LoadPart(TEXT("Recipes/Buildings/Recipe_ConveyorPole")) : FPart();
+	const AFGBuildablePole* Pole = Stand.IsValid() ? Cast<AFGBuildablePole>(Stand.Class.GetDefaultObject()) : nullptr;
+	if (Pole == nullptr)
+	{
+		Step(TEXT("belt pole is unknown"));
+		return;
+	}
+	for (const FPoleVariation& Each : Pole->GetPoleVariations())
+	{
+		BeltPoleHeights.Add(Each.Height);
+	}
+	BeltPoleHeights.Sort();
+	Catalog.BeltPoleCost = CostOf(World, Stand);
+	BeltPole = MoveTemp(Stand);
+}
+
+FNodePurity PurityOf(const AFGResourceNode& Node)
+{
+	static const TCHAR* const Names[RP_MAX] = {TEXT("순도 낮음"), TEXT("순도 보통"), TEXT("순도 높음")};
+	const EResourcePurity Purity = Node.GetResourcePurity();
+	// 이름과 달리 한 번 캐는 시간에 곱하는 값이다.
+	const double Slowness = Node.GetExtractionSpeedMultiplier();
+	return {FText::FromString(Purity < RP_MAX ? Names[Purity] : TEXT("")), Slowness > 0.0 ? 1.0 / Slowness : 0.0};
 }
 
 void FGameParts::LoadPurities(UWorld& World)
@@ -1161,22 +1198,20 @@ void FGameParts::LoadPurities(UWorld& World)
 	{
 		return;
 	}
-	static const TCHAR* const Names[RP_MAX] = {TEXT("순도 낮음"), TEXT("순도 보통"), TEXT("순도 높음")};
-	double Slowness[RP_MAX] = {};
+	FNodePurity Found[RP_MAX];
 	for (TActorIterator<AFGResourceNode> Node(&World); Node; ++Node)
 	{
 		if (const EResourcePurity Purity = Node->GetResourcePurity(); Purity < RP_MAX && Node->GetResourceNodeType() == EResourceNodeType::Node)
 		{
-			// 이름과 달리 한 번 캐는 시간에 곱하는 값이다.
-			Slowness[Purity] = Node->GetExtractionSpeedMultiplier();
+			Found[Purity] = PurityOf(**Node);
 		}
 	}
 	for (int32 Purity = 0; Purity < RP_MAX; ++Purity)
 	{
-		Step(FString::Printf(TEXT("purity %d takes %.2f of the cycle"), Purity, Slowness[Purity]));
-		if (Slowness[Purity] > 0.0)
+		Step(FString::Printf(TEXT("purity %d digs at %.2f"), Purity, Found[Purity].Speed));
+		if (Found[Purity].Speed > 0.0)
 		{
-			Purities.Add({FText::FromString(Names[Purity]), 1.0 / Slowness[Purity]});
+			Purities.Add(Found[Purity]);
 		}
 	}
 }
@@ -1194,6 +1229,7 @@ void FGameParts::UpdateUnlocks(UWorld& World)
 	{
 		Catalog.Miners[static_cast<std::size_t>(Index)].Unlocked = Manager != nullptr && Manager->IsRecipeAvailable(Miners[Index].Recipe);
 	}
+	bBeltPole = BeltPole.IsValid() && Manager != nullptr && Manager->IsRecipeAvailable(BeltPole.Recipe);
 	for (int32 Slot = 0; Slot < Parts.Num(); ++Slot)
 	{
 		Catalog.Unlocked[static_cast<std::size_t>(Slot)] = Manager != nullptr && Parts[Slot].IsValid() && Manager->IsRecipeAvailable(Parts[Slot].Recipe);
@@ -1294,7 +1330,7 @@ bool IsBuilding(const AActor* Actor)
 	return Actor != nullptr && (Actor->IsA<AFGBuildable>() || Actor->IsA<AAbstractInstanceManager>() || Actor->IsA<AFGLightweightBuildableSubsystem>());
 }
 
-bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails)
+bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails, const AActor* Except)
 {
 	constexpr double TouchDepth = 30.0;
 	FCollisionObjectQueryParams Objects;
@@ -1302,7 +1338,7 @@ bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& L
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	TArray<FOverlapResult> Overlaps;
 	World.OverlapMultiByObjectType(Overlaps, Site.TransformPosition(Local.GetCenter()), Site.GetRotation(), Objects, FCollisionShape::MakeBox(Local.GetExtent() - FVector(TouchDepth)), FCollisionQueryParams(FName(TEXT("FactoryArchitect")), false));
-	return Overlaps.ContainsByPredicate([&](const FOverlapResult& Overlap) { return IsBuilding(Overlap.GetActor()) && (bCountsRails || !Overlap.GetActor()->IsA<AFGBuildableRailroadTrack>()); });
+	return Overlaps.ContainsByPredicate([&](const FOverlapResult& Overlap) { return Overlap.GetActor() != Except && IsBuilding(Overlap.GetActor()) && (bCountsRails || !Overlap.GetActor()->IsA<AFGBuildableRailroadTrack>()); });
 }
 
 bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout, double Headroom, double Structure)
@@ -1737,6 +1773,53 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	}
 	Outcome.bSucceeded = bBuilt;
 	Step(FString::Printf(TEXT("build end success=%d built=%d"), bBuilt, Outcome.Built.Num()));
+	return Outcome;
+}
+
+FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& Link)
+{
+	FBuildOutcome Outcome;
+	FSpawner Spawner(World, Game, FTransform::Identity, Outcome);
+	const auto Lay = [&] {
+		AFGResourceNode* Node = Link.Node.Get();
+		if (Node == nullptr || Node->IsOccupied() || Link.Route.Joints.empty())
+		{
+			return Spawner.Fail(TEXT("resource node"));
+		}
+		const FPart& Miner = Game.Miners[static_cast<int32>(Link.Grades.Miner)];
+		const FPart& Belt = Game.BeltOf(Link.Grades.Belt);
+		AFGBuildable* Digger = Spawner.Spawn(Miner, MinerTransform(*Node, Link.Route), Outcome.Built, [&](AFGBuildable& One) { CastChecked<AFGBuildableResourceExtractor>(&One)->SetExtractableResource(Node); });
+		if (Digger == nullptr)
+		{
+			return false;
+		}
+		// 플레이어의 입구에 잇는 마지막 벨트보다 먼저 놓는다.
+		for (const FBeltPole& Pole : Link.Poles)
+		{
+			if (Spawner.Spawn(Game.BeltPole, Pole.Transform, Outcome.Built, [&](AFGBuildable& One) { CastChecked<AFGBuildablePole>(&One)->SetPoleHeight(static_cast<float>(Pole.Height)); }) == nullptr)
+			{
+				return false;
+			}
+		}
+		const std::vector<LinkBelt> Belts = BeltsOf(Link.Route);
+		UFGFactoryConnectionComponent* Out = Spawner.FindPort(*Digger, ToLocal(Belts.front().From), EFactoryConnectionDirection::FCD_OUTPUT);
+		for (std::size_t Index = 0; Out != nullptr && Index < Belts.size(); ++Index)
+		{
+			const LinkBelt& One = Belts[Index];
+			const bool bLast = Index + 1 == Belts.size();
+			UFGFactoryConnectionComponent* In = bLast ? Link.Inlet.Get() : nullptr;
+			if (bLast && In == nullptr)
+			{
+				return Spawner.Fail(TEXT("inlet"));
+			}
+			const AFGBuildableConveyorBelt* Line = Spawner.Lay(Belt, ToLocal(One.From), ToLocal(One.To) - ToLocal(One.From), ToLocal(One.Leave), ToLocal(One.Arrive), Out, In, Outcome.Built);
+			Out = Line != nullptr ? Line->GetConnection1() : nullptr;
+		}
+		return Out != nullptr;
+	};
+	Step(FString::Printf(TEXT("mine start belts=%d poles=%d"), static_cast<int32>(Link.Route.Joints.size()) - 1, Link.Poles.Num()));
+	Outcome.bSucceeded = Lay();
+	Step(FString::Printf(TEXT("mine end success=%d built=%d"), Outcome.bSucceeded, Outcome.Built.Num()));
 	return Outcome;
 }
 

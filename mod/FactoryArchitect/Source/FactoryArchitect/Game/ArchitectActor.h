@@ -7,6 +7,7 @@
 #include "RailFork.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
+#include "MineFinder.h"
 #include "GameFramework/Actor.h"
 #include "ArchitectActor.generated.h"
 
@@ -106,6 +107,15 @@ private:
 		FString Advice;
 	};
 
+	struct FMineCheck
+	{
+		ArchitectGame::FMineLink Link;
+		ArchitectGame::FNodePurity Purity;
+		// 해제한 등급으로 이 광맥에서 캘 수 있는 가장 많은 양.
+		double Most = 0.0;
+		std::optional<double> Need;
+	};
+
 	void StartRoad();
 	void UpdateRoad();
 	void PlanRoad();
@@ -115,6 +125,15 @@ private:
 	bool OnRail() const;
 	bool OnDock() const;
 	bool OnYard() const;
+	bool OnMine() const;
+	void PlanMine();
+	bool CrossesRock(const FactoryArchitect::LinkRoute& Route) const;
+	void PlaceBeltPoles();
+	void DrawMine();
+	void ClickMine();
+	double MinerMegawatts(std::size_t Grade) const;
+	ArchitectUi::FHudState MineHudState() const;
+	void FillMineMenu(ArchitectUi::FMenuState& State) const;
 	bool OnLoop() const;
 	// 시작점을 고르지 않고 한 번에 놓는다.
 	bool InOneClick() const;
@@ -207,6 +226,8 @@ private:
 	TOptional<ArchitectGame::FRailFork> RoadFork;
 	FVector RoadAim = FVector::ZeroVector;
 	FRoadCheck RoadCheck;
+	TWeakObjectPtr<AFGResourceNode> MineNode;
+	FMineCheck MineCheck;
 	bool bRoadOtherWay = false;
 	std::vector<FactoryArchitect::FloorTile> Floors;
 	FVector FloorsAt = FVector::ZeroVector;

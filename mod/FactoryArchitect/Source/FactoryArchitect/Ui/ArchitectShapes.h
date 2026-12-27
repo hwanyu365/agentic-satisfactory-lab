@@ -78,6 +78,17 @@ private:
 	TAttribute<bool> Asphalt;
 };
 
+class SMineView : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SMineView) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments&) {}
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(420, 170); }
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;
+};
+
 class SStationView : public SLeafWidget
 {
 public:

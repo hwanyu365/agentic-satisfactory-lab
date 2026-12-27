@@ -12,6 +12,7 @@
 
 class AFGBuildable;
 class AFGCharacterPlayer;
+class AFGResourceNode;
 class UFGRailroadTrackConnectionComponent;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFactoryArchitect, Log, All);
@@ -56,6 +57,10 @@ struct FGameParts
 	TArray<FPart> Miners;
 	// 느린 것부터.
 	TArray<FNodePurity> Purities;
+	FPart BeltPole;
+	// 낮은 것부터(cm).
+	TArray<double> BeltPoleHeights;
+	bool bBeltPole = false;
 	TStaticArray<TSubclassOf<UFGRecipe>, FactoryArchitect::RecipeCount> Recipes;
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;
@@ -91,12 +96,15 @@ struct FGameParts
 
 private:
 	void LoadFasterBelts(UWorld& World);
-	void LoadMiners();
+	void LoadMiners(UWorld& World);
+	std::vector<FactoryArchitect::ItemAmount> CostOf(UWorld& World, const FPart& One);
 	void LoadPurities(UWorld& World);
 	void LoadPower();
 	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);
 };
+
+FNodePurity PurityOf(const AFGResourceNode& Node);
 
 struct FBuiltPart
 {
@@ -118,7 +126,7 @@ struct FBuildOutcome
 bool IsBuilding(const AActor* Actor);
 
 // 옆에 맞붙은 건물은 겹친 것으로 보지 않는다.
-bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails = true);
+bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails = true, const AActor* Except = nullptr);
 
 // Headroom 은 윗면 위로 비어 있어야 하는 높이, Structure 는 얹을 구조물의 높이다(cm).
 bool RoadOverlaps(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, double Headroom, double Structure = 0.0);

@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'ways', 'reload', 'nomod', 'drive', 'yard', 'crossing', 'power')]
+    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'ways', 'reload', 'nomod', 'mine', 'drive', 'yard', 'crossing', 'power')]
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,
@@ -71,6 +71,7 @@ try {
     # 메뉴를 건너뛰고 새 세션을 연다. 세션 이름이 자동 저장의 파일 이름이 된다.
     $runs = @(, @($Scenario, "?skipOnboarding?sessionName=$session"))
     if ($Scenario -eq 'nomod') { $runs += @('', "?loadgame=${session}_reload"), @('nomod-reloaded', '') }
+    if ($Scenario -eq 'mine') { $runs += , @('mine-reloaded', "?loadgame=${session}_reload") }
     if ($Scenario -eq 'reload') { $runs += , @('reloaded', "?loadgame=${session}_reload") }
     foreach ($run in $runs) {
         if ($run[0] -ne $Scenario -and -not (Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "${session}_reload.sav")) { Write-Output 'FAIL nothing was saved'; break }

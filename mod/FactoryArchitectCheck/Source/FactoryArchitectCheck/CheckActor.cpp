@@ -393,9 +393,19 @@ void ACheckActor::Start()
 		StartReload();
 		return;
 	}
+	if (Scenario == TEXT("mine-reloaded"))
+	{
+		StartMineReloaded();
+		return;
+	}
 	if (Scenario.EndsWith(TEXT("reloaded")))
 	{
 		StartReloaded();
+		return;
+	}
+	if (Scenario == TEXT("mine"))
+	{
+		StartMine();
 		return;
 	}
 	if (Scenario == TEXT("yard"))

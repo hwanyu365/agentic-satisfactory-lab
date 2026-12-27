@@ -67,6 +67,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로 짓기"), EMenuPage::Road)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("철도 짓기"), EMenuPage::Rail)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("하역장 짓기"), EMenuPage::Dock)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("광맥 잇기"), EMenuPage::Mine)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
@@ -92,6 +93,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Road))[MakeRoadChoices()]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Rail))[MakeRailChoices()]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Dock))[MakeDockChoices()]]
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Mine))[SAssignNew(Miners, SVerticalBox)]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Factory))[SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[MakeProducts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
@@ -110,6 +112,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Road, RoadMaterials)]
 							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Rail, RailMaterials)]
 							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Dock, DockMaterials)]
+							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Mine, MineMaterials)]
 						]
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
@@ -704,6 +707,8 @@ void SArchitectMenu::FillMaterials()
 	FillRows(*RoadMaterials, State.RoadMaterials);
 	FillRows(*RailMaterials, State.RoadMaterials);
 	FillRows(*DockMaterials, State.RoadMaterials);
+	FillRows(*MineMaterials, State.RoadMaterials);
+	FillMiners();
 	FillRows(*Materials, CanPlace() ? State.Materials : TArray<FMaterialRow>());
 	FillSupplies();
 	Notes->ClearChildren();
@@ -747,6 +752,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 				if (State.Page == EMenuPage::Dock || bLoop)
 				{
 					return Say(Short > 0 ? TEXT("재료가 부족합니다. 자리는 미리 잡아 볼 수 있습니다.") : !bLoop && State.Dock.Trucks ? TEXT("도로 옆을 고를 때 기둥까지 재료를 다시 계산합니다.") : TEXT("선로 끝을 고를 때 기둥까지 재료를 다시 계산합니다."));
+				}
+				if (State.Page == EMenuPage::Mine)
+				{
+					return Say(Short > 0 ? TEXT("재료가 부족합니다. 광맥과 입구는 미리 골라 볼 수 있습니다.") : TEXT("입구를 고를 때 거리에 맞춰 재료를 다시 계산합니다."));
 				}
 				if (State.Page != EMenuPage::Factory)
 				{
