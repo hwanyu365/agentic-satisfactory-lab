@@ -46,6 +46,8 @@ FString WhyBare(const FGameParts& Game, const Plan& Chosen, std::size_t Design)
 
 bool AArchitectActor::OnRail() const { return Page == EMenuPage::Rail; }
 
+bool AArchitectActor::OnDock() const { return Page == EMenuPage::Dock; }
+
 RoadRequest AArchitectActor::BedRequest() const { return OnRail() ? BedOf(Rail) : Road; }
 
 void AArchitectActor::StartRoad()
@@ -85,7 +87,7 @@ void AArchitectActor::UpdateRoad()
 	if (bAiming && (bDue || !RoadCheck.bPlanned || FVector::Dist2D(Aim, RoadAim) > 50.0))
 	{
 		RoadAim = Aim;
-		PlanRoad();
+		OnDock() ? PlanDock() : PlanRoad();
 	}
 	DrawRoad();
 }
@@ -303,8 +305,31 @@ void AArchitectActor::PlanRoad()
 		}
 	}
 
+	PlacePillars();
+	for (const auto& [Level, Below, Name] : {std::tuple(Layout.Levels.front(), Ground.front(), TEXT("시작")), std::tuple(Layout.Levels.back(), Ground.back(), TEXT("끝"))})
+	{
+		if (!OnRail() && RoadStart && Level - Below > ArchitectRoad::LowStep && !(Fixed && Level == 0) && !(End && Level == *End))
+		{
+			RoadCheck.Advice += FString::Printf(TEXT("%s%s 부분이 땅보다 %.0f m 높습니다."), RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" "), Name, Level - Below);
+		}
+	}
+	if (const FString Why = RoadFork && Bed.Design != 0 ? FString(TEXT("갈라지는 구간은 디자인 없이 짓습니다.")) : ArchitectRoad::WhyBare(Game, RoadCheck.Chosen, Design); RoadStart && !Why.IsEmpty())
+	{
+		RoadCheck.Advice += (RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" ")) + Why;
+	}
+	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
+	if (!RoadCheck.Cleared.IsEmpty())
+	{
+		RoadCheck.Advice += FString::Printf(TEXT("%s기존 도로의 난간 %d개를 치웁니다."), RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" "), RoadCheck.Cleared.Num());
+		RoadCheck.Cost = WithRefund(RoadCheck.Cost, Game.Catalog.Cost[SlotOf(0, Part::Barrier)], RoadCheck.Cleared.Num());
+	}
+	CheckShortage();
+}
+
+void AArchitectActor::PlacePillars()
+{
 	const bool bHasPillar = Game.Catalog.Unlocked[SlotOf(0, Part::Pillar)];
-	for (const RoadPost& Post : RoadPosts(Layout))
+	for (const RoadPost& Post : RoadPosts(RoadCheck.Layout))
 	{
 		const FVector Top(Post.X * 100.0, Post.Y * 100.0, Post.Top * 100.0);
 		const FVector Start = RoadCheck.Site.TransformPosition(Top);
@@ -325,23 +350,10 @@ void AArchitectActor::PlanRoad()
 			RoadCheck.Pillars.Add(Top - FVector(0, 0, (Level + 0.5) * PillarMeters * 100.0));
 		}
 	}
-	for (const auto& [Level, Below, Name] : {std::tuple(Layout.Levels.front(), Ground.front(), TEXT("시작")), std::tuple(Layout.Levels.back(), Ground.back(), TEXT("끝"))})
-	{
-		if (!OnRail() && RoadStart && Level - Below > ArchitectRoad::LowStep && !(Fixed && Level == 0) && !(End && Level == *End))
-		{
-			RoadCheck.Advice += FString::Printf(TEXT("%s%s 부분이 땅보다 %.0f m 높습니다."), RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" "), Name, Level - Below);
-		}
-	}
-	if (const FString Why = RoadFork && Bed.Design != 0 ? FString(TEXT("갈라지는 구간은 디자인 없이 짓습니다.")) : ArchitectRoad::WhyBare(Game, RoadCheck.Chosen, Design); RoadStart && !Why.IsEmpty())
-	{
-		RoadCheck.Advice += (RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" ")) + Why;
-	}
-	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
-	if (!RoadCheck.Cleared.IsEmpty())
-	{
-		RoadCheck.Advice += FString::Printf(TEXT("%s기존 도로의 난간 %d개를 치웁니다."), RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" "), RoadCheck.Cleared.Num());
-		RoadCheck.Cost = WithRefund(RoadCheck.Cost, Game.Catalog.Cost[SlotOf(0, Part::Barrier)], RoadCheck.Cleared.Num());
-	}
+}
+
+void AArchitectActor::CheckShortage()
+{
 	ShortageText.Empty();
 	for (const ItemAmount& Item : Shortage(RoadCheck.Cost, Owned()))
 	{
@@ -358,7 +370,7 @@ void AArchitectActor::DrawRoad()
 	}
 	constexpr float Life = 0.5f;
 	constexpr float Thick = 12.0f;
-	const bool bGood = RoadCheck.Problem.IsEmpty() && (!RoadStart || ShortageText.IsEmpty());
+	const bool bGood = RoadCheck.Problem.IsEmpty() && ((!RoadStart && !OnDock()) || ShortageText.IsEmpty());
 	const FLinearColor Ink = bGood ? FLinearColor(0.1f, 0.6f, 1.0f) : FLinearColor(1.0f, 0.05f, 0.05f);
 	const auto Draw = [&](const FVector& From, const FVector& To, const FLinearColor& Tint, float Width) {
 		Lines->DrawLine(RoadCheck.Site.TransformPosition(From), RoadCheck.Site.TransformPosition(To), Tint, SDPG_World, Width, Life);
@@ -378,7 +390,7 @@ void AArchitectActor::DrawRoad()
 		Draw(Back - Across * Side, Back + Across * Side, Index == 0 && bGood ? FLinearColor::White : Ink, Index == 0 ? Thick : Thick / 3);
 		if (Index + 1 == Layout.Slices.size())
 		{
-			Draw(Front - Across * Side, Front + Across * Side, RoadStart && bGood ? FLinearColor::Green : Ink, Thick);
+			Draw(Front - Across * Side, Front + Across * Side, (RoadStart || OnDock()) && bGood ? FLinearColor::Green : Ink, Thick);
 		}
 	}
 	const auto Local = [](const Vector& At) { return FVector(At.X, At.Y, At.Z) * 100.0; };
@@ -408,6 +420,10 @@ void AArchitectActor::DrawRoad()
 			Draw(Local(One.Position), Local(One.Position) + FVector(0, 0, 900.0), Ink, Thick);
 		}
 	}
+	if (OnDock())
+	{
+		DrawDock();
+	}
 	for (const FVector& Pillar : RoadCheck.Pillars)
 	{
 		const FVector Half(0, 0, PillarMeters * 50.0);
@@ -419,6 +435,11 @@ void AArchitectActor::ClickRoad()
 {
 	if (!bAiming || !RoadCheck.bPlanned)
 	{
+		return;
+	}
+	if (OnDock())
+	{
+		BuildDock();
 		return;
 	}
 	if (!RoadStart)
@@ -479,6 +500,10 @@ void AArchitectActor::BackFromRoad()
 
 FHudState AArchitectActor::RoadHudState() const
 {
+	if (OnDock())
+	{
+		return DockHudState();
+	}
 	FHudState State;
 	State.bPlacing = true;
 	State.bRoad = true;
@@ -513,6 +538,12 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	const AFGCharacterPlayer* Character = GetCharacter();
 	State.bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();
 	State.bRailLocked = IsLocked(Part::RailTrack);
+	State.Dock = Dock;
+	if (OnDock())
+	{
+		FillDockMenu(State);
+		return;
+	}
 	RoadLayout Hill{Bed.WidthTiles, RoadSlices(RoadSampleSlices * TileMeters, 0.0, Bed.WidthTiles), std::vector<std::int32_t>(RoadSampleSlices + 1)};
 	// 언덕에만 드는 지붕까지 해제했는지 본다.
 	std::fill(Hill.Levels.begin() + 1, Hill.Levels.end(), Bed.Steep ? 2 : 1);
@@ -538,8 +569,14 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	const FactoryArchitect::RoadLayout Sample{Bed.WidthTiles, RoadSlices(RoadSampleSlices * TileMeters, 0.0, Bed.WidthTiles), std::vector<std::int32_t>(RoadSampleSlices + 1)};
 	const auto Made = OnRail() ? MakeRail(Sample, Rail, Game.Catalog) : MakeRoad(Sample, Road, Game.Catalog);
 	State.DesignNote = FText::FromString(ArchitectRoad::WhyBare(Game, std::get<Plan>(Made), Bed.Design));
+	FillWayMaterials(State, TotalCost(std::get<Plan>(Made), Game.Catalog, 0));
+}
+
+void AArchitectActor::FillWayMaterials(FMenuState& State, const std::vector<ItemAmount>& Costs) const
+{
+	const AFGCharacterPlayer* Character = GetCharacter();
 	const std::vector<ItemAmount> Have = Character != nullptr ? Game.Owned(*Character) : std::vector<ItemAmount>();
-	for (const ItemAmount& Cost : TotalCost(std::get<Plan>(Made), Game.Catalog, 0))
+	for (const ItemAmount& Cost : Costs)
 	{
 		const auto Found = std::find_if(Have.begin(), Have.end(), [&](const ItemAmount& One) { return One.Item == Cost.Item; });
 		State.RoadMaterials.Add({UFGItemDescriptor::GetItemName(Game.Items[static_cast<int32>(Cost.Item)]), IconOf(Cost.Item), Cost.Amount, Found == Have.end() ? 0 : Found->Amount});

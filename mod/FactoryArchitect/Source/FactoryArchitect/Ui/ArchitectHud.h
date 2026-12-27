@@ -28,6 +28,7 @@ struct FHudState
 	bool bLocked = false;
 	bool bRoad = false;
 	bool bRail = false;
+	bool bDock = false;
 	bool bHasStart = false;
 };
 

@@ -52,6 +52,19 @@ private:
 		FactoryArchitect::RoadLayout Layout;
 	};
 
+	struct FStation
+	{
+		FString Name;
+		int32 Cars = 1;
+		bool bRight = false;
+		FTransform RailSite;
+		FTransform Site;
+		FactoryArchitect::Plan Plan;
+		TArray<ArchitectGame::FBuiltPart> Rail;
+		TArray<ArchitectGame::FBuiltPart> Built;
+		TArray<ArchitectGame::FBuiltPart> Next;
+	};
+
 	struct FStep
 	{
 		double Wait = 0.0;
@@ -83,6 +96,11 @@ private:
 	void StartForks();
 	void ForkFrom(const FVector& Aim, double Yaw, double Right, bool bDouble, const FString& Name);
 	void CheckFork(int32 Index);
+	void StartStations();
+	TArray<ArchitectGame::FBuiltPart> LayRail(const FString& Name, const FTransform& Site);
+	void BuildStation(FStation& Station);
+	void CheckStation(const FStation& Station);
+	void CheckNetwork(const FStation& Station, const TCHAR* When);
 	void BuildRail(FRoad& Road);
 	void CheckJoined(const FRoad& Before, const FRoad& After);
 	void MeasureRail(const FRoad& Road);
@@ -104,6 +122,8 @@ private:
 	TArray<FRoad> Roads;
 	int32 OpenedBarriers = 0;
 	TArray<ArchitectGame::FRailFork> Forks;
+	TArray<FStation> Stations;
+	TArray<ArchitectGame::FBuiltPart> Loose;
 	TArray<FStep> Steps;
 	int32 NextStep = 0;
 	double Due = 0.0;

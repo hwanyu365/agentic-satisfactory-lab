@@ -40,6 +40,8 @@ struct FGameParts
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Used;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> UsedSecond;
 	TArray<TSubclassOf<UFGItemDescriptor>> Items;
+	// 플랫폼 안에 까는 선로. 재료가 들지 않는다.
+	FPart PlatformTrack;
 	FactoryArchitect::Catalog Catalog;
 	// 물 추출기 하나가 분당 퍼 올리는 물(m³).
 	double ExtractorPerMinute = 0.0;
@@ -62,6 +64,7 @@ struct FGameParts
 
 private:
 	void LoadPower();
+	void LoadStation(bool bUsable);
 };
 
 struct FBuiltPart

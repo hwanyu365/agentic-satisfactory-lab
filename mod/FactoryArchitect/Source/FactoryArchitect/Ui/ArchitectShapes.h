@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Core/BuildingDesign.h"
+#include "../Core/StationPlan.h"
 #include "ArchitectTheme.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -59,6 +60,21 @@ public:
 private:
 	TAttribute<FRoadLook> Look;
 	FVector2D Wanted;
+};
+
+class SStationView : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SStationView) {}
+		SLATE_ATTRIBUTE(FactoryArchitect::StationRequest, Look)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& Args) { Look = Args._Look; }
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(420, 170); }
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;
+
+private:
+	TAttribute<FactoryArchitect::StationRequest> Look;
 };
 
 struct FBuildingLook

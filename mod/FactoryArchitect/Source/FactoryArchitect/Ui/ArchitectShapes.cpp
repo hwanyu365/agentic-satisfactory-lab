@@ -333,4 +333,57 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 	}
 	return Layer + 9;
 }
+
+// 벨트 쪽 앞에서 비스듬히 내려다본 역. 왼쪽 끝에서 선로가 들어온다.
+int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
+{
+	using namespace FactoryArchitect;
+	const StationRequest Now = Look.Get();
+	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
+	constexpr float Approach = 14.0f;
+	constexpr float Slant = 0.4f;
+	constexpr float Deep = 0.5f;
+	const float Length = static_cast<float>((Now.Cars + 1) * PlatformMeters);
+	const float Width = static_cast<float>(StationLayout(Now.Cars).WidthTiles * TileMeters);
+	const float RailAt = Width - static_cast<float>(StationRail(true));
+	const float Unit = FMath::Min(Area.X / (Approach + Length + Width * Slant + 4.0f), Area.Y / (Width * Deep + 20.0f));
+	const FVector2f Origin((Area.X - (Approach + Length + Width * Slant) * Unit) * 0.5f + Approach * Unit, Area.Y - 5.0f * Unit);
+	const auto At = [&](float Along, float Across, float Height) { return Origin + FVector2f(Along + Across * Slant, -Across * Deep - Height) * Unit; };
+	const auto Box = [&](int32 Order, float X0, float X1, float Y0, float Y1, float Z0, float Z1, const FLinearColor& Tint) {
+		Quad(Out, Order, Geometry, {At(X0, Y1, Z1), At(X1, Y1, Z1), At(X1, Y0, Z1), At(X0, Y0, Z1)}, Tint);
+		Quad(Out, Order, Geometry, {At(X0, Y0, Z1), At(X1, Y0, Z1), At(X1, Y0, Z0), At(X0, Y0, Z0)}, Tint * FLinearColor(0.7f, 0.7f, 0.7f, 1.0f));
+		Quad(Out, Order, Geometry, {At(X1, Y0, Z1), At(X1, Y1, Z1), At(X1, Y1, Z0), At(X1, Y0, Z0)}, Tint * FLinearColor(0.5f, 0.5f, 0.5f, 1.0f));
+	};
+	const FLinearColor Floor = Color::Rgb(Now.Asphalt ? 0x3E444B : 0x9A9C98);
+	Box(Layer, -Approach, 0.0f, RailAt - 8.0f, RailAt + 8.0f, -1.0f, 0.0f, Color::Rgb(0x9A9C98));
+	Box(Layer, 0.0f, Length, 0.0f, Width, -1.0f, 0.0f, Floor);
+	for (const float Offset : {-1.0f, 1.0f})
+	{
+		Stroke(Out, Layer + 1, Geometry, {At(-Approach, RailAt + Offset, 0.2f), At(Length, RailAt + Offset, 0.2f)}, Color::Rgb(0xD98A3D), 2.0f);
+	}
+	for (int32 Car = 0; Car <= Now.Cars; ++Car)
+	{
+		const float From = static_cast<float>(Car * PlatformMeters) + 0.6f;
+		const float To = From + static_cast<float>(PlatformMeters) - 1.2f;
+		const bool bStation = Car == Now.Cars;
+		const FLinearColor Tint = Color::Rgb(bStation ? 0x4C9A6A : 0x5B84B1);
+		Box(Layer + 2, From, To, RailAt + 4.0f, RailAt + 15.0f, 0.0f, bStation ? 9.0f : 4.0f, Tint);
+		Box(Layer + 3, From, To, RailAt - 15.0f, RailAt - 4.0f, 0.0f, bStation ? 2.0f : 6.0f, Tint);
+		if (bStation)
+		{
+			continue;
+		}
+		const float Middle = (From + To) * 0.5f;
+		for (const bool bLeaves : {false, true})
+		{
+			const float X = Middle + (bLeaves ? 3.0f : -3.0f);
+			const float Tip = bLeaves ? 0.8f : RailAt - 15.4f;
+			const float Tail = bLeaves ? RailAt - 15.4f : 0.8f;
+			const float Back = bLeaves ? 2.6f : -2.6f;
+			Stroke(Out, Layer + 4, Geometry, {At(X, Tail, 0.4f), At(X, Tip, 0.4f)}, Color::Accent, 2.5f);
+			Stroke(Out, Layer + 4, Geometry, {At(X - 1.6f, Tip + Back, 0.4f), At(X, Tip, 0.4f), At(X + 1.6f, Tip + Back, 0.4f)}, Color::Accent, 2.5f);
+		}
+	}
+	return Layer + 5;
+}
 }

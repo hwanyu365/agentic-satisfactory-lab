@@ -184,6 +184,7 @@ void SaveChoice(const Request& From)
 Request AArchitectActor::Request{Product::IronPlate, 40.0, true};
 RoadRequest AArchitectActor::Road;
 RailRequest AArchitectActor::Rail;
+StationRequest AArchitectActor::Dock;
 EMenuPage AArchitectActor::Page = EMenuPage::Factory;
 
 AArchitectActor::AArchitectActor()
@@ -300,6 +301,11 @@ bool AArchitectActor::Prepare()
 				Keep(Part.Recipe);
 				Keep(Part.Class);
 			}
+		}
+		if (Game.PlatformTrack.IsValid())
+		{
+			Keep(Game.PlatformTrack.Recipe);
+			Keep(Game.PlatformTrack.Class);
 		}
 		for (const TSubclassOf<UFGRecipe>& Recipe : Game.Recipes)
 		{
@@ -1166,6 +1172,7 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	});
 	Actions.PickPage = Change([](AArchitectActor&, EMenuPage Wanted) { Page = Wanted; });
 	Actions.SetRail = Change([](AArchitectActor&, const RailRequest& Wanted) { Rail = Wanted; });
+	Actions.SetDock = Change([](AArchitectActor&, const StationRequest& Wanted) { Dock = Wanted; });
 	Actions.SetRoad = Change([](AArchitectActor&, const RoadRequest& Wanted) { Road = Wanted; });
 	Actions.Place = [Self] {
 		if (Self.IsValid())
