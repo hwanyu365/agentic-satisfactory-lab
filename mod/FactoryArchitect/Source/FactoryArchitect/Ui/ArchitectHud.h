@@ -29,6 +29,7 @@ struct FHudState
 	bool bRoad = false;
 	bool bRail = false;
 	bool bDock = false;
+	bool bYard = false;
 	bool bHasStart = false;
 };
 

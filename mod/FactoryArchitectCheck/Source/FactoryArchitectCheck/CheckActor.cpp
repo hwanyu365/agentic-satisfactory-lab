@@ -307,6 +307,11 @@ void ACheckActor::Start()
 		StartReloaded();
 		return;
 	}
+	if (Scenario == TEXT("yard"))
+	{
+		StartYards();
+		return;
+	}
 	if (Scenario == TEXT("drive"))
 	{
 		StartDrive();

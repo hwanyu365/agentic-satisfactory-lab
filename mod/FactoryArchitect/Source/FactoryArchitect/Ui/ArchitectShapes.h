@@ -66,7 +66,7 @@ class SStationView : public SLeafWidget
 {
 public:
 	SLATE_BEGIN_ARGS(SStationView) {}
-		SLATE_ATTRIBUTE(FactoryArchitect::StationRequest, Look)
+		SLATE_ATTRIBUTE(FactoryArchitect::DockRequest, Look)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& Args) { Look = Args._Look; }
@@ -74,7 +74,9 @@ public:
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& Cull, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override;
 
 private:
-	TAttribute<FactoryArchitect::StationRequest> Look;
+	int32 PaintYard(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const;
+
+	TAttribute<FactoryArchitect::DockRequest> Look;
 };
 
 struct FBuildingLook

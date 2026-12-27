@@ -1,6 +1,8 @@
 #pragma once
 
-#include "RoadPlan.h"
+#include "RoadJunction.h"
+
+#include <functional>
 
 namespace FactoryArchitect
 {
@@ -12,6 +14,23 @@ struct StationRequest
 
 constexpr std::int32_t MaxStationCars = 4;
 constexpr double PlatformMeters = 16.0;
+
+struct YardRequest
+{
+	std::int32_t Stops = 1;
+	bool Asphalt = false;
+};
+
+// 가장 긴 정류장의 한쪽 끝을 조준해도 반대쪽 끝의 바닥까지 닿는 거리.
+constexpr double YardReach = 120.0;
+constexpr std::int32_t MaxYardStops = 3;
+
+struct DockRequest
+{
+	bool Trucks = false;
+	StationRequest Rail;
+	YardRequest Yard;
+};
 
 // 선로가 시작하는 끝에서 곧게 뻗는 바닥. 벨트 쪽이 한 칸 넓다.
 RoadLayout StationLayout(std::int32_t cars);
@@ -25,6 +44,7 @@ struct StationPort
 	{
 		BeltIn,
 		BeltOut,
+		Fuel,
 		Power
 	};
 
@@ -37,4 +57,29 @@ std::vector<StationPort> PortsOf(const Placement& platform);
 
 // 플랫폼의 Facing 은 벨트를 잇는 쪽, 역의 Facing 은 기차가 들어가는 쪽이다. 플랫폼은 놓인 순서로 이어진다.
 std::variant<Plan, Locked> MakeStation(const StationRequest& request, bool beltsRight, const Catalog& catalog);
+
+// 도로의 가장자리에서 바깥으로 뻗는 바닥. 폭은 도로를 따라 잰다.
+RoadLayout YardLayout(std::int32_t stops);
+
+// 도로 쪽 가장자리의 양 끝에 있는, 차가 드나드는 자리.
+constexpr std::int32_t YardMouthTiles = 2;
+std::vector<RoadMouth> YardMouths(std::int32_t stops);
+
+// 도로 쪽 가장자리의 모든 칸이 같은 높이의 바닥에 닿는지 본다.
+bool BesideFloor(const std::vector<LocalFloor>& floors, std::int32_t widthTiles, double top);
+
+struct YardSpot
+{
+	SitePose Pose;
+	double Top = 0.0;
+	// 드나드는 자리가 모두 비었는지.
+	bool Open = false;
+};
+
+// 조준한 바닥에서 가까운 가장자리나 그 맞은편에 맞춘 자리.
+std::optional<YardSpot> FindYard(const std::vector<FloorTile>& floors, const FloorTile& floor, double x, double y, std::int32_t stops, bool otherSide, const std::function<bool(const SitePose&)>& isOpen);
+
+std::vector<RoadPost> YardPosts(std::int32_t stops);
+
+std::variant<Plan, Locked> MakeYard(const YardRequest& request, const Catalog& catalog);
 }

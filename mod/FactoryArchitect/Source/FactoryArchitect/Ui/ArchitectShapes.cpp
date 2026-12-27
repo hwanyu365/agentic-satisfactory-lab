@@ -338,7 +338,11 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
 {
 	using namespace FactoryArchitect;
-	const StationRequest Now = Look.Get();
+	if (Look.Get().Trucks)
+	{
+		return PaintYard(Geometry, Out, Layer);
+	}
+	const StationRequest Now = Look.Get().Rail;
 	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
 	constexpr float Approach = 14.0f;
 	constexpr float Slant = 0.4f;
@@ -385,5 +389,54 @@ int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const 
 		}
 	}
 	return Layer + 5;
+}
+
+// 벨트 쪽 앞에서 비스듬히 내려다본 트럭 정류장. 도로는 뒤에 있다.
+int32 SStationView::PaintYard(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer) const
+{
+	using namespace FactoryArchitect;
+	const YardRequest Now = Look.Get().Yard;
+	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
+	constexpr float Slant = 0.4f;
+	constexpr float Squash = 0.5f;
+	constexpr float Verge = 6.0f;
+	constexpr float RoadWide = 16.0f;
+	const RoadLayout Layout = YardLayout(Now.Stops);
+	const float Length = static_cast<float>(Layout.WidthTiles * TileMeters);
+	const float Width = static_cast<float>(Layout.Slices.size() * TileMeters);
+	const float Deep = Width + RoadWide;
+	const float Unit = FMath::Min(Area.X / (Length + 2 * Verge + Deep * Slant), Area.Y / (Deep * Squash + 14.0f));
+	const FVector2f Origin((Area.X - (Length + Deep * Slant) * Unit) * 0.5f, Area.Y - 4.0f * Unit);
+	const auto At = [&](float Along, float Across, float Height) { return Origin + FVector2f(Along + Across * Slant, -Across * Squash - Height) * Unit; };
+	const auto Box = [&](int32 Order, float X0, float X1, float Y0, float Y1, float Z0, float Z1, const FLinearColor& Tint) {
+		Quad(Out, Order, Geometry, {At(X0, Y1, Z1), At(X1, Y1, Z1), At(X1, Y0, Z1), At(X0, Y0, Z1)}, Tint);
+		Quad(Out, Order, Geometry, {At(X0, Y0, Z1), At(X1, Y0, Z1), At(X1, Y0, Z0), At(X0, Y0, Z0)}, Tint * FLinearColor(0.7f, 0.7f, 0.7f, 1.0f));
+		Quad(Out, Order, Geometry, {At(X1, Y0, Z1), At(X1, Y1, Z1), At(X1, Y1, Z0), At(X1, Y0, Z0)}, Tint * FLinearColor(0.5f, 0.5f, 0.5f, 1.0f));
+	};
+	const auto Arrow = [&](int32 Order, const FVector2f& From, const FVector2f& To, const FLinearColor& Tint) {
+		const float X = To.X - From.X;
+		const float Y = To.Y - From.Y;
+		const float Size = 2.2f / FMath::Sqrt(X * X + Y * Y);
+		Stroke(Out, Order, Geometry, {At(From.X, From.Y, 0.3f), At(To.X, To.Y, 0.3f)}, Tint, 2.5f);
+		Stroke(Out, Order, Geometry, {At(To.X - (X + Y) * Size, To.Y - (Y - X) * Size, 0.3f), At(To.X, To.Y, 0.3f), At(To.X - (X - Y) * Size, To.Y - (Y + X) * Size, 0.3f)}, Tint, 2.5f);
+	};
+	Box(Layer, -Verge, Length + Verge, Width, Deep, -1.0f, 0.0f, Color::Rgb(0x9A9C98));
+	Box(Layer, 0.0f, Length, 0.0f, Width, -1.0f, 0.0f, Color::Rgb(Now.Asphalt ? 0x3E444B : 0x8B8E8A));
+	const float Mouth = static_cast<float>(YardMouthTiles * TileMeters);
+	Stroke(Out, Layer + 1, Geometry, {At(Mouth, Width, 0.8f), At(Length - Mouth, Width, 0.8f)}, Color::Rgb(0xD0D3D6), 3.0f);
+	const float Lane = Width - 12.0f;
+	for (int32 Stop = 0; Stop < Now.Stops; ++Stop)
+	{
+		const float From = Mouth * (1.0f + 2.0f * Stop);
+		Box(Layer + 3, From + 2.0f, From + 10.0f, Lane - 1.3f, Lane + 1.3f, 0.0f, 3.0f, Color::Rgb(0xD9A441));
+		Box(Layer + 4, From, From + Mouth, 12.0f, Lane - 2.5f, 0.0f, 9.0f, Color::Rgb(0x5B84B1));
+		Arrow(Layer + 5, FVector2f(From + Mouth * 0.2f, 2.0f), FVector2f(From + Mouth * 0.2f, 11.0f), Color::Accent);
+		Arrow(Layer + 5, FVector2f(From + Mouth * 0.5f, 2.0f), FVector2f(From + Mouth * 0.5f, 11.0f), FLinearColor::White);
+		Arrow(Layer + 5, FVector2f(From + Mouth * 0.8f, 11.0f), FVector2f(From + Mouth * 0.8f, 2.0f), FLinearColor::White);
+	}
+	// 정류장에 가려도 들어오는 길은 보여야 한다.
+	Arrow(Layer + 6, FVector2f(Mouth * 0.3f, Width + 5.0f), FVector2f(Mouth * 0.9f, Lane), Color::Good);
+	Arrow(Layer + 6, FVector2f(Length - Mouth * 0.9f, Lane), FVector2f(Length - Mouth * 0.3f, Width + 5.0f), Color::Good);
+	return Layer + 7;
 }
 }

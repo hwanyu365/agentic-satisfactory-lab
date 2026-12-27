@@ -112,9 +112,12 @@ private:
 	void BackFromRoad();
 	bool OnRail() const;
 	bool OnDock() const;
-	void PlacePillars();
+	bool OnYard() const;
+	void PlacePillars(const std::vector<FactoryArchitect::RoadPost>& Posts);
 	void CheckShortage();
 	void PlanDock();
+	void PlanYard();
+	double GroundAbove(double Length, double Width) const;
 	void DrawDock();
 	void BuildDock();
 	ArchitectUi::FHudState DockHudState() const;
@@ -178,7 +181,7 @@ private:
 	bool bLocked = false;
 	static FactoryArchitect::RoadRequest Road;
 	static FactoryArchitect::RailRequest Rail;
-	static FactoryArchitect::StationRequest Dock;
+	static FactoryArchitect::DockRequest Dock;
 	static ArchitectUi::EMenuPage Page;
 	TOptional<FVector> RoadStart;
 	// 방금 지은 길이나 기존 선로의 끝. 이어 지을 때 이 자리와 방향에서 떠난다.

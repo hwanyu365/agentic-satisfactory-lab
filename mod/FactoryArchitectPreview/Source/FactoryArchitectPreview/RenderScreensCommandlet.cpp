@@ -236,13 +236,23 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Dock.Page = EMenuPage::Dock;
 	Dock.RoadMaterials = {Sample.Materials[0], Sample.Materials[1]};
 	Save(TEXT("menu_dock"), Menu(Dock), Full);
-	Dock.Dock = {4, true};
+	Dock.Dock.Rail = {4, true};
 	Save(TEXT("menu_dock_long_720"), Menu(Dock), FIntPoint(1280, 720));
-	Dock.Dock = {1, false};
+	Dock.Dock.Trucks = true;
+	Dock.Dock.Yard = {3, true};
+	Save(TEXT("menu_yard_long_720"), Menu(Dock), FIntPoint(1280, 720));
+	Dock.Dock.Rail = {1, false};
+	Dock.Dock.Yard = {1, false};
+	Save(TEXT("menu_yard"), Menu(Dock), Full);
+	Dock.Dock.Trucks = false;
 	Dock.bAsphaltLocked = true;
 	Dock.RoadMaterials.Reset();
 	Dock.RoadBlocked = FText::FromString(TEXT("기차역 부품을 해제해야 합니다."));
 	Save(TEXT("menu_dock_locked_720"), Menu(Dock), FIntPoint(1280, 720));
+	Dock.Dock.Trucks = true;
+	Dock.bYardLocked = true;
+	Dock.RoadBlocked = FText::FromString(TEXT("트럭 정류장 부품을 해제해야 합니다."));
+	Save(TEXT("menu_yard_locked_720"), Menu(Dock), FIntPoint(1280, 720));
 
 	FMenuState Concrete = Sample;
 	Concrete.Product = 6;
@@ -485,6 +495,15 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Station.Snap = Station.Advice = FText::GetEmpty();
 	Station.Reason = FText::FromString(TEXT("복선의 끝에는 놓을 수 없습니다. 플랫폼이 옆 선로를 덮습니다. 단선으로 떼어 낸 뒤 지어 주세요."));
 	Save(TEXT("hud_dock_blocked_720"), Hud(Station, {}, 0), FIntPoint(1280, 720));
+	Station.bYard = true;
+	Station.Title = FText::FromString(TEXT("트럭 정류장 3곳"));
+	Station.Reason = FText::FromString(TEXT("도로의 가로등이나 구조물이 드나드는 자리를 막거나, 다른 정류장의 뒤쪽입니다. 반대쪽이나 다른 도로를 골라 주세요."));
+	Save(TEXT("hud_yard_blocked_720"), Hud(Station, {}, 0), FIntPoint(1280, 720));
+	Station.Placing = EPlacing::Ready;
+	Station.Reason = FText::GetEmpty();
+	Station.Snap = FText::FromString(TEXT("기존 도로의 옆에 붙임"));
+	Station.Advice = FText::FromString(TEXT("벨트는 흰 화살표, 연료는 주황 화살표, 전력은 노란 표시에 이어 주세요. 기존 도로의 난간 8개를 치웁니다."));
+	Save(TEXT("hud_yard_720"), Hud(Station, {}, 0), FIntPoint(1280, 720));
 	FlushRenderingCommands();
 	return Failures;
 }
