@@ -117,6 +117,7 @@ void ACheckActor::Tick(float DeltaSeconds)
 	{
 		PourWater(Factory, DeltaSeconds);
 	}
+	Walk();
 	if (Now >= NextHeartbeat)
 	{
 		NextHeartbeat = Now + HeartbeatSeconds;
@@ -157,6 +158,13 @@ void ACheckActor::Tick(float DeltaSeconds)
 void ACheckActor::Start()
 {
 	Folder = FPaths::ProjectSavedDir() / TEXT("FactoryArchitectCheck");
+	if (Scenario == TEXT("reloaded"))
+	{
+		// 게임을 다시 켠 뒤에도 앞부분의 결과에 이어 적는다.
+		FFileHelper::LoadFileToStringArray(Lines, *(Folder / TEXT("result.txt")));
+		Lines.RemoveAll([](const FString& Line) { return Line.StartsWith(TEXT("finished")); });
+		Failures = Lines.FilterByPredicate([](const FString& Line) { return Line.StartsWith(TEXT("FAIL")); }).Num();
+	}
 	Report(FString::Printf(TEXT("scenario %s"), *Scenario));
 	if (!LayoutMatches() || !Game.Load(*GetWorld()))
 	{
@@ -282,6 +290,16 @@ void ACheckActor::Start()
 	if (Scenario == TEXT("play"))
 	{
 		StartPlay();
+		return;
+	}
+	if (Scenario == TEXT("reload"))
+	{
+		StartReload();
+		return;
+	}
+	if (Scenario == TEXT("reloaded"))
+	{
+		StartReloaded();
 		return;
 	}
 	if (Scenario == TEXT("ways"))
@@ -474,6 +492,11 @@ void ACheckActor::MeasureRates()
 	const double Minutes = (GetWorld()->GetTimeSeconds() - MeasuredFrom) / 60.0;
 	for (const FFactory& Factory : Factories)
 	{
+		if (MakesPower(Factory.Request.Item))
+		{
+			MeasurePower(Factory);
+			continue;
+		}
 		const double Wanted = Factory.Plan.MaxPerMinute;
 		const double Rate = (MadeBy(Factory) - Factory.MadeBefore) / Minutes;
 		int32 Idle = 0;

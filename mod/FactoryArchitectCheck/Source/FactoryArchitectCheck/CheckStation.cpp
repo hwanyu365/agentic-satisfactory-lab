@@ -101,9 +101,10 @@ void ACheckActor::StartStations()
 		const FStation& First = Stations[0];
 		const auto Made = MakeStation({1, false}, false, Game.Catalog);
 		const FTransform Away(First.RailSite.GetRotation(), First.RailSite.GetLocation() - FVector(0.0, 40000.0, 0.0));
-		Loose = Build(*GetWorld(), Game, std::get<Plan>(Made), Away, {}).Built;
-		const FString Problem = Loose.IsEmpty() ? FString(TEXT("nothing was placed")) : FString();
-		Problem.IsEmpty() ? Report(TEXT("ok station away from rails placed parts to undo")) : Fail(Problem);
+		const FBuildOutcome Outcome = Build(*GetWorld(), Game, std::get<Plan>(Made), Away, {});
+		Loose = Outcome.Built;
+		const FString Line = FString::Printf(TEXT("station away from rails built %d parts to undo %d: %s"), Outcome.bSucceeded, Loose.Num(), *Outcome.Problem);
+		!Outcome.bSucceeded && !Loose.IsEmpty() ? Report(TEXT("ok ") + Line) : Fail(Line);
 	});
 	Then(1.0, [this] { Remove(*GetWorld(), Loose); });
 	Then(2.0, [this] {
