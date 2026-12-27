@@ -192,6 +192,7 @@ void ACheckActor::BuildRailTrip()
 	for (FStation& Station : Stations)
 	{
 		Station.Cars = 1;
+		Station.Hall.Built = true;
 	}
 	const FTransform Straight(Open->GetRotation(), Open->TransformPosition(FVector(0.0, -800.0, 0.0)));
 	Stations[0].RailSite = Straight;

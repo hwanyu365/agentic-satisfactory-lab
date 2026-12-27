@@ -95,8 +95,8 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Factory))[SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[MakeProducts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
-									+ SVerticalBox::Slot().AutoHeight()[MakeStyles()]
-									+ SVerticalBox::Slot().AutoHeight()[MakeShapes()]]]
+									+ SVerticalBox::Slot().AutoHeight()[MakeStyles(FactoryLook())]
+									+ SVerticalBox::Slot().AutoHeight()[MakeShapes(FactoryLook())]]]
 								]
 							]
 						]
@@ -303,10 +303,26 @@ TSharedRef<SWidget> SArchitectMenu::MakeRate()
 		]);
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeStyles() const
+FLookChoice SArchitectMenu::FactoryLook() const
+{
+	FLookChoice Look;
+	Look.IsBuilt = [this] { return State.bWithBuilding; };
+	Look.Style = [this] { return State.Style; };
+	Look.Shape = [this] { return State.Shape; };
+	Look.IsLocked = [this](std::size_t Style) { return State.StyleLocked.IsValidIndex(static_cast<int32>(Style)) && State.StyleLocked[static_cast<int32>(Style)]; };
+	Look.SetBuilt = [this](bool bBuilt) { Actions.SetBuilding(bBuilt); };
+	Look.PickStyle = [this](std::size_t Style) { Actions.PickStyle(Style); };
+	Look.PickShape = [this](std::size_t Shape) { Actions.PickShape(Shape); };
+	Look.Toggle = TEXT("건물도 짓기");
+	Look.bHasStoreys = true;
+	Look.bHasSpires = true;
+	return Look;
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeStyles(const FLookChoice& Look) const
 {
 	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 0));
-	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda(Look.IsBuilt);
 	for (std::size_t Index = 0; Index < Styles().size(); ++Index)
 	{
 		const TSharedRef<SHorizontalBox> Swatches = SNew(SHorizontalBox);
@@ -315,41 +331,41 @@ TSharedRef<SWidget> SArchitectMenu::MakeStyles() const
 		{
 			Swatches->AddSlot().FillWidth(1.0f).Padding(0, 0, 2, 0)
 			[
-				SNew(SBox).HeightOverride(24)[SNew(SImage).Image(&Theme->Bar).ColorAndOpacity_Lambda([this, Hex] { return Color::Rgb(Hex).CopyWithNewOpacity(State.bWithBuilding ? 1.0f : 0.35f); })]
+				SNew(SBox).HeightOverride(24)[SNew(SImage).Image(&Theme->Bar).ColorAndOpacity_Lambda([IsBuilt = Look.IsBuilt, Hex] { return Color::Rgb(Hex).CopyWithNewOpacity(IsBuilt() ? 1.0f : 0.35f); })]
 			];
 		}
 		Grid->AddSlot(static_cast<int32>(Index) % CardsPerRow, static_cast<int32>(Index) / CardsPerRow)
 		[
-			Card([this, Index] { return State.Style == Index; }, HasBuilding, [this, Index] { Actions.PickStyle(Index); },
+			Card([Style = Look.Style, Index] { return Style() == Index; }, HasBuilding, [Pick = Look.PickStyle, Index] { Pick(Index); },
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Swatches]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Styles()[Index].Name), 12, Color::Ink)]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
 					SNew(STextBlock).Text(Say(TEXT("일부 잠김"))).Font(Theme->Font(10)).ColorAndOpacity(Color::Warning)
-					.Visibility_Lambda([this, Index] { return State.StyleLocked.IsValidIndex(static_cast<int32>(Index)) && State.StyleLocked[static_cast<int32>(Index)] ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+					.Visibility_Lambda([IsLocked = Look.IsLocked, Index] { return IsLocked(Index) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				])
 		];
 	}
 	const TSharedRef<SWidget> Toggle = SNew(SCheckBox)
-		.IsChecked_Lambda([this] { return State.bWithBuilding ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-		.OnCheckStateChanged_Lambda([this](ECheckBoxState Next) { Actions.SetBuilding(Next == ECheckBoxState::Checked); })
+		.IsChecked_Lambda([IsBuilt = Look.IsBuilt] { return IsBuilt() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+		.OnCheckStateChanged_Lambda([SetBuilt = Look.SetBuilt](ECheckBoxState Next) { SetBuilt(Next == ECheckBoxState::Checked); })
 		.Style(&Theme->Bare)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)[Label(Say(TEXT("건물도 짓기")), 12, Color::Ink)]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)[Label(Say(Look.Toggle), 12, Color::Ink)]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
 				SNew(SBox).WidthOverride(38).HeightOverride(20)
 				[
 					SNew(SBorder).BorderImage(&Theme->Track).Padding(2)
 					.HAlign(HAlign_Fill)
-					.BorderBackgroundColor_Lambda([this] { return FSlateColor(State.bWithBuilding ? Color::Accent : Color::Hovered); })
+					.BorderBackgroundColor_Lambda([IsBuilt = Look.IsBuilt] { return FSlateColor(IsBuilt() ? Color::Accent : Color::Hovered); })
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this] { return State.bWithBuilding ? 1.0f : 0.0f; }))
+						+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([IsBuilt = Look.IsBuilt] { return IsBuilt() ? 1.0f : 0.0f; }))
 						+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(16).HeightOverride(16)[SNew(SImage).Image(&Theme->Knob)]]
-						+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([this] { return State.bWithBuilding ? 0.0f : 1.0f; }))
+						+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([IsBuilt = Look.IsBuilt] { return IsBuilt() ? 0.0f : 1.0f; }))
 					]
 				]
 			]
@@ -357,10 +373,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeStyles() const
 	return Section(Say(TEXT("건물 스타일")), Toggle, FlushRight(Grid));
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeShapeCards(bool bLandmark) const
+TSharedRef<SWidget> SArchitectMenu::MakeShapeCards(const FLookChoice& Look, bool bLandmark) const
 {
 	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
-	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda(Look.IsBuilt);
 	int32 Count = 0;
 	for (std::size_t Index = 0; Index < Shapes().size(); ++Index)
 	{
@@ -371,11 +387,11 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapeCards(bool bLandmark) const
 		const int32 Slot = Count++;
 		Grid->AddSlot(Slot % CardsPerRow, Slot / CardsPerRow)
 		[
-			Card([this, Index] { return State.Shape == Index; }, HasBuilding, [this, Index] { Actions.PickShape(Index); },
+			Card([Shape = Look.Shape, Index] { return Shape() == Index; }, HasBuilding, [Pick = Look.PickShape, Index] { Pick(Index); },
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0, 0, 0, 8)
 				[
-					SNew(SBuildingView).DesiredSize(FVector2D(88, 54)).Look_Lambda([this, Index] { FBuildingLook Look{State.Style, Index, 4, true}; Look.bSpires = true; return Look; })
+					SNew(SBuildingView).DesiredSize(FVector2D(88, 54)).Look_Lambda([Style = Look.Style, bSpires = Look.bHasSpires, Index] { FBuildingLook View{Style(), Index, 4, true}; View.bSpires = bSpires; return View; })
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Shapes()[Index].Name), 12, Color::Ink)])
 		];
@@ -383,24 +399,27 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapeCards(bool bLandmark) const
 	return FlushRight(Grid, 8.0f);
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeShapes()
+TSharedRef<SWidget> SArchitectMenu::MakeShapes(const FLookChoice& Look)
 {
-	bLandmarks = Shapes()[State.Shape].CrownOf != nullptr;
-	const auto Tab = [this](const TCHAR* Name, bool bWanted) {
+	const TSharedRef<bool> bLandmarks = MakeShared<bool>(Shapes()[Look.Shape()].CrownOf != nullptr);
+	const auto Tab = [this, bLandmarks](const TCHAR* Name, bool bWanted) {
 		return SNew(SBox).WidthOverride(100)
 			[
-				Card([this, bWanted] { return bLandmarks == bWanted; }, true, [this, bWanted] { bLandmarks = bWanted; Invalidate(EInvalidateWidgetReason::LayoutAndVolatility); },
+				Card([bLandmarks, bWanted] { return *bLandmarks == bWanted; }, true, [this, bLandmarks, bWanted] { *bLandmarks = bWanted; Invalidate(EInvalidateWidgetReason::LayoutAndVolatility); },
 					SNew(SBox).HAlign(HAlign_Center)[Label(Say(Name), 12, Color::Ink)])
 			];
 	};
-	const TSharedRef<SWidget> Aside = SNew(SHorizontalBox)
+	const TSharedRef<SHorizontalBox> Aside = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 6, 0)[Tab(TEXT("공장형"), false)]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 16, 0)[Tab(TEXT("랜드마크형"), true)]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeStoreys()];
+		+ SHorizontalBox::Slot().AutoWidth()[Tab(TEXT("랜드마크형"), true)];
+	if (Look.bHasStoreys)
+	{
+		Aside->AddSlot().AutoWidth().Padding(16, 0, 0, 0).VAlign(VAlign_Center)[MakeStoreys()];
+	}
 	return Section(Say(TEXT("건물 형태")), Aside,
-		SNew(SWidgetSwitcher).WidgetIndex_Lambda([this] { return bLandmarks ? 1 : 0; })
-		+ SWidgetSwitcher::Slot()[MakeShapeCards(false)]
-		+ SWidgetSwitcher::Slot()[MakeShapeCards(true)]);
+		SNew(SWidgetSwitcher).WidgetIndex_Lambda([bLandmarks] { return *bLandmarks ? 1 : 0; })
+		+ SWidgetSwitcher::Slot()[MakeShapeCards(Look, false)]
+		+ SWidgetSwitcher::Slot()[MakeShapeCards(Look, true)]);
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const

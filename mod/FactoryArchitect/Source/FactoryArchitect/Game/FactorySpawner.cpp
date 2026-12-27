@@ -1071,12 +1071,12 @@ bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout&
 	return false;
 }
 
-bool YardOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout)
+bool YardOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout, double Height)
 {
 	// 도로에 선 가로등이 도로에 붙은 칸 위로 뻗는다. 그 칸은 차가 지나는 높이만 비면 된다.
 	constexpr double CarTall = 500.0;
 	constexpr double StopTall = 1250.0;
-	const FVector Far(Layout.Slices.size() * TileMeters * Meter, Layout.WidthTiles * TileMeters * Meter, StopTall);
+	const FVector Far(Layout.Slices.size() * TileMeters * Meter, Layout.WidthTiles * TileMeters * Meter, FMath::Max(StopTall, Height));
 	return RoadOverlaps(World, Site, Layout, CarTall) || OverlapsBuilding(World, Site, FBox(FVector(TileMeters * Meter, 0.0, 0.0), Far));
 }
 

@@ -1,6 +1,7 @@
 #include "BuildingShell.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace FactoryArchitect
 {

@@ -120,7 +120,29 @@ TSharedRef<SWidget> SArchitectMenu::MakeRailChoices() const
 			{TEXT("아스팔트"), TEXT("어두운 포장"), [](RailRequest& Rail) { Rail.Asphalt = true; }, [](const RailRequest& Rail) { return Rail.Asphalt; }, NoAsphalt}})];
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeDockChoices() const
+FLookChoice SArchitectMenu::DockLook() const
+{
+	const auto Change = [this](auto Apply) {
+		return [this, Apply](auto Value) {
+			DockRequest Next = State.Dock;
+			Apply(Next.Rail.Hall, Value);
+			Next.Yard.Hall = Next.Rail.Hall;
+			Actions.SetDock(Next);
+		};
+	};
+	FLookChoice Look;
+	Look.IsBuilt = [this] { return State.Dock.Rail.Hall.Built; };
+	Look.Style = [this] { return State.Dock.Rail.Hall.Style; };
+	Look.Shape = [this] { return State.Dock.Rail.Hall.Shape; };
+	Look.IsLocked = [this](std::size_t Style) { return State.HallLocked.IsValidIndex(static_cast<int32>(Style)) && State.HallLocked[static_cast<int32>(Style)]; };
+	Look.SetBuilt = Change([](HallRequest& Hall, bool bBuilt) { Hall.Built = bBuilt; });
+	Look.PickStyle = Change([](HallRequest& Hall, std::size_t Style) { Hall.Style = Style; });
+	Look.PickShape = Change([](HallRequest& Hall, std::size_t Shape) { Hall.Shape = Shape; });
+	Look.Toggle = TEXT("건물로 덮기");
+	return Look;
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeDockChoices()
 {
 	using namespace RoadMenu;
 	using FChoice = TChoice<DockRequest>;
@@ -141,7 +163,9 @@ TSharedRef<SWidget> SArchitectMenu::MakeDockChoices() const
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyFor(true))[Row(TEXT("정류장"), {Stops(TEXT("1곳"), TEXT("도로 48 m"), 1), Stops(TEXT("2곳"), TEXT("도로 80 m"), 2), Stops(TEXT("3곳"), TEXT("도로 112 m"), 3)})]]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("바닥"), {
 			{TEXT("콘크리트"), TEXT("기본 토대"), Floor(false), [](const DockRequest& Dock) { return !Dock.Rail.Asphalt; }, Never},
-			{TEXT("아스팔트"), TEXT("어두운 포장"), Floor(true), [](const DockRequest& Dock) { return Dock.Rail.Asphalt; }, NoAsphalt}})];
+			{TEXT("아스팔트"), TEXT("어두운 포장"), Floor(true), [](const DockRequest& Dock) { return Dock.Rail.Asphalt; }, NoAsphalt}})]
+		+ SVerticalBox::Slot().AutoHeight()[MakeStyles(DockLook())]
+		+ SVerticalBox::Slot().AutoHeight()[MakeShapes(DockLook())];
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeRoadChoices() const

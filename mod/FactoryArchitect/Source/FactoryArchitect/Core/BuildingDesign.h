@@ -42,7 +42,6 @@ enum class Part
 	SteepRoof,
 	Pillar,
 	Ramp,
-	// 도로와 철도에만 쓴다.
 	RoadRamp,
 	SteepRoadRamp,
 	AsphaltFloor,

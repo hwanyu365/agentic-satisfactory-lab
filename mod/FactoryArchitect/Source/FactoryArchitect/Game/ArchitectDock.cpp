@@ -27,6 +27,32 @@ constexpr double HalfDeep = 1720.0;
 
 FString NameOf(const DockRequest& Request) { return Request.Trucks ? FString::Printf(TEXT("트럭 정류장 %d곳"), Request.Yard.Stops) : FString::Printf(TEXT("기차역 · 화물 %d칸"), Request.Rail.Cars); }
 
+FString HallNote(const FGameParts& Game, const Plan& Chosen)
+{
+	const auto NamesOf = [&](const std::vector<Part>& Kinds) {
+		TArray<FString> Names;
+		for (const Part Kind : Kinds)
+		{
+			Names.AddUnique(Game.PartOf(Kind).Name.ToString());
+		}
+		return FString::Join(Names, TEXT(", "));
+	};
+	if (std::find(Chosen.Missing.begin(), Chosen.Missing.end(), Part::Wall) != Chosen.Missing.end())
+	{
+		return TEXT("건물 벽을 해제하지 않아 건물 없이 짓습니다.");
+	}
+	TArray<FString> Notes;
+	if (!Chosen.Substituted.empty())
+	{
+		Notes.Add(FString::Printf(TEXT("해제하지 않아 %s 부품으로 대신합니다: %s"), Styles().front().Name, *NamesOf(Chosen.Substituted)));
+	}
+	if (!Chosen.Missing.empty())
+	{
+		Notes.Add(FString::Printf(TEXT("해제하지 않아 빠지는 건물 부품: %s"), *NamesOf(Chosen.Missing)));
+	}
+	return FString::Join(Notes, TEXT("\n"));
+}
+
 // 윤곽의 네 모서리와 높이.
 FBox OutlineOf(const Placement& One)
 {
@@ -71,8 +97,9 @@ void AArchitectActor::PlanDock()
 	RoadCheck.bSnapped = true;
 	const FTransform End = *RoadCheck.RailEnd;
 	const bool bRight = bRoadOtherWay;
-	RoadCheck.Site = FTransform(End.GetRotation(), End.TransformPosition(FVector(0.0, -StationRail(bRight) * 100.0, 0.0)));
-	RoadCheck.Layout = StationLayout(Dock.Rail.Cars);
+	const bool bHall = Dock.Rail.Hall.Built;
+	RoadCheck.Site = FTransform(End.GetRotation(), End.TransformPosition(FVector(0.0, -StationRail(bRight, bHall) * 100.0, 0.0)));
+	RoadCheck.Layout = StationLayout(Dock.Rail.Cars, bHall);
 	const auto Made = MakeStation(Dock.Rail, bRight, Game.Catalog);
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{
@@ -93,12 +120,13 @@ void AArchitectActor::PlanDock()
 	const double Length = RoadCheck.Layout.Slices.size() * TileMeters * 100.0;
 	const double Width = RoadCheck.Layout.WidthTiles * TileMeters * 100.0;
 	const double Highest = GroundAbove(Length, Width);
-	const double Middle = StationRail(bRight) * 100.0;
+	const double Middle = StationRail(bRight, bHall) * 100.0;
+	const double Height = FMath::Max(Tall, RoadCheck.Chosen.HeightMeters * 100.0);
 	if (Highest > BuriedLimit)
 	{
 		RoadCheck.Problem = FString::Printf(TEXT("앞의 땅이 선로보다 %.1f m 높습니다. 평평한 곳까지 선로를 이은 뒤 지어 주세요."), Highest / 100.0);
 	}
-	else if (RoadOverlaps(*GetWorld(), RoadCheck.Site, RoadCheck.Layout, Tall) || OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(FVector(0.0, Middle - HalfDeep, 0.0), FVector(Length, Middle + HalfDeep, Tall))))
+	else if (RoadOverlaps(*GetWorld(), RoadCheck.Site, RoadCheck.Layout, Height) || OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(FVector(0.0, Middle - HalfDeep, 0.0), FVector(Length, Middle + HalfDeep, Tall))))
 	{
 		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
@@ -148,7 +176,7 @@ void AArchitectActor::PlanYard()
 	{
 		RoadCheck.Problem = FString::Printf(TEXT("옆의 땅이 도로보다 %.1f m 높습니다. 도로의 반대쪽이나 평평한 곳을 골라 주세요."), Highest / 100.0);
 	}
-	else if (YardOverlaps(*GetWorld(), RoadCheck.Site, RoadCheck.Layout))
+	else if (YardOverlaps(*GetWorld(), RoadCheck.Site, RoadCheck.Layout, RoadCheck.Chosen.HeightMeters * 100.0))
 	{
 		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
@@ -183,6 +211,19 @@ void AArchitectActor::DrawDock()
 		Lines->DrawLine(RoadCheck.Site.TransformPosition(From), RoadCheck.Site.TransformPosition(To), bGood ? Tint : Bad, SDPG_World, Thick, Life);
 	};
 	const auto Local = [](const Vector& At) { return FVector(At.X, At.Y, At.Z) * 100.0; };
+	if (RoadCheck.Chosen.HeightMeters > 0.0)
+	{
+		const double Near = OnYard() ? TileMeters * 100.0 : 0.0;
+		const double Length = RoadCheck.Layout.Slices.size() * TileMeters * 100.0;
+		const double Width = RoadCheck.Layout.WidthTiles * TileMeters * 100.0;
+		const FVector Corners[] = {FVector(Near, 0.0, 0.0), FVector(Length, 0.0, 0.0), FVector(Length, Width, 0.0), FVector(Near, Width, 0.0)};
+		const FVector Top(0.0, 0.0, RoadCheck.Chosen.HeightMeters * 100.0);
+		for (int32 Corner = 0; Corner < 4; ++Corner)
+		{
+			Draw(Corners[Corner], Corners[Corner] + Top, FLinearColor(0.6f, 0.8f, 1.0f));
+			Draw(Corners[Corner] + Top, Corners[(Corner + 1) % 4] + Top, FLinearColor(0.6f, 0.8f, 1.0f));
+		}
+	}
 	if (OnYard() && RoadCheck.bSnapped)
 	{
 		for (const RoadMouth& Mouth : YardMouths(Dock.Yard.Stops))
@@ -292,5 +333,15 @@ void AArchitectActor::FillDockMenu(FMenuState& State) const
 		State.RoadBlocked = FText::FromString(FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString()));
 		return;
 	}
-	FillWayMaterials(State, TotalCost(std::get<Plan>(Made), Game.Catalog, 0));
+	const Plan& Chosen = std::get<Plan>(Made);
+	State.DesignNote = FText::FromString(ArchitectDock::HallNote(Game, Chosen));
+	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
+	{
+		DockRequest Tried = Dock;
+		Tried.Rail.Hall = Tried.Yard.Hall = {true, Style, Dock.Rail.Hall.Shape};
+		const auto Hall = OnYard() ? MakeYard(Tried.Yard, Game.Catalog) : MakeStation(Tried.Rail, false, Game.Catalog);
+		const Plan* Covered = std::get_if<Plan>(&Hall);
+		State.HallLocked.Add(Covered != nullptr && (!Covered->Substituted.empty() || !Covered->Missing.empty()));
+	}
+	FillWayMaterials(State, TotalCost(Chosen, Game.Catalog, 0));
 }

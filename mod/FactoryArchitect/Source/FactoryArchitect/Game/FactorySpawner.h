@@ -90,7 +90,8 @@ bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& L
 // Headroom 은 윗면 위로 비어 있어야 하는 높이, Structure 는 얹을 구조물의 높이다(cm).
 bool RoadOverlaps(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, double Headroom, double Structure = 0.0);
 
-bool YardOverlaps(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout);
+// Height 는 정류장을 덮는 건물의 높이다(cm).
+bool YardOverlaps(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout, double Height = 0.0);
 
 // 이미 지은 정류장의 뒤쪽 가장자리인지. 거기에 붙이면 그 정류장에 벨트를 이을 수 없다.
 bool IsBehindYard(const UWorld& World, const FTransform& Site, const FactoryArchitect::RoadLayout& Layout);

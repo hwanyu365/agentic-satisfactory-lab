@@ -334,6 +334,67 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 	return Layer + 9;
 }
 
+namespace
+{
+// 하역장을 덮는 건물. 안이 비쳐 보인다. At(along, across, height) 의 across 는 보는 쪽에서 멀어진다.
+template <typename Project>
+int32 PaintHall(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 Layer, const FactoryArchitect::HallRequest& Hall, int32 LengthTiles, const std::vector<float>& Tops, float Length, float Eaves, float OpenTo, bool bOpenEnds, const Project& At)
+{
+	using namespace FactoryArchitect;
+	const StyleColors& Colors = Styles()[Hall.Style].Colors;
+	const auto Ink = [](uint32 Hex, float Shade, float Alpha) {
+		FLinearColor Result = Color::Rgb(Hex) * Shade;
+		Result.A = Alpha;
+		return Result;
+	};
+	const int32 Tiles = static_cast<int32>(Tops.size() / 2);
+	constexpr float Tile = static_cast<float>(TileMeters);
+	const float Width = Tiles * Tile;
+	for (int32 Index = 0; !bOpenEnds && Index < Tiles; ++Index)
+	{
+		const float Y = Index * Tile;
+		Quad(Out, Layer + 1, Geometry, {At(Length, Y, Eaves), At(Length, Y + Tile, Eaves), At(Length, Y + Tile, 0.0f), At(Length, Y, 0.0f)}, Ink(Colors.Wall, 0.55f, 0.55f));
+	}
+	for (int32 Index = Tiles - 1; Index >= 0; --Index)
+	{
+		const float Y = Index * Tile;
+		const float Near = Eaves + Tops[Index * 2];
+		const float Far = Eaves + Tops[Index * 2 + 1];
+		Quad(Out, Layer, Geometry, {At(0.0f, Y + Tile, Far), At(Length, Y + Tile, Far), At(Length, Y, Near), At(0.0f, Y, Near)}, Ink(Colors.Roof, Far < Near ? 0.75f : 1.0f, 0.5f));
+		Quad(Out, Layer + 1, Geometry, {At(Length, Y, Near), At(Length, Y + Tile, Far), At(Length, Y + Tile, Eaves), At(Length, Y, Eaves)}, Ink(Colors.Wall, 0.55f, 0.55f));
+		if (const float Before = Index > 0 ? Eaves + Tops[Index * 2 - 1] : Eaves; Near > Before)
+		{
+			Quad(Out, Layer + 1, Geometry, {At(0.0f, Y, Near), At(Length, Y, Near), At(Length, Y, Before), At(0.0f, Y, Before)}, Ink(Colors.Wall, 0.8f, 0.55f));
+		}
+	}
+	Quad(Out, Layer + 2, Geometry, {At(0.0f, 0.0f, Eaves), At(Length, 0.0f, Eaves), At(Length, 0.0f, OpenTo), At(0.0f, 0.0f, OpenTo)}, Ink(Colors.Wall, 0.8f, 0.6f));
+	Quad(Out, Layer + 3, Geometry, {At(0.0f, 0.0f, Eaves - 0.7f), At(Length, 0.0f, Eaves - 0.7f), At(Length, 0.0f, Eaves - 3.3f), At(0.0f, 0.0f, Eaves - 3.3f)}, Ink(Colors.Window, 1.0f, 0.8f));
+	for (int32 Joint = 0; Joint <= LengthTiles; ++Joint)
+	{
+		Stroke(Out, Layer + 2, Geometry, {At(Joint * Tile, 0.0f, 0.0f), At(Joint * Tile, 0.0f, OpenTo)}, Ink(Colors.Wall, 0.8f, 1.0f), 2.0f);
+	}
+	Stroke(Out, Layer + 3, Geometry, {At(0.0f, 0.0f, OpenTo), At(0.0f, 0.0f, Eaves), At(0.0f, Width, Eaves)}, Ink(Colors.Wall, 1.2f, 1.0f), 1.5f);
+	return Layer + 4;
+}
+
+// 칸마다 앞쪽과 뒤쪽 가장자리의 처마 위 높이.
+std::vector<float> HallTops(const FactoryArchitect::HallRequest& Hall, int32 Tiles, int32 LengthTiles)
+{
+	using namespace FactoryArchitect;
+	const ShapeDefinition& Shape = Shapes()[Hall.Shape];
+	const Crown Towers = Shape.CrownOf != nullptr ? Shape.CrownOf(Tiles, LengthTiles) : Crown();
+	std::vector<float> Tops;
+	for (int32 Index = 0; const RoofColumn& Column : Shape.Columns(Tiles))
+	{
+		const float Tower = Towers.Rows.empty() ? 0.0f : static_cast<float>(*std::max_element(Towers.Rows[Index].begin(), Towers.Rows[Index].end()) * WallMeters);
+		Tops.push_back(Column.Left + Tower);
+		Tops.push_back(Column.Right + Tower);
+		++Index;
+	}
+	return Tops;
+}
+}
+
 // 벨트 쪽 앞에서 비스듬히 내려다본 역. 왼쪽 끝에서 선로가 들어온다.
 int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
 {
@@ -348,9 +409,14 @@ int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const 
 	constexpr float Slant = 0.4f;
 	constexpr float Deep = 0.5f;
 	const float Length = static_cast<float>((Now.Cars + 1) * PlatformMeters);
-	const float Width = static_cast<float>(StationLayout(Now.Cars).WidthTiles * TileMeters);
-	const float RailAt = Width - static_cast<float>(StationRail(true));
-	const float Unit = FMath::Min(Area.X / (Approach + Length + Width * Slant + 4.0f), Area.Y / (Width * Deep + 20.0f));
+	const float Width = static_cast<float>(StationLayout(Now.Cars, Now.Hall.Built).WidthTiles * TileMeters);
+	const int32 Tiles = StationLayout(Now.Cars, Now.Hall.Built).WidthTiles;
+	const int32 LengthTiles = (Now.Cars + 1) * 2;
+	constexpr float Eaves = 24.0f;
+	const std::vector<float> Tops = Now.Hall.Built ? HallTops(Now.Hall, Tiles, LengthTiles) : std::vector<float>();
+	const float Tall = Now.Hall.Built ? Eaves + *std::max_element(Tops.begin(), Tops.end()) : 12.0f;
+	const float RailAt = Width - static_cast<float>(StationRail(true, Now.Hall.Built));
+	const float Unit = FMath::Min(Area.X / (Approach + Length + Width * Slant + 4.0f), Area.Y / (Width * Deep + Tall + 8.0f));
 	const FVector2f Origin((Area.X - (Approach + Length + Width * Slant) * Unit) * 0.5f + Approach * Unit, Area.Y - 5.0f * Unit);
 	const auto At = [&](float Along, float Across, float Height) { return Origin + FVector2f(Along + Across * Slant, -Across * Deep - Height) * Unit; };
 	const auto Box = [&](int32 Order, float X0, float X1, float Y0, float Y1, float Z0, float Z1, const FLinearColor& Tint) {
@@ -388,7 +454,7 @@ int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const 
 			Stroke(Out, Layer + 4, Geometry, {At(X - 1.6f, Tip + Back, 0.4f), At(X, Tip, 0.4f), At(X + 1.6f, Tip + Back, 0.4f)}, Color::Accent, 2.5f);
 		}
 	}
-	return Layer + 5;
+	return Now.Hall.Built ? PaintHall(Geometry, Out, Layer + 5, Now.Hall, LengthTiles, Tops, Length, Eaves, 8.0f, true, At) : Layer + 5;
 }
 
 // 벨트 쪽 앞에서 비스듬히 내려다본 트럭 정류장. 도로는 뒤에 있다.
@@ -405,7 +471,11 @@ int32 SStationView::PaintYard(const FGeometry& Geometry, FSlateWindowElementList
 	const float Length = static_cast<float>(Layout.WidthTiles * TileMeters);
 	const float Width = static_cast<float>(Layout.Slices.size() * TileMeters);
 	const float Deep = Width + RoadWide;
-	const float Unit = FMath::Min(Area.X / (Length + 2 * Verge + Deep * Slant), Area.Y / (Deep * Squash + 14.0f));
+	constexpr float Eaves = 16.0f;
+	const int32 HallTiles = static_cast<int32>(Layout.Slices.size()) - 1;
+	const std::vector<float> Tops = Now.Hall.Built ? HallTops(Now.Hall, HallTiles, Layout.WidthTiles) : std::vector<float>();
+	const float Tall = Now.Hall.Built ? Eaves + *std::max_element(Tops.begin(), Tops.end()) : 0.0f;
+	const float Unit = FMath::Min(Area.X / (Length + 2 * Verge + Deep * Slant), Area.Y / FMath::Max(Deep * Squash + 14.0f, (Width - 8.0f) * Squash + Tall + 6.0f));
 	const FVector2f Origin((Area.X - (Length + Deep * Slant) * Unit) * 0.5f, Area.Y - 4.0f * Unit);
 	const auto At = [&](float Along, float Across, float Height) { return Origin + FVector2f(Along + Across * Slant, -Across * Squash - Height) * Unit; };
 	const auto Box = [&](int32 Order, float X0, float X1, float Y0, float Y1, float Z0, float Z1, const FLinearColor& Tint) {
@@ -437,6 +507,6 @@ int32 SStationView::PaintYard(const FGeometry& Geometry, FSlateWindowElementList
 	// 정류장에 가려도 들어오는 길은 보여야 한다.
 	Arrow(Layer + 6, FVector2f(Mouth * 0.3f, Width + 5.0f), FVector2f(Mouth * 0.9f, Lane), Color::Good);
 	Arrow(Layer + 6, FVector2f(Length - Mouth * 0.9f, Lane), FVector2f(Length - Mouth * 0.3f, Width + 5.0f), Color::Good);
-	return Layer + 7;
+	return Now.Hall.Built ? PaintHall(Geometry, Out, Layer + 7, Now.Hall, Layout.WidthTiles, Tops, Length, Eaves, 8.0f, false, At) : Layer + 7;
 }
 }

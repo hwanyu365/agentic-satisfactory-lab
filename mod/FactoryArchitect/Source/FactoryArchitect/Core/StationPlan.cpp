@@ -1,5 +1,7 @@
 #include "StationPlan.h"
 
+#include "BuildingShell.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -9,23 +11,74 @@ namespace FactoryArchitect
 namespace
 {
 constexpr std::int32_t StationWidth = 5;
+constexpr std::int32_t HallWidth = 6;
 constexpr std::int32_t YardDepth = 4;
 // 디자인된 도로의 가로등 간격과 같아야 드나드는 두 자리가 함께 비켜 간다.
 constexpr std::int32_t StopPitch = 4;
 constexpr double TruckLane = 12.0;
 constexpr double FirstStop = 21.4;
+constexpr std::int32_t StationHallRows = 6;
+constexpr std::int32_t YardHallRows = 4;
+constexpr std::int32_t ArcadeRows = 2;
+constexpr std::int32_t HallWindowRows = 2;
+
+// 칸 수가 정해진 건물의 벽과 지붕. x 가 용마루를 따라간다.
+Plan MakeHall(const HallRequest& request, std::int32_t length, std::int32_t across, std::int32_t rows, bool openEnds, const Catalog& catalog)
+{
+	Plan hall;
+	hall.DepthTiles = length;
+	hall.WidthTiles = across;
+	hall.HeightMeters = rows * WallMeters;
+	Shell shell(hall, catalog, request.Style, request.Shape, hall.HeightMeters);
+	const auto wallAt = [openEnds](Direction facing, std::int32_t, std::int32_t row, Part usual) -> std::optional<Part> {
+		const bool isEnd = facing == Direction::Front || facing == Direction::Back;
+		return (isEnd ? openEnds : row < ArcadeRows) ? std::nullopt : std::optional<Part>(usual);
+	};
+	if (shell.AddWalls(true, HallWindowRows, wallAt))
+	{
+		shell.AddRoof();
+	}
+	return hall;
 }
 
-RoadLayout StationLayout(std::int32_t cars)
+// Turn 은 건물의 자리와 방향을 바닥의 것으로 옮긴다.
+template <typename Turn>
+void AddHall(Plan& plan, const Plan& hall, const std::vector<Vector>& posts, const Catalog& catalog, const Turn& turn)
+{
+	for (Placement item : hall.Placements)
+	{
+		turn(item);
+		plan.Placements.push_back(item);
+	}
+	plan.Substituted = hall.Substituted;
+	plan.Missing = hall.Missing;
+	if (!hall.HasWalls)
+	{
+		return;
+	}
+	plan.HeightMeters = hall.HeightMeters;
+	if (!catalog.Unlocked[SlotOf(0, Part::Beam)])
+	{
+		plan.Missing.push_back(Part::Beam);
+		return;
+	}
+	for (const Vector& foot : posts)
+	{
+		plan.Beams.push_back({Part::Beam, foot, {foot.X, foot.Y, ArcadeRows * WallMeters}});
+	}
+}
+}
+
+RoadLayout StationLayout(std::int32_t cars, bool withHall)
 {
 	RoadLayout layout;
-	layout.WidthTiles = StationWidth;
+	layout.WidthTiles = withHall ? HallWidth : StationWidth;
 	layout.Slices = RoadSlices((cars + 1) * PlatformMeters, 0.0, layout.WidthTiles);
 	layout.Levels.assign(layout.Slices.size() + 1, 0);
 	return layout;
 }
 
-double StationRail(bool beltsRight) { return (beltsRight ? 2 : 3) * TileMeters; }
+double StationRail(bool beltsRight, bool withHall) { return (beltsRight && !withHall ? 2 : 3) * TileMeters; }
 
 std::vector<StationPort> PortsOf(const Placement& platform)
 {
@@ -69,13 +122,25 @@ std::variant<Plan, Locked> MakeStation(const StationRequest& request, bool belts
 	RoadRequest floor;
 	floor.Asphalt = request.Asphalt;
 	floor.Barriers = false;
-	auto made = MakeRoad(StationLayout(request.Cars), floor, catalog);
+	const RoadLayout bed = StationLayout(request.Cars, request.Hall.Built);
+	auto made = MakeRoad(bed, floor, catalog);
 	if (Plan* plan = std::get_if<Plan>(&made))
 	{
 		for (std::int32_t car = 0; car <= request.Cars; ++car)
 		{
-			const Vector at{(car + 0.5) * PlatformMeters, StationRail(beltsRight), 0.0};
+			const Vector at{(car + 0.5) * PlatformMeters, StationRail(beltsRight, request.Hall.Built), 0.0};
 			plan->Placements.push_back(car == request.Cars ? Placement{Part::TrainStation, at, Direction::Back} : Placement{Part::FreightPlatform, at, beltsRight ? Direction::Right : Direction::Left});
+		}
+		if (request.Hall.Built)
+		{
+			const std::int32_t length = static_cast<std::int32_t>(bed.Slices.size());
+			std::vector<Vector> posts;
+			for (std::int32_t joint = 0; joint <= length; ++joint)
+			{
+				posts.push_back({joint * TileMeters, 0.0, 0.0});
+				posts.push_back({joint * TileMeters, bed.WidthTiles * TileMeters, 0.0});
+			}
+			AddHall(*plan, MakeHall(request.Hall, length, bed.WidthTiles, StationHallRows, true, catalog), posts, catalog, [](Placement&) {});
 		}
 	}
 	return made;
@@ -185,6 +250,42 @@ std::vector<RoadPost> YardPosts(std::int32_t stops)
 	return posts;
 }
 
+namespace
+{
+void AddYardHall(Plan& plan, const YardRequest& request, const Catalog& catalog)
+{
+	constexpr double BeltClear = 1.6;
+	const std::int32_t length = YardLayout(request.Stops).WidthTiles;
+	const double width = length * TileMeters;
+	const double back = YardDepth * TileMeters;
+	// 도로 쪽은 트럭이 어디서든 비스듬히 드나들므로 양 끝에만 세운다.
+	std::vector<Vector> posts = {{TileMeters, 0.0, 0.0}, {TileMeters, width, 0.0}};
+	for (std::int32_t joint = 0; joint <= length; ++joint)
+	{
+		const double y = joint * TileMeters;
+		const bool isBelt = std::any_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& item) {
+			const std::vector<StationPort> ports = PortsOf(item);
+			return std::any_of(ports.begin(), ports.end(), [&](const StationPort& port) { return port.Kind != StationPort::Use::Power && std::abs(port.At.Y - y) < BeltClear; });
+		});
+		if (!isBelt)
+		{
+			posts.push_back({back, y, 0.0});
+		}
+	}
+	const auto turn = [width](Placement& item) {
+		item.Position = {TileMeters + item.Position.Y, width - item.Position.X, item.Position.Z};
+		switch (item.Facing)
+		{
+		case Direction::Front: item.Facing = Direction::Right; break;
+		case Direction::Back: item.Facing = Direction::Left; break;
+		case Direction::Left: item.Facing = Direction::Front; break;
+		case Direction::Right: item.Facing = Direction::Back; break;
+		}
+	};
+	AddHall(plan, MakeHall(request.Hall, length, YardDepth - 1, YardHallRows, false, catalog), posts, catalog, turn);
+}
+}
+
 std::variant<Plan, Locked> MakeYard(const YardRequest& request, const Catalog& catalog)
 {
 	if (!catalog.Unlocked[SlotOf(0, Part::TruckStation)])
@@ -205,12 +306,17 @@ std::variant<Plan, Locked> MakeYard(const YardRequest& request, const Catalog& c
 	{
 		plan->Placements.push_back({Part::TruckStation, {TruckLane, FirstStop + stop * StopPitch * TileMeters, 0.0}, Direction::Right});
 	}
+	if (request.Hall.Built)
+	{
+		AddYardHall(*plan, request, catalog);
+	}
 	if (catalog.Unlocked[SlotOf(0, Part::Barrier)])
 	{
 		constexpr double Inset = 0.3;
 		constexpr double Length = 4.0;
 		const double width = layout.WidthTiles * TileMeters;
-		for (double out = Length / 2.0; out < (YardDepth - 1) * TileMeters; out += Length)
+		const double end = (plan->HeightMeters > 0.0 ? 1 : YardDepth - 1) * TileMeters;
+		for (double out = Length / 2.0; out < end; out += Length)
 		{
 			plan->Placements.push_back({Part::Barrier, {out, Inset, 0.0}, Direction::Left});
 			plan->Placements.push_back({Part::Barrier, {out, width - Inset, 0.0}, Direction::Right});

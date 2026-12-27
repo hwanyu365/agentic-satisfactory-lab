@@ -38,9 +38,9 @@ FVector EndOf(const TArray<FBuiltPart>& Rail)
 	return Of<AFGBuildableRailroadTrack>(Rail).Last()->GetConnection(1)->GetConnectorLocation();
 }
 
-FTransform SiteAt(const FTransform& End, bool bRight)
+FTransform SiteAt(const FTransform& End, bool bRight, bool bHall)
 {
-	return FTransform(End.GetRotation(), End.TransformPosition(FVector(0.0, -StationRail(bRight) * 100.0, 0.0)));
+	return FTransform(End.GetRotation(), End.TransformPosition(FVector(0.0, -StationRail(bRight, bHall) * 100.0, 0.0)));
 }
 }
 
@@ -55,6 +55,11 @@ void ACheckActor::StartStations()
 		Station.Cars = bRight ? 4 : 1;
 		Station.RailSite = FTransform(FRotator(0.0, bRight ? 90.0 : 37.0, 0.0), FirstRail + FVector(0.0, bRight ? 40000.0 : 0.0, 0.0));
 	}
+	FStation& Covered = Stations.AddDefaulted_GetRef();
+	Covered.Name = TEXT("station-hall");
+	Covered.Cars = 2;
+	Covered.Hall = {true, 1, Shapes().size() - 1};
+	Covered.RailSite = FTransform(FRotator(0.0, 180.0, 0.0), FirstRail + FVector(0.0, 90000.0, 0.0));
 	Then(1.0, [this] {
 		for (FStation& Station : Stations)
 		{
@@ -128,22 +133,24 @@ void ACheckActor::BuildStation(FStation& Station)
 {
 	using namespace StationCheck;
 	const TOptional<FTransform> Open = OpenRailEnd(*GetWorld(), EndOf(Station.Rail) + FVector(200.0, 300.0, 0.0), 1000.0, false);
-	const auto Made = MakeStation({Station.Cars, Station.bRight}, Station.bRight, Game.Catalog);
+	const auto Made = MakeStation({Station.Cars, Station.bRight, Station.Hall}, Station.bRight, Game.Catalog);
 	if (!Open || std::holds_alternative<Locked>(Made))
 	{
 		Fail(Station.Name + (Open ? TEXT(" is locked") : TEXT(" found no rail end")));
 		return;
 	}
 	Station.Plan = std::get<Plan>(Made);
-	Station.Site = SiteAt(*Open, Station.bRight);
-	if (RoadOverlaps(*GetWorld(), Station.Site, StationLayout(Station.Cars), Tall))
+	Station.Site = SiteAt(*Open, Station.bRight, Station.Hall.Built);
+	const RoadLayout Bed = StationLayout(Station.Cars, Station.Hall.Built);
+	const double Height = FMath::Max(Tall, Station.Plan.HeightMeters * 100.0);
+	if (RoadOverlaps(*GetWorld(), Station.Site, Bed, Height))
 	{
 		Fail(Station.Name + TEXT(" overlaps its own rail"));
 	}
 	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Station.Plan, Station.Site, {});
 	Station.Built = Outcome.Built;
 	Outcome.bSucceeded ? Report(TEXT("built ") + Station.Name) : Fail(Station.Name + TEXT(" build: ") + Outcome.Problem);
-	RoadOverlaps(*GetWorld(), Station.Site, StationLayout(Station.Cars), Tall) ? Report(TEXT("ok ") + Station.Name + TEXT(" blocks a second one")) : Fail(Station.Name + TEXT(" does not block a second one"));
+	RoadOverlaps(*GetWorld(), Station.Site, Bed, Height) ? Report(TEXT("ok ") + Station.Name + TEXT(" blocks a second one")) : Fail(Station.Name + TEXT(" does not block a second one"));
 }
 
 void ACheckActor::CheckStation(const FStation& Station)

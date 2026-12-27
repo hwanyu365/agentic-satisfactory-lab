@@ -1,3 +1,5 @@
+#include "FactoryPlan.h"
+
 #include "BuildingShell.h"
 
 #include <algorithm>

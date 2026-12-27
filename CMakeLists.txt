@@ -124,7 +124,7 @@ target_include_directories(station_tests PRIVATE test/support)
 target_link_libraries(station_tests PRIVATE factory_architect_core)
 
 add_test(NAME "station all" COMMAND station_tests)
-foreach(number 220 221 222 223 227 229 230 231 232 233 234 235 239)
+foreach(number 220 221 222 223 227 229 230 231 232 233 234 235 239 240 241 242 243 244 245)
   add_test(NAME "TC#${number}" COMMAND station_tests "TC#${number}")
 endforeach()
 
