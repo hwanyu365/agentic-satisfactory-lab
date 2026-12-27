@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGBuildableSubsystem.h"
+#include "FGLocomotive.h"
 #include "FGRailroadTrackConnectionComponent.h"
 
 using namespace FactoryArchitect;
@@ -13,6 +14,7 @@ using namespace ArchitectGame;
 namespace SignalCheck
 {
 constexpr double SettleSeconds = 4.0;
+constexpr double RideSeconds = 150.0;
 constexpr std::int32_t Spacing = 12;
 
 template <typename T>
@@ -38,21 +40,31 @@ TArray<AFGBuildableRailroadSignal*> SignalsIn(UWorld& World)
 	}
 	return Found;
 }
-
-// 두 선로 끝을 잇는 토막. 신호의 판정만 보므로 모양은 상관없다.
-void Turn(UWorld& World, const FPart& What, UFGRailroadTrackConnectionComponent& From, UFGRailroadTrackConnectionComponent& To, TArray<FBuiltPart>& Into)
-{
-	const FTransform At(From.GetConnectorLocation());
-	const FVector Span = To.GetConnectorLocation() - From.GetConnectorLocation();
-	const FVector Out = From.GetConnectorNormal() * 1500.0;
-	AFGBuildableRailroadTrack* Track = Cast<AFGBuildableRailroadTrack>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, At));
-	Track->SetBuiltWithRecipe(What.Recipe);
-	*Track->GetMutableSplinePointData() = {FSplinePointData(FVector::ZeroVector, Out), FSplinePointData(Span / 2.0 + Out, Span), FSplinePointData(Span, -Out)};
-	Track->FinishSpawning(At);
-	Track->GetConnection(0)->AddConnection(&From);
-	Track->GetConnection(1)->AddConnection(&To);
-	Into.Add({Track, What.Class, What.Recipe, At});
 }
+
+bool ACheckActor::AddLoop(const FVector& Near, const FString& Name)
+{
+	const TOptional<FTransform> End = OpenRailEnd(*GetWorld(), Near, 1000.0, true);
+	if (!End)
+	{
+		Fail(Name + TEXT(" has no open end"));
+		return false;
+	}
+	FRoad Loop;
+	Loop.Place.Name = Name;
+	Loop.Layout = LoopLayout();
+	Loop.Place.Site = FTransform(End->GetRotation(), End->TransformPosition(FVector(0.0, -Loop.Layout.WidthTiles * TileMeters * 50.0, 0.0)));
+	Loop.Place.Plan = std::get<Plan>(MakeLoop({}, Game.Catalog));
+	BuildRail(Loop);
+	int32 Joined = 0;
+	for (const AFGBuildableRailroadTrack* Track : SignalCheck::PartsOf<AFGBuildableRailroadTrack>(Loop.Place.Built))
+	{
+		Joined += Track->GetConnection(0)->IsConnected() && Track->GetConnection(1)->IsConnected() ? 1 : 0;
+	}
+	Expect(Joined == 2, FString::Printf(TEXT("%s joined %d tracks of 2"), *Name, Joined));
+	Roads.Add(Loop);
+	Forks.Add({});
+	return true;
 }
 
 void ACheckActor::StartSignals()
@@ -97,6 +109,7 @@ void ACheckActor::StartSignals()
 		}
 		Expect(Bad == Wrong && Loose == 0, FString::Printf(TEXT("%s: %d signals, %d in error of %d expected, %d loose"), *When, Signals.Num(), Bad, Wrong, Loose));
 	};
+	KeepPlayer();
 	Then(1.0, [this, Lay, First] {
 		Expect(Game.Catalog.Unlocked[SlotOf(0, Part::RailSignal)] && Game.PartOf(Part::RailSignal).IsValid(), TEXT("signal is usable"));
 		Lay(TEXT("first"), First, 232.0, 0.0, 1, false);
@@ -115,26 +128,11 @@ void ACheckActor::StartSignals()
 		CheckJoined(Roads[0], Roads[1]);
 	});
 	Then(SettleSeconds, [Tell] { Tell(TEXT("extended"), 2); });
-	Then(0.0, [this] {
-		const auto Ends = [](const FRoad& Road, int32 End) {
-			TArray<UFGRailroadTrackConnectionComponent*> Open;
-			for (AFGBuildableRailroadTrack* Track : PartsOf<AFGBuildableRailroadTrack>(Road.Place.Built))
-			{
-				if (!Track->GetConnection(End)->IsConnected())
-				{
-					Open.Add(Track->GetConnection(End));
-				}
-			}
-			return Open;
-		};
-		const TArray<UFGRailroadTrackConnectionComponent*> Near = Ends(Roads[0], 0);
-		const TArray<UFGRailroadTrackConnectionComponent*> Far = Ends(Roads[1], 1);
-		Expect(Near.Num() == 2 && Far.Num() == 2, TEXT("two open rails at both ends"));
-		if (Near.Num() == 2 && Far.Num() == 2)
-		{
-			Turn(*GetWorld(), Game.PartOf(Part::RailTrack), *Near[0], *Near[1], Loose);
-			Turn(*GetWorld(), Game.PartOf(Part::RailTrack), *Far[0], *Far[1], Loose);
-		}
+	Then(0.0, [this, First] {
+		const FRoad Far = Roads[1];
+		const RoadSlice& Last = Far.Layout.Slices.back();
+		AddLoop(Far.Place.Site.TransformPosition(FVector(Last.X, Last.Y, Far.Layout.Levels.back()) * 100.0), TEXT("far-loop"));
+		AddLoop(First.TransformPosition(FVector(0.0, 1200.0, 0.0)), TEXT("near-loop"));
 	});
 	Then(SettleSeconds, [Tell] { Tell(TEXT("turned back at both ends"), 0); });
 	Then(0.0, [this, First] {
@@ -147,15 +145,71 @@ void ACheckActor::StartSignals()
 	});
 	Then(SettleSeconds, [Tell] { Tell(TEXT("forked between signals"), 0); });
 	Then(0.0, [this] {
+		FStation Leg;
+		Leg.Name = TEXT("leg-end");
+		Leg.Cars = 1;
+		Leg.Rail = Roads.Last().Place.Built;
+		BuildStation(Leg);
+		Stations.Add(Leg);
+	});
+	Then(3.0, [this, First] {
+		if (Roads.Num() != 5)
+		{
+			Fail(TEXT("no leg to ride to"));
+			return;
+		}
+		// 갈라지는 자리를 막 지난 오른쪽 선로에서 떠나면 두 고리를 모두 돌아야 가지로 들어간다.
+		const auto Farthest = [this](int32 Index) { return Roads[Index].Place.Site.TransformPosition(FVector(4370.0, 2000.0, 0.0)); };
+		const FVector LegEnd = PartsOf<AFGBuildableRailroadTrack>(Roads[4].Place.Built).Last()->GetConnection(1)->GetConnectorLocation();
+		for (TActorIterator<AFGBuildableRailroadTrack> Track(GetWorld()); Track; ++Track)
+		{
+			FVector Middle;
+			FVector Ahead;
+			Track->GetWorldLocationAndDirectionAtDistance(Track->GetLength() / 2.0, Middle, Ahead);
+			Middle = First.InverseTransformPosition(Middle);
+			if (FMath::Abs(Middle.Y - 1600.0) < 100.0 && Middle.X > 14000.0 && Middle.X < 18000.0)
+			{
+				Ride(**Track, Stations[0], {Farthest(2), Farthest(3), LegEnd});
+				return;
+			}
+		}
+		Fail(TEXT("no track to ride on"));
+	});
+	Then(RideSeconds, [this] { CheckRide(); });
+	Then(0.0, [this] {
 		TArray<FBuiltPart> All = Roads[0].Place.Built;
-		All.Append(Roads[1].Place.Built);
-		All.Append(Loose);
-		All.Append(Roads.Last().Place.Built);
-		Loose = All;
+		for (const FStation& Station : Stations)
+		{
+			All.Append(Station.Built);
+		}
+		for (int32 Index = 1; Index < Roads.Num(); ++Index)
+		{
+			All.Append(Roads[Index].Place.Built);
+		}
+		// 갈라지려고 나눈 선로의 두 토막은 지은 목록에 없다.
+		TArray<AFGBuildableRailroadTrack*> Halves;
+		for (TActorIterator<AFGBuildableRailroadTrack> One(GetWorld()); One; ++One)
+		{
+			if (!One->IsActorBeingDestroyed() && !One->GetIsOwnedByPlatform() && !All.ContainsByPredicate([&](const FBuiltPart& Part) { return Part.Actor.Get() == *One; }))
+			{
+				Halves.Add(*One);
+			}
+		}
+		Expect(Halves.Num() == 2, FString::Printf(TEXT("the leg split one rail into %d"), Halves.Num()));
 		Remove(*GetWorld(), All);
+		for (AFGBuildableRailroadTrack* Half : Halves)
+		{
+			IFGDismantleInterface::Execute_Dismantle(Half);
+		}
 	});
 	Then(5.0, [this] {
 		const int32 Left = SignalsIn(*GetWorld()).Num();
 		Expect(Left == 0, FString::Printf(TEXT("removed, %d signals left"), Left));
+		int32 Rails = 0;
+		for (TActorIterator<AFGBuildableRailroadTrack> One(GetWorld()); One; ++One)
+		{
+			++Rails;
+		}
+		Expect(Rails == 0, FString::Printf(TEXT("removed, %d rails left"), Rails));
 	});
 }

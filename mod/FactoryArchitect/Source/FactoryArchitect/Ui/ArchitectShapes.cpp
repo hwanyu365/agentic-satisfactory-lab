@@ -395,6 +395,82 @@ std::vector<float> HallTops(const FactoryArchitect::HallRequest& Hall, int32 Til
 }
 }
 
+int32 SLoopView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
+{
+	using namespace FactoryArchitect;
+	constexpr float Approach = 24.0f;
+	constexpr float Slant = 0.4f;
+	constexpr float Deep = 0.5f;
+	constexpr float Tile = static_cast<float>(TileMeters);
+	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
+	const RoadLayout Bed = LoopLayout();
+	const float Length = Bed.Slices.size() * Tile;
+	const float Width = Bed.WidthTiles * Tile;
+	const float Unit = FMath::Min(Area.X / (Approach + Length + Width * Slant + 4.0f), Area.Y / (Width * Deep + 8.0f));
+	const FVector2f Origin((Area.X - (Approach + Length + Width * Slant) * Unit) * 0.5f + Approach * Unit, Area.Y - 5.0f * Unit);
+	// 진행 방향의 오른쪽이 화면 앞쪽이다.
+	const auto At = [&](float Along, float Across) { return Origin + FVector2f(Along + (Width - Across) * Slant, -(Width - Across) * Deep) * Unit; };
+	const FLinearColor Top = Color::Rgb(Asphalt.Get() ? 0x3E444B : 0x9A9C98);
+	const FLinearColor Side = Color::Rgb(Asphalt.Get() ? 0x2A2F35 : 0x6F726F);
+	const FLinearColor Joint = Color::Rgb(Asphalt.Get() ? 0x565D66 : 0x82857F);
+	const FLinearColor Rail = Color::Rgb(0xD98A3D);
+	const FVector2f Thick(0.0f, Unit);
+	const float Near = Width * 0.5f + 12.0f;
+	const float Far = Width * 0.5f - 12.0f;
+	Quad(Out, Layer, Geometry, {At(-Approach, Far), At(0.0f, Far), At(0.0f, Near), At(-Approach, Near)}, Top);
+	Quad(Out, Layer, Geometry, {At(-Approach, Near), At(0.0f, Near), At(0.0f, Near) + Thick, At(-Approach, Near) + Thick}, Side);
+	Quad(Out, Layer, Geometry, {At(0.0f, 0.0f), At(Length, 0.0f), At(Length, Width), At(0.0f, Width)}, Top);
+	Quad(Out, Layer, Geometry, {At(0.0f, Width), At(Length, Width), At(Length, Width) + Thick, At(0.0f, Width) + Thick}, Side);
+	Quad(Out, Layer, Geometry, {At(Length, Width), At(Length, 0.0f), At(Length, 0.0f) + Thick, At(Length, Width) + Thick}, Side);
+	for (float Along = Tile - Approach; Along < Length; Along += Tile)
+	{
+		const bool bBefore = Along <= 0.0f;
+		Stroke(Out, Layer + 1, Geometry, {At(Along, bBefore ? Far : 0.0f), At(Along, bBefore ? Near : Width)}, Joint, 1.0f);
+	}
+	for (float Across = Tile; Across < Width; Across += Tile)
+	{
+		Stroke(Out, Layer + 1, Geometry, {At(Across > Far && Across < Near ? -Approach : 0.0f, Across), At(Length, Across)}, Joint, 1.0f);
+	}
+	for (const float Line : {-4.0f, 4.0f})
+	{
+		for (const float Offset : {-1.0f, 1.0f})
+		{
+			Stroke(Out, Layer + 2, Geometry, {At(-Approach, Width * 0.5f + Line + Offset), At(0.0f, Width * 0.5f + Line + Offset)}, Rail, 2.0f);
+		}
+	}
+	for (const RailTrack& Track : LoopTracks())
+	{
+		TArray<FVector2f> Lines[2];
+		for (std::size_t Index = 0; Index + 1 < Track.Points.size(); ++Index)
+		{
+			const RailPoint& A = Track.Points[Index];
+			const RailPoint& B = Track.Points[Index + 1];
+			const auto Flat = [](const Vector& One) { return FVector2D(One.X, One.Y); };
+			constexpr int32 Pieces = 8;
+			for (int32 Piece = 0; Piece <= Pieces; ++Piece)
+			{
+				const double Share = static_cast<double>(Piece) / Pieces;
+				const FVector2D Middle = FMath::CubicInterp(Flat(A.At), Flat(A.Leave), Flat(B.At), Flat(B.Arrive), Share);
+				const FVector2D Ahead = FMath::CubicInterpDerivative(Flat(A.At), Flat(A.Leave), Flat(B.At), Flat(B.Arrive), Share).GetSafeNormal();
+				Lines[0].Add(At(Middle.X + Ahead.Y, Middle.Y - Ahead.X));
+				Lines[1].Add(At(Middle.X - Ahead.Y, Middle.Y + Ahead.X));
+			}
+		}
+		for (const TArray<FVector2f>& Line : Lines)
+		{
+			Stroke(Out, Layer + 2, Geometry, Line, Rail, 2.0f);
+		}
+	}
+	const auto Arrow = [&](float Across, float Way) {
+		const float Tip = -Approach * 0.5f + 5.0f * Way;
+		Stroke(Out, Layer + 3, Geometry, {At(Tip - 10.0f * Way, Across), At(Tip, Across)}, Color::Accent, 2.5f);
+		Stroke(Out, Layer + 3, Geometry, {At(Tip - 2.6f * Way, Across - 1.6f), At(Tip, Across), At(Tip - 2.6f * Way, Across + 1.6f)}, Color::Accent, 2.5f);
+	};
+	Arrow(Width * 0.5f + 4.0f, 1.0f);
+	Arrow(Width * 0.5f - 4.0f, -1.0f);
+	return Layer + 3;
+}
+
 // 벨트 쪽 앞에서 비스듬히 내려다본 역. 왼쪽 끝에서 선로가 들어온다.
 int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
 {

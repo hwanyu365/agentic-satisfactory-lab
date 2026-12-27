@@ -133,6 +133,19 @@ void ACheckActor::CloseWay()
 	});
 }
 
+// 토대 없이 땅에 바로 놓은 36 m 선로.
+void ACheckActor::LooseRail(const FVector& At)
+{
+	const FPart& Rail = Play->Game.PartOf(Part::RailTrack);
+	AFGBuildableRailroadTrack* Track = Cast<AFGBuildableRailroadTrack>(AFGBuildableSubsystem::Get(GetWorld())->BeginSpawnBuildable(Rail.Class, FTransform(At)));
+	Track->SetBuiltWithRecipe(Rail.Recipe);
+	TArray<FSplinePointData> Points;
+	Points.Emplace(FVector::ZeroVector, FVector(3600.0, 0.0, 0.0));
+	Points.Emplace(FVector(3600.0, 0.0, 0.0), FVector(3600.0, 0.0, 0.0));
+	*Track->GetMutableSplinePointData() = Points;
+	Track->FinishSpawning(FTransform(At));
+}
+
 void ACheckActor::StartWays()
 {
 	using namespace WaysCheck;
@@ -277,19 +290,46 @@ void ACheckActor::StartWays()
 	ClickWay(TEXT("signalled rail from glass"), Glass + FVector(9600.0, 0.0, 0.0), true);
 	CountSignals(6, TEXT("signalled rail from glass"));
 	CloseWay();
+	Then(0.0, [] {
+		RailRequest Loop;
+		Loop.Loop = true;
+		PlayInput::Actions().SetRail(Loop);
+	});
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("loop"));
+	RefuseWay(TEXT("loop on a single rail"), B + FVector(20000.0, 0.0, 120.0), TEXT("복선의 끝"));
+	RefuseWay(TEXT("loop in the middle"), Pair + FVector(12000.0, 0.0, 120.0), TEXT("복선의 끝"));
+	Then(0.0, [this] { Give(0); });
+	RefuseWay(TEXT("loop without materials"), Pair + FVector(24000.0, 0.0, 120.0), TEXT("개"));
+	Then(0.0, [this, Pair] {
+		Give(FullBag);
+		Plan Slab;
+		Slab.Placements.push_back({Part::Floor, {0.0, 0.0, 3.0}, Direction::Back});
+		Loose = Build(*GetWorld(), Play->Game, Slab, FTransform(Pair + FVector(27000.0, 0.0, 100.0)), {}).Built;
+	});
+	RefuseWay(TEXT("loop under a floor"), Pair + FVector(24050.0, 0.0, 120.0), TEXT("겹칩니다"));
+	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
+	ClickWay(TEXT("loop"), Pair + FVector(24000.0, 0.0, 120.0), true);
+	Then(0.0, [this, Pair] {
+		Expect(Play->Mode == APlayActor::EMode::Idle, TEXT("loop ends placing"));
+		Expect(!OpenRailEnd(*GetWorld(), Pair + FVector(24000.0, 0.0, 0.0), 1000.0, false), TEXT("loop leaves no open rail"));
+	});
+	const FVector F = Flat + FVector(8000.0, 16000.0, 0.0);
+	Then(0.0, [this, F] {
+		for (const FVector& Aside : {FVector(0.0, 0.0, 0.0), FVector(0.0, 800.0, 0.0), FVector(0.0, 7000.0, 0.0), FVector(0.0, 7815.0, 0.0)})
+		{
+			LooseRail(F + Aside);
+		}
+		Ground(F + FVector(6000.0, 400.0, 100.0), FVector(3000.0, 3000.0, 200.0));
+	});
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("loop on loose rails"));
+	RefuseWay(TEXT("loop below the ground"), F + FVector(3600.0, 0.0, 0.0), TEXT("높습니다"));
+	RefuseWay(TEXT("loop on rails apart"), F + FVector(3600.0, 7000.0, 0.0), TEXT("복선의 끝"));
+	CloseWay();
 	Then(0.0, [] { PlayInput::Actions().SetRail({}); });
 
-	// 토대 없이 땅에 바로 놓인 선로.
 	const FVector C = Flat + FVector(-20000.0, 22000.0, 0.0);
 	Then(0.0, [this, C] {
-		const FPart& Rail = Play->Game.PartOf(Part::RailTrack);
-		AFGBuildableRailroadTrack* Track = Cast<AFGBuildableRailroadTrack>(AFGBuildableSubsystem::Get(GetWorld())->BeginSpawnBuildable(Rail.Class, FTransform(C)));
-		Track->SetBuiltWithRecipe(Rail.Recipe);
-		TArray<FSplinePointData> Points;
-		Points.Emplace(FVector::ZeroVector, FVector(3600.0, 0.0, 0.0));
-		Points.Emplace(FVector(3600.0, 0.0, 0.0), FVector(3600.0, 0.0, 0.0));
-		*Track->GetMutableSplinePointData() = Points;
-		Track->FinishSpawning(FTransform(C));
+		LooseRail(C);
 	});
 	OpenWay(EMenuPage::Rail, 0.0, TEXT("rail on the ground"));
 	ClickWay(TEXT("rail on the ground"), C + FVector(3650.0, 0.0, 0.0), false);

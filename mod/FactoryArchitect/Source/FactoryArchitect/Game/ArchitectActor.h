@@ -113,9 +113,14 @@ private:
 	bool OnRail() const;
 	bool OnDock() const;
 	bool OnYard() const;
+	bool OnLoop() const;
+	// 시작점을 고르지 않고 한 번에 놓는다.
+	bool InOneClick() const;
 	void PlacePillars(const std::vector<FactoryArchitect::RoadPost>& Posts);
 	void CheckShortage();
 	void PlanDock();
+	void PlanLoop();
+	void CheckLevelSite(double Headroom);
 	void PlanYard();
 	double GroundAbove(double Length, double Width) const;
 	void DrawDock();

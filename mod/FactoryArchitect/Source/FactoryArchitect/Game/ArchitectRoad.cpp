@@ -81,6 +81,10 @@ bool AArchitectActor::OnDock() const { return Page == EMenuPage::Dock; }
 
 bool AArchitectActor::OnYard() const { return OnDock() && Dock.Trucks; }
 
+bool AArchitectActor::OnLoop() const { return OnRail() && Rail.Loop; }
+
+bool AArchitectActor::InOneClick() const { return OnDock() || OnLoop(); }
+
 RoadRequest AArchitectActor::BedRequest() const { return OnRail() ? BedOf(Rail) : Road; }
 
 void AArchitectActor::StartRoad()
@@ -120,7 +124,7 @@ void AArchitectActor::UpdateRoad()
 	if (bAiming && (bDue || !RoadCheck.bPlanned || FVector::Dist2D(Aim, RoadAim) > 50.0))
 	{
 		RoadAim = Aim;
-		OnYard() ? PlanYard() : OnDock() ? PlanDock() : PlanRoad();
+		OnYard() ? PlanYard() : OnDock() ? PlanDock() : OnLoop() ? PlanLoop() : PlanRoad();
 	}
 	DrawRoad();
 }
@@ -413,7 +417,7 @@ void AArchitectActor::DrawRoad()
 	}
 	constexpr float Life = 0.5f;
 	constexpr float Thick = 12.0f;
-	const bool bGood = RoadCheck.Problem.IsEmpty() && ((!RoadStart && !OnDock()) || ShortageText.IsEmpty());
+	const bool bGood = RoadCheck.Problem.IsEmpty() && ((!RoadStart && !InOneClick()) || ShortageText.IsEmpty());
 	const FLinearColor Ink = bGood ? FLinearColor(0.1f, 0.6f, 1.0f) : FLinearColor(1.0f, 0.05f, 0.05f);
 	const auto Draw = [&](const FVector& From, const FVector& To, const FLinearColor& Tint, float Width) {
 		Lines->DrawLine(RoadCheck.Site.TransformPosition(From), RoadCheck.Site.TransformPosition(To), Tint, SDPG_World, Width, Life);
@@ -484,7 +488,7 @@ void AArchitectActor::ClickRoad()
 	{
 		return;
 	}
-	if (OnDock())
+	if (InOneClick())
 	{
 		BuildDock();
 		return;
@@ -529,7 +533,7 @@ void AArchitectActor::ClickRoad()
 	RoadFork.Reset();
 	RoadCheck = FRoadCheck();
 	const bool bLit = std::any_of(Done.Chosen.Placements.begin(), Done.Chosen.Placements.end(), [](const Placement& One) { return One.Kind == Part::StreetLight; });
-	const FString Notes = FString(bLit ? TEXT("가로등은 전력선을 하나 이어야 켜집니다. ") : TEXT("")) + (bForked ? TEXT("기차가 갈 쪽은 갈라지는 곳의 조작대로 바꿉니다. ") : TEXT("")) + (Done.Chosen.Signals.empty() ? TEXT("") : TEXT("끝의 신호는 두 선로를 서로 이을 때까지 오류로 표시됩니다. "));
+	const FString Notes = FString(bLit ? TEXT("가로등은 전력선을 하나 이어야 켜집니다. ") : TEXT("")) + (bForked ? TEXT("기차가 갈 쪽은 갈라지는 곳의 조작대로 바꿉니다. ") : TEXT("")) + (Done.Chosen.Signals.empty() ? TEXT("") : TEXT("끝의 신호는 되돌림 고리로 이을 때까지 오류로 표시됩니다. "));
 	Notify(NoticeKind::Success, OnRail() ? TEXT("철도를 지었습니다") : TEXT("도로를 지었습니다"), FString::Printf(TEXT("길이 %.0f m. %s이어서 지으려면 다음 끝점을 클릭하세요."), Done.Layout.Slices.size() * TileMeters, *Notes));
 }
 
@@ -548,7 +552,7 @@ void AArchitectActor::BackFromRoad()
 
 FHudState AArchitectActor::RoadHudState() const
 {
-	if (OnDock())
+	if (InOneClick())
 	{
 		return DockHudState();
 	}
@@ -591,6 +595,17 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	if (OnDock())
 	{
 		FillDockMenu(State);
+		return;
+	}
+	if (OnLoop())
+	{
+		const auto Made = MakeLoop(Rail, Game.Catalog);
+		if (const Locked* Missing = std::get_if<Locked>(&Made))
+		{
+			State.RoadBlocked = FText::FromString(FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString()));
+			return;
+		}
+		FillWayMaterials(State, TotalCost(std::get<Plan>(Made), Game.Catalog, 0));
 		return;
 	}
 	RoadLayout Hill{Bed.WidthTiles, RoadSlices(RoadSampleSlices * TileMeters, 0.0, Bed.WidthTiles), std::vector<std::int32_t>(RoadSampleSlices + 1)};

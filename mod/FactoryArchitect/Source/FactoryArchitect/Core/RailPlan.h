@@ -13,6 +13,8 @@ struct RailRequest
 	std::size_t Design = 0;
 	// 복선에만 쓴다. 0 이면 신호를 세우지 않는다.
 	std::int32_t SignalTiles = 0;
+	// 복선의 끝에 놓는 되돌림 고리. 디자인과 신호는 쓰지 않는다.
+	bool Loop = false;
 };
 
 // 선로를 까는 노반은 도로와 같은 토대와 경사로다.
@@ -30,4 +32,12 @@ std::vector<RailTrack> RailTracks(const RoadLayout& layout, const std::vector<st
 
 // sinceSignal 은 이을 선로의 끝에서 처음 만나는 신호까지의 거리다. 이을 선로가 없으면 비운다.
 std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog, std::optional<double> sinceSignal = {});
+
+// 시작 변의 가운데가 복선의 가운데다.
+RoadLayout LoopLayout();
+
+// 오른쪽 선로의 끝에서 떠나 왼쪽 선로의 끝으로 돌아온다.
+std::vector<RailTrack> LoopTracks();
+
+std::variant<Plan, Locked> MakeLoop(const RailRequest& request, const Catalog& catalog);
 }

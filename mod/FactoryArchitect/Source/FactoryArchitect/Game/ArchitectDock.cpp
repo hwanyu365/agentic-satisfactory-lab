@@ -17,6 +17,8 @@ namespace ArchitectDock
 constexpr double EndReach = 1000.0;
 constexpr double LaneGap = 800.0;
 constexpr double SameEnd = 20.0;
+// 건설이 선로를 잇는 거리보다 짧아야 지은 고리의 두 끝이 모두 이어진다.
+constexpr double LoopEnd = 9.0;
 // 선로나 도로에 이을 높이가 정해져 있으므로 바닥이 땅에 조금 묻히는 것까지만 봐준다.
 constexpr double BuriedLimit = 30.0;
 constexpr double GroundStep = 400.0;
@@ -24,6 +26,7 @@ constexpr double GroundUp = 3000.0;
 constexpr double GroundDown = 6000.0;
 constexpr double Tall = 2100.0;
 constexpr double HalfDeep = 1720.0;
+constexpr double LoopHeadroom = 700.0;
 
 FString NameOf(const DockRequest& Request) { return Request.Trucks ? FString::Printf(TEXT("트럭 정류장 %d곳"), Request.Yard.Stops) : FString::Printf(TEXT("기차역 · 화물 %d칸"), Request.Rail.Cars); }
 
@@ -118,20 +121,59 @@ void AArchitectActor::PlanDock()
 	}
 
 	const double Length = RoadCheck.Layout.Slices.size() * TileMeters * 100.0;
-	const double Width = RoadCheck.Layout.WidthTiles * TileMeters * 100.0;
-	const double Highest = GroundAbove(Length, Width);
 	const double Middle = StationRail(bRight, bHall) * 100.0;
-	const double Height = FMath::Max(Tall, RoadCheck.Chosen.HeightMeters * 100.0);
+	CheckLevelSite(FMath::Max(Tall, RoadCheck.Chosen.HeightMeters * 100.0));
+	if (RoadCheck.Problem.IsEmpty() && OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(FVector(0.0, Middle - HalfDeep, 0.0), FVector(Length, Middle + HalfDeep, Tall))))
+	{
+		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
+	}
+	RoadCheck.Advice = TEXT("벨트는 화살표, 전력은 노란 표시에 이어 주세요.");
+	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
+	CheckShortage();
+}
+
+void AArchitectActor::CheckLevelSite(double Headroom)
+{
+	using namespace ArchitectDock;
+	const double Highest = GroundAbove(RoadCheck.Layout.Slices.size() * TileMeters * 100.0, RoadCheck.Layout.WidthTiles * TileMeters * 100.0);
 	if (Highest > BuriedLimit)
 	{
 		RoadCheck.Problem = FString::Printf(TEXT("앞의 땅이 선로보다 %.1f m 높습니다. 평평한 곳까지 선로를 이은 뒤 지어 주세요."), Highest / 100.0);
 	}
-	else if (RoadOverlaps(*GetWorld(), RoadCheck.Site, RoadCheck.Layout, Height) || OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(FVector(0.0, Middle - HalfDeep, 0.0), FVector(Length, Middle + HalfDeep, Tall))))
+	else if (RoadOverlaps(*GetWorld(), RoadCheck.Site, RoadCheck.Layout, Headroom))
 	{
 		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
 	PlacePillars(RoadPosts(RoadCheck.Layout));
-	RoadCheck.Advice = TEXT("벨트는 화살표, 전력은 노란 표시에 이어 주세요.");
+}
+
+void AArchitectActor::PlanLoop()
+{
+	using namespace ArchitectDock;
+	RoadCheck = FRoadCheck();
+	RoadCheck.bPlanned = true;
+	RoadCheck.RailEnd = OpenRailEnd(*GetWorld(), RoadAim, EndReach, true);
+	const auto IsOpen = [&](double Side) {
+		const TOptional<FTransform> One = OpenRailEnd(*GetWorld(), RoadCheck.RailEnd->TransformPosition(FVector(0.0, Side, 0.0)), LoopEnd, false);
+		return One && (One->GetUnitAxis(EAxis::X) | RoadCheck.RailEnd->GetUnitAxis(EAxis::X)) > 0.99;
+	};
+	if (!RoadCheck.RailEnd || !IsOpen(-LaneGap / 2.0) || !IsOpen(LaneGap / 2.0))
+	{
+		RoadCheck.Problem = TEXT("아직 이어지지 않은 평평한 복선의 끝을 바라봐 주세요.");
+		return;
+	}
+	RoadCheck.bSnapped = true;
+	RoadCheck.Layout = LoopLayout();
+	RoadCheck.Site = FTransform(RoadCheck.RailEnd->GetRotation(), RoadCheck.RailEnd->TransformPosition(FVector(0.0, -RoadCheck.Layout.WidthTiles * TileMeters * 50.0, 0.0)));
+	const auto Made = MakeLoop(Rail, Game.Catalog);
+	if (const Locked* Missing = std::get_if<Locked>(&Made))
+	{
+		RoadCheck.Problem = FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString());
+		return;
+	}
+	RoadCheck.Chosen = std::get<Plan>(Made);
+	CheckLevelSite(LoopHeadroom);
+	RoadCheck.Advice = TEXT("기차가 고리를 돌아 옆 선로로 돌아옵니다.");
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
 	CheckShortage();
 }
@@ -280,7 +322,7 @@ void AArchitectActor::DrawDock()
 void AArchitectActor::BuildDock()
 {
 	Game.UpdateUnlocks(*GetWorld());
-	OnYard() ? PlanYard() : PlanDock();
+	OnYard() ? PlanYard() : OnLoop() ? PlanLoop() : PlanDock();
 	const AFGCharacterPlayer* Character = GetCharacter();
 	if (Character == nullptr || !RoadCheck.Problem.IsEmpty() || !ShortageText.IsEmpty())
 	{
@@ -301,6 +343,11 @@ void AArchitectActor::BuildDock()
 		Notify(NoticeKind::Success, TEXT("트럭 정류장을 지었습니다"), FString::Printf(TEXT("정류장 %d곳. 전력과 연료를 잇고, 정류장마다 싣기와 내리기를 골라 주세요."), Dock.Yard.Stops));
 		return;
 	}
+	if (OnLoop())
+	{
+		Notify(NoticeKind::Success, TEXT("되돌림 고리를 지었습니다"), TEXT("이제 기차가 이 끝에서 옆 선로로 돌아옵니다. 고리가 양 끝에 있으면 계속 돕니다."));
+		return;
+	}
 	Notify(NoticeKind::Success, TEXT("기차역을 지었습니다"), FString::Printf(TEXT("화물 플랫폼 %d칸. 역과 플랫폼에 전력을 잇고, 플랫폼마다 싣기와 내리기를 골라 주세요."), Dock.Rail.Cars));
 }
 
@@ -311,7 +358,8 @@ FHudState AArchitectActor::DockHudState() const
 	State.bRoad = true;
 	State.bDock = true;
 	State.bYard = OnYard();
-	State.Title = FText::FromString(ArchitectDock::NameOf(Dock));
+	State.bLoop = OnLoop();
+	State.Title = FText::FromString(OnLoop() ? FString(TEXT("되돌림 고리")) : ArchitectDock::NameOf(Dock));
 	if (!bAiming || !RoadCheck.bPlanned)
 	{
 		return State;

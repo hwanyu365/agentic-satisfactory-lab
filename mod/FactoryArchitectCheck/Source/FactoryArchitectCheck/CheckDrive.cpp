@@ -271,6 +271,41 @@ void ACheckActor::CheckTrain(const FStation& Station, bool bLoads)
 	Wagon = nullptr;
 }
 
+// 자율 주행은 신호를 따르고 전환기를 스스로 돌린다. 역에 서면 치울 수 없으므로 마지막 자리를 지나면 끈다.
+void ACheckActor::Ride(AFGBuildableRailroadTrack& Start, const FStation& Station, const TArray<FVector>& Through)
+{
+	using namespace DriveCheck;
+	const TArray<AFGBuildableRailroadStation*> Stops = Of<AFGBuildableRailroadStation>(Station.Built);
+	PowerStation(Station);
+	Engine = PutOnRail<AFGLocomotive>(*GetWorld(), TEXT("/Game/FactoryGame/Buildable/Vehicle/Train/Locomotive/BP_Locomotive.BP_Locomotive_C"), Start, Start.GetLength() / 2.0);
+	AFGTrain* Train = Engine != nullptr ? Engine->GetTrain() : nullptr;
+	AFGRailroadTimeTable* Table = Train != nullptr && Stops.Num() == 1 ? Train->NewTimeTable() : nullptr;
+	if (Table == nullptr)
+	{
+		Fail(FString::Printf(TEXT("no ride: engine %d train %d stations %d"), Engine != nullptr, Train != nullptr, Stops.Num()));
+		return;
+	}
+	FTimeTableStop Stop;
+	Stop.Station = Stops[0]->GetStationIdentifier();
+	Table->AddStop(0, Stop);
+	Train->SetSelfDrivingEnabled(true);
+	Riding = Through;
+	Rode = GetWorld()->GetTimeSeconds();
+}
+
+void ACheckActor::CheckRide()
+{
+	if (Engine == nullptr)
+	{
+		Fail(TEXT("the ride lost its train"));
+		return;
+	}
+	Expect(Riding.IsEmpty() && !Engine->IsDerailed(), FString::Printf(TEXT("ride went round in %.0f s, %d places left, at %s, speed %.0f, power %d, derailed %d, error %d"), Rode, Riding.Num(), *Engine->GetActorLocation().ToCompactString(), Engine->GetVelocity().Size() / 100.0, Engine->HasPower(), Engine->IsDerailed(), Engine->GetTrain() != nullptr ? static_cast<int32>(Engine->GetTrain()->GetSelfDrivingError()) : -1));
+	Riding.Empty();
+	Engine->Destroy();
+	Engine = nullptr;
+}
+
 void ACheckActor::Drive(const TCHAR* Name, const TArray<FVector>& Turns)
 {
 	using namespace DriveCheck;
@@ -329,6 +364,19 @@ void ACheckActor::Steer()
 	if (Engine != nullptr && Engine->GetTrain() != nullptr)
 	{
 		bDocked |= Engine->GetTrain()->IsDocked();
+	}
+	if (Engine != nullptr && !Riding.IsEmpty())
+	{
+		constexpr double Passing = 1500.0;
+		if (FVector::Dist(Engine->GetActorLocation(), Riding[0]) < Passing)
+		{
+			Riding.RemoveAt(0);
+			if (Riding.IsEmpty())
+			{
+				Rode = GetWorld()->GetTimeSeconds() - Rode;
+				Engine->GetTrain()->SetSelfDrivingEnabled(false);
+			}
+		}
 	}
 	if (Car == nullptr)
 	{
