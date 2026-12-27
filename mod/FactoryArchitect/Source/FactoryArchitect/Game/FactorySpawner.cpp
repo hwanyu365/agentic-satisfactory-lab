@@ -1017,6 +1017,12 @@ std::optional<Obstacle> ObstacleOn(UWorld& World, const FTransform& Site, const 
 	for (TActorIterator<AFGBuildableRailroadTrack> Track(&World); Track && !Found.Rail; ++Track)
 	{
 		constexpr float Step = 200.0f;
+		const double Reach = Half.Size() + Highest.Z - Ground + Step * 2.0;
+		// 선로 액터의 자리는 선로의 한쪽 끝이다.
+		if (FVector::Dist(Track->GetActorLocation(), Here.GetLocation()) > Track->GetLength() + Reach)
+		{
+			continue;
+		}
 		for (float Along = 0.0f; Along <= Track->GetLength() && !Found.Rail; Along += Step)
 		{
 			FVector At;
