@@ -230,6 +230,81 @@ void ACheckActor::StartWays()
 		Expect(Joined == 1, TEXT("rail on the ground is connected"));
 	});
 
+	const FVector D = Flat + FVector(0.0, -25000.0, 0.0);
+	const auto Kind = [this](bool bTrucks) {
+		Then(0.0, [this, bTrucks] {
+			Play->OpenMenu();
+			PlayInput::Actions().PickPage(EMenuPage::Dock);
+			DockRequest Wanted = Play->MenuState().Dock;
+			Wanted.Trucks = bTrucks;
+			PlayInput::Actions().SetDock(Wanted);
+			Expect(Play->MenuState().Dock.Trucks == bTrucks, FString::Printf(TEXT("dock menu shows trucks %d"), bTrucks));
+			Play->HandleKey(EKeys::Escape, false);
+		});
+	};
+	OpenWay(EMenuPage::Road, 0.0, TEXT("yard road"));
+	ClickWay(TEXT("yard road"), D, false);
+	ClickWay(TEXT("yard road"), D + FVector(12000.0, 0.0, 0.0), true);
+	CloseWay();
+	OpenWay(EMenuPage::Road, 0.0, TEXT("short road"));
+	ClickWay(TEXT("short road"), D + FVector(20000.0, 0.0, 0.0), false);
+	ClickWay(TEXT("short road"), D + FVector(22400.0, 0.0, 0.0), true);
+	CloseWay();
+	// 폭 24 m 인 가로등 길은 양쪽에 가로등이 선다.
+	const FVector E = Flat + FVector(5000.0, -8000.0, 0.0);
+	Then(0.0, [] { PlayInput::Actions().SetRoad({3, false, false, true, 1}); });
+	OpenWay(EMenuPage::Road, 0.0, TEXT("lit road"));
+	ClickWay(TEXT("lit road"), E, false);
+	ClickWay(TEXT("lit road"), E + FVector(4800.0, 0.0, 0.0), true);
+	CloseWay();
+	Then(0.0, [] { PlayInput::Actions().SetRoad({}); });
+	Kind(true);
+	OpenWay(EMenuPage::Dock, 0.0, TEXT("yard"));
+	RefuseWay(TEXT("yard between lamps"), E + FVector(2400.0, 400.0, 20.0), TEXT("가로등이나 구조물"));
+	RefuseWay(TEXT("yard away from roads"), Flat + FVector(20000.0, -5000.0, 0.0), TEXT("이미 지은 도로"));
+	RefuseWay(TEXT("yard on the slope"), OnHill(-13000.0, -10000.0) + FVector(0.0, 0.0, 200.0), TEXT("평평한 바닥"));
+	RefuseWay(TEXT("yard on a short road"), D + FVector(21200.0, 400.0, 20.0), TEXT("이상 곧고"));
+	Then(0.0, [this] { Give(0); });
+	RefuseWay(TEXT("yard without materials"), D + FVector(6000.0, 400.0, 20.0), TEXT("개"));
+	Then(0.0, [this] {
+		Give(FullBag);
+		YardSide = Play->RoadCheck.Site.GetUnitAxis(EAxis::X).Y;
+		Expect(Play->HandleKey(EKeys::R, false), TEXT("R turns the yard"));
+	});
+	Then(0.0, [this, D] { AimAt(D + FVector(6100.0, 400.0, 20.0)); });
+	Then(Settle, [this] {
+		const double Now = Play->RoadCheck.Site.GetUnitAxis(EAxis::X).Y;
+		Expect(YardSide > 0.9 && Now < -0.9, FString::Printf(TEXT("yard side %.0f turns to %.0f"), YardSide, Now));
+	});
+	ClickWay(TEXT("yard"), D + FVector(6000.0, 400.0, 20.0), true);
+	Then(0.0, [this, D] {
+		Expect(Play->Mode == APlayActor::EMode::Idle, TEXT("yard ends placing"));
+		PutFloor(D + FVector(6000.0, 2400.0, 100.0));
+	});
+	OpenWay(EMenuPage::Dock, 0.0, TEXT("yard over a floor"));
+	RefuseWay(TEXT("yard over a floor"), D + FVector(6000.0, 400.0, 20.0), TEXT("겹칩니다"));
+	CloseWay();
+	Then(0.0, [this] {
+		Ground(Flat + FVector(6000.0, -22600.0, 200.0), FVector(20000.0, 3200.0, 400.0));
+	});
+	OpenWay(EMenuPage::Dock, 0.0, TEXT("yard again"));
+	Then(Settle, [this, D] { AimAt(D + FVector(6000.0, 400.0, 20.0)); });
+	Then(Settle, [this] {
+		const FString First = Play->HudState().Reason.ToString();
+		Play->HandleKey(EKeys::R, false);
+		YardReasons = First;
+	});
+	Then(0.0, [this, D] { AimAt(D + FVector(6100.0, 400.0, 20.0)); });
+	Then(Settle, [this] {
+		const FString Second = Play->HudState().Reason.ToString();
+		const FString Both = YardReasons + TEXT(" / ") + Second;
+		Expect(Both.Contains(TEXT("반대쪽에는 놓을 수 없습니다")) && Both.Contains(TEXT("높습니다")), TEXT("yard refused on both sides: ") + Both);
+	});
+	Then(0.0, [this] { Play->HandleKey(EKeys::R, false); });
+	RefuseWay(TEXT("yard behind another"), D + FVector(6000.0, -3600.0, 20.0), TEXT("다른 정류장"));
+	CloseWay();
+	Kind(false);
+
 	// 화면을 그리지 않는 게임은 가까운 역의 이름판을 그리다 멈춘다 → 역을 지으면 바로 끝낸다.
 	OpenWay(EMenuPage::Dock, 0.0, TEXT("station"));
 	RefuseWay(TEXT("station away from rails"), Flat + FVector(20000.0, -20000.0, 0.0), TEXT("선로 끝"));

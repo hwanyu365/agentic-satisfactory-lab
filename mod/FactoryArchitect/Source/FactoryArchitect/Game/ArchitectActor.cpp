@@ -186,7 +186,7 @@ void SaveChoice(const Request& From)
 Request AArchitectActor::Request{Product::IronPlate, 40.0, true};
 RoadRequest AArchitectActor::Road;
 RailRequest AArchitectActor::Rail;
-StationRequest AArchitectActor::Dock;
+DockRequest AArchitectActor::Dock;
 EMenuPage AArchitectActor::Page = EMenuPage::Factory;
 
 AArchitectActor::AArchitectActor()
@@ -1175,7 +1175,7 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	});
 	Actions.PickPage = Change([](AArchitectActor&, EMenuPage Wanted) { Page = Wanted; });
 	Actions.SetRail = Change([](AArchitectActor&, const RailRequest& Wanted) { Rail = Wanted; });
-	Actions.SetDock = Change([](AArchitectActor&, const StationRequest& Wanted) { Dock = Wanted; });
+	Actions.SetDock = Change([](AArchitectActor&, const DockRequest& Wanted) { Dock = Wanted; });
 	Actions.SetRoad = Change([](AArchitectActor&, const RoadRequest& Wanted) { Road = Wanted; });
 	Actions.Place = [Self] {
 		if (Self.IsValid())

@@ -79,6 +79,26 @@ private:
 		TArray<ArchitectGame::FBuiltPart> Next;
 	};
 
+	struct FYardAsk
+	{
+		FactoryArchitect::RoadRequest Road;
+		int32 Slices = 0;
+		double Yaw = 0.0;
+		double Along = 0.0;
+		double Across = 0.0;
+		int32 Stops = 1;
+		bool bShut = false;
+	};
+
+	struct FYard
+	{
+		FString Name;
+		FYardAsk Ask;
+		FTransform Site;
+		FactoryArchitect::Plan Plan;
+		TArray<ArchitectGame::FBuiltPart> Built;
+	};
+
 	struct FStep
 	{
 		double Wait = 0.0;
@@ -123,12 +143,20 @@ private:
 	void StartWays();
 	void StartDrive();
 	void KeepPlayer();
+	void StartYards();
+	void PutYard(const FString& Name, const FYardAsk& Ask);
+	void CheckYard(const FYard& Yard);
+	void StandAt(int32 Index, int32 Stop);
+	void DriveIn(int32 Index, int32 Stop, bool bBack);
+	void CheckArrived(int32 Index, int32 Stop, bool bBack);
+	void DriveOut(int32 Index, int32 Stop, bool bBack);
 	void BuildRailTrip();
 	void PowerStation(const FStation& Station);
 	void SendTrain(const FStation& Station, bool bLoads);
 	void CheckTrain(const FStation& Station, bool bLoads);
 	void Drive(const TCHAR* Name, const TArray<FVector>& Turns);
 	void Steer();
+	void ReportTouching();
 	void CheckDriven(const TCHAR* Name);
 	void BuildAtWater();
 	void MeasureWater();
@@ -189,6 +217,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<AFGWheeledVehicle> Car;
 
+	UPROPERTY()
+	TObjectPtr<AFGWheeledVehicle> Parked;
+
+	TArray<FYard> Yards;
+	int32 PathNodes = 0;
+	int32 StopNames = 0;
 	TArray<FVector> Turning;
 	double CarFloor = 0.0;
 	double RoadFloor = 0.0;
@@ -197,6 +231,8 @@ private:
 	int32 Backed = 0;
 	bool bDocked = false;
 	int32 LastRise = 0;
+	double YardSide = 0.0;
+	FString YardReasons;
 	int32 KnownRecipes = 0;
 	static constexpr int32 FullBag = 3000;
 

@@ -7,6 +7,7 @@
 #include "CheckActor.h"
 #include "Core/RailPlan.h"
 #include "Core/StationPlan.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGCharacterPlayer.h"
@@ -38,9 +39,13 @@ constexpr double WagonGap = 1700.0;
 constexpr double TurnWithin = 700.0;
 constexpr double StopWithin = 500.0;
 constexpr float Throttle = 0.35f;
+// 핸들을 꺾은 채 서 있으면 살살 밟아서는 움직이지 않는다.
+constexpr float StartThrottle = 1.0f;
+constexpr double Rolling = 4.0;
 constexpr double Cruise = 25.0;
 constexpr double Crawl = 9.0;
 constexpr float StillSpeed = 50.0f;
+constexpr double BrakeSeconds = 4.0;
 constexpr double FellOff = 150.0;
 constexpr double SharpTurn = 0.3;
 constexpr double StuckSeconds = 3.0;
@@ -330,8 +335,10 @@ void ACheckActor::Steer()
 	}
 	CarFloor = FMath::Min(CarFloor, Car->GetActorLocation().Z);
 	UFGWheeledVehicleMovementComponent* Wheels = Car->GetVehicleMovementComponent();
+	const double Now = GetWorld()->GetTimeSeconds();
 	if (Turning.IsEmpty())
 	{
+		LastMoved = Now;
 		// 멈춘 차에 브레이크를 밟으면 뒤로 간다.
 		Wheels->SetThrottleInput(0.0f);
 		Wheels->SetBrakeInput(Wheels->GetForwardSpeed() > StillSpeed ? 1.0f : 0.0f);
@@ -343,9 +350,10 @@ void ACheckActor::Steer()
 	if (Way.Size2D() < (Turning.Num() > 1 ? TurnWithin : StopWithin))
 	{
 		Turning.RemoveAt(0);
+		// 도착하면 멈출 시간만 두고 다음 단계로 간다.
+		Due = Turning.IsEmpty() ? FMath::Min(Due, Now + BrakeSeconds) : Due;
 		return;
 	}
-	const double Now = GetWorld()->GetTimeSeconds();
 	const double Speed = FMath::Abs(Car->GetSpeedInKMH());
 	const double Angle = FMath::Atan2(Way.Y, Way.X);
 	const float Turned = static_cast<float>(FMath::Clamp(Angle * 1.5, -1.0, 1.0));
@@ -353,20 +361,43 @@ void ACheckActor::Steer()
 	if (Now > BackUntil && Now - LastMoved > StuckSeconds)
 	{
 		++Backed;
+		ReportTouching();
 		BackUntil = Now + BackSeconds;
 		LastMoved = BackUntil;
 	}
 	if (Now < BackUntil)
 	{
 		Wheels->SetThrottleInput(0.0f);
-		Wheels->SetBrakeInput(Throttle);
+		Wheels->SetBrakeInput(Speed < Rolling ? StartThrottle : Throttle);
 		Wheels->SetSteeringInput(-Turned);
 		return;
 	}
 	const double Limit = FMath::Abs(Angle) > SharpTurn ? Crawl : Cruise;
-	Wheels->SetThrottleInput(Speed < Limit ? Throttle : 0.0f);
+	Wheels->SetThrottleInput(Speed < Rolling ? StartThrottle : Speed < Limit ? Throttle : 0.0f);
 	Wheels->SetBrakeInput(Speed > Limit + 3.0 ? Throttle : 0.0f);
 	Wheels->SetSteeringInput(Turned);
+}
+
+// 멈춘 차에 무엇이 닿아 있는지 남긴다.
+void ACheckActor::ReportTouching()
+{
+	const FBox Shape = Car->CalculateComponentsBoundingBoxInLocalSpace(false);
+	TArray<FOverlapResult> Touching;
+	FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
+	FCollisionQueryParams Skip;
+	Skip.AddIgnoredActor(Car);
+	GetWorld()->OverlapMultiByObjectType(Touching, Car->GetActorTransform().TransformPosition(Shape.GetCenter()), Car->GetActorQuat(), Objects, FCollisionShape::MakeBox(Shape.GetExtent() + FVector(20.0)), Skip);
+	TSet<FString> Names;
+	for (const FOverlapResult& One : Touching)
+	{
+		if (One.GetComponent() != nullptr && One.GetComponent()->GetCollisionResponseToChannel(ECC_Vehicle) == ECR_Block)
+		{
+			Names.Add(GetNameSafe(One.GetActor()) + TEXT("/") + GetNameSafe(One.GetComponent()));
+		}
+	}
+	UFGWheeledVehicleMovementComponent* Wheels = Car->GetVehicleMovementComponent();
+	Report(FString::Printf(TEXT("  truck stuck at %s heading %.0f speed %.0f throttle %.2f hand %d gear %d rpm %.0f fuel %d (%d) docked %s driven %d, touching %s"), *Car->GetActorLocation().ToCompactString(), Car->GetActorRotation().Yaw, Wheels->GetForwardSpeed(), Wheels->GetThrottleInput(), Wheels->GetHandbrakeInput(), Wheels->GetCurrentGear(), Wheels->GetEngineRotationSpeed(), Car->GetFuelInventory()->GetNumItems(nullptr), Car->HasFuel(), *GetNameSafe(Car->GetCurrentlyDockingStationActor()), Car->GetController() != nullptr, *FString::Join(Names.Array(), TEXT(", "))));
 }
 
 void ACheckActor::CheckDriven(const TCHAR* Name)

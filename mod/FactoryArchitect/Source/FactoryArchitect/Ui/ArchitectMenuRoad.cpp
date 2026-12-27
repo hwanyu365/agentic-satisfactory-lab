@@ -123,16 +123,25 @@ TSharedRef<SWidget> SArchitectMenu::MakeRailChoices() const
 TSharedRef<SWidget> SArchitectMenu::MakeDockChoices() const
 {
 	using namespace RoadMenu;
-	using FChoice = TChoice<StationRequest>;
-	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, MakeWayCards(Choices, [this] { return State.Dock; }, [this](const StationRequest& Next) { Actions.SetDock(Next); })); };
+	using FChoice = TChoice<DockRequest>;
+	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, MakeWayCards(Choices, [this] { return State.Dock; }, [this](const DockRequest& Next) { Actions.SetDock(Next); })); };
 	const auto Cars = [](const TCHAR* Name, const TCHAR* Detail, int32 Count) {
-		return FChoice{Name, Detail, [Count](StationRequest& Dock) { Dock.Cars = Count; }, [Count](const StationRequest& Dock) { return Dock.Cars == Count; }, Never};
+		return FChoice{Name, Detail, [Count](DockRequest& Dock) { Dock.Rail.Cars = Count; }, [Count](const DockRequest& Dock) { return Dock.Rail.Cars == Count; }, Never};
 	};
+	const auto Stops = [](const TCHAR* Name, const TCHAR* Detail, int32 Count) {
+		return FChoice{Name, Detail, [Count](DockRequest& Dock) { Dock.Yard.Stops = Count; }, [Count](const DockRequest& Dock) { return Dock.Yard.Stops == Count; }, Never};
+	};
+	const auto Floor = [](bool bAsphalt) { return [bAsphalt](DockRequest& Dock) { Dock.Rail.Asphalt = Dock.Yard.Asphalt = bAsphalt; }; };
+	const auto OnlyFor = [this](bool bTrucks) { return TAttribute<EVisibility>::CreateLambda([this, bTrucks] { return State.Dock.Trucks == bTrucks ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; }); };
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("화물 플랫폼"), {Cars(TEXT("1칸"), TEXT("길이 32 m"), 1), Cars(TEXT("2칸"), TEXT("길이 48 m"), 2), Cars(TEXT("3칸"), TEXT("길이 64 m"), 3), Cars(TEXT("4칸"), TEXT("길이 80 m"), 4)})]
+		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("하역장의 종류"), {
+			{TEXT("기차역"), TEXT("선로 끝에 이음"), [](DockRequest& Dock) { Dock.Trucks = false; }, [](const DockRequest& Dock) { return !Dock.Trucks; }, [](const FMenuState& Now) { return Now.bStationLocked; }},
+			{TEXT("트럭 정류장"), TEXT("도로 옆에 붙임"), [](DockRequest& Dock) { Dock.Trucks = true; }, [](const DockRequest& Dock) { return Dock.Trucks; }, [](const FMenuState& Now) { return Now.bYardLocked; }}})]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyFor(false))[Row(TEXT("화물 플랫폼"), {Cars(TEXT("1칸"), TEXT("길이 32 m"), 1), Cars(TEXT("2칸"), TEXT("길이 48 m"), 2), Cars(TEXT("3칸"), TEXT("길이 64 m"), 3), Cars(TEXT("4칸"), TEXT("길이 80 m"), 4)})]]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyFor(true))[Row(TEXT("정류장"), {Stops(TEXT("1곳"), TEXT("도로 48 m"), 1), Stops(TEXT("2곳"), TEXT("도로 80 m"), 2), Stops(TEXT("3곳"), TEXT("도로 112 m"), 3)})]]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("바닥"), {
-			{TEXT("콘크리트"), TEXT("기본 토대"), [](StationRequest& Dock) { Dock.Asphalt = false; }, [](const StationRequest& Dock) { return !Dock.Asphalt; }, Never},
-			{TEXT("아스팔트"), TEXT("어두운 포장"), [](StationRequest& Dock) { Dock.Asphalt = true; }, [](const StationRequest& Dock) { return Dock.Asphalt; }, NoAsphalt}})];
+			{TEXT("콘크리트"), TEXT("기본 토대"), Floor(false), [](const DockRequest& Dock) { return !Dock.Rail.Asphalt; }, Never},
+			{TEXT("아스팔트"), TEXT("어두운 포장"), Floor(true), [](const DockRequest& Dock) { return Dock.Rail.Asphalt; }, NoAsphalt}})];
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeRoadChoices() const
@@ -162,16 +171,20 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 	using namespace RoadMenu;
 	const bool bRail = Page == EMenuPage::Rail;
 	const bool bDock = Page == EMenuPage::Dock;
+	const auto Yard = std::array{TEXT("이미 지은 도로의 바닥을 바라봅니다. 가까운 쪽 가장자리에 붙습니다."), TEXT("흰 화살표에 벨트를, 주황 화살표에 연료를 잇습니다. R 키로 도로 반대쪽에 놓습니다."), TEXT("클릭해서 짓습니다. 트럭은 초록 선으로 드나듭니다.")};
 	const auto Steps = bDock ? std::array{TEXT("이어지지 않은 선로 끝을 바라봅니다. 역이 그 끝에 이어집니다."), TEXT("화살표가 벨트를 이을 쪽입니다. R 키로 반대쪽으로 바꿉니다."), TEXT("클릭해서 짓습니다. 맨 끝이 역이고 그 앞이 화물 플랫폼입니다.")}
 		: std::array{bRail ? TEXT("시작점을 클릭합니다. 기존 선로 끝이나 토대 가까이면 이어집니다.") : TEXT("시작점을 클릭합니다. 기존 토대 가까이면 이어집니다."), bRail ? TEXT("끝점을 바라보면 선로가 그려집니다. 한 번 둥글게 돌 수 있습니다.") : TEXT("끝점을 바라보면 길이 그려집니다. 한 번 꺾을 수 있습니다."), TEXT("클릭해서 짓습니다. 오르막과 기둥은 땅에 맞춰 놓입니다.")};
 	const TSharedRef<SWidget> Picture = bDock ? StaticCastSharedRef<SWidget>(SNew(SStationView).Look_Lambda([this] { return State.Dock; })) : StaticCastSharedRef<SWidget>(SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this, bRail] { return WayLook(bRail); }));
-	const auto Guide = [this](const TCHAR* Key, const TCHAR* What) {
+	const auto Step = [&](std::size_t Index) {
+		return TAttribute<FText>::CreateLambda([this, bDock, Rail = Steps[Index], Trucks = Yard[Index]] { return Text(bDock && State.Dock.Trucks ? Trucks : Rail); });
+	};
+	const auto Guide = [this](const TCHAR* Key, const TAttribute<FText>& What) {
 		return SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
 				SNew(SBox).WidthOverride(28).HAlign(HAlign_Left)[Label(Text(Key), 14, Color::Accent, EWeight::Strong)]
 			]
-			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[SNew(STextBlock).Text(Text(What)).Font(Theme->Font(13)).ColorAndOpacity(Color::Ink).AutoWrapText(true)];
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[SNew(STextBlock).Text(What).Font(Theme->Font(13)).ColorAndOpacity(Color::Ink).AutoWrapText(true)];
 	};
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 20, 28, 16)
@@ -181,9 +194,9 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 				Picture
 			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("1"), Steps[0])]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("2"), Steps[1])]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 20)[Guide(TEXT("3"), Steps[2])]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("1"), Step(0))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)[Guide(TEXT("2"), Step(1))]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 20)[Guide(TEXT("3"), Step(2))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 16)
 		[
 			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Warning).AutoWrapText(true)

@@ -87,7 +87,9 @@ struct FMenuState
 	EMenuPage Page = EMenuPage::Factory;
 	FactoryArchitect::RoadRequest Road;
 	FactoryArchitect::RailRequest Rail;
-	FactoryArchitect::StationRequest Dock;
+	FactoryArchitect::DockRequest Dock;
+	bool bStationLocked = false;
+	bool bYardLocked = false;
 	bool bRailLocked = false;
 	FText RoadBlocked;
 	bool bAsphaltLocked = false;
@@ -107,7 +109,7 @@ struct FMenuActions
 	TFunction<void(int32)> PickStoreys;
 	TFunction<void(EMenuPage)> PickPage;
 	TFunction<void(const FactoryArchitect::RailRequest&)> SetRail;
-	TFunction<void(const FactoryArchitect::StationRequest&)> SetDock;
+	TFunction<void(const FactoryArchitect::DockRequest&)> SetDock;
 	TFunction<void(const FactoryArchitect::RoadRequest&)> SetRoad;
 	TFunction<void()> Place;
 	TFunction<void()> Close;

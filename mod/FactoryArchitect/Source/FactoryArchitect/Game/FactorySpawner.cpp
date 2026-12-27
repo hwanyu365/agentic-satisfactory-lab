@@ -5,6 +5,7 @@
 #include "Buildables/FGBuildableAttachmentSplitter.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
 #include "Buildables/FGBuildableConveyorLift.h"
+#include "Buildables/FGBuildableDockingStation.h"
 #include "Buildables/FGBuildableFoundation.h"
 #include "Buildables/FGBuildableGeneratorFuel.h"
 #include "Buildables/FGBuildableLightSource.h"
@@ -1018,7 +1019,7 @@ FText FGameParts::NameOf(const Locked& Locked) const
 	if (const Part* Kind = std::get_if<Part>(&Locked.Missing))
 	{
 		const FText& Name = PartOf(*Kind).Name;
-		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : *Kind == Part::TrainStation ? TEXT("기차역") : *Kind == Part::FreightPlatform ? TEXT("화물 플랫폼") : TEXT("");
+		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : *Kind == Part::TrainStation ? TEXT("기차역") : *Kind == Part::FreightPlatform ? TEXT("화물 플랫폼") : *Kind == Part::TruckStation ? TEXT("트럭 정류장") : TEXT("");
 		return Name.IsEmpty() ? FText::FromString(Unloaded) : Name;
 	}
 	return UFGRecipe::GetRecipeName(Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]);
@@ -1068,6 +1069,24 @@ bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout&
 		}
 	}
 	return false;
+}
+
+bool YardOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout)
+{
+	// 도로에 선 가로등이 도로에 붙은 칸 위로 뻗는다. 그 칸은 차가 지나는 높이만 비면 된다.
+	constexpr double CarTall = 500.0;
+	constexpr double StopTall = 1250.0;
+	const FVector Far(Layout.Slices.size() * TileMeters * Meter, Layout.WidthTiles * TileMeters * Meter, StopTall);
+	return RoadOverlaps(World, Site, Layout, CarTall) || OverlapsBuilding(World, Site, FBox(FVector(TileMeters * Meter, 0.0, 0.0), Far));
+}
+
+bool IsBehindYard(const UWorld& World, const FTransform& Site, const RoadLayout& Layout)
+{
+	constexpr double Deep = 16.0;
+	const FBox Behind(FVector(-Deep, 0.0, 1.0) * Meter, FVector(0.0, Layout.WidthTiles * TileMeters, 5.0) * Meter);
+	TArray<FOverlapResult> Overlaps;
+	World.OverlapMultiByObjectType(Overlaps, Site.TransformPosition(Behind.GetCenter()), Site.GetRotation(), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeBox(Behind.GetExtent()));
+	return Overlaps.ContainsByPredicate([](const FOverlapResult& Overlap) { return Cast<AFGBuildableDockingStation>(Overlap.GetActor()) != nullptr; });
 }
 
 TArray<FBuiltPart> BarriersIn(UWorld& World, const FGameParts& Game, const FTransform& Site, const RoadMouth& Mouth, std::int32_t WidthTiles)

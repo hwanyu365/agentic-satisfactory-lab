@@ -48,6 +48,8 @@ bool AArchitectActor::OnRail() const { return Page == EMenuPage::Rail; }
 
 bool AArchitectActor::OnDock() const { return Page == EMenuPage::Dock; }
 
+bool AArchitectActor::OnYard() const { return OnDock() && Dock.Trucks; }
+
 RoadRequest AArchitectActor::BedRequest() const { return OnRail() ? BedOf(Rail) : Road; }
 
 void AArchitectActor::StartRoad()
@@ -87,7 +89,7 @@ void AArchitectActor::UpdateRoad()
 	if (bAiming && (bDue || !RoadCheck.bPlanned || FVector::Dist2D(Aim, RoadAim) > 50.0))
 	{
 		RoadAim = Aim;
-		OnDock() ? PlanDock() : PlanRoad();
+		OnYard() ? PlanYard() : OnDock() ? PlanDock() : PlanRoad();
 	}
 	DrawRoad();
 }
@@ -305,7 +307,7 @@ void AArchitectActor::PlanRoad()
 		}
 	}
 
-	PlacePillars();
+	PlacePillars(RoadPosts(RoadCheck.Layout));
 	for (const auto& [Level, Below, Name] : {std::tuple(Layout.Levels.front(), Ground.front(), TEXT("시작")), std::tuple(Layout.Levels.back(), Ground.back(), TEXT("끝"))})
 	{
 		if (!OnRail() && RoadStart && Level - Below > ArchitectRoad::LowStep && !(Fixed && Level == 0) && !(End && Level == *End))
@@ -326,10 +328,10 @@ void AArchitectActor::PlanRoad()
 	CheckShortage();
 }
 
-void AArchitectActor::PlacePillars()
+void AArchitectActor::PlacePillars(const std::vector<RoadPost>& Posts)
 {
 	const bool bHasPillar = Game.Catalog.Unlocked[SlotOf(0, Part::Pillar)];
-	for (const RoadPost& Post : RoadPosts(RoadCheck.Layout))
+	for (const RoadPost& Post : Posts)
 	{
 		const FVector Top(Post.X * 100.0, Post.Y * 100.0, Post.Top * 100.0);
 		const FVector Start = RoadCheck.Site.TransformPosition(Top);
@@ -387,10 +389,10 @@ void AArchitectActor::DrawRoad()
 		const FVector Front = Center + Ahead * ArchitectRoad::Tile / 2.0 + FVector(0, 0, Layout.Levels[Index + 1] * 100.0);
 		Draw(Back - Across * Side, Front - Across * Side, Ink, Thick);
 		Draw(Back + Across * Side, Front + Across * Side, Ink, Thick);
-		Draw(Back - Across * Side, Back + Across * Side, Index == 0 && bGood ? FLinearColor::White : Ink, Index == 0 ? Thick : Thick / 3);
+		Draw(Back - Across * Side, Back + Across * Side, Index == 0 && bGood && !OnYard() ? FLinearColor::White : Ink, Index == 0 ? Thick : Thick / 3);
 		if (Index + 1 == Layout.Slices.size())
 		{
-			Draw(Front - Across * Side, Front + Across * Side, (RoadStart || OnDock()) && bGood ? FLinearColor::Green : Ink, Thick);
+			Draw(Front - Across * Side, Front + Across * Side, (RoadStart || (OnDock() && !OnYard())) && bGood ? FLinearColor::Green : Ink, Thick);
 		}
 	}
 	const auto Local = [](const Vector& At) { return FVector(At.X, At.Y, At.Z) * 100.0; };
