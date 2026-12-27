@@ -40,6 +40,8 @@ struct FGameParts
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> UsedSecond;
 	TArray<TSubclassOf<UFGItemDescriptor>> Items;
 	FactoryArchitect::Catalog Catalog;
+	// 물 추출기 하나가 분당 퍼 올리는 물(m³).
+	double ExtractorPerMinute = 0.0;
 
 	// 게임의 재료 배율이 적용된 값을 담으므로 월드마다 다시 읽는다.
 	const FPart& PartOf(FactoryArchitect::Part Kind, std::size_t Style = 0) const { return Parts[static_cast<int32>(FactoryArchitect::SlotOf(Style, Kind))]; }
@@ -56,6 +58,9 @@ struct FGameParts
 	FText SecondRawNameOf(FactoryArchitect::Product Item) const;
 	// 우주 엘리베이터의 지금 단계에 더 넣어야 하는 수. 드는 부품이 아니면 0 이다.
 	int32 ElevatorNeed(UWorld& World, FactoryArchitect::Product Item) const;
+
+private:
+	void LoadPower();
 };
 
 struct FBuiltPart

@@ -146,7 +146,13 @@ public:
 			// 여러 층이면 앞뒤 승강기 칸과 계단 칸을 비운다.
 			const bool isStacked = plan.Storeys > 1;
 			const std::int32_t across = (plan.WidthTiles - (isStacked ? 1 : 0)) / 2;
-			const std::int32_t rows = (plan.DepthTiles - (isStacked ? 2 : 0)) / 2;
+			// 지붕이 뚫린 칸 뒤쪽에만 단다.
+			std::int32_t front = 0;
+			for (const RoofOpening& opening : plan.Openings)
+			{
+				front = std::max(front, opening.X + 1);
+			}
+			const std::int32_t rows = (plan.DepthTiles - (isStacked ? 2 : 0) - front) / 2;
 			const double width = mWidth - (isStacked ? TileMeters : 0.0);
 			for (std::int32_t storey = 0; storey < plan.Storeys; ++storey)
 			{
@@ -158,7 +164,7 @@ public:
 					const std::int32_t column = index / rows;
 					const std::int32_t step = index % rows;
 					const std::int32_t row = column % 2 == 0 ? rows - 1 - step : step;
-					const double x = mDepth / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters;
+					const double x = (mDepth + front * TileMeters) / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters;
 					const double y = width * (column + 0.5) / across;
 					const bool isTop = storey + 1 == plan.Storeys;
 					const double z = isTop ? LowestRoof(mColumns, y - LightLeft, y + LightRight, EavesOf(plan)) - RoofHalf : (storey + 1) * plan.StoreyMeters - CeilingThickness;

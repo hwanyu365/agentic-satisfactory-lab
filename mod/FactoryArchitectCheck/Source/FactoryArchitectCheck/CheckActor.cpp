@@ -5,6 +5,7 @@
 #include "Buildables/FGBuildableGenerator.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildablePipeline.h"
 #include "Buildables/FGBuildableStorage.h"
 #include "Buildables/FGBuildableWire.h"
 #include "Camera/CameraActor.h"
@@ -112,6 +113,10 @@ void ACheckActor::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	for (FFactory& Factory : Factories)
+	{
+		PourWater(Factory, DeltaSeconds);
+	}
 	if (Now >= NextHeartbeat)
 	{
 		NextHeartbeat = Now + HeartbeatSeconds;
@@ -168,6 +173,10 @@ void ACheckActor::Start()
 		KeepAlive.Add(Recipe);
 	}
 	for (const TSubclassOf<UFGItemDescriptor>& Item : Game.Items)
+	{
+		KeepAlive.Add(Item);
+	}
+	for (const TSubclassOf<UFGItemDescriptor>& Item : Game.Used)
 	{
 		KeepAlive.Add(Item);
 	}
@@ -228,6 +237,10 @@ void ACheckActor::Start()
 		};
 		for (std::size_t Item = 0; Item < ProductCount; ++Item)
 		{
+			if (MakesPower(static_cast<Product>(Item)))
+			{
+				continue;
+			}
 			AskRate(static_cast<Product>(Item), 2, Item % Styles().size(), Item % Shapes().size(), 1);
 		}
 		AskRate(Product::IronPlate, 4, 0, 0, 2);
@@ -257,6 +270,11 @@ void ACheckActor::Start()
 	if (Scenario == TEXT("rails"))
 	{
 		StartRails();
+		return;
+	}
+	if (Scenario == TEXT("power"))
+	{
+		StartPower();
 		return;
 	}
 	Fail(TEXT("unknown scenario"));
@@ -365,6 +383,10 @@ void ACheckActor::Supply(FFactory& Factory)
 	}
 
 	Refill(Factory);
+	if (MakesPower(Factory.Request.Item))
+	{
+		return;
+	}
 
 	AFGBuildableGenerator* Generator = SpawnBuilding<AFGBuildableGenerator>(World, TEXT("/Game/FactoryGame/Buildable/Factory/GeneratorBiomass/Build_GeneratorBiomass_Automated.Build_GeneratorBiomass_Automated_C"), FTransform(Hidden + FVector(0.0, 1500.0, 0.0)));
 	UFGPowerConnectionComponent* Source = Generator != nullptr ? Generator->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
@@ -456,6 +478,7 @@ void ACheckActor::CheckUnits(const FFactory& Factory)
 	int32 RealBelts = 0;
 	int32 RealWires = 0;
 	int32 RealLifts = 0;
+	int32 RealPipes = 0;
 	for (const FBuiltPart& One : Factory.Built)
 	{
 		if (const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(One.Actor.Get()))
@@ -470,6 +493,10 @@ void ACheckActor::CheckUnits(const FFactory& Factory)
 		{
 			RealWires += Wire->GetDismantleRefundReturnsMultiplier();
 		}
+		else if (const AFGBuildablePipeline* Pipe = Cast<AFGBuildablePipeline>(One.Actor.Get()))
+		{
+			RealPipes += Pipe->GetDismantleRefundReturnsMultiplier();
+		}
 	}
 	const auto Compare = [&](const TCHAR* Name, int32 Real, int32 Planned) {
 		const FString Line = FString::Printf(TEXT("%s %s units %d planned %d"), *Factory.Name, Name, Real, Planned);
@@ -479,9 +506,12 @@ void ACheckActor::CheckUnits(const FFactory& Factory)
 	int32 Belts = 0;
 	int32 Wires = 0;
 	int32 Lifts = 0;
+	int32 Pipes = 0;
 	for (const Connection& Link : Factory.Plan.Connections)
 	{
-		(Link.Kind == Part::Belt ? Belts : Wires) += Link.Kind == Part::Belt ? RoundedUnits(Meters(Link), Game.Catalog.BeltMetersPerCost) : RoundedUnits(Meters(Link), Game.Catalog.PowerLineMetersPerCost);
+		Belts += Link.Kind == Part::Belt ? RoundedUnits(Meters(Link), Game.Catalog.BeltMetersPerCost) : 0;
+		Wires += Link.Kind == Part::PowerLine ? RoundedUnits(Meters(Link), Game.Catalog.PowerLineMetersPerCost) : 0;
+		Pipes += Link.Kind == Part::Pipe ? RoundedUnits(Meters(Link), Game.Catalog.PipeMetersPerCost) : 0;
 	}
 	for (const Connection& Wire : Factory.Plan.LightWires)
 	{
@@ -494,6 +524,7 @@ void ACheckActor::CheckUnits(const FFactory& Factory)
 	Compare(TEXT("belt"), RealBelts, Belts);
 	Compare(TEXT("wire"), RealWires, Wires);
 	Compare(TEXT("lift"), RealLifts, Lifts);
+	Compare(TEXT("pipe"), RealPipes, Pipes);
 }
 
 void ACheckActor::CheckPower(const FFactory& Factory)

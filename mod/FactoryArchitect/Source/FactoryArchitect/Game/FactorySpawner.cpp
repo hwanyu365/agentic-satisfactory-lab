@@ -6,9 +6,12 @@
 #include "Buildables/FGBuildableConveyorBelt.h"
 #include "Buildables/FGBuildableConveyorLift.h"
 #include "Buildables/FGBuildableFoundation.h"
+#include "Buildables/FGBuildableGeneratorFuel.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildablePipeline.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
+#include "Buildables/FGBuildableWaterPump.h"
 #include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
 #include "Engine/OverlapResult.h"
@@ -23,6 +26,7 @@
 #include "FGInventoryComponent.h"
 #include "FGInventoryLibrary.h"
 #include "FGLightweightBuildableSubsystem.h"
+#include "FGPipeConnectionComponent.h"
 #include "FGPlayerState.h"
 #include "FGPowerConnectionComponent.h"
 #include "FGRailroadTrackConnectionComponent.h"
@@ -62,6 +66,10 @@ const FPartSource EquipmentSources[] = {
 	{Part::PowerPole, TEXT("Recipes/Buildings/Recipe_PowerPoleMk1")},
 	{Part::PowerLine, TEXT("Recipes/Buildings/Recipe_PowerLine")},
 	{Part::Lift, TEXT("Recipes/Buildings/Recipe_ConveyorLiftMk1")},
+	{Part::CoalGenerator, TEXT("Recipes/Buildings/Recipe_GeneratorCoal")},
+	{Part::Pipe, TEXT("Recipes/Buildings/Recipe_Pipeline")},
+	{Part::PipeJunction, TEXT("Recipes/Buildings/Recipe_PipelineJunction_T")},
+	{Part::PipeWallHole, TEXT("Recipes/Buildings/Recipe_PipeSupportWallHole")},
 };
 static_assert(UE_ARRAY_COUNT(EquipmentSources) == static_cast<std::size_t>(Part::Floor));
 
@@ -98,7 +106,14 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::VersatileFramework, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_2")},
 	{RecipeKind::AutomatedWiring, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_3")},
 };
-static_assert(UE_ARRAY_COUNT(RecipeSources) == RecipeCount);
+// 발전은 게임에 레시피가 없어 발전기에서 읽는다.
+static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
+
+// 없으면 그 부품을 쓰는 것만 짓지 못한다.
+bool IsOptional(Part Kind)
+{
+	return IsDecor(Kind) || IsRoad(Kind) || Kind == Part::Lift || Kind == Part::CoalGenerator || Kind == Part::Pipe || Kind == Part::PipeJunction || Kind == Part::PipeWallHole;
+}
 
 template <typename T>
 bool SizeMatches()
@@ -188,6 +203,8 @@ double AssetYaw(Part Kind)
 	case Part::GentleTriangleHighRight:
 	case Part::TriangleHighRight:
 	case Part::SteepTriangleHighRight: return 180.0;
+	case Part::CoalGenerator:
+	case Part::PipeJunction: return 90.0;
 	default: return 0.0;
 	}
 }
@@ -306,6 +323,63 @@ public:
 			return nullptr;
 		}
 		return Line;
+	}
+
+	UFGPipeConnectionComponent* FindPipePort(const AFGBuildable& Building, const FVector& WorldPosition)
+	{
+		TInlineComponentArray<UFGPipeConnectionComponent*> Ports(&Building);
+		for (UFGPipeConnectionComponent* Port : Ports)
+		{
+			if (!Port->IsConnected() && FVector::Dist(Port->GetConnectorLocation(), WorldPosition) <= PortTolerance)
+			{
+				return Port;
+			}
+		}
+		Fail(FString::Printf(TEXT("no pipe port on %s at %s"), *Building.GetName(), *Site.InverseTransformPosition(WorldPosition).ToString()));
+		return nullptr;
+	}
+
+	AFGBuildablePipeline* Pipe(const FVector& Start, const FVector& End, AFGBuildable* From, AFGBuildable* To, TArray<FBuiltPart>& Into)
+	{
+		UFGPipeConnectionComponent* Out = From != nullptr ? FindPipePort(*From, Start) : nullptr;
+		UFGPipeConnectionComponent* In = To != nullptr ? FindPipePort(*To, End) : nullptr;
+		if ((From != nullptr && Out == nullptr) || (To != nullptr && In == nullptr))
+		{
+			return nullptr;
+		}
+		const FPart& What = Game.PartOf(Part::Pipe);
+		const FTransform Transform(Start);
+		AFGBuildablePipeline* Line = Cast<AFGBuildablePipeline>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		if (Line == nullptr)
+		{
+			Fail(TEXT("spawn pipe"));
+			return nullptr;
+		}
+		Line->SetBuiltWithRecipe(What.Recipe);
+		Into.Add({Line, What.Class, What.Recipe, Transform});
+		// 연결구가 모두 수평을 보므로 양 끝은 수평으로 들고 난다.
+		const FVector Span = End - Start;
+		const FVector Way = Span.GetSafeNormal2D() * Span.Size();
+		TArray<FSplinePointData>& Points = *Line->GetMutableSplinePointData();
+		Points.Reset();
+		Points.Add(FSplinePointData(FVector::ZeroVector, Way));
+		Points.Add(FSplinePointData(Span, Way));
+		Line->FinishSpawning(Transform);
+		if ((Out != nullptr && !JoinPipes(*Out, *Line->GetPipeConnection0())) || (In != nullptr && !JoinPipes(*Line->GetPipeConnection1(), *In)))
+		{
+			return nullptr;
+		}
+		return Line;
+	}
+
+	bool JoinPipes(UFGPipeConnectionComponent& From, UFGPipeConnectionComponent& To)
+	{
+		if (!From.CanConnectTo(&To))
+		{
+			return Fail(FString::Printf(TEXT("cannot connect %s to %s"), *From.GetPathName(), *To.GetPathName()));
+		}
+		From.SetConnection(&To);
+		return From.IsConnected() && To.IsConnected() ? true : Fail(TEXT("pipe connection did not hold"));
 	}
 
 	// Start 는 물건이 들어오는 끝이고, 물건은 부지의 +X 쪽으로 흐른다.
@@ -505,16 +579,17 @@ bool FGameParts::Load(UWorld& World)
 	const bool bUseSign = SignLayoutMatches();
 	const bool bUseLight = SizeMatches<AFGBuildableLightSource>();
 	const bool bUseLift = SizeMatches<AFGBuildableConveyorLift>();
+	const bool bUsePower = SizeMatches<AFGBuildableGeneratorFuel>() && SizeMatches<AFGBuildablePipeline>() && SizeMatches<UFGPipeConnectionComponent>();
 	const bool bUseRail = SizeMatches<AFGBuildableRailroadTrack>() && SizeMatches<UFGRailroadTrackConnectionComponent>();
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::CoalGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
 			Target = FPart();
-			bLoaded &= Style != 0 || IsDecor(Kind) || IsRoad(Kind) || Kind == Part::Lift;
+			bLoaded &= Style != 0 || IsOptional(Kind);
 			return;
 		}
 		for (const FItemAmount& Cost : UFGRecipe::GetIngredients(&World, Target.Recipe))
@@ -637,6 +712,7 @@ bool FGameParts::Load(UWorld& World)
 			Rail = FPart();
 		}
 	}
+	LoadPower();
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
 	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(PartOf(Part::PowerLine).Class.GetDefaultObject());
 	if (Belt == nullptr || Line == nullptr)
@@ -652,6 +728,43 @@ bool FGameParts::Load(UWorld& World)
 	return true;
 }
 
+void FGameParts::LoadPower()
+{
+	const std::size_t Index = static_cast<std::size_t>(RecipeKind::CoalPower);
+	Production[Index] = ProductionRecipe();
+	ExtractorPerMinute = 0.0;
+	FPart& Generator = Parts[static_cast<int32>(SlotOf(0, Part::CoalGenerator))];
+	const FPart& Pipe = PartOf(Part::Pipe);
+	if (!Generator.IsValid())
+	{
+		return;
+	}
+	const AFGBuildableGeneratorFuel* Burner = Cast<AFGBuildableGeneratorFuel>(Generator.Class.GetDefaultObject());
+	const AFGBuildablePipeline* Line = Pipe.IsValid() ? Cast<AFGBuildablePipeline>(Pipe.Class.GetDefaultObject()) : nullptr;
+	const TSubclassOf<UFGItemDescriptor> Coal = LoadGameClass<UFGItemDescriptor>(TEXT("Resource/RawResources/Coal/Desc_Coal"));
+	const TSubclassOf<AFGBuildableWaterPump> Extractor = LoadGameClass<AFGBuildableWaterPump>(TEXT("Buildable/Factory/WaterPump/Build_WaterPump"));
+	const FFloatProperty* Ratio = FindFProperty<FFloatProperty>(Generator.Class, TEXT("mSupplementalToPowerRatio"));
+	const double Megawatts = Burner != nullptr ? Burner->GetDefaultPowerProductionCapacity() : 0.0;
+	const double Energy = Coal ? UFGItemDescriptor::GetEnergyValue(Coal) : 0.0;
+	const double PipeUnit = Line != nullptr ? Line->GetMeshLength() * AFGBuildablePipeBase::PIPE_COST_LENGTH_MULTIPLIER : 0.0;
+	const double PumpSeconds = Extractor ? Extractor.GetDefaultObject()->GetDefaultExtractCycleTime() : 0.0;
+	if (Ratio == nullptr || Megawatts <= 0.0 || Energy <= 0.0 || PipeUnit <= 0.0 || PumpSeconds <= 0.0 || !Burner->GetSupplementalResourceClass())
+	{
+		Step(TEXT("generator structure is unknown"));
+		Generator = FPart();
+		return;
+	}
+	Catalog.PipeMetersPerCost = PipeUnit / Meter;
+	Used[Index] = Coal;
+	UsedSecond[Index] = Burner->GetSupplementalResourceClass();
+	Made[Index] = UFGRecipe::GetProducts(Generator.Recipe)[0].ItemClass;
+	// 게임은 액체를 리터로 센다.
+	constexpr double Litres = 1000.0;
+	Production[Index] = ProductionRecipe{Energy / Megawatts, 1.0, Megawatts, Energy * Ratio->GetPropertyValue_InContainer(Burner) / Litres};
+	ExtractorPerMinute = Extractor.GetDefaultObject()->GetNumExtractedItemsPerCycle() / Litres / PumpSeconds * 60.0;
+	Step(FString::Printf(TEXT("power %.1fMW coal every %.2fs water %.2f extractor %.1f/min pipeUnit=%.1fm"), Megawatts, Production[Index].DurationSeconds, Production[Index].SecondInputPerCycle, ExtractorPerMinute, Catalog.PipeMetersPerCost));
+}
+
 void FGameParts::UpdateUnlocks(UWorld& World)
 {
 	const AFGRecipeManager* Manager = AFGRecipeManager::Get(&World);
@@ -662,7 +775,9 @@ void FGameParts::UpdateUnlocks(UWorld& World)
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
 		Catalog.Recipes[Index].reset();
-		if (Manager != nullptr && Manager->IsRecipeAvailable(Recipes[Index]))
+		// 발전은 레시피 대신 발전기의 해제를 본다.
+		const bool bAvailable = Recipes[Index] ? Manager != nullptr && Manager->IsRecipeAvailable(Recipes[Index]) : Production[Index].DurationSeconds > 0.0;
+		if (bAvailable)
 		{
 			Catalog.Recipes[Index] = Production[Index];
 		}
@@ -708,7 +823,7 @@ TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
 	return Made[static_cast<std::size_t>(RecipeOf(Item))];
 }
 
-FText FGameParts::NameOf(Product Item) const { return UFGItemDescriptor::GetItemName(ProductOf(Item)); }
+FText FGameParts::NameOf(Product Item) const { return MakesPower(Item) ? FText::FromString(TEXT("석탄 발전")) : UFGItemDescriptor::GetItemName(ProductOf(Item)); }
 
 FText FGameParts::RawNameOf(Product Item) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(ProductionOf(Item).Lanes.front().front())]); }
 
@@ -736,7 +851,8 @@ FText FGameParts::NameOf(const Locked& Locked) const
 	if (const Part* Kind = std::get_if<Part>(&Locked.Missing))
 	{
 		const FText& Name = PartOf(*Kind).Name;
-		return Name.IsEmpty() && *Kind == Part::Lift ? FText::FromString(TEXT("컨베이어 승강기")) : Name;
+		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : TEXT("");
+		return Name.IsEmpty() ? FText::FromString(Unloaded) : Name;
 	}
 	return UFGRecipe::GetRecipeName(Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]);
 }
@@ -921,7 +1037,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 					WriteSign(World, *Building, Game.Made[static_cast<std::size_t>(*Item.Recipe)]);
 				}
 			}
-			else if (Item.Recipe)
+			else if (Item.Recipe && Item.Kind != Part::CoalGenerator)
 			{
 				AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Building);
 				if (Machine == nullptr)
@@ -941,8 +1057,10 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			{
 				continue;
 			}
-			const bool bConnected = Kind == Part::Belt
-				? Spawner.Belt(Site.TransformPosition(ToLocal(Link.From.Position)), Site.TransformPosition(ToLocal(Link.To.Position)), ActorOf(Link.From), ActorOf(Link.To), Outcome.Built) != nullptr
+			const FVector Start = Site.TransformPosition(ToLocal(Link.From.Position));
+			const FVector End = Site.TransformPosition(ToLocal(Link.To.Position));
+			const bool bConnected = Kind == Part::Belt ? Spawner.Belt(Start, End, ActorOf(Link.From), ActorOf(Link.To), Outcome.Built) != nullptr
+				: Kind == Part::Pipe ? Spawner.Pipe(Start, End, ActorOf(Link.From), ActorOf(Link.To), Outcome.Built) != nullptr
 				: Spawner.Wire(*ActorOf(Link.From), *ActorOf(Link.To), Outcome.Built);
 			if (!bConnected)
 			{
@@ -956,6 +1074,8 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	bool bBuilt = PlaceAll(false);
 	Step(TEXT("build belts"));
 	bBuilt = bBuilt && ConnectAll(Plan.Connections, Part::Belt);
+	Step(TEXT("build pipes"));
+	bBuilt = bBuilt && ConnectAll(Plan.Connections, Part::Pipe);
 	Step(TEXT("build wires"));
 	bBuilt = bBuilt && ConnectAll(Plan.Connections, Part::PowerLine);
 	Step(TEXT("build shell"));

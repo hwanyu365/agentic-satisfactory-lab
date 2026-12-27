@@ -45,6 +45,9 @@ struct FMenuState
 	// 한 층의 최대.
 	int32 MaxLines = 0;
 	int32 Storeys = 1;
+	int32 MaxStoreys = FactoryArchitect::MaxStoreys;
+	// 물건 대신 전력을 만든다. 생산량의 단위가 MW 이고 둘째 원료가 물(m³)이다.
+	bool bPower = false;
 	bool bWithBuilding = true;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
@@ -65,6 +68,8 @@ struct FMenuState
 	int32 Constructors = 0;
 	int32 Assemblers = 0;
 	int32 Foundries = 0;
+	int32 Generators = 0;
+	int32 Extractors = 0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
 	double SecondOrePerMinute = 0.0;
@@ -115,8 +120,8 @@ public:
 	virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent&) override { return FReply::Handled(); }
 
 private:
-	TSharedRef<SWidget> Label(const FText& Text, int32 Size, const FLinearColor& Tint, EWeight Weight = EWeight::Regular) const;
-	TSharedRef<SWidget> Section(const FText& Title, const TSharedRef<SWidget>& Aside, const TSharedRef<SWidget>& Body) const;
+	TSharedRef<SWidget> Label(const TAttribute<FText>& Text, int32 Size, const FLinearColor& Tint, EWeight Weight = EWeight::Regular) const;
+	TSharedRef<SWidget> Section(const TAttribute<FText>& Title, const TSharedRef<SWidget>& Aside, const TSharedRef<SWidget>& Body) const;
 	TSharedRef<SWidget> Card(TFunction<bool()> IsChosen, TAttribute<bool> IsEnabled, TFunction<void()> Pick, const TSharedRef<SWidget>& Body) const;
 	TSharedRef<SWidget> MakeProducts();
 	TSharedRef<SWidget> MakeRate();
@@ -126,6 +131,8 @@ private:
 	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;
 	TSharedRef<SWidget> MakeResult();
+	TSharedRef<SWidget> MakeFacts() const;
+	FText AmountText(double PerMinute) const;
 	TSharedRef<SWidget> MakeModeTab(const TCHAR* Name, EMenuPage Page) const;
 	TSharedRef<SWidget> MakeRoadChoices() const;
 	TSharedRef<SWidget> MakeRailChoices() const;

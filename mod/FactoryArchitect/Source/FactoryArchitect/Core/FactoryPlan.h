@@ -33,6 +33,7 @@ enum class Product
 	SmartPlating,
 	VersatileFramework,
 	AutomatedWiring,
+	CoalPower,
 	Count
 };
 
@@ -64,6 +65,7 @@ enum class RecipeKind
 	SmartPlating,
 	VersatileFramework,
 	AutomatedWiring,
+	CoalPower,
 	Count
 };
 
@@ -81,8 +83,9 @@ struct ProductionRecipe
 {
 	double DurationSeconds = 0.0;
 	double InputPerCycle = 0.0;
+	// 발전에서는 태우는 동안의 발전량(MW)이다.
 	double OutputPerCycle = 0.0;
-	// 조립 레시피에서는 뒤에 오는 레인의 품목, 재료 둘을 밖에서 받는 레시피에서는 둘째 재료다. 다른 레시피는 0 이다.
+	// 조립 레시피에서는 뒤에 오는 레인의 품목, 재료 둘을 밖에서 받는 레시피에서는 둘째 재료, 발전에서는 물(m³)이다. 다른 레시피는 0 이다.
 	double SecondInputPerCycle = 0.0;
 };
 
@@ -113,6 +116,7 @@ struct Catalog
 	double RailMetersPerCost = 0.0;
 	double PowerLineMetersPerCost = 0.0;
 	double LiftMetersPerCost = 0.0;
+	double PipeMetersPerCost = 0.0;
 };
 
 // 창고 앞면 왼쪽 바닥이 원점이고 x 는 뒤, y 는 오른쪽, z 는 위다. 단위는 m.
@@ -196,6 +200,13 @@ struct RailTrack
 	double Length = 0.0;
 };
 
+// 굴뚝이 지나 지붕을 비우는 칸.
+struct RoofOpening
+{
+	std::int32_t X = 0;
+	std::int32_t Y = 0;
+};
+
 struct Plan
 {
 	// 모든 층의 합.
@@ -217,6 +228,7 @@ struct Plan
 	std::vector<Placement> Placements;
 	std::vector<Connection> Connections;
 	std::vector<RailTrack> Tracks;
+	std::vector<RoofOpening> Openings;
 	// 외부 전력선을 이을 자리가 남은 전봇대.
 	std::size_t ExternalPowerPole = 0;
 	// 층마다 하나.
@@ -252,6 +264,11 @@ constexpr double EavesMeters = WallRows * WallMeters;
 constexpr double PoleTop = 7.0;
 constexpr std::int32_t MaxLanes = 8;
 constexpr std::int32_t MaxStoreys = 3;
+
+// 물건 대신 전력을 만드는 품목. 생산량의 단위가 MW 다.
+bool MakesPower(Product product);
+std::int32_t MaxStoreysOf(Product product);
+std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor);
 
 // 한 층에 놓을 수 있는 줄 수.
 std::int32_t MaxLinesOf(Product product);
@@ -296,6 +313,7 @@ struct OutsideBelts
 	std::int32_t Ore = 0;
 	std::int32_t Product = 0;
 	std::int32_t SecondOre = 0;
+	std::int32_t Water = 0;
 };
 
 OutsideBelts OutsideBeltsOf(const Plan& plan);
@@ -307,6 +325,6 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 double OccupiedHeightMeters(const Plan& plan);
 
 std::int32_t CostUnits(double meters, double metersPerCost);
-// 게임은 벨트, 선로, 전선을 반올림해 센다.
+// 게임은 벨트, 선로, 파이프, 전선을 반올림해 센다.
 std::int32_t RoundedUnits(double meters, double metersPerCost);
 }
