@@ -3,6 +3,7 @@
 #include "../Core/Decoration.h"
 #include "../Core/NoticeQueue.h"
 #include "../Core/RailPlan.h"
+#include "RailFork.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
 #include "GameFramework/Actor.h"
@@ -91,6 +92,7 @@ private:
 		bool bPlanned = false;
 		bool bSnapped = false;
 		TOptional<FTransform> RailEnd;
+		TOptional<ArchitectGame::FRailFork> Fork;
 		FTransform Site = FTransform::Identity;
 		FactoryArchitect::RoadLayout Layout;
 		FactoryArchitect::Plan Chosen;
@@ -171,6 +173,8 @@ private:
 	// 방금 지은 길이나 기존 선로의 끝. 이어 지을 때 이 자리와 방향에서 떠난다.
 	TOptional<FTransform> RoadJoin;
 	bool bRoadFromRail = false;
+	// 기존 선로에서 갈라져 시작했을 때만 있다.
+	TOptional<ArchitectGame::FRailFork> RoadFork;
 	FVector RoadAim = FVector::ZeroVector;
 	FRoadCheck RoadCheck;
 	bool bRoadOtherWay = false;

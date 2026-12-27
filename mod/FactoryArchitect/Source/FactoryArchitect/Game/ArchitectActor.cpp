@@ -408,6 +408,7 @@ void AArchitectActor::StopPreview()
 	RoadCheck = FRoadCheck();
 	RoadStart.Reset();
 	RoadJoin.Reset();
+	RoadFork.Reset();
 	bAiming = false;
 	bLocked = false;
 	Mode = EMode::Idle;

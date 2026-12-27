@@ -4,6 +4,7 @@
 #include "Core/RoadPlan.h"
 #include "CoreMinimal.h"
 #include "Game/FactorySpawner.h"
+#include "Game/RailFork.h"
 #include "GameFramework/Actor.h"
 #include "CheckActor.generated.h"
 
@@ -79,6 +80,9 @@ private:
 	void StartCrossing();
 	void PassOver(const FRoad& Below, const FString& Name);
 	void JoinRoad(const FVector& From, const FVector& Aim, const FactoryArchitect::RoadRequest& Request, const FString& Name);
+	void StartForks();
+	void ForkFrom(const FVector& Aim, double Yaw, double Right, bool bDouble, const FString& Name);
+	void CheckFork(int32 Index);
 	void BuildRail(FRoad& Road);
 	void CheckJoined(const FRoad& Before, const FRoad& After);
 	void MeasureRail(const FRoad& Road);
@@ -99,6 +103,7 @@ private:
 	TArray<FFactory> Factories;
 	TArray<FRoad> Roads;
 	int32 OpenedBarriers = 0;
+	TArray<ArchitectGame::FRailFork> Forks;
 	TArray<FStep> Steps;
 	int32 NextStep = 0;
 	double Due = 0.0;
