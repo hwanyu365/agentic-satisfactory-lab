@@ -352,6 +352,13 @@ public:
 		{
 			return nullptr;
 		}
+		if (Cast<AFGBuildableConveyorBase>(From) != nullptr || Cast<AFGBuildableConveyorBase>(To) != nullptr)
+		{
+			// 게임은 벨트가 들어올 때의 이음만 보고 한 줄로 묶는다. 갈라진 채 저장하면 불러올 때 게임이 멈춘다.
+			AFGBuildableSubsystem* Subsystem = AFGBuildableSubsystem::Get(&World);
+			Subsystem->RemoveConveyor(Line);
+			Subsystem->AddConveyor(Line);
+		}
 		return Line;
 	}
 

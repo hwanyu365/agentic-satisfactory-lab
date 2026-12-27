@@ -1,5 +1,5 @@
-param(
-    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'station', 'play', 'ways', 'crossing', 'power')]
+﻿param(
+    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'station', 'play', 'ways', 'reload', 'crossing', 'power')]
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,
@@ -57,21 +57,29 @@ try {
     $env:SteamAppId = '526870'
     $env:SteamGameId = '526870'
     $maps = '/Script/EngineSettings.GameMapsSettings'
-    # 메뉴를 건너뛰고 새 세션을 연다. 세션 이름이 자동 저장의 파일 이름이 된다.
-    $first = "-ini:Engine:[$maps]:GameDefaultMap=/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level,[$maps]:LocalMapOptions=?skipOnboarding?sessionName=$session"
     # -Multiprocess 는 게임이 사용자 설정을 저장하지 않게 한다.
     $display = if ($NoGpu) { '-nullrhi' } else { '-windowed' }
-    Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', $display, '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$Scenario", $first)
-
-    $started = Get-Date
     $heartbeat = Join-Path $results 'heartbeat.txt'
-    while ($true) {
-        Start-Sleep -Seconds 2
-        $elapsed = ((Get-Date) - $started).TotalSeconds
-        if (-not (Get-Game)) { if ($elapsed -gt 15) { break } else { continue } }
-        $alive = if (Test-Path -LiteralPath $heartbeat) { (Get-Item -LiteralPath $heartbeat).LastWriteTime } else { $started.AddSeconds(60) }
-        if (((Get-Date) - $alive).TotalSeconds -gt 60) { Write-Output "stalled after $([int]$elapsed) s"; break }
-        if ($elapsed -gt $TimeoutMinutes * 60) { Write-Output "timed out after $TimeoutMinutes minutes"; break }
+    # 메뉴를 건너뛰고 새 세션을 연다. 세션 이름이 자동 저장의 파일 이름이 된다.
+    $runs = @(, @($Scenario, "?skipOnboarding?sessionName=$session"))
+    if ($Scenario -eq 'reload') { $runs += , @('reloaded', "?loadgame=${session}_reload") }
+    foreach ($run in $runs) {
+        if ($run[0] -eq 'reloaded' -and -not (Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "${session}_reload.sav")) { Write-Output 'FAIL nothing was saved'; break }
+        if (Test-Path -LiteralPath $heartbeat) { Remove-Item -LiteralPath $heartbeat }
+        $first = "-ini:Engine:[$maps]:GameDefaultMap=/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level,[$maps]:LocalMapOptions=$($run[1])"
+        Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', $display, '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$($run[0])", $first)
+        $started = Get-Date
+        while ($true) {
+            Start-Sleep -Seconds 2
+            $elapsed = ((Get-Date) - $started).TotalSeconds
+            if (-not (Get-Game)) { if ($elapsed -gt 15) { break } else { continue } }
+            $alive = if (Test-Path -LiteralPath $heartbeat) { (Get-Item -LiteralPath $heartbeat).LastWriteTime } else { $started.AddSeconds(60) }
+            if (((Get-Date) - $alive).TotalSeconds -gt 60) { Write-Output "stalled after $([int]$elapsed) s"; break }
+            if ($elapsed -gt $TimeoutMinutes * 60) { Write-Output "timed out after $TimeoutMinutes minutes"; break }
+        }
+        # 저장만 하고 끝나면 통과로 세지 않는다.
+        if ($run[0] -ne 'reloaded' -and $runs.Count -gt 1) { Add-Content -LiteralPath (Join-Path $results 'result.txt') -Value 'waiting for the second start' -Encoding UTF8 }
+        if (Get-Game) { break }
     }
 }
 finally {

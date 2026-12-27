@@ -111,6 +111,17 @@ private:
 	void CheckMenu();
 	void CheckHeights();
 	void StartWays();
+	void StartReload();
+	void StartReloaded();
+	void AskReload();
+	void CheckChains(const TCHAR* When);
+	void BuildWays();
+	void CheckInside(const FFactory& Factory);
+	void ClimbStairs(const FFactory& Factory);
+	void Walk();
+	void Reattach(FFactory& Factory);
+	void CheckRefunds(const FFactory& Factory);
+	void FindInlet(FFactory& Factory, AFGBuildable* One);
 	void ClickWay(const FString& Name, const FVector& At, bool bBuilds);
 	void RefuseWay(const FString& Name, const FVector& At, const FString& Why);
 	void OpenWay(ArchitectUi::EMenuPage Page, double Yaw, const FString& Name);
@@ -164,6 +175,8 @@ private:
 	FString Folder;
 	TArray<FString> Lines;
 	int32 Failures = 0;
+	TArray<FVector> Path;
+	bool bWasSaved = false;
 	bool bStarted = false;
 	bool bFinished = false;
 };

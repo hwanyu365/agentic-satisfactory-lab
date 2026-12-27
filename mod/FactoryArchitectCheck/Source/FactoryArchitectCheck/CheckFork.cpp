@@ -159,6 +159,47 @@ void ACheckActor::StartForks()
 		const FString Line = FString::Printf(TEXT("after removal controls %d branch parts %d broken old joints %d"), Controls, Left, Broken);
 		Controls == 0 && Left == 0 && Broken == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
 	});
+	// 첫 선로를 가른 뒤 둘째 선로에서 실패한다.
+	Then(0.0, [this, On, Two] {
+		TOptional<FRailFork> Fork = RailForkAt(*GetWorld(), On(Two, 60.0, 16.0), 500.0, 90.0, true);
+		if (!Fork || Fork->Joints.Num() != 2)
+		{
+			Fail(TEXT("no double fork to fail"));
+			return;
+		}
+		const FVector From = Fork->At.GetLocation() / 100.0;
+		const SitePose Pose = PoseFromFront(From.X, From.Y, Fork->At.Rotator().Yaw, {TileMeters, 3 * TileMeters});
+		RoadLayout Layout;
+		Layout.WidthTiles = 3;
+		Layout.Slices = BranchSlices(70.0, 3);
+		Layout.Levels.assign(Layout.Slices.size() + 1, 0);
+		const std::vector<LocalFloor> Bed = LocalFloors(Pose, NearbyFloors(*GetWorld(), Fork->At.GetLocation(), 4000.0));
+		const Plan Rest = WithoutLaid(std::get<Plan>(MakeRail(Layout, {true}, Game.Catalog)), Bed, From.Z);
+		FBuildOutcome Outcome = Build(*GetWorld(), Game, Rest, FTransform(FRotator(0.0, Pose.Yaw, 0.0), FVector(Pose.X, Pose.Y, From.Z) * 100.0), {});
+		Fork->Joints[1] += FVector(0.0, 0.0, 5000.0);
+		const bool bJoined = JoinFork(*GetWorld(), *Fork, Outcome);
+		int32 Controls = 0;
+		for (TActorIterator<AFGBuildableRailroadSwitchControl> Control(GetWorld()); Control; ++Control)
+		{
+			++Controls;
+		}
+		const FString Line = FString::Printf(TEXT("fork stops halfway built %d joined %d controls %d: %s"), Outcome.bSucceeded, bJoined, Controls, *Outcome.Problem);
+		Outcome.bSucceeded && !bJoined && Controls == 1 ? Report(TEXT("ok ") + Line) : Fail(Line);
+		Loose = Outcome.Built;
+		Remove(*GetWorld(), Loose);
+	});
+	Then(4.0, [this, On, Two] {
+		int32 Controls = 0;
+		for (TActorIterator<AFGBuildableRailroadSwitchControl> Control(GetWorld()); Control; ++Control)
+		{
+			++Controls;
+		}
+		const int32 Left = CountRemaining(*GetWorld(), Loose);
+		bool bGood = false;
+		const FString Old = ForkCheck::Straightness(*GetWorld(), Two, 16.0, {}, bGood);
+		const FString Line = FString::Printf(TEXT("after a failed fork controls %d branch parts %d old rail %s"), Controls, Left, *Old);
+		Controls == 0 && Left == 0 && bGood ? Report(TEXT("ok ") + Line) : Fail(Line);
+	});
 }
 
 void ACheckActor::ForkFrom(const FVector& Aim, double Yaw, double Right, bool bDouble, const FString& Name)
