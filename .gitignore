@@ -16,3 +16,4 @@ build/
 mod/*/Binaries/
 mod/*/Intermediate/
 mod/*/Saved/
+mod/FactoryArchitectCheck/Source/FactoryArchitectCheck/Play/

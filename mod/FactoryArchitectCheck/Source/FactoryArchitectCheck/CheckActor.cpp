@@ -279,6 +279,16 @@ void ACheckActor::Start()
 		StartForks();
 		return;
 	}
+	if (Scenario == TEXT("play"))
+	{
+		StartPlay();
+		return;
+	}
+	if (Scenario == TEXT("ways"))
+	{
+		StartWays();
+		return;
+	}
 	if (Scenario == TEXT("station"))
 	{
 		StartStations();

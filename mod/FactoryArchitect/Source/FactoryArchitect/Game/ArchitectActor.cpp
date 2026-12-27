@@ -40,6 +40,8 @@ constexpr double FloorScanMargin = 2000.0;
 constexpr double FloorScanSeconds = 0.5;
 // 맞닿은 건물의 벽은 경계에서 0.25 m 까지 넘어온다.
 constexpr double EdgeInset = 30.0;
+// 맞닿은 건물의 처마는 경계에서 0.5 m 안쪽까지 넘어온다.
+constexpr double EavesInset = 50.0;
 constexpr double BeltReach = 200.0;
 constexpr double OpeningHeight = 330.0;
 constexpr double PierReach = 100.0;
@@ -646,7 +648,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	{
 		for (int32 Y = 0; Y <= Chosen.WidthTiles * 2; ++Y)
 		{
-			Samples.Add(FVector2D(FMath::Clamp(X * HalfTile, EdgeInset, Depth - EdgeInset), FMath::Clamp(Y * HalfTile, EdgeInset, Width - EdgeInset)));
+			Samples.Add(FVector2D(FMath::Clamp(X * HalfTile, EavesInset, Depth - EavesInset), FMath::Clamp(Y * HalfTile, EavesInset, Width - EavesInset)));
 		}
 	}
 	TArray<double> Grounds;
@@ -668,9 +670,11 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	Check.Ground = Highest;
 	Check.Site.SetLocation(Origin);
 
+	// 겹침 검사는 상자를 EdgeInset 만큼 줄여서 본다.
+	constexpr double Eaves = EavesInset - EdgeInset;
 	const double Allowed = MaxDropMeters(HasFloor(Chosen), bHasPillars) * 100.0;
 	const double Underside = bHasPillars ? FMath::Min(0.0, Lowest - Origin.Z) : 0.0;
-	if (bBuildingBelow || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(0.0, 0.0, Underside), FVector(Depth, Width, HeightOf(Chosen)))))
+	if (bBuildingBelow || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Eaves, Eaves, Underside), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen)))))
 	{
 		Check.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
@@ -687,9 +691,8 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		Check.Problem = FString::Printf(TEXT("바닥과 땅의 높이 차가 %.1fm 입니다. %.0fm 까지 지을 수 있습니다."), (Origin.Z - Clearance - Lowest) / 100.0, Allowed / 100.0);
 	}
 
-	// 겹침 검사는 상자를 EdgeInset 만큼 줄여서 본다.
 	const auto IsStripBlocked = [&](double FromX, double ToX) {
-		return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(FromX, 0.0, OpeningHeight - EdgeInset * 2.0), FVector(ToX, Width, HeightOf(Chosen))));
+		return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(FromX, Eaves, OpeningHeight - EdgeInset * 2.0), FVector(ToX, Width - Eaves, HeightOf(Chosen))));
 	};
 	const bool bFrontBlocked = IsStripBlocked(-PierReach - EdgeInset, 0.0);
 	if (bFrontBlocked || IsStripBlocked(Depth, Depth + PierReach + EdgeInset))

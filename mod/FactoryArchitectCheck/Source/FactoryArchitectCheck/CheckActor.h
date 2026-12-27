@@ -1,15 +1,19 @@
 #pragma once
 
+#include "Buildables/FGBuildable.h"
 #include "Core/Decoration.h"
 #include "Core/RoadPlan.h"
 #include "CoreMinimal.h"
 #include "Game/FactorySpawner.h"
 #include "Game/RailFork.h"
 #include "GameFramework/Actor.h"
+#include "Ui/ArchitectMenu.h"
 #include "CheckActor.generated.h"
 
 class UFGPipeConnectionComponent;
 class AFGBuildableStorage;
+class APlayActor;
+class UBoxComponent;
 class ACameraActor;
 
 UCLASS(NotPlaceable, Transient)
@@ -96,6 +100,26 @@ private:
 	void StartForks();
 	void ForkFrom(const FVector& Aim, double Yaw, double Right, bool bDouble, const FString& Name);
 	void CheckFork(int32 Index);
+	void StartPlay();
+	AActor* Ground(const FVector& Center, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator);
+	void AimAt(const FVector& Target, double Behind = 600.0);
+	void PutFloor(const FVector& At);
+	void ClickBuild(const FString& Name);
+	void Stock(int32 Each);
+	void Hold(bool bShift, bool bControl);
+	void CheckLocks();
+	void CheckMenu();
+	void CheckHeights();
+	void StartWays();
+	void ClickWay(const FString& Name, const FVector& At, bool bBuilds);
+	void RefuseWay(const FString& Name, const FVector& At, const FString& Why);
+	void OpenWay(ArchitectUi::EMenuPage Page, double Yaw, const FString& Name);
+	void CloseWay();
+	void CheckPillars(const FString& Name);
+	void CheckOrder(const FString& Name, const std::vector<FactoryArchitect::ItemAmount>& Cost, bool bBagFirst, int32 Bag, int32 Stored);
+	void CheckPlacing();
+	void Give(int32 Each);
+	void Expect(bool bGood, const FString& Line);
 	void StartStations();
 	TArray<ArchitectGame::FBuiltPart> LayRail(const FString& Name, const FTransform& Site);
 	void BuildStation(FStation& Station);
@@ -116,6 +140,13 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<ACameraActor> Camera;
+
+	UPROPERTY()
+	TObjectPtr<APlayActor> Play;
+
+	int32 LastRise = 0;
+	int32 KnownRecipes = 0;
+	static constexpr int32 FullBag = 3000;
 
 	ArchitectGame::FGameParts Game;
 	TArray<FFactory> Factories;
