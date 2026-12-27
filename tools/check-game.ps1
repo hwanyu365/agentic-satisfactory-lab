@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'ways', 'reload', 'drive', 'yard', 'crossing', 'power')]
+    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'ways', 'reload', 'nomod', 'drive', 'yard', 'crossing', 'power')]
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,
@@ -33,6 +33,8 @@ $saved = Join-Path $env:LOCALAPPDATA 'FactoryGame\Saved'
 $saves = Join-Path $saved 'SaveGames'
 $results = Join-Path $saved 'FactoryArchitectCheck'
 $installed = Join-Path $game 'FactoryGame\Mods\FactoryArchitectCheck'
+$shipped = Join-Path $game 'FactoryGame\Mods\FactoryArchitect'
+$log = Join-Path $saved 'Logs\FactoryGame.log'
 $archive = Join-Path (Split-Path -Parent $project) 'Saved\ArchivedPlugins\FactoryArchitectCheck\FactoryArchitectCheck-Windows.zip'
 
 if (Get-Game) { throw 'The game is running. Close it first.' }
@@ -48,6 +50,7 @@ New-Item -ItemType Directory -Path $backup | Out-Null
 Copy-Item -LiteralPath $saves -Destination $backup -Recurse
 Write-Output "saves backed up to $backup"
 $before = Get-SaveHashes
+$parked = Join-Path $backup 'FactoryArchitect'
 $reporters = @(Get-CrashReporter | ForEach-Object { $_.Id })
 
 $code = 1
@@ -65,10 +68,20 @@ try {
     $heartbeat = Join-Path $results 'heartbeat.txt'
     # 메뉴를 건너뛰고 새 세션을 연다. 세션 이름이 자동 저장의 파일 이름이 된다.
     $runs = @(, @($Scenario, "?skipOnboarding?sessionName=$session"))
+    if ($Scenario -eq 'nomod') { $runs += @('', "?loadgame=${session}_reload"), @('nomod-reloaded', '') }
     if ($Scenario -eq 'reload') { $runs += , @('reloaded', "?loadgame=${session}_reload") }
     foreach ($run in $runs) {
-        if ($run[0] -eq 'reloaded' -and -not (Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "${session}_reload.sav")) { Write-Output 'FAIL nothing was saved'; break }
+        if ($run[0] -ne $Scenario -and -not (Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "${session}_reload.sav")) { Write-Output 'FAIL nothing was saved'; break }
         if (Test-Path -LiteralPath $heartbeat) { Remove-Item -LiteralPath $heartbeat }
+        $bare = -not $run[0]
+        if ($bare) {
+            Remove-Item -LiteralPath $installed -Recurse -Force
+            if (Test-Path -LiteralPath $shipped) { Write-Output "the mod is parked at $parked"; Move-Item -LiteralPath $shipped -Destination $parked }
+        }
+        if ($run[0] -eq 'nomod-reloaded') {
+            Expand-Archive -LiteralPath $archive -DestinationPath $installed
+            $run[1] = "?loadgame=$($autosave.BaseName)"
+        }
         $first = "-ini:Engine:[$maps]:GameDefaultMap=/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level,[$maps]:LocalMapOptions=$($run[1])"
         Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', $display, '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$($run[0])", $first)
         $started = Get-Date
@@ -76,12 +89,28 @@ try {
             Start-Sleep -Seconds 2
             $elapsed = ((Get-Date) - $started).TotalSeconds
             if (-not (Get-Game)) { if ($elapsed -gt 15) { break } else { continue } }
+            if ($bare) {
+                # 게임이 스스로 저장할 때까지 둔다. 아직 쓰는 중일 수 있어 잠시 더 기다린다.
+                $autosave = Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "${session}_autosave*.sav" | Where-Object { $_.LastWriteTime -gt $started } | Sort-Object LastWriteTime | Select-Object -Last 1
+                if ($autosave -and ((Get-Date) - $autosave.LastWriteTime).TotalSeconds -gt 10) { break }
+                if ($elapsed -gt 900) { Write-Output 'the game without mods saved nothing'; break }
+                continue
+            }
             $alive = if (Test-Path -LiteralPath $heartbeat) { (Get-Item -LiteralPath $heartbeat).LastWriteTime } else { $started.AddSeconds(60) }
             if (((Get-Date) - $alive).TotalSeconds -gt 60) { Write-Output "stalled after $([int]$elapsed) s"; break }
             if ($elapsed -gt $TimeoutMinutes * 60) { Write-Output "timed out after $TimeoutMinutes minutes"; break }
         }
+        if ($bare) {
+            Get-Game | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 3
+            if ((Get-Item -LiteralPath $log).LastWriteTime -lt $started) { Write-Output 'FAIL the game wrote no log'; break }
+            $traces = @(Select-String -LiteralPath $log -Pattern '^\[.*LogFactoryArchitect|Mounting .*plugin FactoryArchitect').Count
+            Write-Output "without mods for $([int]$elapsed) s, $traces lines from our mods, saved $($autosave.Name)"
+            if (-not $autosave -or $traces) { Write-Output 'FAIL the game did not run without our mods'; break }
+            continue
+        }
         # 저장만 하고 끝나면 통과로 세지 않는다.
-        if ($run[0] -ne 'reloaded' -and $runs.Count -gt 1) { Add-Content -LiteralPath (Join-Path $results 'result.txt') -Value 'waiting for the second start' -Encoding UTF8 }
+        if ($run[0] -eq $Scenario -and $runs.Count -gt 1) { Add-Content -LiteralPath (Join-Path $results 'result.txt') -Value 'waiting for the second start' -Encoding UTF8 }
         if (Get-Game) { break }
     }
 }
@@ -93,6 +122,7 @@ finally {
     if ($left) { Write-Output "the game crashed. Stopping $($left.Count) crash reporter(s)"; $left | Stop-Process -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
     if (Test-Path -LiteralPath $installed) { Remove-Item -LiteralPath $installed -Recurse -Force }
+    if (Test-Path -LiteralPath $parked) { Move-Item -LiteralPath $parked -Destination $shipped; Write-Output 'the mod is back' }
     Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "$session*.sav" | Remove-Item -Force
     if (Test-Path -LiteralPath $results) {
         if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }

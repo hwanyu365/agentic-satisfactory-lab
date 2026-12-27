@@ -43,6 +43,8 @@ constexpr double WalkSeconds = 75.0;
 constexpr float SpeedUp = 4.0f;
 constexpr int32 PaidParts = 7;
 constexpr int32 SplitJoints = 6;
+// 게임이 스스로 저장하는 간격보다 짧아야 한다.
+constexpr double LeastMinutes = 2.0;
 constexpr int32 ShownLines = 12;
 const TCHAR* const SaveName = TEXT("fa_autotest_reload");
 const TCHAR* const CensusFile = TEXT("census.txt");
@@ -260,7 +262,11 @@ void ACheckActor::AskReload()
 	Ask(TEXT("concrete"), Product::IronPlate, 4, 3, 0, 1);
 	Ask(TEXT("alternate-recipe"), Product::Cable, 2, 0, 0, 1, RecipeKind::FusedWire);
 	Ask(TEXT("boosted"), Product::Rotor, 2, 0, 0, 2, RecipeKind::IronIngot, RecipeKind::Rotor);
-	Ask(TEXT("power"), Product::CoalPower, 2, 3, 4, 1);
+	// 발전기의 물은 시험 모드가 붓는다 → 모드가 없으면 멈춘다.
+	if (!RanWithoutMods())
+	{
+		Ask(TEXT("power"), Product::CoalPower, 2, 3, 4, 1);
+	}
 }
 
 void ACheckActor::StartReload()
@@ -302,10 +308,13 @@ void ACheckActor::StartReload()
 	});
 	Then(WarmSeconds, [this] {
 		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.0f);
-		SplitChains(Factories[0]);
+		if (!RanWithoutMods())
+		{
+			SplitChains(Factories[0]);
+		}
 	});
 	Then(5.0, [this] {
-		CheckChains(TEXT("about to save"), SplitJoints);
+		CheckChains(TEXT("about to save"), RanWithoutMods() ? 0 : SplitJoints);
 		AFGGamePhaseManager* Phases = AFGGamePhaseManager::Get(GetWorld());
 		const int32 Need = Game.ElevatorNeed(*GetWorld(), Product::SmartPlating);
 		const int32 Paid = Phases->PayOffOnTargetGamePhase(FItemAmount(Game.ProductOf(Product::SmartPlating), PaidParts));
@@ -321,6 +330,10 @@ void ACheckActor::StartReload()
 		const int32 Foreign = Now.FilterByPredicate([](const FString& Line) { return Line.StartsWith(TEXT("/")) && (!Line.StartsWith(TEXT("/Game/FactoryGame/")) || Line.Contains(TEXT("FactoryArchitect"))); }).Num();
 		Expect(Ours == 0 && Foreign == 0, FString::Printf(TEXT("save needs no mod: %d saved mod classes, %d mod parts of %d"), Ours, Foreign, Now.Num()));
 		Report(FString::Printf(TEXT("elevator left %d"), Left));
+		for (const FFactory& Factory : Factories)
+		{
+			Report(FString::Printf(TEXT("stocked %s %d"), *Factory.Name, MadeBy(Factory)));
+		}
 		FFileHelper::SaveStringArrayToFile(Now, *(Folder / CensusFile), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		UFGSaveSession::Get(GetWorld())->SaveGame(SaveName, FOnSaveGameComplete::CreateWeakLambda(this, [this](bool bSaved, const FText& Why, void*) {
 			bWasSaved = bSaved;
@@ -482,9 +495,10 @@ void ACheckActor::StartReloaded()
 	AskReload();
 	Then(5.0, [this] {
 		CheckChains(TEXT("reloaded"));
-		Expect(MendedJoints == SplitJoints, FString::Printf(TEXT("mended %d joints of %d"), MendedJoints, SplitJoints));
+		const int32 Split = RanWithoutMods() ? 0 : SplitJoints;
+		Expect(MendedJoints == Split, FString::Printf(TEXT("mended %d joints of %d"), MendedJoints, Split));
 		// 세 프레임 동안 줄마다 물건이 하나쯤 드나든다.
-		Expect(LoadedItems > 0 && MendedItems == LoadedItems && FMath::Abs(RunningItems - LoadedItems) <= SplitJoints, FString::Printf(TEXT("items on joined belts: loaded %d, mended %d, running %d"), LoadedItems, MendedItems, RunningItems));
+		Expect(Split == 0 || (LoadedItems > 0 && MendedItems == LoadedItems && FMath::Abs(RunningItems - LoadedItems) <= SplitJoints), FString::Printf(TEXT("items on joined belts: loaded %d, mended %d, running %d"), LoadedItems, MendedItems, RunningItems));
 		TArray<FString> Before;
 		FFileHelper::LoadFileToStringArray(Before, *(Folder / CensusFile));
 		TArray<FString> Now = Census(*GetWorld());
@@ -519,6 +533,10 @@ void ACheckActor::StartReloaded()
 		for (FFactory& Factory : Factories)
 		{
 			Reattach(Factory);
+		}
+		if (RanWithoutMods())
+		{
+			CheckStock();
 		}
 		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
 	});
@@ -599,6 +617,19 @@ void ACheckActor::FindInlet(FFactory& Factory, AFGBuildable* One)
 	if (Pipe != nullptr && !Pipe->GetPipeConnection0()->IsConnected())
 	{
 		Factory.Inlet = Pipe->GetPipeConnection0();
+	}
+}
+
+// 저장할 때보다 완제품이 늘었으면 그사이 게임이 혼자 만든 것이다.
+void ACheckActor::CheckStock()
+{
+	for (const FFactory& Factory : Factories)
+	{
+		const FString Head = FString::Printf(TEXT("stocked %s "), *Factory.Name);
+		const FString* Line = Lines.FindByPredicate([&](const FString& One) { return One.StartsWith(Head); });
+		const int32 Before = Line != nullptr ? FCString::Atoi(*Line->RightChop(Head.Len())) : MAX_int32;
+		const int32 Now = MadeBy(Factory);
+		Expect(Line != nullptr && Now - Before >= Factory.Request.PerMinute * ReloadCheck::LeastMinutes, FString::Printf(TEXT("%s made %d without mods, %.1f per minute planned"), *Factory.Name, Now - Before, Factory.Request.PerMinute));
 	}
 }
 

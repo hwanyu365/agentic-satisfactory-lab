@@ -169,7 +169,7 @@ void ACheckActor::Tick(float DeltaSeconds)
 void ACheckActor::Start()
 {
 	Folder = FPaths::ProjectSavedDir() / TEXT("FactoryArchitectCheck");
-	if (Scenario == TEXT("reloaded"))
+	if (Scenario.EndsWith(TEXT("reloaded")))
 	{
 		// 게임을 다시 켠 뒤에도 앞부분의 결과에 이어 적는다.
 		FFileHelper::LoadFileToStringArray(Lines, *(Folder / TEXT("result.txt")));
@@ -384,12 +384,12 @@ void ACheckActor::Start()
 		StartPlay();
 		return;
 	}
-	if (Scenario == TEXT("reload"))
+	if (Scenario == TEXT("reload") || Scenario == TEXT("nomod"))
 	{
 		StartReload();
 		return;
 	}
-	if (Scenario == TEXT("reloaded"))
+	if (Scenario.EndsWith(TEXT("reloaded")))
 	{
 		StartReloaded();
 		return;

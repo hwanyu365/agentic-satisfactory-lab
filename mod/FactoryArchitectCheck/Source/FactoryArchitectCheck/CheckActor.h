@@ -185,6 +185,9 @@ private:
 	bool GivePower(UFGPowerConnectionComponent& Target);
 	void StartReload();
 	void StartReloaded();
+	// 저장한 뒤 모드가 없는 게임이 이어서 돌렸는가.
+	bool RanWithoutMods() const { return Scenario.StartsWith(TEXT("nomod")); }
+	void CheckStock();
 	void AskReload();
 	void CheckChains(const TCHAR* When, int32 Wanted = 0);
 	void SplitChains(const FFactory& Factory);
