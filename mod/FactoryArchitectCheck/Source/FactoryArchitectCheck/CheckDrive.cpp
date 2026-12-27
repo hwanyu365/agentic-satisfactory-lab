@@ -40,6 +40,7 @@ constexpr double StopWithin = 500.0;
 constexpr float Throttle = 0.35f;
 constexpr double Cruise = 25.0;
 constexpr double Crawl = 9.0;
+constexpr float StillSpeed = 50.0f;
 constexpr double FellOff = 150.0;
 constexpr double SharpTurn = 0.3;
 constexpr double StuckSeconds = 3.0;
@@ -288,6 +289,11 @@ void ACheckActor::Drive(const TCHAR* Name, const TArray<FVector>& Turns)
 	if (Car == nullptr || Car->GetFuelInventory() == nullptr)
 	{
 		Fail(FString::Printf(TEXT("%s no truck"), Name));
+		if (Car != nullptr)
+		{
+			Car->Destroy();
+			Car = nullptr;
+		}
 		return;
 	}
 	Car->GetFuelInventory()->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Coal), Coal), true);
@@ -326,10 +332,13 @@ void ACheckActor::Steer()
 	UFGWheeledVehicleMovementComponent* Wheels = Car->GetVehicleMovementComponent();
 	if (Turning.IsEmpty())
 	{
+		// 멈춘 차에 브레이크를 밟으면 뒤로 간다.
 		Wheels->SetThrottleInput(0.0f);
-		Wheels->SetBrakeInput(1.0f);
+		Wheels->SetBrakeInput(Wheels->GetForwardSpeed() > StillSpeed ? 1.0f : 0.0f);
+		Wheels->SetHandbrakeInput(true);
 		return;
 	}
+	Wheels->SetHandbrakeInput(false);
 	const FVector Way = Car->GetActorTransform().InverseTransformPosition(Turning[0]);
 	if (Way.Size2D() < (Turning.Num() > 1 ? TurnWithin : StopWithin))
 	{
