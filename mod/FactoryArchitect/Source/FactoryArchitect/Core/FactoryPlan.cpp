@@ -170,22 +170,6 @@ double Length(const Connection& connection)
 	return std::hypot(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
 }
 
-void AddCost(std::vector<ItemAmount>& total, const std::vector<ItemAmount>& cost, std::int32_t times)
-{
-	for (const ItemAmount& item : cost)
-	{
-		const auto found = std::find_if(total.begin(), total.end(), [&](const ItemAmount& t) { return t.Item == item.Item; });
-		if (found != total.end())
-		{
-			found->Amount += item.Amount * times;
-		}
-		else if (item.Amount * times > 0)
-		{
-			total.push_back({item.Item, item.Amount * times});
-		}
-	}
-}
-
 std::int32_t AmountOf(const std::vector<ItemAmount>& items, ItemId id)
 {
 	std::int32_t amount = 0;
@@ -950,6 +934,22 @@ OutsideBelts OutsideBeltsOf(const Plan& plan)
 		belts.Ore -= belts.SecondOre;
 	}
 	return belts;
+}
+
+void AddCost(std::vector<ItemAmount>& total, const std::vector<ItemAmount>& cost, std::int32_t times)
+{
+	for (const ItemAmount& item : cost)
+	{
+		const auto found = std::find_if(total.begin(), total.end(), [&](const ItemAmount& t) { return t.Item == item.Item; });
+		if (found != total.end())
+		{
+			found->Amount += item.Amount * times;
+		}
+		else if (item.Amount * times > 0)
+		{
+			total.push_back({item.Item, item.Amount * times});
+		}
+	}
 }
 
 std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std::int32_t pillars)

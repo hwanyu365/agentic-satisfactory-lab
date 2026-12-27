@@ -18,7 +18,16 @@ enum class EMenuPage
 	Factory,
 	Road,
 	Rail,
-	Dock
+	Dock,
+	Mine
+};
+
+struct FMinerRow
+{
+	FText Name;
+	bool bLocked = false;
+	// MinePurities 와 순서가 같다.
+	TArray<FText> Rates;
 };
 
 struct FProductCard
@@ -140,6 +149,8 @@ struct FMenuState
 	FactoryArchitect::RoadRequest Road;
 	FactoryArchitect::RailRequest Rail;
 	FactoryArchitect::DockRequest Dock;
+	TArray<FText> MinePurities;
+	TArray<FMinerRow> Miners;
 	bool bStationLocked = false;
 	bool bYardLocked = false;
 	bool bRailLocked = false;
@@ -223,6 +234,7 @@ private:
 	TSharedRef<SWidget> MakeRoadChoices() const;
 	TSharedRef<SWidget> MakeRailChoices() const;
 	TSharedRef<SWidget> MakeDockChoices();
+	void FillMiners();
 	TSharedRef<SWidget> MakeDesignCards(bool bRail) const;
 	FRoadLook WayLook(bool bRail) const;
 	template <typename T>
@@ -248,6 +260,8 @@ private:
 	FMenuActions Actions;
 	TMap<UTexture2D*, TSharedPtr<FSlateBrush>> Icons;
 	TSharedPtr<SVerticalBox> Materials;
+	TSharedPtr<SVerticalBox> MineMaterials;
+	TSharedPtr<SVerticalBox> Miners;
 	TSharedPtr<SVerticalBox> Notes;
 	TSharedPtr<SVerticalBox> Supplies;
 	TSharedPtr<SVerticalBox> Recipes;

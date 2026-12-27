@@ -2,6 +2,7 @@
 
 #include "Buildables/FGBuildable.h"
 #include "Game/FactorySpawner.h"
+#include "Game/MineFinder.h"
 #include "Game/RailFork.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "Ui/ArchitectMenu.h"
@@ -20,6 +21,7 @@ bool& BreakAfterJoin();
 // 켜 두면 다음 건설이 마지막 기계에 소머슬룹을 넣다 실패한다.
 bool& BreakShards();
 int32& PutBeforeBreak();
+ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FMineLink& Link);
 bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch);
 ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars);
 }

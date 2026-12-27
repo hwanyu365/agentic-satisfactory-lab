@@ -20,11 +20,12 @@ $required = @{
         @('= Build(*GetWorld(), Game, ', '= PlayInput::Build(*GetWorld(), Game, '),
         @('JoinFork(*GetWorld(), *RoadFork, Outcome)', 'PlayInput::JoinFork(*GetWorld(), *RoadFork, Outcome)')
     )
+    'ArchitectMine.cpp'  = @(, @('= LinkMine(*GetWorld(), Game, ', '= PlayInput::LinkMine(*GetWorld(), Game, '))
     'ArchitectDock.cpp'  = @(, @('= Build(*GetWorld(), Game, ', '= PlayInput::Build(*GetWorld(), Game, '))
 }
 
 New-Item -ItemType Directory -Force -Path $to | Out-Null
-foreach ($name in 'ArchitectActor.h', 'ArchitectActor.cpp', 'ArchitectRoad.cpp', 'ArchitectDock.cpp') {
+foreach ($name in 'ArchitectActor.h', 'ArchitectActor.cpp', 'ArchitectRoad.cpp', 'ArchitectDock.cpp', 'ArchitectMine.cpp') {
     $text = [IO.File]::ReadAllText((Join-Path $from $name))
     foreach ($pair in $required[$name]) {
         if (-not $pair) { continue }
@@ -32,7 +33,7 @@ foreach ($name in 'ArchitectActor.h', 'ArchitectActor.cpp', 'ArchitectRoad.cpp',
         $text = $text.Replace($pair[0], $pair[1])
     }
     $text = $text.Replace('AArchitectActor', 'APlayActor').Replace('"ArchitectActor.', '"PlayActor.').Replace('"../', '"')
-    foreach ($header in 'RailFork.h', 'FactorySpawner.h') { $text = $text.Replace("`"$header`"", "`"Game/$header`"") }
+    foreach ($header in 'RailFork.h', 'FactorySpawner.h', 'MineFinder.h') { $text = $text.Replace("`"$header`"", "`"Game/$header`"") }
     if ($name -eq 'ArchitectActor.h') { $text = $text.Replace('#include "CoreMinimal.h"', "#include `"Buildables/FGBuildable.h`"`r`n#include `"CoreMinimal.h`"") }
     if ($name -like '*.cpp') { $text = $text.Replace('#include "PlayActor.h"', "#include `"PlayActor.h`"`r`n#include `"../PlayInput.h`"") }
     $path = Join-Path $to $name.Replace('ArchitectActor', 'PlayActor')

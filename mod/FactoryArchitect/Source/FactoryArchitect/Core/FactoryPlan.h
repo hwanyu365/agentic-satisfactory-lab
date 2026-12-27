@@ -174,6 +174,7 @@ struct MinerGrade
 	bool Unlocked = false;
 	// 배율이 1 인 순도에서 캐는 양.
 	double PerMinute = 0.0;
+	std::vector<ItemAmount> Cost;
 };
 
 struct Catalog
@@ -193,6 +194,7 @@ struct Catalog
 	std::vector<FasterBelt> FasterBelts;
 	// 느린 것부터.
 	std::vector<MinerGrade> Miners;
+	std::vector<ItemAmount> BeltPoleCost;
 	bool BoostUnlocked = false;
 	ItemId BoostItem = 0;
 	std::array<MachineBoost, PartCount> Boosts;
@@ -434,6 +436,8 @@ struct OutsideBelts
 };
 
 OutsideBelts OutsideBeltsOf(const Plan& plan);
+
+void AddCost(std::vector<ItemAmount>& total, const std::vector<ItemAmount>& cost, std::int32_t times);
 
 std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std::int32_t pillars);
 

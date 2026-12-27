@@ -19,4 +19,17 @@ struct NodeSupply
 
 // 채굴기를 하나도 해제하지 않았으면 비어 있다.
 std::optional<NodeSupply> SupplyFrom(double perMinute, double purity, const Catalog& catalog);
+
+struct LinkGrades
+{
+	// Catalog.Miners 의 번호.
+	std::size_t Miner = 0;
+	// 0 은 기본 벨트, n 은 FasterBelts 의 n 번째.
+	std::size_t Belt = 0;
+	double PerMinute = 0.0;
+	double Missing = 0.0;
+};
+
+// need 가 없으면 광맥에서 나오는 만큼 보낸다. 해제한 채굴기가 없으면 비어 있다.
+std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, const Catalog& catalog);
 }

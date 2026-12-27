@@ -2,6 +2,7 @@
 #include "Core/BuildingShell.cpp"
 #include "Core/Decoration.cpp"
 #include "Core/FactoryPlan.cpp"
+#include "Core/MineLink.cpp"
 #include "Core/NoticeQueue.cpp"
 #include "Core/ProductionBoost.cpp"
 #include "Core/RailBranch.cpp"
@@ -16,4 +17,5 @@
 #include "Core/StationPlan.cpp"
 #include "Core/WayDesign.cpp"
 #include "Game/FactorySpawner.cpp"
+#include "Game/MineFinder.cpp"
 #include "Game/RailFork.cpp"

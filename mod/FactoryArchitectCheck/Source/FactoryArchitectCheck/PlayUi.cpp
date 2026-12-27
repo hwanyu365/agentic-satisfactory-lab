@@ -106,6 +106,20 @@ ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGamePart
 	return Outcome;
 }
 
+ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FMineLink& Link)
+{
+	ArchitectGame::FMineLink Broken = Link;
+	if (BreakNext())
+	{
+		// 마지막 벨트에서 이을 곳을 찾지 못한다.
+		BreakNext() = false;
+		Broken.Inlet.Reset();
+	}
+	const ArchitectGame::FBuildOutcome Outcome = ArchitectGame::LinkMine(World, Game, Broken);
+	PutBeforeBreak() = Outcome.bSucceeded ? 0 : Outcome.Built.Num();
+	return Outcome;
+}
+
 bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch)
 {
 	const bool bJoined = ArchitectGame::JoinFork(World, Plan, Branch);

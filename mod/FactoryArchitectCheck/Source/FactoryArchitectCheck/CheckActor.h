@@ -12,6 +12,7 @@
 
 class UFGPipeConnectionComponent;
 class UFGPowerConnectionComponent;
+class UFGFactoryConnectionComponent;
 class AFGBuildableStorage;
 class AFGBuildableRailroadTrack;
 class AFGFreightWagon;
@@ -161,6 +162,12 @@ private:
 	void CheckBoosts();
 	void CheckSupplies();
 	void CheckDigging();
+	void StartMine();
+	void StartMineReloaded();
+	void BuildAtMine();
+	void CheckLinking();
+	void CheckBurner();
+	void PutBarrier(const FVector& Center);
 	void GiveShards(int32 Count);
 	void CheckHeights();
 	void StartWays();
@@ -193,6 +200,15 @@ private:
 		int32 Grade = 0;
 	};
 	TArray<FDigger> Diggers;
+	TWeakObjectPtr<AActor> Cliff;
+	FVector MineMiddle = FVector::ZeroVector;
+	TWeakObjectPtr<UFGFactoryConnectionComponent> MineInlet;
+	TWeakObjectPtr<UFGFactoryConnectionComponent> FedPort;
+	TWeakObjectPtr<UFGFactoryConnectionComponent> FreePortOfFed;
+	std::vector<FactoryArchitect::ItemAmount> MineCost;
+	TSet<AFGBuildable*> StoodParts;
+	// 조준하는 카메라가 바라보는 방위.
+	double AimYaw = 0.0;
 	void StartReload();
 	void StartReloaded();
 	// 저장한 뒤 모드가 없는 게임이 이어서 돌렸는가.

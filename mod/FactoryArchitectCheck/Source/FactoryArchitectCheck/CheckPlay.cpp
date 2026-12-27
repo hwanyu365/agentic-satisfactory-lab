@@ -68,7 +68,7 @@ AActor* ACheckActor::Ground(const FVector& Center, const FVector& Size, const FR
 
 void ACheckActor::AimAt(const FVector& Target, double Behind)
 {
-	const FVector Eye = Target + FVector(-Behind, 0.0, 1500.0);
+	const FVector Eye = Target + FRotator(0.0, AimYaw, 0.0).RotateVector(FVector(-Behind, 0.0, 1500.0));
 	Camera->SetActorLocationAndRotation(Eye, (Target - Eye).Rotation());
 }
 
@@ -842,7 +842,7 @@ void ACheckActor::StartPlay()
 			CheckPlacing();
 			CheckHeights();
 			SnapFrom(TEXT("power built"), Plate + FVector(-3000.0, -21000.0, 4000.0), Plate + FVector(3000.0, -15000.0, 800.0));
-			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock})
+			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock, EMenuPage::Mine})
 			{
 				Snap(FString::Printf(TEXT("menu %d"), static_cast<int32>(Page)), [this, Page] {
 					Play->OpenMenu();

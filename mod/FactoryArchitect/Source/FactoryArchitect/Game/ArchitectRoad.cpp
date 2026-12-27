@@ -99,6 +99,7 @@ void AArchitectActor::StartRoad()
 	RoadJoin.Reset();
 	RoadFork.Reset();
 	RoadCheck = FRoadCheck();
+	MineCheck = FMineCheck();
 	bRoadOtherWay = false;
 	bAiming = false;
 	NextShortageCheck = 0.0;
@@ -128,7 +129,7 @@ void AArchitectActor::UpdateRoad()
 	if (bAiming && (bDue || !RoadCheck.bPlanned || FVector::Dist2D(Aim, RoadAim) > 50.0))
 	{
 		RoadAim = Aim;
-		OnYard() ? PlanYard() : OnDock() ? PlanDock() : OnLoop() ? PlanLoop() : PlanRoad();
+		OnMine() ? PlanMine() : OnYard() ? PlanYard() : OnDock() ? PlanDock() : OnLoop() ? PlanLoop() : PlanRoad();
 	}
 	DrawRoad();
 }
@@ -424,6 +425,11 @@ void AArchitectActor::DrawRoad()
 	{
 		return;
 	}
+	if (OnMine())
+	{
+		DrawMine();
+		return;
+	}
 	constexpr float Life = 0.5f;
 	constexpr float Thick = 12.0f;
 	const bool bGood = RoadCheck.Problem.IsEmpty() && ((!RoadStart && !InOneClick()) || ShortageText.IsEmpty());
@@ -497,6 +503,11 @@ void AArchitectActor::ClickRoad()
 	{
 		return;
 	}
+	if (OnMine())
+	{
+		ClickMine();
+		return;
+	}
 	if (InOneClick())
 	{
 		BuildDock();
@@ -557,10 +568,15 @@ void AArchitectActor::BackFromRoad()
 	RoadJoin.Reset();
 	RoadFork.Reset();
 	RoadCheck = FRoadCheck();
+	MineCheck = FMineCheck();
 }
 
 FHudState AArchitectActor::RoadHudState() const
 {
+	if (OnMine())
+	{
+		return MineHudState();
+	}
 	if (InOneClick())
 	{
 		return DockHudState();
@@ -601,6 +617,11 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	State.bRailLocked = IsLocked(Part::RailTrack);
 	State.bSignalLocked = IsLocked(Part::RailSignal);
 	State.Dock = Dock;
+	if (OnMine())
+	{
+		FillMineMenu(State);
+		return;
+	}
 	if (OnDock())
 	{
 		FillDockMenu(State);

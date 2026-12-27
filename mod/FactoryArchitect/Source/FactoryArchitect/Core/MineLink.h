@@ -1,0 +1,76 @@
+#pragma once
+
+#include "RawSupply.h"
+
+namespace FactoryArchitect
+{
+// 게임의 벨트가 허용하는 한도.
+constexpr double MaxBeltMeters = 56.0;
+constexpr double MinBendMeters = 1.99;
+constexpr double MaxBeltSlope = 0.7;
+
+// 채굴기의 가운데에서 출구까지의 거리와 출구의 높이.
+constexpr double MinerPortMeters = 8.0;
+constexpr double MinerPortHeight = 1.0;
+constexpr double MaxLinkMeters = 480.0;
+// 벨트와 땅 사이의 가장 좁은 틈.
+constexpr double BeltClearance = 0.5;
+
+struct LinkTarget
+{
+	Vector At;
+	// 벨트가 들어가는 수평 방향. 길이가 1 이다.
+	double IntoX = 0.0;
+	double IntoY = 0.0;
+};
+
+enum class LinkProblem
+{
+	Behind,
+	TooClose,
+	TooFar
+};
+
+struct LinkRoute
+{
+	// 채굴기의 출구가 보는 방향.
+	double OutX = 0.0;
+	double OutY = 0.0;
+	double IntoX = 0.0;
+	double IntoY = 0.0;
+	// 벨트와 벨트가 만나는 자리. 첫째는 채굴기의 출구, 마지막은 입구다.
+	std::vector<Vector> Joints;
+	// 이 이음매에서 다음 이음매까지가 굽이다.
+	std::size_t Bend = 0;
+};
+
+// 땅의 높이를 잴 자리.
+struct LinkSpot
+{
+	std::size_t Belt = 0;
+	// 벨트의 시작에서 0, 끝에서 1.
+	double Along = 0.0;
+	double X = 0.0;
+	double Y = 0.0;
+};
+
+struct LinkBelt
+{
+	Vector From;
+	Vector To;
+	Vector Leave;
+	Vector Arrive;
+	double Meters = 0.0;
+};
+
+std::variant<LinkRoute, LinkProblem> RouteLink(const Vector& node, const LinkTarget& target);
+
+std::vector<LinkSpot> SpotsOf(const LinkRoute& route);
+
+// ground 는 SpotsOf 의 자리마다 땅의 높이다. 기울기 한도로 땅을 넘을 수 없으면 거짓이고 route 를 바꾸지 않는다.
+bool RaiseLink(LinkRoute& route, const std::vector<double>& ground);
+
+std::vector<LinkBelt> BeltsOf(const LinkRoute& route);
+
+std::vector<ItemAmount> LinkCost(const LinkRoute& route, const LinkGrades& grades, std::int32_t poles, const Catalog& catalog);
+}

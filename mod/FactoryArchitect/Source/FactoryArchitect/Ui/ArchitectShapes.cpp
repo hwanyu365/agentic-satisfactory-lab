@@ -473,6 +473,47 @@ int32 SLoopView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 }
 
 // 벨트 쪽 앞에서 비스듬히 내려다본 역. 왼쪽 끝에서 선로가 들어온다.
+int32 SMineView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
+{
+	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
+	constexpr float Length = 84.0f;
+	constexpr float Depth = 26.0f;
+	constexpr float Slant = 0.4f;
+	constexpr float Deep = 0.5f;
+	constexpr float Tall = 16.0f;
+	const float Unit = FMath::Min(Area.X / (Length + Depth * Slant), Area.Y / (Depth * Deep + Tall + 6.0f));
+	const FVector2f Origin((Area.X - (Length + Depth * Slant) * Unit) * 0.5f, Area.Y - 3.0f * Unit);
+	const auto At = [&](float Along, float Back, float Up) { return Origin + FVector2f(Along + Back * Slant, -Back * Deep - Up) * Unit; };
+	const auto Block = [&](int32 Order, float X0, float X1, float Y0, float Y1, float Z0, float Z1, const FLinearColor& Tint) {
+		Quad(Out, Order, Geometry, {At(X0, Y1, Z1), At(X1, Y1, Z1), At(X1, Y0, Z1), At(X0, Y0, Z1)}, Tint);
+		Quad(Out, Order, Geometry, {At(X0, Y0, Z1), At(X1, Y0, Z1), At(X1, Y0, Z0), At(X0, Y0, Z0)}, Tint * FLinearColor(0.7f, 0.7f, 0.7f, 1.0f));
+		Quad(Out, Order, Geometry, {At(X1, Y0, Z1), At(X1, Y1, Z1), At(X1, Y1, Z0), At(X1, Y0, Z0)}, Tint * FLinearColor(0.5f, 0.5f, 0.5f, 1.0f));
+	};
+	const FLinearColor Steel = Color::Rgb(0x8C949C);
+	const FLinearColor Orange = Color::Rgb(0xD98A3D);
+	TArray<FVector2f> Rim;
+	for (int32 Step = 0; Step <= 32; ++Step)
+	{
+		const float Turn = UE_TWO_PI * Step / 32.0f;
+		Rim.Add(At(12.0f + 11.0f * FMath::Cos(Turn), 9.0f + 9.0f * FMath::Sin(Turn), 0.0f));
+	}
+	Stroke(Out, Layer, Geometry, Rim, Orange, 2.0f);
+	Block(Layer + 1, 60.0f, 82.0f, 6.0f, 24.0f, 0.0f, 12.0f, Color::Rgb(0x9A9C98));
+	Quad(Out, Layer + 2, Geometry, {At(60.0f, 6.0f, 9.5f), At(82.0f, 6.0f, 9.5f), At(82.0f, 6.0f, 7.0f), At(60.0f, 6.0f, 7.0f)}, Color::Rgb(0x5FA8C8));
+	Block(Layer + 1, 6.0f, 18.0f, 5.0f, 12.0f, 0.0f, 5.0f, Steel);
+	Block(Layer + 2, 7.5f, 11.5f, 6.5f, 10.5f, 5.0f, 14.0f, Orange);
+	for (const float Post : {26.0f, 38.0f, 50.0f})
+	{
+		Block(Layer + 1, Post, Post + 0.8f, 8.4f, 9.2f, 0.0f, 2.4f, Steel);
+	}
+	Block(Layer + 3, 18.0f, 60.0f, 7.6f, 9.6f, 2.2f, 2.9f, Color::Rgb(0x565D66));
+	for (float Along = 21.0f; Along < 58.0f; Along += 5.0f)
+	{
+		Block(Layer + 4, Along, Along + 1.6f, 7.9f, 9.3f, 2.9f, 4.1f, Orange);
+	}
+	return Layer + 4;
+}
+
 int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const
 {
 	using namespace FactoryArchitect;

@@ -330,6 +330,22 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Dock.RoadBlocked = FText::FromString(TEXT("트럭 정류장 부품을 해제해야 합니다."));
 	Save(TEXT("menu_yard_locked_720"), Menu(Dock), FIntPoint(1280, 720));
 
+	FMenuState Mine = Sample;
+	Mine.Page = EMenuPage::Mine;
+	Mine.RoadMaterials = {Sample.Materials[0], Sample.Materials[1]};
+	const auto Told = [](const TCHAR* Line) { return FText::FromString(Line); };
+	Mine.MinePurities = {Told(TEXT("순도 낮음")), Told(TEXT("순도 보통")), Told(TEXT("순도 높음"))};
+	Mine.Miners = {
+		{Told(TEXT("채굴기 Mk.1")), false, {Told(TEXT("분당 30")), Told(TEXT("분당 60")), Told(TEXT("분당 120"))}},
+		{Told(TEXT("채굴기 Mk.2")), false, {Told(TEXT("분당 60")), Told(TEXT("분당 120")), Told(TEXT("분당 240"))}},
+		{Told(TEXT("채굴기 Mk.3")), true, {Told(TEXT("분당 120")), Told(TEXT("분당 240")), Told(TEXT("분당 480"))}}};
+	Save(TEXT("menu_mine"), Menu(Mine), Full);
+	Save(TEXT("menu_mine_720"), Menu(Mine), FIntPoint(1280, 720));
+	Mine.Miners[0].bLocked = Mine.Miners[1].bLocked = true;
+	Mine.RoadMaterials.Reset();
+	Mine.RoadBlocked = Told(TEXT("채굴기를 해제해야 합니다."));
+	Save(TEXT("menu_mine_locked_720"), Menu(Mine), FIntPoint(1280, 720));
+
 	FMenuState Concrete = Sample;
 	Concrete.Product = 6;
 	Concrete.Products[3].bLocked = true;
@@ -592,6 +608,20 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Station.Snap = FText::FromString(TEXT("기존 도로의 옆에 붙임"));
 	Station.Advice = FText::FromString(TEXT("벨트는 흰 화살표, 연료는 주황 화살표, 전력은 노란 표시에 이어 주세요. 기존 도로의 난간 8개를 치웁니다."));
 	Save(TEXT("hud_yard_720"), Hud(Station, {}, 0), FIntPoint(1280, 720));
+	FHudState Mined;
+	Mined.bPlacing = Mined.bRoad = Mined.bMine = true;
+	Mined.Title = FText::FromString(TEXT("광맥 잇기"));
+	Save(TEXT("hud_mine_search_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
+	Mined.bHasStart = true;
+	Mined.Placing = EPlacing::Ready;
+	Mined.Title = FText::FromString(TEXT("철광석 · 순도 높음 · 채굴기 Mk.2 · 컨베이어 벨트 Mk.3"));
+	Mined.Snap = FText::FromString(TEXT("분당 240개"));
+	Mined.Advice = FText::FromString(TEXT("채굴기에 전력 15 MW 를 이어 주세요. 입구에는 분당 270개가 들어 30개가 모자랍니다."));
+	Save(TEXT("hud_mine_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
+	Mined.Placing = EPlacing::Blocked;
+	Mined.Snap = Mined.Advice = FText::GetEmpty();
+	Mined.Reason = FText::FromString(TEXT("이 입구의 기계에는 같은 원료(철광석)가 다른 벨트로 이미 들어옵니다. 다른 입구를 골라 주세요."));
+	Save(TEXT("hud_mine_blocked_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
 	FlushRenderingCommands();
 	return Failures;
 }

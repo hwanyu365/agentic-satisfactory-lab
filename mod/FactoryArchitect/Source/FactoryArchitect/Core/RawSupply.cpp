@@ -21,9 +21,13 @@ std::size_t SlowestFor(const std::vector<Grade>& grades, double perMinute)
 	const auto found = std::find_if(grades.begin(), grades.end(), [&](const Grade& grade) { return grade.PerMinute >= perMinute * (1.0 - Rounding); });
 	return found != grades.end() ? found->Index : grades.back().Index;
 }
+
+double RateOf(const std::vector<Grade>& grades, std::size_t index)
+{
+	return std::find_if(grades.begin(), grades.end(), [&](const Grade& grade) { return grade.Index == index; })->PerMinute;
 }
 
-std::optional<NodeSupply> SupplyFrom(double perMinute, double purity, const Catalog& catalog)
+std::vector<Grade> MinersAt(double purity, const Catalog& catalog)
 {
 	std::vector<Grade> miners;
 	for (std::size_t index = 0; index < catalog.Miners.size(); ++index)
@@ -33,10 +37,11 @@ std::optional<NodeSupply> SupplyFrom(double perMinute, double purity, const Cata
 			miners.push_back({index, catalog.Miners[index].PerMinute * purity});
 		}
 	}
-	if (perMinute <= 0.0 || purity <= 0.0 || miners.empty())
-	{
-		return std::nullopt;
-	}
+	return miners;
+}
+
+std::vector<Grade> BeltsIn(const Catalog& catalog)
+{
 	std::vector<Grade> belts{{0, catalog.BeltPerMinute}};
 	for (std::size_t index = 0; index < catalog.FasterBelts.size(); ++index)
 	{
@@ -45,9 +50,37 @@ std::optional<NodeSupply> SupplyFrom(double perMinute, double purity, const Cata
 			belts.push_back({index + 1, catalog.FasterBelts[index].PerMinute});
 		}
 	}
+	return belts;
+}
+}
+
+std::optional<NodeSupply> SupplyFrom(double perMinute, double purity, const Catalog& catalog)
+{
+	const std::vector<Grade> miners = MinersAt(purity, catalog);
+	if (perMinute <= 0.0 || purity <= 0.0 || miners.empty())
+	{
+		return std::nullopt;
+	}
+	const std::vector<Grade> belts = BeltsIn(catalog);
 	const double most = std::min(miners.back().PerMinute, belts.back().PerMinute);
 	const std::int32_t nodes = std::max(1, static_cast<std::int32_t>(std::ceil(perMinute / most * (1.0 - Rounding))));
 	const double each = perMinute / nodes;
 	return NodeSupply{nodes, SlowestFor(miners, each), SlowestFor(belts, each)};
+}
+
+std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, const Catalog& catalog)
+{
+	const std::vector<Grade> miners = MinersAt(purity, catalog);
+	if (purity <= 0.0 || miners.empty())
+	{
+		return std::nullopt;
+	}
+	const std::vector<Grade> belts = BeltsIn(catalog);
+	const double most = std::min(miners.back().PerMinute, belts.back().PerMinute);
+	const double wanted = std::min(need.value_or(most), most);
+	const std::size_t miner = SlowestFor(miners, wanted);
+	const std::size_t belt = SlowestFor(belts, wanted);
+	const double sent = std::min(RateOf(miners, miner), RateOf(belts, belt));
+	return LinkGrades{miner, belt, sent, std::max(0.0, need.value_or(0.0) - sent)};
 }
 }
