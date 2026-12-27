@@ -110,11 +110,16 @@ TSharedRef<SWidget> SArchitectMenu::MakeRailChoices() const
 	using FChoice = TChoice<RailRequest>;
 	const auto Locked = [](const FMenuState& Now) { return Now.bRailLocked; };
 	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, MakeWayCards(Choices, [this] { return State.Rail; }, [this](const RailRequest& Next) { Actions.SetRail(Next); })); };
+	const auto Signals = [](const TCHAR* Name, const TCHAR* Detail, int32 Tiles) {
+		return FChoice{Name, Detail, [Tiles](RailRequest& Rail) { Rail.SignalTiles = Tiles; }, [Tiles](const RailRequest& Rail) { return Rail.SignalTiles == Tiles; }, [Tiles](const FMenuState& Now) { return Tiles > 0 && Now.bSignalLocked; }};
+	};
+	const TAttribute<EVisibility> OnDouble = TAttribute<EVisibility>::CreateLambda([this] { return State.Rail.Double ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; });
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[MakeDesignCards(true)]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("선로"), {
 			{TEXT("단선"), TEXT("한 줄, 폭 16 m"), [](RailRequest& Rail) { Rail.Double = false; }, [](const RailRequest& Rail) { return !Rail.Double; }, Locked},
 			{TEXT("복선"), TEXT("두 줄, 폭 24 m"), [](RailRequest& Rail) { Rail.Double = true; }, [](const RailRequest& Rail) { return Rail.Double; }, Locked}})]
+		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnDouble)[Section(Text(TEXT("신호")), Label(Text(TEXT("세우면 선로마다 한 방향. 양 끝에서 두 선로를 이어야 돌아옵니다.")), 12, Color::Muted), MakeWayCards(TArray<FChoice>{Signals(TEXT("없음"), TEXT("선로만"), 0), Signals(TEXT("96 m 마다"), TEXT("짧은 기차 여러 대"), 12), Signals(TEXT("192 m 마다"), TEXT("긴 기차"), 24)}, [this] { return State.Rail; }, [this](const RailRequest& Next) { Actions.SetRail(Next); }))]]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("노반"), {
 			{TEXT("콘크리트"), TEXT("기본 토대"), [](RailRequest& Rail) { Rail.Asphalt = false; }, [](const RailRequest& Rail) { return !Rail.Asphalt; }, Never},
 			{TEXT("아스팔트"), TEXT("어두운 포장"), [](RailRequest& Rail) { Rail.Asphalt = true; }, [](const RailRequest& Rail) { return Rail.Asphalt; }, NoAsphalt}})];

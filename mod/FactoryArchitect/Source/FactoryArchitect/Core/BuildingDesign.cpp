@@ -246,6 +246,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SteepAsphaltRamp, ASPHALT_SET L"Recipe_Ramp_Asphalt_8x2"},
 				{Part::Barrier, BUILDINGS L"Fence/Recipe_Concrete_Barrier_01"},
 				{Part::RailTrack, BUILDINGS L"Recipe_RailroadTrack"},
+				{Part::RailSignal, L"Buildable/Factory/Train/Signal/Recipe_RailroadBlockSignal"},
 				{Part::StreetLight, L"Recipes/Buildings/Recipe_StreetLight"},
 				{Part::Beam, BEAMS L"Recipe_Beam_H"},
 				{Part::ConcreteBeam, BEAMS L"Recipe_Beam_Concrete"},

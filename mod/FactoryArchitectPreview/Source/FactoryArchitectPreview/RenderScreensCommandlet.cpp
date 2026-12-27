@@ -227,6 +227,13 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_rail"), Menu(Rail), Full);
 	Rail.Rail = {true, true, 5};
 	Save(TEXT("menu_rail_double_720"), Menu(Rail), FIntPoint(1280, 720));
+	Rail.Rail = {true, false, 1, 12};
+	Save(TEXT("menu_rail_signal"), Menu(Rail), Full);
+	Rail.Rail = {true, false, 2, 24};
+	Rail.bSignalLocked = true;
+	Rail.DesignNote = FText::FromString(TEXT("유리 지붕 길의 구조물에 막혀 신호 없이 짓습니다."));
+	Save(TEXT("menu_rail_signal_locked_720"), Menu(Rail), FIntPoint(1280, 720));
+	Rail.DesignNote = FText();
 	Rail.bRailLocked = true;
 	Rail.RoadMaterials.Reset();
 	Rail.RoadBlocked = FText::FromString(TEXT("철도 선로를 해제해야 합니다."));

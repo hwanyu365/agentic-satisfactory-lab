@@ -185,6 +185,7 @@ private:
 	void Give(int32 Each);
 	void Expect(bool bGood, const FString& Line);
 	void StartStations();
+	void StartSignals();
 	TArray<ArchitectGame::FBuiltPart> LayRail(const FString& Name, const FTransform& Site);
 	void BuildStation(FStation& Station);
 	void CheckStation(const FStation& Station);

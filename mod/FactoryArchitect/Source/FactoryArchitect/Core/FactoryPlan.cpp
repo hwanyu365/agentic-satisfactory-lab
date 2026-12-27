@@ -976,6 +976,7 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 	{
 		AddCost(total, catalog.Cost[Index(Part::RailTrack)], RoundedUnits(track.Length, catalog.RailMetersPerCost));
 	}
+	AddCost(total, catalog.Cost[Index(Part::RailSignal)], static_cast<std::int32_t>(plan.Signals.size()));
 	for (const BeamLine& beam : plan.Beams)
 	{
 		AddCost(total, catalog.Cost[Index(beam.Kind)], BeamUnits(Length({Part::Beam, {{}, beam.From}, {{}, beam.To}}), catalog.BeamMetersPerCost));

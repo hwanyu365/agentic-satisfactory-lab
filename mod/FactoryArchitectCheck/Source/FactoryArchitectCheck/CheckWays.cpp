@@ -1,3 +1,4 @@
+#include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "CheckActor.h"
 #include "Engine/World.h"
@@ -219,6 +220,65 @@ void ACheckActor::StartWays()
 	Then(0.0, [this] { Expect(LastRise >= 7, FString::Printf(TEXT("hill rail rises %d m"), LastRise)); });
 	CloseWay();
 
+	const FVector Pair = Flat + FVector(-24000.0, -4000.0, 0.0);
+	const auto CountSignals = [this](int32 Wanted, const TCHAR* Name) {
+		Then(0.0, [this, Wanted, Name] {
+			int32 Stood = 0;
+			for (TActorIterator<AFGBuildableRailroadSignal> One(GetWorld()); One; ++One)
+			{
+				++Stood;
+			}
+			Expect(Stood == Wanted, FString::Printf(TEXT("%s: signals %d of %d"), Name, Stood, Wanted));
+		});
+	};
+	Then(0.0, [] { PlayInput::Actions().SetRail({true, false, 0, 12}); });
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("signalled rail"));
+	ClickWay(TEXT("signalled rail"), Pair, false);
+	ClickWay(TEXT("signalled rail"), Pair + FVector(11200.0, 0.0, 0.0), true);
+	CountSignals(2, TEXT("signalled rail"));
+	// 기차는 지나가지만 신호는 걸리는 높이의 다리.
+	const auto Span = [this, Pair](double Along, double Across) {
+		Then(0.0, [this, Pair, Along, Across] {
+			Plan Slab;
+			Slab.Placements.push_back({Part::Floor, {Along, Across, 10.0}, Direction::Back});
+			Loose = Build(*GetWorld(), Play->Game, Slab, FTransform(Pair), {}).Built;
+		});
+	};
+	for (const double Along : {196.0, 188.0})
+	{
+		Span(Along, 8.0);
+		RefuseWay(TEXT("signal under a bridge"), Pair + FVector(24000.0, 0.0, 0.0), TEXT("신호가 설 자리"));
+		Then(0.0, [this] { Remove(*GetWorld(), Loose); });
+	}
+	Span(160.0, 8.0);
+	ClickWay(TEXT("signalled rail goes on"), Pair + FVector(24050.0, 0.0, 0.0), true);
+	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
+	CountSignals(4, TEXT("signalled rail goes on"));
+	CloseWay();
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("signalled fork"));
+	RefuseWay(TEXT("fork at a signal"), Pair + FVector(9600.0, 400.0, 150.0), TEXT("신호가 선 자리"));
+	ClickWay(TEXT("signalled fork"), Pair + FVector(4000.0, 0.0, 150.0), false);
+	Then(0.0, [this, Pair] { AimAt(Pair + FVector(10000.0, 4000.0, 0.0)); });
+	Then(Settle, [this] {
+		const FHudState Hud = Play->HudState();
+		Expect(Play->RoadFork.IsSet() && Hud.Placing == EPlacing::Ready && Hud.Advice.ToString().Contains(TEXT("갈라지는 구간은 신호 없이")), TEXT("fork goes without signals: ") + Hud.Reason.ToString() + Hud.Advice.ToString());
+	});
+	Then(0.0, [this] { Play->HandleMouse(EKeys::RightMouseButton); });
+	CloseWay();
+	const FVector Glass = Flat + FVector(-24000.0, 27000.0, 0.0);
+	Then(0.0, [] { PlayInput::Actions().SetRail({true, false, 2, 0}); });
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("glass rail"));
+	ClickWay(TEXT("glass rail"), Glass, false);
+	ClickWay(TEXT("glass rail"), Glass + FVector(4800.0, 0.0, 0.0), true);
+	CloseWay();
+	Then(0.0, [] { PlayInput::Actions().SetRail({true, false, 0, 12}); });
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("signalled rail from glass"));
+	ClickWay(TEXT("signalled rail from glass"), Glass + FVector(4800.0, 0.0, 100.0), false);
+	ClickWay(TEXT("signalled rail from glass"), Glass + FVector(9600.0, 0.0, 0.0), true);
+	CountSignals(6, TEXT("signalled rail from glass"));
+	CloseWay();
+	Then(0.0, [] { PlayInput::Actions().SetRail({}); });
+
 	// 토대 없이 땅에 바로 놓인 선로.
 	const FVector C = Flat + FVector(-20000.0, 22000.0, 0.0);
 	Then(0.0, [this, C] {
@@ -274,6 +334,7 @@ void ACheckActor::StartWays()
 	// 폭 24 m 인 가로등 길은 양쪽에 가로등이 선다.
 	const FVector E = Flat + FVector(5000.0, -8000.0, 0.0);
 	Then(0.0, [] { PlayInput::Actions().SetRoad({3, false, false, true, 1}); });
+	Then(0.0, [this] { Give(FullBag); });
 	OpenWay(EMenuPage::Road, 0.0, TEXT("lit road"));
 	ClickWay(TEXT("lit road"), E, false);
 	ClickWay(TEXT("lit road"), E + FVector(4800.0, 0.0, 0.0), true);

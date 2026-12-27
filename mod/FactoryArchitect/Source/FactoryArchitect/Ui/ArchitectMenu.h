@@ -91,6 +91,7 @@ struct FMenuState
 	bool bStationLocked = false;
 	bool bYardLocked = false;
 	bool bRailLocked = false;
+	bool bSignalLocked = false;
 	FText RoadBlocked;
 	bool bAsphaltLocked = false;
 	bool bBarrierLocked = false;

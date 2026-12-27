@@ -81,6 +81,11 @@ FJoint JointAt(UWorld& World, const FVector& At, const FVector& Out, const TArra
 			Found.Problem = Mine->IsConnected() ? TEXT("이 자리에서는 이미 갈라졌습니다. 선로를 따라 옮겨 주세요.") : TEXT("선로 끝에서는 갈라질 수 없습니다. 선로를 따라 옮겨 주세요.");
 			return Found;
 		}
+		if (Mine->GetFacingSignal() != nullptr || Mine->GetTrailingSignal() != nullptr)
+		{
+			Found.Problem = TEXT("신호가 선 자리에서는 갈라질 수 없습니다. 선로를 따라 옮겨 주세요.");
+			return Found;
+		}
 		Found.Behind = (End == 1 ? Place->Ahead | Out : -(Place->Ahead | Out)) > 0.0 ? Mine : Mine->GetConnection();
 		return Found;
 	}
@@ -152,6 +157,44 @@ TOptional<FRailFork> RailForkAt(UWorld& World, const FVector& Near, double Radiu
 	}
 	Found.Problem = TEXT("복선은 나란한 두 선로에서만 갈라질 수 있습니다. 단선을 골라 주세요.");
 	return Found;
+}
+
+TOptional<double> SinceSignal(UWorld& World, const FTransform& Join, double Limit)
+{
+	const auto Walk = [&](UFGRailroadTrackConnectionComponent* End) {
+		double Meters = 0.0;
+		while (true)
+		{
+			Meters += End->GetTrack()->GetLength() / 100.0;
+			UFGRailroadTrackConnectionComponent* Far = End->GetOpposite();
+			// 토막의 길이는 곡선을 잘게 나눠 재므로 조금 다르다.
+			if (Meters + 0.5 >= Limit || Far == nullptr || Far->GetConnections().Num() != 1 || Far->GetConnection()->GetConnections().Num() != 1)
+			{
+				return Limit;
+			}
+			if (Far->GetFacingSignal() != nullptr || Far->GetTrailingSignal() != nullptr)
+			{
+				return FMath::RoundToDouble(Meters);
+			}
+			End = Far->GetConnection();
+		}
+	};
+	TOptional<double> Farthest;
+	int32 Found = 0;
+	for (TActorIterator<AFGBuildableRailroadTrack> Track(&World); Track; ++Track)
+	{
+		for (const int32 End : {0, 1})
+		{
+			UFGRailroadTrackConnectionComponent* One = Track->GetConnection(End);
+			const auto bAt = [&](double Side) { return FVector::Dist(One->GetConnectorLocation(), Join.TransformPosition(FVector(0.0, Side * Fork::Lane / 2.0, 0.0))) < Fork::Same; };
+			if (One != nullptr && !One->IsConnected() && !Track->IsActorBeingDestroyed() && (bAt(1.0) || bAt(-1.0)))
+			{
+				++Found;
+				Farthest = FMath::Max(Farthest.Get(0.0), Walk(One));
+			}
+		}
+	}
+	return Found == 2 ? Farthest : TOptional<double>();
 }
 
 bool IsBranchBlocked(UWorld& World, const FTransform& Site, const RoadLayout& Layout, const std::vector<RailTrack>& Tracks, const std::vector<LocalFloor>& Floors, std::size_t Laid, double Headroom)

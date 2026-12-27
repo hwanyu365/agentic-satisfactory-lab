@@ -26,7 +26,7 @@ foreach(number RANGE 1 15)
 endforeach()
 
 set(ARCHITECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mod/FactoryArchitect/Source/FactoryArchitect/Core")
-add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/BuildingShell.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/RailBranch.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/StationPlan.cpp" "${ARCHITECT_DIR}/WayDesign.cpp")
+add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/BuildingShell.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/RailBranch.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RailSignal.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/StationPlan.cpp" "${ARCHITECT_DIR}/WayDesign.cpp")
 target_include_directories(factory_architect_core PUBLIC "${ARCHITECT_DIR}")
 # 언리얼은 소스를 한 묶음으로 컴파일하므로 파일끼리 이름이 겹치면 여기서 먼저 실패하게 한다.
 get_target_property(architect_sources factory_architect_core SOURCES)
@@ -81,6 +81,15 @@ target_link_libraries(rail_tests PRIVATE factory_architect_core)
 add_test(NAME "rail all" COMMAND rail_tests)
 foreach(number 166 167 168 169 170 171 194)
   add_test(NAME "TC#${number}" COMMAND rail_tests "TC#${number}")
+endforeach()
+
+add_executable(signal_tests test/FactoryArchitect/Core/RailSignal.test.cpp)
+target_include_directories(signal_tests PRIVATE test/support)
+target_link_libraries(signal_tests PRIVATE factory_architect_core)
+
+add_test(NAME "signal all" COMMAND signal_tests)
+foreach(number RANGE 248 253)
+  add_test(NAME "TC#${number}" COMMAND signal_tests "TC#${number}")
 endforeach()
 
 add_executable(power_tests test/FactoryArchitect/Core/PowerPlant.test.cpp)

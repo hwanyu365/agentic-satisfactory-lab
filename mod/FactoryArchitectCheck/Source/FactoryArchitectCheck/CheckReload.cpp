@@ -2,6 +2,7 @@
 #include "Buildables/FGBuildableGeneratorFuel.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildablePipeline.h"
+#include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "Buildables/FGBuildableStorage.h"
 #include "Buildables/FGBuildableWidgetSign.h"
@@ -120,6 +121,10 @@ TArray<FString> Census(UWorld& World)
 		{
 			++Rails.FindOrAdd(Track->GetTrackGraphID());
 			Line += FString::Printf(TEXT(" length %d ends %d %d"), FMath::RoundToInt32(Track->GetLength() / 10.0), Track->GetConnection(0)->GetConnections().Num(), Track->GetConnection(1)->GetConnections().Num());
+		}
+		if (const AFGBuildableRailroadSignal* Signal = Cast<AFGBuildableRailroadSignal>(*One))
+		{
+			Line += FString::Printf(TEXT(" signal %d two-way %d guards %d observes %d"), static_cast<int32>(Signal->GetBlockValidation()), Signal->IsBiDirectional(), Signal->GetGuardedConnections().Num(), Signal->GetObservedConnections().Num());
 		}
 		if (const AFGBuildableWidgetSign* Sign = Cast<AFGBuildableWidgetSign>(*One))
 		{
@@ -318,7 +323,7 @@ void ACheckActor::StartReload()
 	Then(10.0, [this] { Expect(bWasSaved, TEXT("game saved")); });
 }
 
-// 도로, 철도, 역을 하나씩 짓는다. 분기는 선로가 자리를 잡은 뒤에 낸다.
+// 분기는 선로가 자리를 잡은 뒤에 낸다.
 void ACheckActor::BuildWays()
 {
 	using namespace ReloadCheck;
@@ -327,6 +332,15 @@ void ACheckActor::BuildWays()
 	FStation& Station = Stations.Last();
 	Station.Rail = LayRail(TEXT("saved-rail"), Rail);
 	BuildStation(Station);
+
+	FRoad Pair;
+	Pair.Place.Name = TEXT("saved-pair");
+	Pair.Place.Site = FTransform(WaysAt - FVector(0.0, 40000.0, 0.0));
+	Pair.Layout.WidthTiles = 3;
+	Pair.Layout.Slices = RailSlices(304.0, 0.0, 3);
+	Pair.Layout.Levels.assign(Pair.Layout.Slices.size() + 1, 0);
+	Pair.Place.Plan = std::get<Plan>(MakeRail(Pair.Layout, {true, false, 0, 12}, Game.Catalog));
+	BuildRail(Pair);
 
 	FRoad Road;
 	Road.Place.Name = TEXT("saved-road");

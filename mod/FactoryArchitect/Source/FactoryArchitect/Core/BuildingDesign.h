@@ -49,6 +49,7 @@ enum class Part
 	SteepAsphaltRamp,
 	Barrier,
 	RailTrack,
+	RailSignal,
 	StreetLight,
 	Beam,
 	ConcreteBeam,
