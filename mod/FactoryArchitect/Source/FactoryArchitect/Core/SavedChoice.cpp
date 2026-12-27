@@ -1,5 +1,8 @@
 #include "SavedChoice.h"
 
+#include "RecipeChoice.h"
+
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <optional>
@@ -29,6 +32,23 @@ void AddLine(std::string& text, std::string_view name, Number value)
 	const auto [end, error] = std::to_chars(std::begin(digits), std::end(digits), value);
 	text.append(name).append("=").append(digits, end).append("\n");
 }
+
+std::vector<RecipeKind> RecipesFrom(std::string_view text)
+{
+	std::vector<RecipeKind> recipes;
+	while (!text.empty())
+	{
+		const std::size_t comma = text.find(',');
+		const std::optional<std::size_t> index = IndexIn(text.substr(0, comma), RecipeCount);
+		text.remove_prefix(comma == std::string_view::npos ? text.size() : comma + 1);
+		const std::optional<RecipeKind> recipe = index ? std::optional(static_cast<RecipeKind>(*index)) : std::nullopt;
+		if (recipe && IsAlternate(*recipe) && std::none_of(recipes.begin(), recipes.end(), [&](RecipeKind each) { return FactsOf(each).Base == FactsOf(*recipe).Base; }))
+		{
+			recipes.push_back(*recipe);
+		}
+	}
+	return recipes;
+}
 }
 
 std::string WriteChoice(const Request& request)
@@ -40,7 +60,12 @@ std::string WriteChoice(const Request& request)
 	AddLine(text, "style", request.Style);
 	AddLine(text, "shape", request.Shape);
 	AddLine(text, "storeys", request.Storeys);
-	return text;
+	text.append("recipes=");
+	for (const RecipeKind recipe : request.Recipes)
+	{
+		text.append(text.back() == '=' ? "" : ",").append(std::to_string(static_cast<std::size_t>(recipe)));
+	}
+	return text.append("\n");
 }
 
 Request ReadChoice(std::string_view text, const Request& fallback)
@@ -84,6 +109,10 @@ Request ReadChoice(std::string_view text, const Request& fallback)
 		else if (name == "shape")
 		{
 			request.Shape = IndexIn(value, Shapes().size()).value_or(fallback.Shape);
+		}
+		else if (name == "recipes")
+		{
+			request.Recipes = RecipesFrom(value);
 		}
 		else if (name == "storeys")
 		{

@@ -299,7 +299,7 @@ void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style, s
 		{
 			for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame, Product::SteelBeam})
 			{
-				for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+				for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 				{
 					check(Make(Ask(product, lines, style, shape)), style, shape);
 				}
@@ -312,7 +312,7 @@ void ForEveryLine(const std::function<void(const Plan& bare, const Plan& decorat
 {
 	for (const Product product : Products)
 	{
-		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 		{
 			const Request request = Ask(product, lines);
 			check(Bare(request, FullCatalog()), Make(request));
@@ -371,7 +371,7 @@ void ForEveryStorey(const std::function<void(const Plan& bare, const Plan& decor
 {
 	for (const Product product : Products)
 	{
-		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 		{
 			for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 			{
@@ -600,7 +600,7 @@ TEST_CASE("TC#134 조명 전선은 지붕 아래로만 지나간다")
 		const std::wstring name = Shapes()[shape].Name;
 		for (const Product product : Products)
 		{
-			for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+			for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 			{
 				const Request request = Ask(product, lines, 0, shape);
 				const Plan bare = Bare(request, FullCatalog());

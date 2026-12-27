@@ -128,6 +128,8 @@ void ACheckActor::ClickBuild(const FString& Name)
 	const std::vector<ItemAmount> Cost = TotalCost(Play->ChosenPlan(), Play->Game.Catalog, Play->Current.Pillars.Num());
 	const std::vector<ItemAmount> Before = Play->Game.Owned(Player);
 	const TSet<AFGBuildable*> Old(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef());
+	// 자리가 차 있으면 새 알림은 보이지 않고 기다린다.
+	Play->Notices = NoticeQueue();
 	const bool bTaken = Play->HandleMouse(EKeys::LeftMouseButton);
 	const std::vector<ItemAmount> After = Play->Game.Owned(Player);
 	int32 Wrong = 0;
@@ -243,7 +245,7 @@ void ACheckActor::CheckLocks()
 	}
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
-		if (Play->Game.Recipes[Index] && !Play->Game.Catalog.Recipes[Index])
+		if (Play->Game.Recipes[Index] && !IsAlternate(static_cast<RecipeKind>(Index)) && !Play->Game.Catalog.Recipes[Index])
 		{
 			Manager->AddAvailableRecipe(Play->Game.Recipes[Index]);
 		}
@@ -300,7 +302,7 @@ void ACheckActor::CheckMenu()
 	Do.SetBuilding(true);
 
 	Do.PickStoreys(3);
-	const double OneStorey = Play->LineRate * MaxLinesOf(Play->Request.Item);
+	const double OneStorey = Play->LineRate * MaxLinesOf(Play->Request);
 	Do.SetRate(OneStorey * 3.0);
 	Expect(Play->CanPlace(), FString::Printf(TEXT("three storeys make %.0f"), Play->Request.PerMinute));
 	Do.PickStoreys(1);
@@ -577,7 +579,52 @@ void ACheckActor::CheckHeights()
 		ClickBuild(TEXT("faster belts"));
 		const FString Name = Play->Game.BeltOf(1).Name.ToString();
 		Expect(PlayCheck::LastNotice(*Play).Contains(Name), TEXT("notice names the belt: ") + PlayCheck::LastNotice(*Play));
+		CheckRecipes();
 	});
+	Then(Settle, [this] {
+		ClickBuild(TEXT("alternate recipe"));
+		const FString Second = Play->Game.SecondRawNameOf(Play->Request).ToString();
+		Expect(!Second.IsEmpty() && PlayCheck::LastNotice(*Play).Contains(Second), TEXT("notice names both ores: ") + PlayCheck::LastNotice(*Play));
+	});
+}
+
+// 해제한 대체 레시피만 고를 수 있고, 고르면 원료와 생산량이 따라간다.
+void ACheckActor::CheckRecipes()
+{
+	using namespace PlayCheck;
+	AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
+	const FMenuActions& Do = PlayInput::Actions();
+	Play->OpenMenu();
+	Do.PickProduct(static_cast<int32>(Product::IronPlate));
+	Do.PickStoreys(1);
+	Do.SetRate(Play->LineRate * 2.0);
+	const FMenuState Base = Play->MenuState();
+	Expect(Base.Recipes.IsEmpty() && Base.LockedRecipes > 0, FString::Printf(TEXT("no recipe to choose, %d locked"), Base.LockedRecipes));
+	Do.PickRecipe(static_cast<int32>(RecipeKind::IronAlloyIngot));
+	Expect(Play->Request.Recipes.empty() && Play->LineRate == Base.PerLine, TEXT("a locked recipe is not taken"));
+
+	Manager->AddAvailableRecipe(Play->Game.Recipes[static_cast<std::size_t>(RecipeKind::IronAlloyIngot)]);
+	Play->RefreshMenu();
+	const FMenuState Open = Play->MenuState();
+	Expect(Open.Recipes.Num() == 1 && Open.Recipes[0].Cards.Num() == 2 && Open.Recipes[0].Chosen == static_cast<int32>(RecipeKind::IronIngot) && Open.LockedRecipes == Base.LockedRecipes - 1 && Open.SecondRaw.IsEmpty(), FString::Printf(TEXT("one step has a choice, rows %d locked %d"), Open.Recipes.Num(), Open.LockedRecipes));
+	for (const FRecipeRow& Row : Open.Recipes)
+	{
+		for (const FRecipeCard& Card : Row.Cards)
+		{
+			Report(FString::Printf(TEXT("  %s: %s | %s | %s"), *Row.Name.ToString(), *Card.Name.ToString(), *Card.Rate.ToString(), *Card.Raw.ToString()));
+		}
+	}
+
+	Do.PickRecipe(static_cast<int32>(RecipeKind::IronAlloyIngot));
+	const FMenuState Alloy = Play->MenuState();
+	Expect(Alloy.Blocked.IsEmpty() && !Alloy.SecondRaw.IsEmpty() && Alloy.SecondOrePerMinute > 0.0 && Alloy.Lines == Base.Lines && Alloy.Foundries == Base.Smelters && Alloy.Smelters == 0, FString::Printf(TEXT("alloy ingots take %s and %s, lines %d -> %d, foundries %d"), *Alloy.Raw.ToString(), *Alloy.SecondRaw.ToString(), Base.Lines, Alloy.Lines, Alloy.Foundries));
+	Do.PickRecipe(static_cast<int32>(RecipeKind::IronIngot));
+	const FMenuState Back = Play->MenuState();
+	Expect(Back.SecondRaw.IsEmpty() && Back.Lines == Base.Lines && Back.PerMinute == Base.PerMinute, TEXT("the basic recipe comes back"));
+
+	Do.PickRecipe(static_cast<int32>(RecipeKind::IronAlloyIngot));
+	Do.Place();
+	AimAt(Plate + FVector(13000.0, 14000.0, 0.0));
 }
 
 // 벨트와 승강기를 모두 해제해야 빠른 등급을 쓴다.

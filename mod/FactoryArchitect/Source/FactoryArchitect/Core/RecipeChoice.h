@@ -1,0 +1,57 @@
+#pragma once
+
+#include "FactoryPlan.h"
+
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+namespace FactoryArchitect
+{
+struct RecipeFacts
+{
+	RecipeKind Kind;
+	Part Machine;
+	// 기계 한 대의 두 투입구가 모두 바깥 벨트에서 받는다.
+	bool TakesTwoInputs;
+	// 같은 품목을 만드는 기본 레시피. 기본 레시피는 자신이다.
+	RecipeKind Base;
+	// 재료를 만드는 앞 단계의 기본 레시피. 재료를 밖에서 받거나 레인을 모으는 레시피는 비어 있다.
+	std::optional<RecipeKind> Before;
+};
+
+const RecipeFacts& FactsOf(RecipeKind recipe);
+bool IsAlternate(RecipeKind recipe);
+
+struct Production
+{
+	// 레인마다 원료를 받는 단계부터의 레시피.
+	std::vector<std::vector<RecipeKind>> Lanes;
+	// 첫째는 레인 둘을 모으고, 그다음은 앞 조립의 제품과 다음 레인을 모은다.
+	std::vector<RecipeKind> Assemblies;
+};
+
+// 고른 대체 레시피 가운데 배치할 수 없는 것은 쓰지 않는다.
+Production ProductionOf(const Request& request);
+std::vector<RecipeKind> RecipesIn(const Production& production);
+// 조립마다 앞에서 오는 재료와 옆 레인에서 오는 재료를 만드는 레시피.
+std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_t assembly);
+// 고른 품목을 마지막에 만드는 레시피.
+RecipeKind RecipeOf(const Request& request);
+
+// 같은 품목을 만드는 다른 선택을 대신한다. 기본 레시피를 주면 선택을 지운다.
+Request WithRecipe(Request request, RecipeKind recipe);
+void DropLockedRecipes(Request& request, const Catalog& catalog);
+
+struct RecipeStep
+{
+	RecipeKind Chosen;
+	// 기본 레시피가 맨 앞이다.
+	std::vector<RecipeKind> Choices;
+	// 배치할 수 있지만 해제하지 않은 대체 레시피의 수.
+	std::size_t Locked = 0;
+};
+
+// 원료 쪽 단계부터.
+std::vector<RecipeStep> RecipeStepsOf(const Request& request, const Catalog& catalog);
+}

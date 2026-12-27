@@ -221,19 +221,35 @@ void ACheckActor::Start()
 	}
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
-		Game.Catalog.Recipes[Index] = Game.Production[Index];
+		if (Game.Production[Index].DurationSeconds > 0.0)
+		{
+			Game.Catalog.Recipes[Index] = Game.Production[Index];
+		}
+		else
+		{
+			Fail(FString::Printf(TEXT("recipe %d is not usable"), static_cast<int32>(Index)));
+		}
 	}
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
 	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
 
-	const auto Ask = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys) {
+	const auto Ask = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}) {
 		Request One;
 		One.Item = Item;
-		One.PerMinute = LineRateOf(Item, Game.Catalog).value_or(0.0) * LineCount;
+		for (const RecipeKind Recipe : Recipes)
+		{
+			One = WithRecipe(One, Recipe);
+		}
+		One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount;
 		One.Style = Style;
 		One.Shape = Shape;
 		One.Storeys = Storeys;
-		Add(FString::Printf(TEXT("item%02d-lines%d-style%d-shape%d-storeys%d"), static_cast<int32>(Item), LineCount, static_cast<int32>(Style), static_cast<int32>(Shape), Storeys), One);
+		FString Name = FString::Printf(TEXT("item%02d-lines%d-style%d-shape%d-storeys%d"), static_cast<int32>(Item), LineCount, static_cast<int32>(Style), static_cast<int32>(Shape), Storeys);
+		for (const RecipeKind Recipe : One.Recipes)
+		{
+			Name += FString::Printf(TEXT("-recipe%d"), static_cast<int32>(Recipe));
+		}
+		Add(Name, One);
 	};
 	if (Scenario == TEXT("looks"))
 	{
@@ -276,10 +292,15 @@ void ACheckActor::Start()
 	if (Scenario == TEXT("rates") || Scenario == TEXT("slow"))
 	{
 		const bool bSlow = Scenario == TEXT("slow");
-		const auto AskRate = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys) {
-			if ((LineRateOf(Item, Game.Catalog).value_or(0.0) * LineCount < SlowPerMinute) == bSlow)
+		const auto AskRate = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}) {
+			Request One{Item};
+			for (const RecipeKind Recipe : Recipes)
 			{
-				Ask(Item, LineCount, Style, Shape, Storeys);
+				One = WithRecipe(One, Recipe);
+			}
+			if ((LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount < SlowPerMinute) == bSlow)
+			{
+				Ask(Item, LineCount, Style, Shape, Storeys, Recipes);
 			}
 		};
 		for (std::size_t Item = 0; Item < ProductCount; ++Item)
@@ -294,6 +315,16 @@ void ACheckActor::Start()
 		AskRate(Product::IronPlate, 6, 0, 0, 3);
 		AskRate(Product::Rotor, 2, 0, 0, 2);
 		AskRate(Product::AiLimiter, 2, 0, 0, 2);
+		// 기본 레시피에 없는 기계 순서마다 하나씩.
+		AskRate(Product::Screw, 2, 0, 0, 1, {RecipeKind::IronAlloyIngot});
+		AskRate(Product::Screw, 2, 0, 0, 1, {RecipeKind::CastScrew});
+		AskRate(Product::SteelPipe, 2, 0, 0, 1, {RecipeKind::MoldedPipe});
+		AskRate(Product::Cable, 2, 0, 0, 1, {RecipeKind::FusedWire});
+		AskRate(Product::Cable, 4, 0, 0, 2, {RecipeKind::FusedWire});
+		AskRate(Product::Concrete, 4, 0, 0, 2, {RecipeKind::FineConcrete});
+		AskRate(Product::SteelBeam, 2, 0, 0, 1, {RecipeKind::AluminumBeam});
+		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::CastScrew});
+		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::AdheredPlate});
 		Then(0.0, [this] {
 			BuildAll();
 			UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
@@ -435,7 +466,7 @@ void ACheckActor::Supply(FFactory& Factory)
 {
 	UWorld& World = *GetWorld();
 	const FVector Hidden = Factory.Site.GetLocation() - FVector(0.0, 0.0, 3000.0);
-	const std::size_t First = static_cast<std::size_t>(ProductionOf(Factory.Request.Item).Lanes.front().front());
+	const std::size_t First = static_cast<std::size_t>(ProductionOf(Factory.Request).Lanes.front().front());
 	const TSubclassOf<UFGItemDescriptor> Raw = Game.Used[First];
 	// 원료가 둘인 공장은 왼쪽 입구부터 층수만큼씩 번갈아 받는다.
 	std::vector<double> Inlets;
@@ -565,13 +596,31 @@ void ACheckActor::MeasureRates()
 		const double Wanted = Factory.Plan.MaxPerMinute;
 		const double Rate = (MadeBy(Factory) - Factory.MadeBefore) / Minutes;
 		int32 Idle = 0;
+		TMap<UClass*, int32> Recipes;
+		for (const Placement& One : Factory.Plan.Placements)
+		{
+			if (One.Recipe && One.Kind != Part::Sign && One.Kind != Part::CoalGenerator)
+			{
+				++Recipes.FindOrAdd(Game.Recipes[static_cast<std::size_t>(*One.Recipe)]);
+			}
+		}
 		for (const FBuiltPart& Part : Factory.Built)
 		{
-			const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Part.Actor.Get());
-			Idle += Machine != nullptr && Machine->GetProductivity() < 0.01f ? 1 : 0;
+			if (const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Part.Actor.Get()))
+			{
+				Idle += Machine->GetProductivity() < 0.01f ? 1 : 0;
+				--Recipes.FindOrAdd(Machine->GetCurrentRecipe());
+			}
+		}
+		for (const TPair<UClass*, int32>& One : Recipes)
+		{
+			if (One.Value != 0)
+			{
+				Fail(FString::Printf(TEXT("%s recipe %s is off by %d machines"), *Factory.Name, *GetNameSafe(One.Key), One.Value));
+			}
 		}
 		// 재는 구간의 양 끝에서 줄마다 한 묶음씩 어긋날 수 있다.
-		const double Batch = Game.Production[static_cast<std::size_t>(RecipeOf(Factory.Request.Item))].OutputPerCycle;
+		const double Batch = Game.Production[static_cast<std::size_t>(RecipeOf(Factory.Request))].OutputPerCycle;
 		const double Slack = FMath::Max(Wanted * 0.03, Factory.Plan.Lines * Batch / Minutes);
 		const FString Line = FString::Printf(TEXT("%s rate %.2f wanted %.2f idle machines %d"), *Factory.Name, Rate, Wanted, Idle);
 		if (FMath::Abs(Rate - Wanted) > Slack || Idle > 0)

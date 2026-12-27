@@ -153,6 +153,7 @@ private:
 	void CheckLocks();
 	void CheckMenu();
 	void CheckBelts();
+	void CheckRecipes();
 	void CheckHeights();
 	void StartWays();
 	void LooseRail(const FVector& At);

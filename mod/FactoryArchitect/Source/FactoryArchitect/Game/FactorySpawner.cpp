@@ -116,6 +116,48 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::EncasedBeam, TEXT("Assembler/"), TEXT("Recipe_EncasedIndustrialBeam")},
 	{RecipeKind::CircuitBoard, TEXT("Assembler/"), TEXT("Recipe_CircuitBoard")},
 	{RecipeKind::AiLimiter, TEXT("Assembler/"), TEXT("Recipe_AILimiter")},
+	{RecipeKind::IronAlloyIngot, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_IngotIron")},
+	{RecipeKind::BasicIronIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_IronIngot_Basic")},
+	{RecipeKind::CoatedIronPlate, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_CoatedIronPlate")},
+	{RecipeKind::SteelCastPlate, TEXT("AlternateRecipes/New_Update9/"), TEXT("Recipe_Alternate_SteelCastedPlate")},
+	{RecipeKind::SteelRod, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_SteelRod")},
+	{RecipeKind::AluminumRod, TEXT("AlternateRecipes/New_Update9/"), TEXT("Recipe_Alternate_AluminumRod")},
+	{RecipeKind::CastScrew, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Screw")},
+	{RecipeKind::SteelScrew, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Screw_2")},
+	{RecipeKind::CopperAlloyIngot, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_CopperAlloyIngot")},
+	{RecipeKind::TemperedCopperIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_CopperIngot_Tempered")},
+	{RecipeKind::IronWire, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Wire_1")},
+	{RecipeKind::CateriumWire, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Wire_2")},
+	{RecipeKind::FusedWire, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_FusedWire")},
+	{RecipeKind::InsulatedCable, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Cable_1")},
+	{RecipeKind::QuickwireCable, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Cable_2")},
+	{RecipeKind::FineConcrete, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Concrete")},
+	{RecipeKind::RubberConcrete, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_RubberConcrete")},
+	{RecipeKind::AdheredPlate, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_AdheredIronPlate")},
+	{RecipeKind::BoltedPlate, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_ReinforcedIronPlate_1")},
+	{RecipeKind::StitchedPlate, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_ReinforcedIronPlate_2")},
+	{RecipeKind::CopperRotor, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_CopperRotor")},
+	{RecipeKind::SteelRotor, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Rotor")},
+	{RecipeKind::BoltedFrame, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_BoltedFrame")},
+	{RecipeKind::SteeledFrame, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_ModularFrame")},
+	{RecipeKind::TemperedCateriumIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_CateriumIngot_Tempered")},
+	{RecipeKind::FusedQuickwire, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Quickwire")},
+	{RecipeKind::FusedQuartzCrystal, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_Quartz_Fused")},
+	{RecipeKind::CheapSilica, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Silica")},
+	{RecipeKind::CokeSteelIngot, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_CokeSteelIngot")},
+	{RecipeKind::SolidSteelIngot, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_IngotSteel_1")},
+	{RecipeKind::CompactedSteelIngot, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_IngotSteel_2")},
+	{RecipeKind::MoldedBeam, TEXT("AlternateRecipes/New_Update9/"), TEXT("Recipe_Alternate_SteelBeam_Molded")},
+	{RecipeKind::AluminumBeam, TEXT("AlternateRecipes/New_Update9/"), TEXT("Recipe_Alternate_SteelBeam_Aluminum")},
+	{RecipeKind::IronPipe, TEXT("AlternateRecipes/New_Update9/"), TEXT("Recipe_Alternate_SteelPipe_Iron")},
+	{RecipeKind::MoldedPipe, TEXT("AlternateRecipes/New_Update9/"), TEXT("Recipe_Alternate_SteelPipe_Molded")},
+	{RecipeKind::QuickwireStator, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Stator")},
+	{RecipeKind::ElectricMotor, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_ElectricMotor")},
+	{RecipeKind::EncasedPipe, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_EncasedIndustrialBeam")},
+	{RecipeKind::ElectrodeCircuitBoard, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_ElectrodeCircuitBoard")},
+	{RecipeKind::SiliconCircuitBoard, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_CircuitBoard_1")},
+	{RecipeKind::CateriumCircuitBoard, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_CircuitBoard_2")},
+	{RecipeKind::PlasticAiLimiter, TEXT("AlternateRecipes/New_Update9/"), TEXT("Recipe_Alternate_AILimiter_Plastic")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
@@ -815,7 +857,7 @@ bool FGameParts::Load(UWorld& World)
 		};
 		for (std::size_t Item = 0; Item < ProductCount; ++Item)
 		{
-			const FactoryArchitect::Production Making = ProductionOf(static_cast<Product>(Item));
+			const FactoryArchitect::Production Making = ProductionOf({static_cast<Product>(Item)});
 			const auto Assembly = std::find(Making.Assemblies.begin(), Making.Assemblies.end(), Kind);
 			if (Assembly != Making.Assemblies.end())
 			{
@@ -824,33 +866,42 @@ bool FGameParts::Load(UWorld& World)
 				return In.Num() == 2 && Inputs.First > 0.0 && Inputs.Second > 0.0 ? std::optional(Inputs) : std::nullopt;
 			}
 		}
-		if (TakesTwoInputs(Kind))
+		if (FactsOf(Kind).TakesTwoInputs)
 		{
 			return In.Num() == 2 ? std::optional(FInputs{static_cast<double>(In[0].Amount), static_cast<double>(In[1].Amount)}) : std::nullopt;
 		}
 		return In.Num() == 1 ? std::optional(FInputs{static_cast<double>(In[0].Amount), 0.0}) : std::nullopt;
 	};
+	// 표는 기계와 재료를 만드는 단계를 정해 두었다 → 게임의 값이 다르면 배치와 맞지 않는다.
+	const auto MatchesFacts = [this](RecipeKind Kind, const TArray<FItemAmount>& In, TSubclassOf<UFGItemDescriptor> Out) {
+		const RecipeFacts& Facts = FactsOf(Kind);
+		const bool bSameItem = Out == Made[static_cast<std::size_t>(Facts.Base)];
+		const bool bFed = !Facts.Before || In[0].ItemClass == Made[static_cast<std::size_t>(*Facts.Before)];
+		return bSameItem && bFed && UFGRecipe::GetProducedIn(Recipes[static_cast<std::size_t>(Kind)]).Contains(PartOf(Facts.Machine).Class.Get());
+	};
 	for (const FRecipeSource& Source : RecipeSources)
 	{
 		const std::size_t Index = static_cast<std::size_t>(Source.Kind);
+		Production[Index] = {};
 		Recipes[Index] = LoadGameClass<UFGRecipe>(FString(TEXT("Recipes/")) + Source.Folder + Source.Recipe);
 		if (!Recipes[Index])
 		{
-			bLoaded = false;
+			bLoaded &= IsAlternate(Source.Kind);
 			continue;
 		}
 		const TArray<FItemAmount> In = UFGRecipe::GetIngredients(&World, Recipes[Index]);
 		const TArray<FItemAmount> Out = UFGRecipe::GetProducts(Recipes[Index]);
 		const std::optional<FInputs> Inputs = InputsOf(Source.Kind, In);
-		if (!Inputs || Out.Num() != 1)
+		if (!Inputs || Out.Num() != 1 || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
 		{
 			Step(FString::Printf(TEXT("unexpected recipe %s"), Source.Recipe));
-			bLoaded = false;
+			Recipes[Index] = nullptr;
+			bLoaded &= IsAlternate(Source.Kind);
 			continue;
 		}
 		Made[Index] = Out[0].ItemClass;
 		Used[Index] = In[0].ItemClass;
-		if (TakesTwoInputs(Source.Kind))
+		if (FactsOf(Source.Kind).TakesTwoInputs)
 		{
 			UsedSecond[Index] = In[1].ItemClass;
 		}
@@ -1095,16 +1146,16 @@ void FGameParts::Consume(const AFGCharacterPlayer& Player, const std::vector<Ite
 
 TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
 {
-	return Made[static_cast<std::size_t>(RecipeOf(Item))];
+	return Made[static_cast<std::size_t>(RecipeOf({Item}))];
 }
 
 FText FGameParts::NameOf(Product Item) const { return MakesPower(Item) ? FText::FromString(TEXT("석탄 발전")) : UFGItemDescriptor::GetItemName(ProductOf(Item)); }
 
-FText FGameParts::RawNameOf(Product Item) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(ProductionOf(Item).Lanes.front().front())]); }
+FText FGameParts::RawNameOf(const Request& Wanted) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front())]); }
 
-FText FGameParts::SecondRawNameOf(Product Item) const
+FText FGameParts::SecondRawNameOf(const Request& Wanted) const
 {
-	const TSubclassOf<UFGItemDescriptor>& Second = UsedSecond[static_cast<std::size_t>(ProductionOf(Item).Lanes.front().front())];
+	const TSubclassOf<UFGItemDescriptor>& Second = UsedSecond[static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front())];
 	return Second ? UFGItemDescriptor::GetItemName(Second) : FText::GetEmpty();
 }
 

@@ -1,3 +1,4 @@
+#include "RecipeChoice.h"
 #include "SavedChoice.h"
 #include "TestRunner.h"
 
@@ -14,7 +15,7 @@ const Request Chosen{Product::Silica, 112.5, false, 2, 5, 3};
 
 bool Same(const Request& a, const Request& b)
 {
-	return a.Item == b.Item && a.PerMinute == b.PerMinute && a.WithBuilding == b.WithBuilding && a.Style == b.Style && a.Shape == b.Shape && a.Storeys == b.Storeys;
+	return a.Item == b.Item && a.PerMinute == b.PerMinute && a.WithBuilding == b.WithBuilding && a.Style == b.Style && a.Shape == b.Shape && a.Storeys == b.Storeys && a.Recipes == b.Recipes;
 }
 
 std::string Replaced(std::string text, const std::string& from, const std::string& to)
@@ -78,6 +79,35 @@ TEST_CASE("TC#140 읽을 수 없는 값만 처음 값으로 둔다")
 	{
 		const Request cut = ReadChoice(std::string_view(saved).substr(0, length), Fallback);
 		CHECK(static_cast<std::size_t>(cut.Item) < ProductCount && cut.PerMinute > 0.0 && cut.Style < Styles().size() && cut.Shape < Shapes().size() && cut.Storeys >= 1 && cut.Storeys <= MaxStoreys);
+	}
+}
+
+TEST_CASE("TC#272 고른 대체 레시피를 저장하고, 읽을 수 없는 번호만 버린다")
+{
+	Request request = Chosen;
+	request.Recipes = {RecipeKind::CastScrew, RecipeKind::IronAlloyIngot};
+	const std::string saved = WriteChoice(request);
+	CHECK(Same(ReadChoice(saved, Fallback), request));
+	CHECK(Same(ReadChoice(WriteChoice(Chosen), request), Chosen));
+	CHECK(ReadChoice("product=0\nrate=20\n", Fallback).Recipes.empty());
+
+	const auto number = [](RecipeKind kind) { return std::to_string(static_cast<std::size_t>(kind)); };
+	const auto read = [](const std::string& value) { return ReadChoice("recipes=" + value + "\n", Fallback).Recipes; };
+	const std::string cast = number(RecipeKind::CastScrew);
+	const std::vector<RecipeKind> only = {RecipeKind::CastScrew};
+	CHECK(read(cast) == only);
+	for (const std::string& broken : {std::string(), std::string("x"), std::string("-1"), std::string("1.5"), std::to_string(RecipeCount), std::string("99999999999999999999"), number(RecipeKind::Screw), number(RecipeKind::CoalPower), number(RecipeKind::SteelScrew), cast})
+	{
+		CHECK(read(cast + "," + broken) == only);
+	}
+	CHECK(read("x," + cast) == only);
+	CHECK(read(",,").empty());
+
+	const RecipeKind kinds[] = {RecipeKind::IronIngot, RecipeKind::IronPlate, RecipeKind::IronRod, RecipeKind::Screw, RecipeKind::CopperIngot, RecipeKind::CopperSheet, RecipeKind::Wire, RecipeKind::Cable, RecipeKind::Concrete, RecipeKind::ReinforcedPlate, RecipeKind::Rotor, RecipeKind::CateriumIngot, RecipeKind::Quickwire, RecipeKind::QuartzCrystal, RecipeKind::Silica, RecipeKind::ModularFrame, RecipeKind::SteelIngot, RecipeKind::SteelBeam, RecipeKind::SteelPipe, RecipeKind::Stator, RecipeKind::Motor, RecipeKind::SmartPlating, RecipeKind::VersatileFramework, RecipeKind::AutomatedWiring, RecipeKind::EncasedBeam, RecipeKind::CircuitBoard, RecipeKind::AiLimiter, RecipeKind::CoalPower,
+		RecipeKind::IronAlloyIngot, RecipeKind::BasicIronIngot, RecipeKind::CoatedIronPlate, RecipeKind::SteelCastPlate, RecipeKind::SteelRod, RecipeKind::AluminumRod, RecipeKind::CastScrew, RecipeKind::SteelScrew, RecipeKind::CopperAlloyIngot, RecipeKind::TemperedCopperIngot, RecipeKind::IronWire, RecipeKind::CateriumWire, RecipeKind::FusedWire, RecipeKind::InsulatedCable, RecipeKind::QuickwireCable, RecipeKind::FineConcrete, RecipeKind::RubberConcrete, RecipeKind::AdheredPlate, RecipeKind::BoltedPlate, RecipeKind::StitchedPlate, RecipeKind::CopperRotor, RecipeKind::SteelRotor, RecipeKind::BoltedFrame, RecipeKind::SteeledFrame, RecipeKind::TemperedCateriumIngot, RecipeKind::FusedQuickwire, RecipeKind::FusedQuartzCrystal, RecipeKind::CheapSilica, RecipeKind::CokeSteelIngot, RecipeKind::SolidSteelIngot, RecipeKind::CompactedSteelIngot, RecipeKind::MoldedBeam, RecipeKind::AluminumBeam, RecipeKind::IronPipe, RecipeKind::MoldedPipe, RecipeKind::QuickwireStator, RecipeKind::ElectricMotor, RecipeKind::EncasedPipe, RecipeKind::ElectrodeCircuitBoard, RecipeKind::SiliconCircuitBoard, RecipeKind::CateriumCircuitBoard, RecipeKind::PlasticAiLimiter};
+	for (std::size_t index = 0; index < std::size(kinds); ++index)
+	{
+		CHECK(static_cast<std::size_t>(kinds[index]) == index);
 	}
 }
 

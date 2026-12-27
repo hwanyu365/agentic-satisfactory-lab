@@ -6,6 +6,7 @@
 #include "Core/RailBranch.cpp"
 #include "Core/RailPlan.cpp"
 #include "Core/RailSignal.cpp"
+#include "Core/RecipeChoice.cpp"
 #include "Core/RoadJunction.cpp"
 #include "Core/RoadPlan.cpp"
 #include "Core/SavedChoice.cpp"

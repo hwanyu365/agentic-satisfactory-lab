@@ -1,6 +1,7 @@
 #include "FactoryPlan.h"
 
 #include "BuildingShell.h"
+#include "RecipeChoice.h"
 
 #include <algorithm>
 #include <cmath>
@@ -64,33 +65,11 @@ constexpr std::int32_t PowerDepthTiles = 5;
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
 
-Part MachineOf(RecipeKind recipe)
-{
-	switch (recipe)
-	{
-	case RecipeKind::IronIngot:
-	case RecipeKind::CopperIngot:
-	case RecipeKind::CateriumIngot: return Part::Smelter;
-	case RecipeKind::ReinforcedPlate:
-	case RecipeKind::Rotor:
-	case RecipeKind::ModularFrame:
-	case RecipeKind::Stator:
-	case RecipeKind::Motor:
-	case RecipeKind::SmartPlating:
-	case RecipeKind::VersatileFramework:
-	case RecipeKind::AutomatedWiring:
-	case RecipeKind::EncasedBeam:
-	case RecipeKind::CircuitBoard:
-	case RecipeKind::AiLimiter: return Part::Assembler;
-	case RecipeKind::SteelIngot: return Part::Foundry;
-	case RecipeKind::CoalPower: return Part::CoalGenerator;
-	default: return Part::Constructor;
-	}
-}
+Part MachineOf(RecipeKind recipe) { return FactsOf(recipe).Machine; }
 
 bool MakesPower(const Production& production) { return production.Lanes.front().front() == RecipeKind::CoalPower; }
 
-bool TakesTwoInputs(const Production& production) { return TakesTwoInputs(production.Lanes.front().front()); }
+bool TakesTwoInputs(const Production& production) { return FactsOf(production.Lanes.front().front()).TakesTwoInputs; }
 
 std::int32_t TilesPerLine(const Production& production) { return TakesTwoInputs(production) || MakesPower(production) ? 2 : static_cast<std::int32_t>(production.Lanes.size()); }
 
@@ -305,7 +284,9 @@ private:
 			{
 				const Part machine = MachineOf(stages[stage]);
 				const double x = machine == Part::Assembler ? PairedAssemblerX : MachineX(stage);
-				machines[lane].push_back(Place(machine, {x, LaneY(lane) - (TakesTwoInputs(stages[stage]) ? PairSide : 0.0), 0.0}, Direction::Back, stages[stage]));
+				// 주조소의 출력구는 레인 가운데에, 조립기의 출력구는 기계 가운데에 있다.
+				const bool isAside = FactsOf(stages[stage]).TakesTwoInputs || MachineOf(stages.front()) == Part::Assembler;
+				machines[lane].push_back(Place(machine, {x, LaneY(lane) - (isAside ? PairSide : 0.0), 0.0}, Direction::Back, stages[stage]));
 				if (stage > 0)
 				{
 					Belt(OutOf(machines[lane][stage - 1]), Into(machines[lane][stage]));
@@ -324,7 +305,7 @@ private:
 		{
 			AddAssembly(machines, LinesPerBelt(Part::Merger, productPerLine));
 		}
-		else if (mPlan.Placements[machines.front().back()].Kind == Part::Assembler)
+		else if (mPlan.Placements[machines.front().front()].Kind == Part::Assembler)
 		{
 			AddPairedOutlets(machines, LinesPerBelt(Part::Merger, productPerLine));
 		}
@@ -616,10 +597,12 @@ private:
 
 	void AddPairedOutlets(const std::vector<std::vector<std::size_t>>& machines, std::size_t groupSize)
 	{
+		const std::size_t stages = mProduction.Lanes.front().size();
+		const double x = stages == 1 ? PairedCollectorX : MachineX(stages - 1) + MergerGap;
 		std::optional<std::size_t> previous;
 		for (std::size_t line = 0; line < machines.size(); ++line)
 		{
-			previous = Collect(OutOf(machines[line].back()), {PairedCollectorX, LaneY(line) - PairSide, BeltZ}, LaneY(line) - TileMeters, line % groupSize == 0 ? std::nullopt : previous);
+			previous = Collect(OutOf(machines[line].back()), {x, LaneY(line) - PairSide, BeltZ}, LaneY(line) - TileMeters, line % groupSize == 0 ? std::nullopt : previous);
 		}
 	}
 
@@ -770,64 +753,7 @@ private:
 };
 }
 
-Production ProductionOf(Product product)
-{
-	const std::vector<RecipeKind> ironPlate = {RecipeKind::IronIngot, RecipeKind::IronPlate};
-	const std::vector<RecipeKind> ironRod = {RecipeKind::IronIngot, RecipeKind::IronRod};
-	const std::vector<RecipeKind> screw = {RecipeKind::IronIngot, RecipeKind::IronRod, RecipeKind::Screw};
-	switch (product)
-	{
-	case Product::IronPlate: return {{ironPlate}, {}};
-	case Product::IronRod: return {{ironRod}, {}};
-	case Product::Screw: return {{screw}, {}};
-	case Product::CopperSheet: return {{{RecipeKind::CopperIngot, RecipeKind::CopperSheet}}, {}};
-	case Product::Wire: return {{{RecipeKind::CopperIngot, RecipeKind::Wire}}, {}};
-	case Product::Cable: return {{{RecipeKind::CopperIngot, RecipeKind::Wire, RecipeKind::Cable}}, {}};
-	case Product::ReinforcedPlate: return {{ironPlate, screw}, {RecipeKind::ReinforcedPlate}};
-	case Product::Rotor: return {{ironRod, screw}, {RecipeKind::Rotor}};
-	case Product::Quickwire: return {{{RecipeKind::CateriumIngot, RecipeKind::Quickwire}}, {}};
-	case Product::QuartzCrystal: return {{std::vector<RecipeKind>{RecipeKind::QuartzCrystal}}, {}};
-	case Product::Silica: return {{std::vector<RecipeKind>{RecipeKind::Silica}}, {}};
-	case Product::ModularFrame: return {{ironPlate, screw, ironRod}, {RecipeKind::ReinforcedPlate, RecipeKind::ModularFrame}};
-	case Product::SteelBeam: return {{{RecipeKind::SteelIngot, RecipeKind::SteelBeam}}, {}};
-	case Product::SteelPipe: return {{{RecipeKind::SteelIngot, RecipeKind::SteelPipe}}, {}};
-	case Product::Stator: return {{std::vector<RecipeKind>{RecipeKind::Stator}}, {}};
-	case Product::Motor: return {{std::vector<RecipeKind>{RecipeKind::Motor}}, {}};
-	case Product::SmartPlating: return {{std::vector<RecipeKind>{RecipeKind::SmartPlating}}, {}};
-	case Product::VersatileFramework: return {{std::vector<RecipeKind>{RecipeKind::VersatileFramework}}, {}};
-	case Product::AutomatedWiring: return {{std::vector<RecipeKind>{RecipeKind::AutomatedWiring}}, {}};
-	case Product::EncasedBeam: return {{std::vector<RecipeKind>{RecipeKind::EncasedBeam}}, {}};
-	case Product::CircuitBoard: return {{std::vector<RecipeKind>{RecipeKind::CircuitBoard}}, {}};
-	case Product::AiLimiter: return {{std::vector<RecipeKind>{RecipeKind::AiLimiter}}, {}};
-	case Product::CoalPower: return {{std::vector<RecipeKind>{RecipeKind::CoalPower}}, {}};
-	default: return {{std::vector<RecipeKind>{RecipeKind::Concrete}}, {}};
-	}
-}
-
-RecipeKind RecipeOf(Product product)
-{
-	const Production production = ProductionOf(product);
-	return production.Assemblies.empty() ? production.Lanes.front().back() : production.Assemblies.back();
-}
-
-bool TakesTwoInputs(RecipeKind recipe)
-{
-	switch (recipe)
-	{
-	case RecipeKind::SteelIngot:
-	case RecipeKind::Stator:
-	case RecipeKind::Motor:
-	case RecipeKind::SmartPlating:
-	case RecipeKind::VersatileFramework:
-	case RecipeKind::AutomatedWiring:
-	case RecipeKind::EncasedBeam:
-	case RecipeKind::CircuitBoard:
-	case RecipeKind::AiLimiter: return true;
-	default: return false;
-	}
-}
-
-bool MakesPower(Product product) { return MakesPower(ProductionOf(product)); }
+bool MakesPower(Product product) { return product == Product::CoalPower; }
 
 std::int32_t MaxStoreysOf(Product product) { return MakesPower(product) ? 1 : MaxStoreys; }
 
@@ -835,14 +761,13 @@ std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor) { return 
 
 std::int32_t MinutesToMake(std::int32_t amount, double perMinute) { return static_cast<std::int32_t>(std::ceil(amount / perMinute - 1e-9)); }
 
-std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_t assembly)
+double StoreyMetersOf(const Request& request)
 {
-	return {assembly == 0 ? production.Lanes.front().back() : production.Assemblies[assembly - 1], production.Lanes[assembly + 1].back()};
+	const std::vector<RecipeKind> recipes = RecipesIn(ProductionOf(request));
+	return std::any_of(recipes.begin(), recipes.end(), [](RecipeKind recipe) { return MachineOf(recipe) == Part::Assembler; }) ? AssemblyStoreyMeters : StoreyMeters;
 }
 
-double StoreyMetersOf(Product product) { return MachineOf(RecipeOf(product)) == Part::Assembler ? AssemblyStoreyMeters : StoreyMeters; }
-
-std::int32_t MaxLinesOf(Product product) { return MaxLanes / TilesPerLine(ProductionOf(product)); }
+std::int32_t MaxLinesOf(const Request& request) { return MaxLanes / TilesPerLine(ProductionOf(request)); }
 
 bool OwnsPart(std::size_t style, Part part)
 {
@@ -865,13 +790,8 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	{
 		return InvalidRate{};
 	}
-	const Production production = ProductionOf(request.Item);
-	std::vector<RecipeKind> recipes;
-	for (const std::vector<RecipeKind>& lane : production.Lanes)
-	{
-		recipes.insert(recipes.end(), lane.begin(), lane.end());
-	}
-	recipes.insert(recipes.end(), production.Assemblies.begin(), production.Assemblies.end());
+	const Production production = ProductionOf(request);
+	const std::vector<RecipeKind> recipes = RecipesIn(production);
 	const std::int32_t storeys = request.WithBuilding ? std::clamp(request.Storeys, 1, MaxStoreysOf(request.Item)) : 1;
 	const auto needs = [&](Part part) {
 		if (part == Part::Lift || part == Part::Floor)
@@ -902,7 +822,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 
 	const std::size_t beltGrade = BeltGradeFor(production, catalog);
 	const LineRates rates = RatesOf(production, catalog, PerMinuteOf(catalog, beltGrade));
-	const std::int32_t most = MaxLinesOf(request.Item);
+	const std::int32_t most = MaxLinesOf(request);
 	const double linesPerStorey = std::max(1.0, std::ceil((request.PerMinute - ShownRateSlack) / (rates.Product * storeys) - 1e-9));
 	if (!(linesPerStorey <= most))
 	{
@@ -921,7 +841,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	plan.Lines = static_cast<std::int32_t>(lines);
 	plan.Storeys = storeys;
 	plan.BeltGrade = beltGrade;
-	plan.StoreyMeters = StoreyMetersOf(request.Item);
+	plan.StoreyMeters = StoreyMetersOf(request);
 	plan.MaxPerMinute = rates.Product * lines;
 	plan.OrePerMinute = rates.Ore * lines;
 	plan.SecondOrePerMinute = rates.SecondOre * lines;
@@ -1036,19 +956,21 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 	return shortage;
 }
 
-std::optional<double> LineRateOf(Product product, const Catalog& catalog)
+std::optional<double> LineRateOf(const Request& request, const Catalog& catalog)
 {
 	constexpr double smallest = 0.001;
-	const PlanResult single = MakePlan({product, smallest}, catalog, {});
+	Request one{request.Item, smallest, false};
+	one.Recipes = request.Recipes;
+	const PlanResult single = MakePlan(one, catalog, {});
 	const Plan* line = std::get_if<Plan>(&single);
 	return line != nullptr ? std::optional<double>(line->MaxPerMinute) : std::nullopt;
 }
 
 double LimitedRate(const Request& request, const Catalog& catalog)
 {
-	const std::optional<double> line = LineRateOf(request.Item, catalog);
+	const std::optional<double> line = LineRateOf(request, catalog);
 	const std::int32_t storeys = request.WithBuilding ? std::min(request.Storeys, MaxStoreysOf(request.Item)) : 1;
-	return line ? std::min(request.PerMinute, *line * MaxLinesOf(request.Item) * storeys) : request.PerMinute;
+	return line ? std::min(request.PerMinute, *line * MaxLinesOf(request) * storeys) : request.PerMinute;
 }
 
 double EavesOf(const Plan& plan) { return (plan.Storeys - 1) * plan.StoreyMeters + EavesMeters; }

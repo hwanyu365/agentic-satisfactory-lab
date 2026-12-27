@@ -42,6 +42,7 @@ enum class Product
 
 constexpr std::size_t ProductCount = static_cast<std::size_t>(Product::Count);
 
+// 저장한 선택이 번호를 쓴다. 새 레시피는 맨 뒤에 더한다.
 enum class RecipeKind
 {
 	IronIngot,
@@ -72,6 +73,48 @@ enum class RecipeKind
 	CircuitBoard,
 	AiLimiter,
 	CoalPower,
+	IronAlloyIngot,
+	BasicIronIngot,
+	CoatedIronPlate,
+	SteelCastPlate,
+	SteelRod,
+	AluminumRod,
+	CastScrew,
+	SteelScrew,
+	CopperAlloyIngot,
+	TemperedCopperIngot,
+	IronWire,
+	CateriumWire,
+	FusedWire,
+	InsulatedCable,
+	QuickwireCable,
+	FineConcrete,
+	RubberConcrete,
+	AdheredPlate,
+	BoltedPlate,
+	StitchedPlate,
+	CopperRotor,
+	SteelRotor,
+	BoltedFrame,
+	SteeledFrame,
+	TemperedCateriumIngot,
+	FusedQuickwire,
+	FusedQuartzCrystal,
+	CheapSilica,
+	CokeSteelIngot,
+	SolidSteelIngot,
+	CompactedSteelIngot,
+	MoldedBeam,
+	AluminumBeam,
+	IronPipe,
+	MoldedPipe,
+	QuickwireStator,
+	ElectricMotor,
+	EncasedPipe,
+	ElectrodeCircuitBoard,
+	SiliconCircuitBoard,
+	CateriumCircuitBoard,
+	PlasticAiLimiter,
 	Count
 };
 
@@ -103,6 +146,8 @@ struct Request
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
 	std::int32_t Storeys = 1;
+	// 고른 대체 레시피. 품목마다 하나까지다.
+	std::vector<RecipeKind> Recipes;
 };
 
 struct FasterBelt
@@ -323,34 +368,17 @@ std::int32_t MaxStoreysOf(Product product);
 std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor);
 
 // 한 층에 놓을 수 있는 줄 수.
-std::int32_t MaxLinesOf(Product product);
+std::int32_t MaxLinesOf(const Request& request);
 // 줄 하나의 생산량. 해제하지 않은 품목은 알 수 없다.
-std::optional<double> LineRateOf(Product product, const Catalog& catalog);
+std::optional<double> LineRateOf(const Request& request, const Catalog& catalog);
 // 고른 층수의 최대 생산량으로 줄인 값.
 double LimitedRate(const Request& request, const Catalog& catalog);
 
 double EavesOf(const Plan& plan);
 
-double StoreyMetersOf(Product product);
+double StoreyMetersOf(const Request& request);
 
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned);
-
-struct Production
-{
-	// 레인마다 원료를 받는 단계부터의 레시피.
-	std::vector<std::vector<RecipeKind>> Lanes;
-	// 첫째는 레인 둘을 모으고, 그다음은 앞 조립의 제품과 다음 레인을 모은다.
-	std::vector<RecipeKind> Assemblies;
-};
-
-Production ProductionOf(Product product);
-// 조립마다 앞에서 오는 재료와 옆 레인에서 오는 재료를 만드는 레시피.
-std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_t assembly);
-
-RecipeKind RecipeOf(Product product);
-
-// 기계 한 대의 두 투입구가 모두 바깥 벨트에서 받는 레시피인지.
-bool TakesTwoInputs(RecipeKind recipe);
 
 std::int32_t MinutesToMake(std::int32_t amount, double perMinute);
 

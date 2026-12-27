@@ -187,6 +187,19 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_short"), Menu(Short), Full);
 	Save(TEXT("menu_short_720"), Menu(Short), FIntPoint(1280, 720));
 
+	FMenuState Recipes = Sample;
+	const auto Card = [](int32 Recipe, const TCHAR* Name, const TCHAR* Rate, const TCHAR* Raw) { return FRecipeCard{Recipe, FText::FromString(Name), FText::FromString(Rate), FText::FromString(Raw)}; };
+	Recipes.LockedRecipes = 3;
+	Save(TEXT("menu_recipes_locked"), Menu(Recipes), Full);
+	Recipes.Recipes = {
+		{FText::FromString(TEXT("철 주괴")), LoadIcon(TEXT("Parts/IronIngot/Desc_IronIngot")), 1, {Card(0, TEXT("철 주괴"), TEXT("한 줄에 분당 20개"), TEXT("철광석 30개")), Card(1, TEXT("대체: 철합금 주괴"), TEXT("한 줄에 분당 20개"), TEXT("철광석 16개, 구리 광석 4개")), Card(2, TEXT("대체: 기초 철 주괴"), TEXT("해제 필요: 주조소"), TEXT(""))}},
+		{FText::FromString(TEXT("철판")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate")), 3, {Card(3, TEXT("철판"), TEXT("한 줄에 분당 20개"), TEXT("철광석 16개, 구리 광석 4개")), Card(4, TEXT("대체: 플라스틱으로 코팅된 두꺼운 철판"), TEXT("한 줄에 분당 75개"), TEXT("철 주괴 37.5개, 압축된 석유 코크스 112.5개"))}},
+	};
+	Recipes.SecondRaw = FText::FromString(TEXT("구리 광석"));
+	Recipes.SecondOrePerMinute = 12;
+	Save(TEXT("menu_recipes"), Menu(Recipes), Full);
+	Save(TEXT("menu_recipes_720"), Menu(Recipes), FIntPoint(1280, 720));
+
 	FMenuState Locked = Sample;
 	Locked.Product = 1;
 	Locked.Products[1].bLocked = true;

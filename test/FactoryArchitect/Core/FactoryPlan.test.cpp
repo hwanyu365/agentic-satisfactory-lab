@@ -1,4 +1,6 @@
 #include "FactoryPlan.h"
+#include "PlanChecks.h"
+#include "RecipeChoice.h"
 #include "TestRunner.h"
 
 #include <algorithm>
@@ -10,26 +12,16 @@
 #include <tuple>
 
 using namespace FactoryArchitect;
-using TestRunner::Near;
+using namespace PlanChecks;
 
 namespace
 {
-constexpr ItemId Rod = 1;
-constexpr ItemId WireItem = 2;
-constexpr ItemId ReinforcedPlate = 3;
-constexpr ItemId Cable = 4;
-constexpr ItemId Plate = 5;
-constexpr ItemId Cement = 6;
-constexpr ItemId Silica = 7;
 constexpr ItemId Usual = 50;
 constexpr ItemId Quick = 51;
 constexpr ItemId Faster = 52;
 constexpr ItemId Fastest = 53;
 
 const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter};
-
-std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
-std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
 
 int LanesPerLine(Product product)
 {
@@ -90,76 +82,6 @@ double LineRate(Product product)
 	}
 }
 
-Catalog FullCatalog()
-{
-	Catalog catalog;
-	std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), true);
-	const auto cost = [&](Part part, std::vector<ItemAmount> items) { catalog.Cost[Index(part)] = std::move(items); };
-	cost(Part::Smelter, {{Rod, 5}, {WireItem, 8}});
-	cost(Part::Constructor, {{ReinforcedPlate, 2}, {Cable, 8}});
-	cost(Part::Assembler, {{ReinforcedPlate, 8}, {Cable, 10}});
-	cost(Part::Splitter, {{Plate, 2}, {Cable, 2}});
-	cost(Part::Merger, {{Plate, 2}, {Rod, 2}});
-	cost(Part::PowerPole, {{WireItem, 3}, {Rod, 1}, {Cement, 1}});
-	cost(Part::Floor, {{Cement, 5}});
-	cost(Part::Wall, {{Cement, 2}});
-	cost(Part::WindowWall, {{Silica, 2}});
-	cost(Part::BeltWall, {{Cement, 2}});
-	cost(Part::LowWall, {{Cement, 2}});
-	cost(Part::TriangleHighLeft, {{Cement, 2}});
-	cost(Part::TriangleHighRight, {{Cement, 2}});
-	cost(Part::SlopedRoof, {{Cement, 3}});
-	cost(Part::FlatRoof, {{Cement, 3}});
-	cost(Part::Pillar, {{Cement, 5}});
-	catalog.Recipes[Index(RecipeKind::IronIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
-	catalog.Recipes[Index(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
-	catalog.Recipes[Index(RecipeKind::CopperIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::CopperSheet)] = ProductionRecipe{6.0, 2.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::Wire)] = ProductionRecipe{4.0, 1.0, 2.0};
-	catalog.Recipes[Index(RecipeKind::Cable)] = ProductionRecipe{2.0, 2.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::ReinforcedPlate)] = ProductionRecipe{12.0, 6.0, 1.0, 12.0};
-	catalog.Recipes[Index(RecipeKind::Rotor)] = ProductionRecipe{15.0, 5.0, 1.0, 25.0};
-	catalog.Recipes[Index(RecipeKind::CateriumIngot)] = ProductionRecipe{4.0, 3.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::Quickwire)] = ProductionRecipe{5.0, 1.0, 5.0};
-	catalog.Recipes[Index(RecipeKind::QuartzCrystal)] = ProductionRecipe{8.0, 5.0, 3.0};
-	catalog.Recipes[Index(RecipeKind::Silica)] = ProductionRecipe{8.0, 3.0, 5.0};
-	catalog.Recipes[Index(RecipeKind::ModularFrame)] = ProductionRecipe{60.0, 3.0, 2.0, 12.0};
-	catalog.Recipes[Index(RecipeKind::SteelIngot)] = ProductionRecipe{4.0, 3.0, 3.0, 3.0};
-	catalog.Recipes[Index(RecipeKind::SteelBeam)] = ProductionRecipe{4.0, 4.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::SteelPipe)] = ProductionRecipe{6.0, 3.0, 2.0};
-	catalog.Recipes[Index(RecipeKind::Stator)] = ProductionRecipe{12.0, 3.0, 1.0, 8.0};
-	catalog.Recipes[Index(RecipeKind::Motor)] = ProductionRecipe{12.0, 2.0, 1.0, 2.0};
-	catalog.Recipes[Index(RecipeKind::SmartPlating)] = ProductionRecipe{30.0, 1.0, 1.0, 1.0};
-	catalog.Recipes[Index(RecipeKind::VersatileFramework)] = ProductionRecipe{24.0, 1.0, 2.0, 12.0};
-	catalog.Recipes[Index(RecipeKind::AutomatedWiring)] = ProductionRecipe{24.0, 1.0, 1.0, 20.0};
-	catalog.Recipes[Index(RecipeKind::EncasedBeam)] = ProductionRecipe{10.0, 3.0, 1.0, 6.0};
-	catalog.Recipes[Index(RecipeKind::CircuitBoard)] = ProductionRecipe{8.0, 2.0, 1.0, 4.0};
-	catalog.Recipes[Index(RecipeKind::AiLimiter)] = ProductionRecipe{12.0, 5.0, 1.0, 20.0};
-	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
-	catalog.SmelterMegawatts = 4.0;
-	catalog.ConstructorMegawatts = 4.0;
-	catalog.AssemblerMegawatts = 15.0;
-	catalog.FoundryMegawatts = 16.0;
-	catalog.BeltPerMinute = 60.0;
-	catalog.BeltMetersPerCost = 2.0;
-	catalog.PowerLineMetersPerCost = 25.0;
-	catalog.LiftMetersPerCost = 2.0;
-	return catalog;
-}
-
-std::vector<ItemAmount> Plenty()
-{
-	std::vector<ItemAmount> items;
-	for (ItemId item = Rod; item <= Silica; ++item)
-	{
-		items.push_back({item, 100000});
-	}
-	return items;
-}
-
 Catalog Without(std::initializer_list<Part> parts)
 {
 	Catalog catalog = FullCatalog();
@@ -211,65 +133,6 @@ int AmountOf(const std::vector<ItemAmount>& items, ItemId item)
 	return total;
 }
 
-Vector Unit(Direction direction)
-{
-	switch (direction)
-	{
-	case Direction::Front: return {-1, 0, 0};
-	case Direction::Back: return {1, 0, 0};
-	case Direction::Left: return {0, -1, 0};
-	default: return {0, 1, 0};
-	}
-}
-
-double Dot(const Vector& a, const Vector& b) { return a.X * b.X + a.Y * b.Y + a.Z * b.Z; }
-
-struct PortSpec
-{
-	Vector Position;
-	Vector Normal;
-	bool Output = false;
-};
-
-std::vector<PortSpec> PortsOf(const Placement& p)
-{
-	const Vector flow = Unit(p.Facing);
-	const Vector side{-flow.Y, flow.X, 0};
-	const auto port = [&](double along, double across, double height, bool output) {
-		const Vector offset{flow.X * along + side.X * across, flow.Y * along + side.Y * across, height};
-		const double length = std::abs(along) + std::abs(across);
-		return PortSpec{{p.Position.X + offset.X, p.Position.Y + offset.Y, p.Position.Z + height}, {offset.X / length, offset.Y / length, 0}, output};
-	};
-	// 옆으로 비켜 있어도 앞뒤를 보는 연결구.
-	const auto facing = [&](double along, double across, double height, bool output) {
-		const double sign = along < 0 ? -1.0 : 1.0;
-		return PortSpec{{p.Position.X + flow.X * along + side.X * across, p.Position.Y + flow.Y * along + side.Y * across, p.Position.Z + height}, {flow.X * sign, flow.Y * sign, 0}, output};
-	};
-	switch (p.Kind)
-	{
-	case Part::Smelter: return {port(-3, 0, 1, false), port(2, 0, 1, true)};
-	case Part::Constructor: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
-	case Part::Assembler: return {facing(-6, 2, 1, false), facing(-6, -2, 1, false), facing(5, 0, 1, true)};
-	case Part::Foundry: return {facing(-3, 2, 1, false), facing(-3, -2, 1, false), facing(2, 2, 1, true)};
-	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
-	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
-	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
-	default: return {};
-	}
-}
-
-const PortSpec* FindPort(const std::vector<PortSpec>& ports, const Vector& position)
-{
-	for (const PortSpec& port : ports)
-	{
-		if (Near(port.Position.X, position.X) && Near(port.Position.Y, position.Y) && Near(port.Position.Z, position.Z))
-		{
-			return &port;
-		}
-	}
-	return nullptr;
-}
-
 void ForEveryPlan(const std::function<void(const Plan&, Product, int)>& check)
 {
 	for (const Catalog& catalog : {FullCatalog(), Without({Part::Splitter}), Without({Part::Merger}), Without({Part::Splitter, Part::Merger})})
@@ -280,7 +143,7 @@ void ForEveryPlan(const std::function<void(const Plan&, Product, int)>& check)
 			{
 				continue;
 			}
-			for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+			for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 			{
 				check(Make(product, LineRate(product) * lines, catalog), product, lines);
 			}
@@ -307,7 +170,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 			{
 				continue;
 			}
-			for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+			for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 			{
 				for (const int storeys : {2, 3})
 				{
@@ -320,48 +183,6 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 
 double StoreyHeight(Product product) { return IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
 
-struct Solid
-{
-	double MinX, MaxX, MinY, MaxY, MinZ, MaxZ;
-};
-
-bool Clash(const Solid& a, const Solid& b)
-{
-	constexpr double Slack = 1e-6;
-	return a.MinX < b.MaxX - Slack && b.MinX < a.MaxX - Slack && a.MinY < b.MaxY - Slack && b.MinY < a.MaxY - Slack && a.MinZ < b.MaxZ - Slack && b.MinZ < a.MaxZ - Slack;
-}
-
-std::optional<Solid> SolidOf(const Placement& p)
-{
-	const auto around = [&](double front, double back, double side, double down, double up) {
-		return Solid{p.Position.X - front, p.Position.X + back, p.Position.Y - side, p.Position.Y + side, p.Position.Z - down, p.Position.Z + up};
-	};
-	switch (p.Kind)
-	{
-	case Part::Smelter: return around(5.0, 5.0, 2.5, 0.0, 9.0);
-	case Part::Constructor: return around(5.0, 5.0, 4.0, 0.0, 8.0);
-	case Part::Assembler: return around(8.5, 7.5, 4.5, 0.0, 10.75);
-	case Part::Foundry: return around(5.5, 4.5, 5.0, 0.0, 9.0);
-	case Part::Splitter:
-	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
-	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);
-	case Part::Lift: return around(2.0, 2.0, 1.0, std::max(0.0, -p.Rise) + 1.0, std::max(0.0, p.Rise) + 1.0);
-	case Part::Ramp: return around(4.0, 4.0, 4.0, 2.0, 2.0);
-	default: return std::nullopt;
-	}
-}
-
-struct Groups
-{
-	explicit Groups(std::size_t size) : Parent(size) { std::iota(Parent.begin(), Parent.end(), std::size_t{0}); }
-	std::size_t Find(std::size_t i) { return Parent[i] == i ? i : Parent[i] = Find(Parent[i]); }
-	void Join(std::size_t a, std::size_t b) { Parent[Find(a)] = Find(b); }
-	std::vector<std::size_t> Parent;
-};
-
-bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry; }
-
-bool IsBuildingPart(Part part) { return part >= Part::Floor; }
 }
 
 TEST_CASE("TC#23 품목별 한 줄의 생산량과 철광석")
@@ -399,7 +220,7 @@ TEST_CASE("TC#98 구리와 콘크리트 품목 한 줄의 생산량과 원료")
 
 TEST_CASE("TC#99 콘크리트는 제련기 없이 제작기만 놓는다")
 {
-	for (int lines = 1; lines <= MaxLinesOf(Product::Concrete); ++lines)
+	for (int lines = 1; lines <= MaxLinesOf({Product::Concrete}); ++lines)
 	{
 		const Plan plan = Make(Product::Concrete, 15.0 * lines);
 		CHECK(Count(plan, Part::Smelter) == 0);
@@ -473,7 +294,7 @@ TEST_CASE("TC#103 조립기 품목은 레인 둘과 조립기 한 대가 한 줄
 	const std::tuple<Product, double, double> expected[] = {{Product::ReinforcedPlate, 10.0 / 3.0, 40.0}, {Product::Rotor, 1.6, 18.0}};
 	for (const auto& [product, made, ore] : expected)
 	{
-		CHECK(MaxLinesOf(product) == 4);
+		CHECK(MaxLinesOf({product}) == 4);
 		for (int lines = 1; lines <= 4; ++lines)
 		{
 			const Plan plan = Make(product, made * lines);
@@ -500,7 +321,7 @@ TEST_CASE("TC#104 조립기의 두 투입구에 서로 다른 재료가 하나�
 {
 	for (const auto& [product, first] : {std::pair{Product::ReinforcedPlate, RecipeKind::IronPlate}, std::pair{Product::Rotor, RecipeKind::IronRod}})
 	{
-		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 		{
 			const Plan plan = Make(product, LineRate(product) * lines);
 			const auto feeders = [&](std::size_t target) {
@@ -551,7 +372,7 @@ TEST_CASE("TC#104 조립기의 두 투입구에 서로 다른 재료가 하나�
 
 TEST_CASE("TC#146 모듈식 프레임은 레인 셋과 조립기 두 대가 한 줄이다")
 {
-	CHECK(MaxLinesOf(Product::ModularFrame) == 2);
+	CHECK(MaxLinesOf({Product::ModularFrame}) == 2);
 	for (int lines = 1; lines <= 2; ++lines)
 	{
 		const Plan plan = Make(Product::ModularFrame, 2.0 * lines);
@@ -588,7 +409,7 @@ TEST_CASE("TC#146 모듈식 프레임은 레인 셋과 조립기 두 대가 한 
 
 TEST_CASE("TC#147 둘째 조립기는 첫 조립기의 강화 철판과 셋째 레인의 철 막대를 받는다")
 {
-	for (int lines = 1; lines <= MaxLinesOf(Product::ModularFrame); ++lines)
+	for (int lines = 1; lines <= MaxLinesOf({Product::ModularFrame}); ++lines)
 	{
 		const Plan plan = Make(Product::ModularFrame, 2.0 * lines);
 		const auto isJunction = [&](std::size_t at) { return plan.Placements[at].Kind == Part::Merger || plan.Placements[at].Kind == Part::Splitter; };
@@ -639,7 +460,7 @@ TEST_CASE("TC#149 강철 품목은 주조소와 제작기가 한 줄이고 두 �
 	const std::tuple<Product, RecipeKind, double, double> expected[] = {{Product::SteelBeam, RecipeKind::SteelBeam, 11.25, 45.0}, {Product::SteelPipe, RecipeKind::SteelPipe, 20.0, 30.0}};
 	for (const auto& [product, last, made, ore] : expected)
 	{
-		CHECK(MaxLinesOf(product) == 4);
+		CHECK(MaxLinesOf({product}) == 4);
 		for (int lines = 1; lines <= 4; ++lines)
 		{
 			const Plan plan = Make(product, made * lines);
@@ -688,7 +509,7 @@ TEST_CASE("TC#175 부품 둘을 받는 품목은 조립기 한 대가 한 줄이
 		{Product::EncasedBeam, RecipeKind::EncasedBeam, 6.0, 18.0, 36.0}, {Product::CircuitBoard, RecipeKind::CircuitBoard, 7.5, 15.0, 30.0}, {Product::AiLimiter, RecipeKind::AiLimiter, 3.0, 15.0, 60.0}};
 	for (const auto& [product, recipe, made, first, second] : expected)
 	{
-		CHECK(MaxLinesOf(product) == 4);
+		CHECK(MaxLinesOf({product}) == 4);
 		for (int lines = 1; lines <= 4; ++lines)
 		{
 			const Plan plan = Make(product, made * lines);
@@ -739,7 +560,7 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	CHECK(limiter({1, 2, 3}).BeltGrade == 1);
 	CHECK(limiter({2, 3}).BeltGrade == 2);
 	CHECK(Near(limiter({1}).OrePerMinute, 25.0) && Near(limiter({1}).SecondOrePerMinute, 100.0));
-	CHECK(Near(*LineRateOf(Product::AiLimiter, WithFasterBelts({1})), 5.0));
+	CHECK(Near(*LineRateOf({Product::AiLimiter}, WithFasterBelts({1})), 5.0));
 
 	Catalog hungry = WithFasterBelts({1, 2, 3});
 	hungry.Recipes[Index(RecipeKind::AiLimiter)]->SecondInputPerCycle = 60.0;
@@ -754,7 +575,7 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 		{
 			continue;
 		}
-		const double rate = *LineRateOf(product, FullCatalog()) * MaxLinesOf(product);
+		const double rate = *LineRateOf({product}, FullCatalog()) * MaxLinesOf({product});
 		const Plan usual = Make(product, rate);
 		const Plan rich = Make(product, rate, WithFasterBelts({1, 2, 3}));
 		CHECK(rich.BeltGrade == 0);
@@ -799,7 +620,7 @@ TEST_CASE("TC#150 두 원료를 받는 기계마다 벨트가 하나씩 들어�
 	for (const Product product : {Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter})
 	{
 		const Part machine = JoinsTwoParts(product) ? Part::Assembler : Part::Foundry;
-		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 		{
 			for (int storeys = 1; storeys <= MaxStoreys; ++storeys)
 			{
@@ -1500,7 +1321,7 @@ TEST_CASE("TC#113 층마다 설비가 한 층짜리 공장과 같다")
 {
 	for (const Product product : Products)
 	{
-		for (int lines = 1; lines <= MaxLinesOf(product); ++lines)
+		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 		{
 			const Plan single = Make(product, LineRate(product) * lines);
 			for (const int storeys : {2, 3})
@@ -1537,8 +1358,8 @@ TEST_CASE("TC#126 계획하지 않고도 층 높이를 안다")
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
 		const Product product = static_cast<Product>(index);
-		CHECK(Near(StoreyMetersOf(product), StoreyHeight(product)));
-		CHECK(Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf(product)));
+		CHECK(Near(StoreyMetersOf({product}), StoreyHeight(product)));
+		CHECK(Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf({product})));
 	}
 }
 
@@ -1757,8 +1578,8 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 {
 	for (const Product product : Products)
 	{
-		const double most = LineRate(product) * MaxLinesOf(product);
-		CHECK(LineRateOf(product, FullCatalog()).has_value() && Near(*LineRateOf(product, FullCatalog()), LineRate(product)));
+		const double most = LineRate(product) * MaxLinesOf({product});
+		CHECK(LineRateOf({product}, FullCatalog()).has_value() && Near(*LineRateOf({product}, FullCatalog()), LineRate(product)));
 		for (std::int32_t storeys = 1; storeys <= MaxStoreys; ++storeys)
 		{
 			CHECK(Near(LimitedRate({product, most * MaxStoreys * 2.0, true, 0, 0, storeys}, FullCatalog()), most * storeys));
@@ -1767,7 +1588,7 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 		CHECK(Near(LimitedRate({product, most * MaxStoreys, false, 0, 0, MaxStoreys}, FullCatalog()), most));
 
 		const Part machine = JoinsTwoParts(product) ? Part::Assembler : Part::Constructor;
-		CHECK(!LineRateOf(product, Without({machine})).has_value());
+		CHECK(!LineRateOf({product}, Without({machine})).has_value());
 		CHECK(LimitedRate({product, most * MaxStoreys, true, 0, 0, 1}, Without({machine})) == most * MaxStoreys);
 	}
 }

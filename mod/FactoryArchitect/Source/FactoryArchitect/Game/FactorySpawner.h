@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Core/RecipeChoice.h"
 #include "../Core/RoadJunction.h"
 #include "../Core/RoadPlan.h"
 #include "../Core/SitePlacement.h"
@@ -68,9 +69,9 @@ struct FGameParts
 	FText NameOf(const FactoryArchitect::Locked& Locked) const;
 	TSubclassOf<UFGItemDescriptor> ProductOf(FactoryArchitect::Product Item) const;
 	FText NameOf(FactoryArchitect::Product Item) const;
-	FText RawNameOf(FactoryArchitect::Product Item) const;
-	// 원료가 하나인 품목은 비어 있다.
-	FText SecondRawNameOf(FactoryArchitect::Product Item) const;
+	FText RawNameOf(const FactoryArchitect::Request& Wanted) const;
+	// 원료가 하나면 비어 있다.
+	FText SecondRawNameOf(const FactoryArchitect::Request& Wanted) const;
 	// 우주 엘리베이터의 지금 단계에 더 넣어야 하는 수. 드는 부품이 아니면 0 이다.
 	int32 ElevatorNeed(UWorld& World, FactoryArchitect::Product Item) const;
 

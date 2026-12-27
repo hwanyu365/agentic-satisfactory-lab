@@ -36,10 +36,30 @@ struct FMaterialRow
 	int32 Owned = 0;
 };
 
+struct FRecipeCard
+{
+	int32 Recipe = 0;
+	FText Name;
+	FText Rate;
+	FText Raw;
+};
+
+// 대체 레시피를 고를 수 있는 생산 단계.
+struct FRecipeRow
+{
+	FText Name;
+	UTexture2D* Icon = nullptr;
+	int32 Chosen = 0;
+	TArray<FRecipeCard> Cards;
+};
+
 struct FMenuState
 {
 	TArray<FProductCard> Products;
 	int32 Product = 0;
+	TArray<FRecipeRow> Recipes;
+	// 이 공장에 쓸 수 있지만 해제하지 않은 대체 레시피의 수.
+	int32 LockedRecipes = 0;
 	double PerMinute = 0.0;
 	double PerLine = 0.0;
 	// 모든 층의 합.
@@ -105,6 +125,7 @@ struct FMenuState
 struct FMenuActions
 {
 	TFunction<void(int32)> PickProduct;
+	TFunction<void(int32)> PickRecipe;
 	TFunction<void(double)> SetRate;
 	TFunction<void(bool)> SetBuilding;
 	TFunction<void(std::size_t)> PickStyle;
@@ -151,6 +172,7 @@ private:
 	TSharedRef<SWidget> Card(TFunction<bool()> IsChosen, TAttribute<bool> IsEnabled, TFunction<void()> Pick, const TSharedRef<SWidget>& Body) const;
 	TSharedRef<SWidget> MakeProducts();
 	TSharedRef<SWidget> MakeRate();
+	TSharedRef<SWidget> MakeRecipes();
 	FLookChoice FactoryLook() const;
 	FLookChoice DockLook() const;
 	TSharedRef<SWidget> MakeStyles(const FLookChoice& Look) const;
@@ -173,6 +195,7 @@ private:
 	TAttribute<EVisibility> OnPage(EMenuPage Page) const;
 	TSharedRef<SWidget> MakeFooter() const;
 	void FillMaterials();
+	void FillRecipes();
 	void FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& From);
 	const FSlateBrush* IconOf(UTexture2D* Texture);
 	int32 MissingOf(const FMaterialRow& Row) const { return State.bFree ? 0 : FMath::Max(0, Row.Needed - Row.Owned); }
@@ -188,6 +211,7 @@ private:
 	TMap<UTexture2D*, TSharedPtr<FSlateBrush>> Icons;
 	TSharedPtr<SVerticalBox> Materials;
 	TSharedPtr<SVerticalBox> Notes;
+	TSharedPtr<SVerticalBox> Recipes;
 	TSharedPtr<SVerticalBox> RoadMaterials;
 	TSharedPtr<SVerticalBox> RailMaterials;
 	TSharedPtr<SVerticalBox> DockMaterials;
