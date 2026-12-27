@@ -1,4 +1,5 @@
 #include "Algo/AllOf.h"
+#include "Algo/Count.h"
 #include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "CheckActor.h"
@@ -136,11 +137,12 @@ void ACheckActor::BreakBuild(const FString& Name, bool bClears, EBreak Where)
 		{
 			const TSet<FString> Old(StoodBefore);
 			const TSet<FString> New(Now);
-			// 기존 선로는 둘로 나뉜 채 남는다.
-			const auto OnlyRails = [](const TSet<FString>& Lines) {
-				return Algo::AllOf(Lines, [](const FString& Line) { return Line.Contains(TEXT("RailroadTrack")) || Line.StartsWith(TEXT("rail networks")); });
+			// 기존 선로 하나가 둘로 나뉜 채 남는다. 가지의 선로가 남으면 수가 더 늘어난다.
+			const auto OnlyRails = [](const TSet<FString>& Lines, int32 Wanted) {
+				const auto IsRail = [](const FString& Line) { return Line.Contains(TEXT("RailroadTrack")); };
+				return Algo::CountIf(Lines, IsRail) == Wanted && Algo::AllOf(Lines, [&](const FString& Line) { return IsRail(Line) || Line.StartsWith(TEXT("rail networks")); });
 			};
-			bSame = Where == EBreak::SplittingRail && Now.Num() > StoodBefore.Num() && OnlyRails(New.Difference(Old)) && OnlyRails(Old.Difference(New));
+			bSame = Where == EBreak::SplittingRail && Now.Num() == StoodBefore.Num() + 1 && OnlyRails(New.Difference(Old), 2) && OnlyRails(Old.Difference(New), 1);
 			for (const FString& One : New.Difference(Old).Array())
 			{
 				Report(TEXT("  only after ") + One);
@@ -291,12 +293,12 @@ void ACheckActor::StartWays()
 	ClickWay(TEXT("broken fork"), B + FVector(4000.0, 0.0, 150.0), false);
 	Then(0.0, [this, B] { AimAt(B + FVector(12000.0, 7000.0, 0.0)); });
 	BreakBuild(TEXT("fork"), false);
-	for (const EBreak Where : {EBreak::SplittingRail, EBreak::AfterJoin})
+	for (const EBreak Where : {EBreak::SplittingRail, EBreak::AtSeam})
 	{
 		OpenWay(EMenuPage::Rail, 0.0, TEXT("broken after joining"));
 		ClickWay(TEXT("broken after joining"), B + FVector(4000.0, 0.0, 150.0), false);
 		Then(0.0, [this, B] { AimAt(B + FVector(12000.0, 7000.0, 0.0)); });
-		BreakBuild(Where == EBreak::AfterJoin ? TEXT("fork at a seam") : TEXT("fork after joining"), false, Where);
+		BreakBuild(Where == EBreak::AtSeam ? TEXT("fork at a seam") : TEXT("fork after joining"), false, Where);
 	}
 	OpenWay(EMenuPage::Rail, 0.0, TEXT("broken rail"));
 	ClickWay(TEXT("broken rail"), B + FVector(12000.0, 0.0, 120.0), false);

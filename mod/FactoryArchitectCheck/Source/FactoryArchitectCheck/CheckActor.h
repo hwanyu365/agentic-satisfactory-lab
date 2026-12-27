@@ -185,7 +185,7 @@ private:
 	void CheckRefunds(const FFactory& Factory);
 	void FindInlet(FFactory& Factory, AFGBuildable* One);
 	void ClickWay(const FString& Name, const FVector& At, bool bBuilds);
-	enum class EBreak { InBuild, SplittingRail, AfterJoin };
+	enum class EBreak { InBuild, SplittingRail, AtSeam };
 	void BreakBuild(const FString& Name, bool bClears, EBreak Where = EBreak::InBuild);
 	static TArray<FString> Standing(UWorld& World);
 	void RefuseWay(const FString& Name, const FVector& At, const FString& Why);
