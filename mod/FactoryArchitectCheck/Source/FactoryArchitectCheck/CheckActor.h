@@ -71,6 +71,7 @@ private:
 		FString Name;
 		int32 Cars = 1;
 		bool bRight = false;
+		FactoryArchitect::HallRequest Hall;
 		FTransform RailSite;
 		FTransform Site;
 		FactoryArchitect::Plan Plan;
@@ -88,6 +89,7 @@ private:
 		double Across = 0.0;
 		int32 Stops = 1;
 		bool bShut = false;
+		FactoryArchitect::HallRequest Hall;
 	};
 
 	struct FYard

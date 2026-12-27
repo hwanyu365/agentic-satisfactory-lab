@@ -6,10 +6,18 @@
 
 namespace FactoryArchitect
 {
+struct HallRequest
+{
+	bool Built = false;
+	std::size_t Style = 0;
+	std::size_t Shape = 0;
+};
+
 struct StationRequest
 {
 	std::int32_t Cars = 2;
 	bool Asphalt = false;
+	HallRequest Hall;
 };
 
 constexpr std::int32_t MaxStationCars = 4;
@@ -19,6 +27,7 @@ struct YardRequest
 {
 	std::int32_t Stops = 1;
 	bool Asphalt = false;
+	HallRequest Hall;
 };
 
 // 가장 긴 정류장의 한쪽 끝을 조준해도 반대쪽 끝의 바닥까지 닿는 거리.
@@ -32,11 +41,11 @@ struct DockRequest
 	YardRequest Yard;
 };
 
-// 선로가 시작하는 끝에서 곧게 뻗는 바닥. 벨트 쪽이 한 칸 넓다.
-RoadLayout StationLayout(std::int32_t cars);
+// 선로가 시작하는 끝에서 곧게 뻗는 바닥. 벨트 쪽이 한 칸 넓고, 건물을 세우면 양쪽이 같다.
+RoadLayout StationLayout(std::int32_t cars, bool withHall = false);
 
 // 시작하는 변의 왼쪽 끝에서 선로까지의 거리.
-double StationRail(bool beltsRight);
+double StationRail(bool beltsRight, bool withHall = false);
 
 struct StationPort
 {

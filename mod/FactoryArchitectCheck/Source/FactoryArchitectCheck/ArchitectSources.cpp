@@ -1,4 +1,5 @@
 #include "Core/BuildingDesign.cpp"
+#include "Core/BuildingShell.cpp"
 #include "Core/Decoration.cpp"
 #include "Core/FactoryPlan.cpp"
 #include "Core/NoticeQueue.cpp"

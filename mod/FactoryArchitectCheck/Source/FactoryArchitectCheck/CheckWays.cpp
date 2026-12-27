@@ -7,7 +7,9 @@
 #include "FGInventoryComponent.h"
 #include "FGRailroadTrackConnectionComponent.h"
 #include "FGRecipeManager.h"
+#include "FGTextRenderer.h"
 #include "GameFramework/PlayerController.h"
+#include "Misc/App.h"
 #include "Play/PlayActor.h"
 #include "PlayInput.h"
 #include "Ui/ArchitectHud.h"
@@ -30,6 +32,18 @@ const FVector Hill = Flat + FVector(0.0, -60000.0, 0.0);
 
 double HillTop(double X) { return Hill.Z + X * FMath::Tan(FMath::DegreesToRadians(HillDegrees)); }
 FVector OnHill(double X, double Y) { return FVector(Hill.X + X, Hill.Y + Y, HillTop(X)); }
+
+// 화면을 그리지 않는 게임은 가까운 역의 이름판을 그리다 멈춘다.
+void HideSigns(UWorld& World)
+{
+	for (TObjectIterator<UFGTextRenderer> Sign; Sign && !FApp::CanEverRender(); ++Sign)
+	{
+		if (Sign->GetWorld() == &World)
+		{
+			Sign->PrimaryComponentTick.UnRegisterTickFunction();
+		}
+	}
+}
 }
 
 // 조준하고 누른다. 끝점을 누르면 줄어든 재료가 계획과 같은지 본다.
@@ -52,6 +66,7 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		const FString Snap = Hud.Snap.ToString();
 		const int32 Pillars = Play->RoadCheck.Pillars.Num();
 		const bool bTaken = Play->HandleMouse(EKeys::LeftMouseButton);
+		WaysCheck::HideSigns(*GetWorld());
 		if (!bBuilds)
 		{
 			Expect(bTaken && Play->RoadStart.IsSet(), Name + TEXT(" start ") + Snap);
@@ -231,14 +246,20 @@ void ACheckActor::StartWays()
 	});
 
 	const FVector D = Flat + FVector(0.0, -25000.0, 0.0);
-	const auto Kind = [this](bool bTrucks) {
-		Then(0.0, [this, bTrucks] {
+	const auto Kind = [this](bool bTrucks, const HallRequest& Hall) {
+		Then(0.0, [this, bTrucks, Hall] {
 			Play->OpenMenu();
 			PlayInput::Actions().PickPage(EMenuPage::Dock);
 			DockRequest Wanted = Play->MenuState().Dock;
 			Wanted.Trucks = bTrucks;
+			Wanted.Rail.Hall = Wanted.Yard.Hall = HallRequest();
+			PlayInput::Actions().SetDock(Wanted);
+			const int32 Bare = Play->MenuState().RoadMaterials.Num();
+			Wanted.Rail.Hall = Wanted.Yard.Hall = Hall;
 			PlayInput::Actions().SetDock(Wanted);
 			Expect(Play->MenuState().Dock.Trucks == bTrucks, FString::Printf(TEXT("dock menu shows trucks %d"), bTrucks));
+			const int32 Full = Play->MenuState().RoadMaterials.Num();
+			Expect((Full > Bare) == Hall.Built, FString::Printf(TEXT("dock materials %d kinds, with hall %d kinds"), Bare, Full));
 			Play->HandleKey(EKeys::Escape, false);
 		});
 	};
@@ -258,7 +279,20 @@ void ACheckActor::StartWays()
 	ClickWay(TEXT("lit road"), E + FVector(4800.0, 0.0, 0.0), true);
 	CloseWay();
 	Then(0.0, [] { PlayInput::Actions().SetRoad({}); });
-	Kind(true);
+	Kind(true, {true, 1, 0});
+	OpenWay(EMenuPage::Dock, 0.0, TEXT("yard with a hall"));
+	Then(Settle, [this, D] { AimAt(D + FVector(6000.0, 400.0, 20.0)); });
+	Then(Settle, [this] {
+		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("hall fits beside the road ") + Play->HudState().Reason.ToString());
+		// 정류장보다 높고 건물보다 낮은 자리.
+		Plan Slab;
+		Slab.Placements.push_back({Part::Floor, {20.0, 20.0, 15.5}, Direction::Back});
+		Loose = Build(*GetWorld(), Play->Game, Slab, Play->RoadCheck.Site, {}).Built;
+	});
+	RefuseWay(TEXT("yard hall under a floor"), D + FVector(6050.0, 400.0, 20.0), TEXT("겹칩니다"));
+	CloseWay();
+	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
+	Kind(true, {});
 	OpenWay(EMenuPage::Dock, 0.0, TEXT("yard"));
 	RefuseWay(TEXT("yard between lamps"), E + FVector(2400.0, 400.0, 20.0), TEXT("가로등이나 구조물"));
 	RefuseWay(TEXT("yard away from roads"), Flat + FVector(20000.0, -5000.0, 0.0), TEXT("이미 지은 도로"));
@@ -303,12 +337,20 @@ void ACheckActor::StartWays()
 	Then(0.0, [this] { Play->HandleKey(EKeys::R, false); });
 	RefuseWay(TEXT("yard behind another"), D + FVector(6000.0, -3600.0, 20.0), TEXT("다른 정류장"));
 	CloseWay();
-	Kind(false);
+	Kind(false, {true, 1, 0});
 
-	// 화면을 그리지 않는 게임은 가까운 역의 이름판을 그리다 멈춘다 → 역을 지으면 바로 끝낸다.
 	OpenWay(EMenuPage::Dock, 0.0, TEXT("station"));
 	RefuseWay(TEXT("station away from rails"), Flat + FVector(20000.0, -20000.0, 0.0), TEXT("선로 끝"));
 	Then(0.0, [this] { Give(0); });
+	Then(Settle, [this, B] { AimAt(B + FVector(20000.0, 0.0, 120.0)); });
+	Then(Settle, [this] {
+		// 역보다 높고 건물보다 낮은 자리.
+		Plan Slab;
+		Slab.Placements.push_back({Part::Floor, {12.0, 24.0, 23.0}, Direction::Back});
+		Loose = Build(*GetWorld(), Play->Game, Slab, Play->RoadCheck.Site, {}).Built;
+	});
+	RefuseWay(TEXT("hall under a floor"), B + FVector(20000.0, 100.0, 120.0), TEXT("겹칩니다"));
+	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
 	RefuseWay(TEXT("station without materials"), B + FVector(20000.0, 0.0, 120.0), TEXT("개"));
 	Then(0.0, [this] { Give(FullBag); });
 	ClickWay(TEXT("station"), B + FVector(20000.0, 0.0, 120.0), true);

@@ -97,6 +97,8 @@ struct FMenuState
 	TArray<FMaterialRow> RoadMaterials;
 	TArray<bool> DesignLocked;
 	FText DesignNote;
+	// 스타일마다 하역장의 건물에 쓸 부품 중 해제하지 않은 것이 있는지.
+	TArray<bool> HallLocked;
 };
 
 struct FMenuActions
@@ -113,6 +115,21 @@ struct FMenuActions
 	TFunction<void(const FactoryArchitect::RoadRequest&)> SetRoad;
 	TFunction<void()> Place;
 	TFunction<void()> Close;
+};
+
+// 건물의 스타일과 형태를 읽고 바꾸는 자리.
+struct FLookChoice
+{
+	TFunction<bool()> IsBuilt;
+	TFunction<std::size_t()> Style;
+	TFunction<std::size_t()> Shape;
+	TFunction<bool(std::size_t)> IsLocked;
+	TFunction<void(bool)> SetBuilt;
+	TFunction<void(std::size_t)> PickStyle;
+	TFunction<void(std::size_t)> PickShape;
+	const TCHAR* Toggle = TEXT("");
+	bool bHasStoreys = false;
+	bool bHasSpires = false;
 };
 
 class FACTORYARCHITECT_API SArchitectMenu : public SCompoundWidget
@@ -133,9 +150,11 @@ private:
 	TSharedRef<SWidget> Card(TFunction<bool()> IsChosen, TAttribute<bool> IsEnabled, TFunction<void()> Pick, const TSharedRef<SWidget>& Body) const;
 	TSharedRef<SWidget> MakeProducts();
 	TSharedRef<SWidget> MakeRate();
-	TSharedRef<SWidget> MakeStyles() const;
-	TSharedRef<SWidget> MakeShapes();
-	TSharedRef<SWidget> MakeShapeCards(bool bLandmark) const;
+	FLookChoice FactoryLook() const;
+	FLookChoice DockLook() const;
+	TSharedRef<SWidget> MakeStyles(const FLookChoice& Look) const;
+	TSharedRef<SWidget> MakeShapes(const FLookChoice& Look);
+	TSharedRef<SWidget> MakeShapeCards(const FLookChoice& Look, bool bLandmark) const;
 	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;
 	TSharedRef<SWidget> MakeResult();
@@ -144,7 +163,7 @@ private:
 	TSharedRef<SWidget> MakeModeTab(const TCHAR* Name, EMenuPage Page) const;
 	TSharedRef<SWidget> MakeRoadChoices() const;
 	TSharedRef<SWidget> MakeRailChoices() const;
-	TSharedRef<SWidget> MakeDockChoices() const;
+	TSharedRef<SWidget> MakeDockChoices();
 	TSharedRef<SWidget> MakeDesignCards(bool bRail) const;
 	FRoadLook WayLook(bool bRail) const;
 	template <typename T>
@@ -165,7 +184,6 @@ private:
 	TSharedPtr<FTheme> Theme;
 	FMenuState State;
 	FMenuActions Actions;
-	bool bLandmarks = false;
 	TMap<UTexture2D*, TSharedPtr<FSlateBrush>> Icons;
 	TSharedPtr<SVerticalBox> Materials;
 	TSharedPtr<SVerticalBox> Notes;

@@ -1,5 +1,7 @@
 #include "FactoryPlan.h"
 
+#include "BuildingShell.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -32,7 +34,6 @@ constexpr double SmelterOut = 2.0;
 constexpr double ConstructorOut = 3.0;
 constexpr double JunctionPort = 1.0;
 constexpr double BeltOverhang = 2.0;
-constexpr double LowWallMeters = 1.0;
 constexpr std::int32_t DoorRows = 2;
 constexpr double StoreyMeters = 12.0;
 constexpr double AssemblyStoreyMeters = 16.0;
@@ -198,7 +199,7 @@ class Builder
 {
 public:
 	Builder(Plan& plan, const Catalog& catalog, const Production& production, const Request& request)
-		: mPlan(plan), mCatalog(catalog), mProduction(production), mStyle(request.Style), mShape(Shapes()[request.Shape]), mColumns(mShape.Columns(plan.WidthTiles)), mEaves(EavesOf(plan))
+		: mPlan(plan), mCatalog(catalog), mProduction(production), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
 	{
 	}
 
@@ -249,8 +250,6 @@ public:
 		}
 	}
 
-	std::optional<std::size_t> StyleFor(Part part) const { return UsableStyle(mCatalog, mStyle, part); }
-
 	void AddShell(bool withWindows)
 	{
 		mPlan.HeightMeters = 0.0;
@@ -258,40 +257,19 @@ public:
 		mPlan.Missing.clear();
 		mPlan.HasWalls = false;
 		mPlan.HasRoof = false;
-		if (!Use(Part::Floor))
+		if (!mShell.Use(Part::Floor))
 		{
 			return;
 		}
-		mPlan.HeightMeters = mEaves;
+		mPlan.HeightMeters = EavesOf(mPlan);
 		AddFloors();
-		if (!Use(Part::Wall))
+		const std::int32_t rowsPerStorey = mPlan.Storeys > 1 ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : WallRows;
+		if (!mShell.AddWalls(withWindows, rowsPerStorey, [this](Direction facing, std::int32_t tile, std::int32_t row, Part usual) { return WallAt(facing, tile, row, usual); }))
 		{
 			return;
 		}
-		mWindow = withWindows && Use(Part::WindowWall) ? Part::WindowWall : Part::Wall;
-		mPlan.HasWalls = true;
-		AddWalls();
 		AddPipeHoles();
-		if (!UseRoof())
-		{
-			return;
-		}
-		mPlan.HasRoof = std::all_of(mColumns.begin(), mColumns.end(), [this](const RoofColumn& column) { return StyleFor(RoofFor(column)).has_value(); });
-		AddRoof();
-		AddRaisedSides();
-		if (UseGable())
-		{
-			AddGable(0.0, Direction::Front);
-			AddGable(mPlan.DepthTiles * TileMeters, Direction::Back);
-		}
-		if (mShape.CrownOf != nullptr)
-		{
-			AddCrown(mShape.CrownOf(mPlan.WidthTiles, mPlan.DepthTiles), Use(Part::LowWall));
-		}
-		else if (mShape.Parapet && Use(Part::LowWall))
-		{
-			AddParapet();
-		}
+		mShell.AddRoof();
 	}
 
 private:
@@ -407,7 +385,7 @@ private:
 
 	void AddFloors()
 	{
-		const std::int32_t ramps = mPlan.Storeys > 1 && Use(Part::Ramp) ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : 0;
+		const std::int32_t ramps = mPlan.Storeys > 1 && mShell.Use(Part::Ramp) ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : 0;
 		const std::int32_t afterRamps = FirstRampTile + ramps;
 		for (std::int32_t storey = 0; storey < mPlan.Storeys; ++storey)
 		{
@@ -419,37 +397,20 @@ private:
 					const bool isOpen = storey > 0 && ramps > 0 && y == mPlan.WidthTiles - 1 && x >= afterRamps - OpenRampTiles && x < afterRamps;
 					if (!isOpen)
 					{
-						PlaceShell(Part::Floor, {CenterY(x), CenterY(y), z});
+						mShell.Place(Part::Floor, {CenterY(x), CenterY(y), z});
 					}
 				}
 			}
 			for (std::int32_t step = 0; storey + 1 < mPlan.Storeys && step < ramps; ++step)
 			{
-				PlaceShell(Part::Ramp, {CenterY(FirstRampTile + step), CenterY(mPlan.WidthTiles - 1), z + (step + 0.5) * WallMeters});
+				mShell.Place(Part::Ramp, {CenterY(FirstRampTile + step), CenterY(mPlan.WidthTiles - 1), z + (step + 0.5) * WallMeters});
 			}
 		}
 	}
 
-	static double CenterY(std::int32_t tile) { return (tile + 0.5) * TileMeters; }
 	static double MachineX(std::size_t stage) { return FirstMachineX + static_cast<double>(stage) * StageMeters; }
 
 	bool Has(Part part) const { return mCatalog.Unlocked[Index(part)]; }
-
-	bool Use(Part part)
-	{
-		const std::optional<std::size_t> style = StyleFor(part);
-		std::vector<Part>* noted = !style ? &mPlan.Missing : OwnsPart(mStyle, part) && *style != mStyle ? &mPlan.Substituted : nullptr;
-		if (noted != nullptr && std::find(noted->begin(), noted->end(), part) == noted->end())
-		{
-			noted->push_back(part);
-		}
-		return style.has_value();
-	}
-
-	void PlaceShell(Part kind, const Vector& position, Direction facing = Direction::Back)
-	{
-		mPlan.Placements.push_back({kind, position, facing, std::nullopt, *StyleFor(kind)});
-	}
 
 	std::size_t Place(Part kind, const Vector& position, Direction facing = Direction::Back, std::optional<RecipeKind> recipe = std::nullopt)
 	{
@@ -741,54 +702,24 @@ private:
 
 	Endpoint Top(std::size_t pole) const { return At(pole, 0.0, 0.0, PoleTop); }
 
-	void AddWalls()
+	std::optional<Part> WallAt(Direction facing, std::int32_t tile, std::int32_t row, Part usual) const
 	{
-		const double depth = mPlan.DepthTiles * TileMeters;
-		const double width = mPlan.WidthTiles * TileMeters;
-		const std::int32_t rowsPerStorey = mPlan.Storeys > 1 ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : WallRows;
-		const std::int32_t rows = static_cast<std::int32_t>(mEaves / WallMeters);
-		for (std::int32_t row = 0; row < rows; ++row)
+		if (facing == Direction::Front && tile == mPlan.WidthTiles - 1 && row < DoorRows)
 		{
-			const double z = row * WallMeters;
-			const bool isUnderCeiling = row == rows - 1 || (row + 1) % rowsPerStorey == 0;
-			const Part kind = isUnderCeiling ? mWindow : Part::Wall;
-			for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
-			{
-				PlaceShell(kind, {CenterY(x), 0.0, z}, Direction::Left);
-				PlaceShell(kind, {CenterY(x), width, z}, Direction::Right);
-			}
-			for (std::int32_t y = 0; y < mPlan.WidthTiles; ++y)
-			{
-				const bool isDoor = y == mPlan.WidthTiles - 1 && row < DoorRows;
-				if (!isDoor)
-				{
-					EndWall(kind, {0.0, CenterY(y), z}, Direction::Front, row == 0 ? HoleFor(mInletYs, y) : std::nullopt);
-				}
-				EndWall(kind, {depth, CenterY(y), z}, Direction::Back, row == 0 ? HoleFor(mOutletYs, y) : std::nullopt);
-			}
+			return {};
 		}
+		const bool isEnd = facing == Direction::Front || facing == Direction::Back;
+		return isEnd && row == 0 ? HoleFor(facing == Direction::Front ? mInletYs : mOutletYs, tile).value_or(usual) : usual;
 	}
 
 	void AddPipeHoles()
 	{
 		for (const Connection& pipe : mPlan.Connections)
 		{
-			if (pipe.Kind == Part::Pipe && !pipe.From.Placement && Use(Part::PipeWallHole))
+			if (pipe.Kind == Part::Pipe && !pipe.From.Placement && mShell.Use(Part::PipeWallHole))
 			{
-				PlaceShell(Part::PipeWallHole, {0.0, pipe.From.Position.Y, pipe.From.Position.Z});
+				mShell.Place(Part::PipeWallHole, {0.0, pipe.From.Position.Y, pipe.From.Position.Z});
 			}
-		}
-	}
-
-	void EndWall(Part kind, const Vector& position, Direction facing, std::optional<Part> hole)
-	{
-		if (!hole)
-		{
-			PlaceShell(kind, position, facing);
-		}
-		else if (Use(*hole))
-		{
-			PlaceShell(*hole, position, facing);
 		}
 	}
 
@@ -806,202 +737,12 @@ private:
 		return hole;
 	}
 
-	static int RiseOf(const RoofColumn& column) { return column.Right - column.Left; }
-
-	static Part RoofFor(const RoofColumn& column)
-	{
-		switch (std::abs(RiseOf(column)))
-		{
-		case 0: return Part::FlatRoof;
-		case 1: return Part::GentleRoof;
-		case 2: return Part::SlopedRoof;
-		default: return Part::SteepRoof;
-		}
-	}
-
-	static Part TriangleFor(const RoofColumn& column, bool isHighRight)
-	{
-		switch (std::abs(RiseOf(column)))
-		{
-		case 1: return isHighRight ? Part::GentleTriangleHighRight : Part::GentleTriangleHighLeft;
-		case 2: return isHighRight ? Part::TriangleHighRight : Part::TriangleHighLeft;
-		default: return isHighRight ? Part::SteepTriangleHighRight : Part::SteepTriangleHighLeft;
-		}
-	}
-
-	bool UseRoof()
-	{
-		const bool isFlat = std::all_of(mColumns.begin(), mColumns.end(), [](const RoofColumn& c) { return RiseOf(c) == 0; });
-		bool canUse = true;
-		for (const RoofColumn& column : mColumns)
-		{
-			const bool canUseThis = Use(RoofFor(column));
-			canUse = canUse && (canUseThis || (RiseOf(column) == 0 && !isFlat));
-		}
-		return canUse;
-	}
-
-	bool UseGable()
-	{
-		bool canUse = true;
-		for (const RoofColumn& column : mColumns)
-		{
-			if (std::min(column.Left, column.Right) % static_cast<int>(WallMeters) != 0)
-			{
-				canUse = Use(Part::LowWall) && canUse;
-			}
-			if (RiseOf(column) != 0)
-			{
-				canUse = Use(TriangleFor(column, false)) && canUse;
-				canUse = Use(TriangleFor(column, true)) && canUse;
-			}
-		}
-		return canUse;
-	}
-
-	void AddRoof()
-	{
-		for (std::size_t y = 0; y < mColumns.size(); ++y)
-		{
-			const RoofColumn& column = mColumns[y];
-			mPlan.HeightMeters = std::max(mPlan.HeightMeters, mEaves + std::max(column.Left, column.Right));
-			const Part kind = RoofFor(column);
-			if (!StyleFor(kind))
-			{
-				continue;
-			}
-			const double middle = mEaves + (column.Left + column.Right) / 2.0;
-			for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
-			{
-				if (IsOpen(x, static_cast<std::int32_t>(y)))
-				{
-					continue;
-				}
-				PlaceShell(kind, {CenterY(x), CenterY(static_cast<std::int32_t>(y)), middle}, RiseOf(column) >= 0 ? Direction::Right : Direction::Left);
-			}
-		}
-	}
-
-	bool IsOpen(std::int32_t x, std::int32_t y) const
-	{
-		return std::any_of(mPlan.Openings.begin(), mPlan.Openings.end(), [&](const RoofOpening& opening) { return opening.X == x && opening.Y == y; });
-	}
-
-	void AddRaisedSides()
-	{
-		for (std::size_t edge = 0; edge <= mColumns.size(); ++edge)
-		{
-			const int left = edge > 0 ? mColumns[edge - 1].Right : 0;
-			const int right = edge < mColumns.size() ? mColumns[edge].Left : 0;
-			for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
-			{
-				Fill({CenterY(x), static_cast<double>(edge) * TileMeters, mEaves}, std::min(left, right), std::max(left, right), left > right ? Direction::Right : Direction::Left, mWindow);
-			}
-		}
-	}
-
-	void Fill(const Vector& base, int from, int to, Direction facing, Part tall)
-	{
-		double z = from;
-		for (; z + WallMeters <= to; z += WallMeters)
-		{
-			PlaceShell(tall, {base.X, base.Y, base.Z + z}, facing);
-		}
-		for (; z + LowWallMeters <= to; z += LowWallMeters)
-		{
-			if (Use(Part::LowWall))
-			{
-				PlaceShell(Part::LowWall, {base.X, base.Y, base.Z + z}, facing);
-			}
-		}
-	}
-
-	void AddGable(double x, Direction facing)
-	{
-		for (std::size_t y = 0; y < mColumns.size(); ++y)
-		{
-			const RoofColumn& column = mColumns[y];
-			const int low = std::min(column.Left, column.Right);
-			const Vector base{x, CenterY(static_cast<std::int32_t>(y)), mEaves};
-			Fill(base, 0, low, facing, Part::Wall);
-			if (RiseOf(column) != 0)
-			{
-				PlaceShell(TriangleFor(column, (RiseOf(column) > 0) == (facing == Direction::Front)), {base.X, base.Y, base.Z + low}, facing);
-			}
-		}
-	}
-
-	void AddCrown(const Crown& crown, bool hasParapet)
-	{
-		// 부지 밖은 난간도 없는 바닥이다.
-		const auto rowOf = [&](std::int32_t x, std::int32_t y) { return x < 0 || y < 0 || x >= mPlan.DepthTiles || y >= mPlan.WidthTiles ? -1 : IsOpen(x, y) ? 0 : crown.Rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)]; };
-		const auto addEdge = [&](int before, int after, const Vector& base, Direction towardAfter, Direction towardBefore) {
-			if (before == after)
-			{
-				return;
-			}
-			const Direction facing = before > after ? towardAfter : towardBefore;
-			const int high = std::max(before, after);
-			for (int row = std::max(0, std::min(before, after)); row < high; ++row)
-			{
-				PlaceShell(row % 2 == 0 ? mWindow : Part::Wall, {base.X, base.Y, base.Z + row * WallMeters}, facing);
-			}
-			if (hasParapet)
-			{
-				PlaceShell(Part::LowWall, {base.X, base.Y, base.Z + high * WallMeters}, facing);
-			}
-		};
-		int highest = 0;
-		for (std::int32_t x = 0; x <= mPlan.DepthTiles; ++x)
-		{
-			for (std::int32_t y = 0; y <= mPlan.WidthTiles; ++y)
-			{
-				if (x < mPlan.DepthTiles)
-				{
-					addEdge(rowOf(x, y - 1), rowOf(x, y), {CenterY(x), y * TileMeters, mEaves}, Direction::Right, Direction::Left);
-				}
-				if (y < mPlan.WidthTiles)
-				{
-					addEdge(rowOf(x - 1, y), rowOf(x, y), {x * TileMeters, CenterY(y), mEaves}, Direction::Back, Direction::Front);
-				}
-				if (const int row = rowOf(x, y); row > 0)
-				{
-					PlaceShell(Part::FlatRoof, {CenterY(x), CenterY(y), mEaves + row * WallMeters}, Direction::Right);
-					highest = std::max(highest, row);
-				}
-			}
-		}
-		mPlan.HeightMeters = mEaves + highest * WallMeters + (hasParapet ? LowWallMeters : 0.0);
-	}
-
-	void AddParapet()
-	{
-		mPlan.HeightMeters += LowWallMeters;
-		const double depth = mPlan.DepthTiles * TileMeters;
-		const double width = mPlan.WidthTiles * TileMeters;
-		for (std::int32_t x = 0; x < mPlan.DepthTiles; ++x)
-		{
-			PlaceShell(Part::LowWall, {CenterY(x), 0.0, mEaves + mColumns.front().Left}, Direction::Left);
-			PlaceShell(Part::LowWall, {CenterY(x), width, mEaves + mColumns.back().Right}, Direction::Right);
-		}
-		for (std::int32_t y = 0; y < mPlan.WidthTiles; ++y)
-		{
-			const double z = mEaves + mColumns[static_cast<std::size_t>(y)].Left;
-			PlaceShell(Part::LowWall, {0.0, CenterY(y), z}, Direction::Front);
-			PlaceShell(Part::LowWall, {depth, CenterY(y), z}, Direction::Back);
-		}
-	}
-
 	Plan& mPlan;
 	const Catalog& mCatalog;
 	const Production& mProduction;
-	const std::size_t mStyle;
-	const ShapeDefinition& mShape;
-	const std::vector<RoofColumn> mColumns;
-	const double mEaves;
+	Shell mShell;
 	Vector mOrigin;
 	std::vector<std::size_t> mTrunk;
-	Part mWindow = Part::Wall;
 	std::vector<AssemblerSpot> mAssemblers;
 	std::vector<double> mInletYs;
 	std::vector<double> mOutletYs;
@@ -1184,7 +925,7 @@ PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::v
 	{
 		const std::vector<ItemAmount> shortage = Shortage(TotalCost(plan, catalog, 0), owned);
 		const std::vector<ItemAmount>& windowCost = catalog.Cost[SlotOf(window->Style, Part::WindowWall)];
-		const std::vector<ItemAmount>& wallCost = catalog.Cost[SlotOf(*builder.StyleFor(Part::Wall), Part::Wall)];
+		const std::vector<ItemAmount>& wallCost = catalog.Cost[SlotOf(*UsableStyle(catalog, request.Style, Part::Wall), Part::Wall)];
 		const auto isShort = [&](const ItemAmount& item) { return AmountOf(shortage, item.Item) > 0; };
 		if (std::any_of(windowCost.begin(), windowCost.end(), isShort)
 			&& std::none_of(wallCost.begin(), wallCost.end(), [&](const ItemAmount& item) { return isShort(item) && AmountOf(windowCost, item.Item) > 0; }))

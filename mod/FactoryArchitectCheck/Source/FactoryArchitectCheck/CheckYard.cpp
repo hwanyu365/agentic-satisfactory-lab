@@ -62,6 +62,7 @@ void ACheckActor::StartYards()
 		PutYard(TEXT("narrow-1"), {{1, false, false, true, 0}, 12, 0.0, 50.0, 6.0, 1});
 		PutYard(TEXT("far-end-3"), {{2, false, false, true, 0}, 16, 200.0, 127.0, 14.0, 3});
 		PutYard(TEXT("glass"), {{2, false, false, true, 2}, 12, 0.0, 50.0, 6.0, 1, true});
+		PutYard(TEXT("hall-2"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {true, 1, 0}});
 	});
 	Then(3.0, [this] {
 		for (const FYard& Yard : Yards)
@@ -87,6 +88,8 @@ void ACheckActor::StartYards()
 	}
 	Trip(0, 0, false);
 	Trip(0, 2, true);
+	Trip(4, 1, false);
+	Trip(4, 0, true);
 	// 앞 정류장에 트럭이 서 있어도 지나간다.
 	Then(1.0, [this] { DriveIn(0, 0, false); });
 	Then(ArriveSeconds, [this] {
@@ -145,7 +148,7 @@ void ACheckActor::PutYard(const FString& Name, const FYardAsk& Ask)
 	const auto SiteOf = [&](const SitePose& Pose) { return FTransform(FRotator(0.0, Pose.Yaw, 0.0), FVector(Pose.X, Pose.Y, Floor->Top) * 100.0); };
 	const auto IsOpen = [&](const SitePose& Pose) { return std::none_of(Mouths.begin(), Mouths.end(), [&](const RoadMouth& Mouth) { return IsMouthBlocked(*GetWorld(), SiteOf(Pose), Mouth, YardMouthTiles); }); };
 	const std::optional<YardSpot> Spot = Floor ? FindYard(Floors, *Floor, Aim.X / 100.0, Aim.Y / 100.0, Ask.Stops, false, IsOpen) : std::nullopt;
-	const auto Made = MakeYard({Ask.Stops, Ask.Road.Asphalt}, Game.Catalog);
+	const auto Made = MakeYard({Ask.Stops, Ask.Road.Asphalt, Ask.Hall}, Game.Catalog);
 	if (Ask.bShut)
 	{
 		Expect(Spot && !Spot->Open, FString::Printf(TEXT("%s has no open side"), *Name));
@@ -164,7 +167,8 @@ void ACheckActor::PutYard(const FString& Name, const FYardAsk& Ask)
 	{
 		Gates.Append(BarriersIn(*GetWorld(), Game, Yard.Site, Mouth, YardMouthTiles));
 	}
-	const bool bFree = !YardOverlaps(*GetWorld(), Yard.Site, YardLayout(Ask.Stops));
+	const double Height = Yard.Plan.HeightMeters * 100.0;
+	const bool bFree = !YardOverlaps(*GetWorld(), Yard.Site, YardLayout(Ask.Stops), Height);
 	if (!bFree)
 	{
 		const RoadLayout Bed = YardLayout(Ask.Stops);
@@ -182,7 +186,7 @@ void ACheckActor::PutYard(const FString& Name, const FYardAsk& Ask)
 	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Yard.Plan, Yard.Site, {});
 	Yard.Built = Outcome.Built;
 	Remove(*GetWorld(), Gates);
-	const bool bShut = YardOverlaps(*GetWorld(), Yard.Site, YardLayout(Ask.Stops));
+	const bool bShut = YardOverlaps(*GetWorld(), Yard.Site, YardLayout(Ask.Stops), Height);
 	Expect(Outcome.bSucceeded && bFree && bShut && Gates.Num() == 8, FString::Printf(TEXT("%s built %d free before %d blocks a second one %d barriers opened %d"), *Name, Outcome.bSucceeded, bFree, bShut, Gates.Num()));
 }
 
