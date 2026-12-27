@@ -96,9 +96,11 @@ void ACheckActor::StartSignals()
 	const auto Tell = [this](const FString& When, int32 Wrong) {
 		int32 Bad = 0;
 		int32 Loose = 0;
+		int32 Blind = 0;
 		const TArray<AFGBuildableRailroadSignal*> Signals = SignalsIn(*GetWorld());
-		for (const AFGBuildableRailroadSignal* One : Signals)
+		for (AFGBuildableRailroadSignal* One : Signals)
 		{
+			Blind += One->GetObservedBlock().IsValid() ? 0 : 1;
 			const bool bBad = One->GetBlockValidation() != ERailroadBlockValidation::RBV_Valid || One->IsBiDirectional();
 			Bad += bBad ? 1 : 0;
 			Loose += One->GetGuardedConnections().Num() != 1 || One->GetObservedConnections().Num() != 1 ? 1 : 0;
@@ -107,6 +109,8 @@ void ACheckActor::StartSignals()
 				Report(FString::Printf(TEXT("  %s at %s validation %d aspect %d two-way %d"), *When, *One->GetActorLocation().ToCompactString(), static_cast<int32>(One->GetBlockValidation()), static_cast<int32>(One->GetAspect()), One->IsBiDirectional()));
 			}
 		}
+		// 구간을 잃은 신호는 판정이 정상으로 남은 채 기차를 막지 못한다.
+		Expect(Blind == 0, FString::Printf(TEXT("%s: %d signals of %d watch no block"), *When, Blind, Signals.Num()));
 		Expect(Bad == Wrong && Loose == 0, FString::Printf(TEXT("%s: %d signals, %d in error of %d expected, %d loose"), *When, Signals.Num(), Bad, Wrong, Loose));
 	};
 	KeepPlayer();
@@ -152,6 +156,7 @@ void ACheckActor::StartSignals()
 		BuildStation(Leg);
 		Stations.Add(Leg);
 	});
+	Then(SettleSeconds, [Tell] { Tell(TEXT("with a station"), 0); });
 	Then(3.0, [this, First] {
 		if (Roads.Num() != 5)
 		{
@@ -176,12 +181,18 @@ void ACheckActor::StartSignals()
 		Fail(TEXT("no track to ride on"));
 	});
 	Then(RideSeconds, [this] { CheckRide(); });
-	Then(0.0, [this] {
-		TArray<FBuiltPart> All = Roads[0].Place.Built;
+	Then(1.0, [this] {
 		for (const FStation& Station : Stations)
 		{
-			All.Append(Station.Built);
+			Remove(*GetWorld(), Station.Built);
 		}
+		Stations.Empty();
+	});
+	Then(SettleSeconds, [Tell] { Tell(TEXT("without the station"), 0); });
+	Then(0.0, [this] { Remove(*GetWorld(), Roads[3].Place.Built); });
+	Then(SettleSeconds, [Tell] { Tell(TEXT("without the near loop"), 1); });
+	Then(0.0, [this] {
+		TArray<FBuiltPart> All = Roads[0].Place.Built;
 		for (int32 Index = 1; Index < Roads.Num(); ++Index)
 		{
 			All.Append(Roads[Index].Place.Built);

@@ -312,6 +312,7 @@ bool JoinFork(UWorld& World, const FRailFork& Plan, FBuildOutcome& Branch)
 			return Fail(TEXT("branch connection"));
 		}
 	}
+	RenewSignalBlocks(World);
 	return true;
 }
 }
