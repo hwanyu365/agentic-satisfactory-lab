@@ -143,7 +143,7 @@ void CheckUnbroken(const LinkRoute& route, const Vector& start, const LinkTarget
 	for (std::size_t index = 0; index < belts.size(); ++index)
 	{
 		CHECK(std::abs(belts[index].Meters - MetersOf(belts[index])) < 0.01);
-		CHECK(belts[index].Meters <= MaxBeltMeters && belts[index].Meters >= 1.0 - Tight);
+		CHECK(belts[index].Meters <= MaxBeltMeters && belts[index].Meters >= (route.FirstBend ? 1.0 - Tight : 1.0));
 		CHECK(TightestBend(belts[index]) >= MinBendMeters);
 		if (index > 0)
 		{
