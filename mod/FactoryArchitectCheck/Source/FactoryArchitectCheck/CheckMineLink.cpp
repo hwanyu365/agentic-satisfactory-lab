@@ -319,7 +319,9 @@ void ACheckActor::CheckLinking()
 	CloseWay();
 
 	OpenWay(EMenuPage::Mine, 0.0, TEXT("mine again"));
+	Snap(TEXT("mine node"), [this] { AimAt(IronAt, 2500.0); });
 	ClickWay(TEXT("iron"), IronAt, false);
+	Snap(TEXT("mine far preview"), [this, Inlet] { AimAt(Inlet, 6000.0); });
 	Then(0.0, [this, Inlet] { AimAt(Inlet); });
 	Then(1.0, [this] {
 		const FHudState Hud = Play->HudState();
@@ -334,6 +336,12 @@ void ACheckActor::CheckLinking()
 		StoodParts = TSet<AFGBuildable*>(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef());
 	});
 	ClickWay(TEXT("mine"), Inlet, true);
+	const FVector Middle = (IronAt + Inlet) / 2.0;
+	const FVector Side = FVector::CrossProduct((Inlet - IronAt).GetSafeNormal2D(), FVector::UpVector);
+	SnapFrom(TEXT("mine left"), Middle + Side * 2500.0 + FVector(0.0, 0.0, 700.0), Middle);
+	SnapFrom(TEXT("mine right"), Middle - Side * 2500.0 + FVector(0.0, 0.0, 700.0), Middle);
+	SnapFrom(TEXT("mine above"), Middle + Side * 300.0 + FVector(0.0, 0.0, 4500.0), Middle);
+	SnapFrom(TEXT("mine inlets"), Inlet + MineInlet->GetConnectorNormal() * 1500.0 + Side * 900.0 + FVector(0.0, 0.0, 500.0), Inlet);
 	Then(1.0, [this] {
 		TMap<UClass*, int32> Back;
 		AFGBuildableResourceExtractor* Miner = nullptr;
