@@ -1,0 +1,26 @@
+#include "ProductGroup.h"
+
+#include <algorithm>
+
+namespace FactoryArchitect
+{
+const std::vector<ProductGroup>& ProductGroups()
+{
+	static const std::vector<ProductGroup> groups = {
+		{L"소재", {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Concrete, Product::QuartzCrystal, Product::Silica}},
+		{L"골조", {Product::SteelBeam, Product::SteelPipe, Product::EncasedBeam, Product::ReinforcedPlate, Product::ModularFrame, Product::HeavyFrame}},
+		{L"전자", {Product::Wire, Product::Cable, Product::Quickwire, Product::CircuitBoard, Product::AiLimiter, Product::HighSpeedConnector, Product::Computer, Product::Supercomputer}},
+		{L"기계", {Product::Rotor, Product::Stator, Product::Motor, Product::TurboMotor, Product::ElectromagneticControlRod, Product::RadioControlUnit}},
+		{L"엘리베이터", {Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket}},
+		{L"발전", {Product::CoalPower}},
+	};
+	return groups;
+}
+
+std::size_t GroupOf(Product item)
+{
+	const auto& groups = ProductGroups();
+	const auto found = std::find_if(groups.begin(), groups.end(), [item](const ProductGroup& group) { return std::find(group.Products.begin(), group.Products.end(), item) != group.Products.end(); });
+	return found == groups.end() ? 0 : static_cast<std::size_t>(found - groups.begin());
+}
+}

@@ -5,6 +5,7 @@
 #include "Core/LinkShare.cpp"
 #include "Core/MineLink.cpp"
 #include "Core/NoticeQueue.cpp"
+#include "Core/ProductGroup.cpp"
 #include "Core/ProductionBoost.cpp"
 #include "Core/RailBranch.cpp"
 #include "Core/RailPlan.cpp"

@@ -1,6 +1,7 @@
 #include "ArchitectMenu.h"
 
 #include "../Core/FactoryPlan.h"
+#include "../Core/ProductGroup.h"
 #include "Algo/StableSort.h"
 #include "Engine/Texture2D.h"
 #include "Widgets/Images/SImage.h"
@@ -45,6 +46,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 	Theme = InTheme;
 	State = InState;
 	Actions = InActions;
+	OpenGroup(GroupOf(static_cast<Product>(State.Product)));
 
 	ChildSlot
 	[
@@ -63,11 +65,11 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 					+ SVerticalBox::Slot().AutoHeight().Padding(18, 20, 20, 16)
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeModeTab(TEXT("공장 짓기"), EMenuPage::Factory)]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로 짓기"), EMenuPage::Road)]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("철도 짓기"), EMenuPage::Rail)]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("하역장 짓기"), EMenuPage::Dock)]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("광맥 잇기"), EMenuPage::Mine)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[MakeModeTab(TEXT("공장"), EMenuPage::Factory)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로"), EMenuPage::Road)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("철도"), EMenuPage::Rail)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("하역장"), EMenuPage::Dock)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("채굴"), EMenuPage::Mine)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
@@ -208,16 +210,49 @@ const FSlateBrush* SArchitectMenu::IconOf(UTexture2D* Texture)
 	return Brush.Get();
 }
 
+void SArchitectMenu::OpenGroup(std::size_t Group)
+{
+	OpenedGroup = Group;
+	Invalidate(EInvalidateWidgetReason::LayoutAndVolatility);
+}
+
 TSharedRef<SWidget> SArchitectMenu::MakeProducts()
+{
+	const TSharedRef<SHorizontalBox> Tabs = SNew(SHorizontalBox);
+	// 닫힌 카테고리도 자리를 차지해, 어느 것을 열어도 아래 설정이 움직이지 않는다.
+	const TSharedRef<SOverlay> Grids = SNew(SOverlay);
+	for (std::size_t Group = 0; Group < ProductGroups().size(); ++Group)
+	{
+		Tabs->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
+		[
+			Card([this, Group] { return OpenedGroup == Group; }, true, [this, Group] { OpenGroup(Group); },
+				SNew(SBox).HAlign(HAlign_Center).MinDesiredWidth(36)[Label(Say(ProductGroups()[Group].Name), 12, Color::Ink)])
+		];
+		Grids->AddSlot()
+		[
+			SNew(SBox).Visibility_Lambda([this, Group] { return OpenedGroup == Group ? EVisibility::Visible : EVisibility::Hidden; })[MakeProductCards(Group)]
+		];
+	}
+	return Section(TAttribute<FText>::CreateLambda([this] { return Say(FString::Printf(TEXT("품목 · %s"), *State.Products[State.Product].Name.ToString())); }), Tabs, Grids);
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeProductCards(std::size_t Group)
 {
 	constexpr int32 PerRow = 4;
 	constexpr int32 OneLineLetters = 6;
 	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
-	for (int32 Index = 0; Index < State.Products.Num(); ++Index)
+	const std::vector<Product>& Products = ProductGroups()[Group].Products;
+	// 빈 칸도 채워야 품목이 적은 카테고리의 카드가 넓어지지 않는다.
+	for (int32 Slot = static_cast<int32>(Products.size()); Slot < static_cast<int32>(MaxGroupProducts); ++Slot)
 	{
+		Grid->AddSlot(Slot % PerRow, Slot / PerRow)[SNew(SBox)];
+	}
+	for (int32 Slot = 0; Slot < static_cast<int32>(Products.size()); ++Slot)
+	{
+		const int32 Index = static_cast<int32>(Products[Slot]);
 		const FProductCard& Product = State.Products[Index];
 		const auto IsLocked = [this, Index] { return State.Products[Index].bLocked; };
-		Grid->AddSlot(Index % PerRow, Index / PerRow)
+		Grid->AddSlot(Slot % PerRow, Slot / PerRow)
 		[
 			Card([this, Index] { return State.Product == Index; }, true, [this, Index] { Actions.PickProduct(Index); },
 				SNew(SHorizontalBox)
@@ -240,7 +275,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 				])
 		];
 	}
-	return Section(Say(TEXT("만들 물건")), SNullWidget::NullWidget, FlushRight(Grid, 8.0f));
+	return FlushRight(Grid, 8.0f);
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeRecipes()

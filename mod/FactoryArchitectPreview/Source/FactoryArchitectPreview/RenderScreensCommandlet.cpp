@@ -373,6 +373,18 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Concrete.Notes = {FText::FromString(TEXT("해제하지 않아 빠지는 장식: 입구 지붕")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 천장 조명"))};
 	Save(TEXT("menu_products"), Menu(Concrete), Full);
 	Save(TEXT("menu_products_720"), Menu(Concrete), FIntPoint(1280, 720));
+	// 카테고리마다 하나씩.
+	for (const Product Item : {Product::Silica, Product::HeavyFrame, Product::Supercomputer, Product::RadioControlUnit, Product::ThermalRocket, Product::CoalPower})
+	{
+		FMenuState Grouped = Concrete;
+		Grouped.Product = static_cast<int32>(Item);
+		Save(FString::Printf(TEXT("menu_group_%d_720"), Grouped.Product), Menu(Grouped), FIntPoint(1280, 720));
+	}
+	{
+		const TSharedRef<SArchitectMenu> Browsed = Menu(Concrete);
+		Browsed->OpenGroup(4);
+		Save(TEXT("menu_group_other_720"), Browsed, FIntPoint(1280, 720));
+	}
 
 	FMenuState Assembled = Concrete;
 	Assembled.Product = 7;
@@ -444,11 +456,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 			Early.Products[Index].bLocked = true;
 		}
 		Save(TEXT("menu_manufactured_locked_720"), Menu(Early), FIntPoint(1280, 720));
-		// 레시피 카드가 스크롤 없이 보이게 품목을 줄인다.
-		FMenuState Cards = Control;
-		Cards.Products.SetNum(4);
-		Cards.Product = 0;
-		Save(TEXT("menu_four_raws_720"), Menu(Cards), FIntPoint(1280, 720));
+		Save(TEXT("menu_four_raws_720"), Menu(Control), FIntPoint(1280, 720));
 		FMenuState Mixed = Assembled;
 		Mixed.SecondRaw = FText::FromString(TEXT("석탄"));
 		Mixed.RawKinds = 2;
@@ -459,8 +467,6 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		Mixed.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 철광석 3개(분당 180개), 철광석 3개(분당 86.4개), 석탄 3개(분당 128.8개)씩 번갈아 이어 주세요."))};
 		Save(TEXT("menu_mixed_720"), Menu(Mixed), FIntPoint(1280, 720));
 		FMenuState Parts = Mixed;
-		Parts.Products.SetNum(4);
-		Parts.Product = 0;
 		Parts.LockedRecipes = 2;
 		Parts.Recipes.Empty();
 		Parts.Parts = {FText::FromString(TEXT("부품")), nullptr, 1, {Card(0, TEXT("밖에서 받기"), TEXT("한 줄에 분당 5개"), TEXT("강철 파이프 15개, 전선 40개")), Card(1, TEXT("이 공장에서 만들기"), TEXT("한 줄에 분당 3.8개"), TEXT("철광석 16.9개, 석탄 16.9개, 구리 광석 15개"))}};
@@ -679,7 +685,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("hud_yard_720"), Hud(Station, {}, 0), FIntPoint(1280, 720));
 	FHudState Mined;
 	Mined.bPlacing = Mined.bRoad = Mined.bMine = true;
-	Mined.Title = FText::FromString(TEXT("광맥 잇기"));
+	Mined.Title = FText::FromString(TEXT("채굴"));
 	Save(TEXT("hud_mine_search_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
 	Mined.bHasStart = true;
 	Mined.Placing = EPlacing::Ready;
