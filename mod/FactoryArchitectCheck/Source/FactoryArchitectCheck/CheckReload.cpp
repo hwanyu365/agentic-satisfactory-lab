@@ -538,7 +538,7 @@ void ACheckActor::StartReloaded()
 
 		for (FFactory& Factory : Factories)
 		{
-			Reattach(Factory);
+			Reattach(Factory, true);
 		}
 		if (RanWithoutMods())
 		{
@@ -640,7 +640,7 @@ void ACheckActor::CheckStock()
 }
 
 // 불러온 세상에서 이 공장의 건물과, 원료와 완제품을 담는 상자를 다시 찾는다.
-void ACheckActor::Reattach(FFactory& Factory)
+void ACheckActor::Reattach(FFactory& Factory, bool bBoxed)
 {
 	const FBox Inside = FBox(FVector(-300.0, -100.0, -300.0), FVector(Factory.Plan.DepthTiles * TileMeters + 3.0, Factory.Plan.WidthTiles * TileMeters + 1.0, Factory.Plan.HeightMeters + 10.0) * 100.0);
 	// 상자는 바깥 벨트마다 하나씩 12 m 간격으로 있다.
@@ -687,5 +687,6 @@ void ACheckActor::Reattach(FFactory& Factory)
 			}
 		}
 	}
-	Expect(Factory.Inlets.Num() + Factory.Outlets.Num() == Belts, FString::Printf(TEXT("found %s parts %d inlets %d outlets %d of %d belts"), *Factory.Name, Factory.Built.Num(), Factory.Inlets.Num(), Factory.Outlets.Num(), Belts));
+	const int32 Boxes = bBoxed ? Belts : 0;
+	Expect(Factory.Inlets.Num() + Factory.Outlets.Num() == Boxes, FString::Printf(TEXT("found %s parts %d inlets %d outlets %d of %d boxes"), *Factory.Name, Factory.Built.Num(), Factory.Inlets.Num(), Factory.Outlets.Num(), Boxes));
 }

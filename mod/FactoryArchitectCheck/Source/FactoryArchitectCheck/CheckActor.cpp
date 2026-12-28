@@ -15,6 +15,7 @@
 #include "FGBuildableSubsystem.h"
 #include "FGCharacterPlayer.h"
 #include "FGFactoryConnectionComponent.h"
+#include "FGGameState.h"
 #include "FGInventoryComponent.h"
 #include "FGPowerConnectionComponent.h"
 #include "FGPowerInfoComponent.h"
@@ -50,7 +51,12 @@ constexpr double SlowPerMinute = 10.0;
 // 분배기 뒤쪽 줄은 앞 기계의 재고가 다 찬 뒤에야 제 속도가 난다.
 constexpr double SlowWarmSeconds = 2700.0;
 constexpr double SlowMeasureSeconds = 900.0;
+// 재료가 두 배인 모듈식 프레임은 7분에 한 번 나온다.
+constexpr double DearWarmSeconds = 7200.0;
+constexpr double DearMeasureSeconds = 1800.0;
 constexpr float SpeedUp = 4.0f;
+// 게임 설정이 허락하는 재료 배율 가운데 하나.
+constexpr float DearParts = 2.0f;
 constexpr double FrameSeconds = 1.0 / 60.0;
 constexpr double PictureSeconds = 1.0;
 constexpr double GeneratorMegawatts = 1000.0;
@@ -185,6 +191,10 @@ void ACheckActor::Start()
 		FApp::SetFixedDeltaTime(FrameSeconds);
 		FApp::SetUseFixedTimeStep(true);
 	}
+	if (Scenario == TEXT("costs"))
+	{
+		GetWorld()->GetGameState<AFGGameState>()->SetPartsCostMultiplier(DearParts);
+	}
 	if (!LayoutMatches() || !Game.Load(*GetWorld()))
 	{
 		Fail(TEXT("game parts"));
@@ -304,6 +314,28 @@ void ACheckActor::Start()
 		});
 		return;
 	}
+	if (Scenario == TEXT("costs"))
+	{
+		CheckCosts();
+		// 기계마다 하나씩. 재료가 두 배라 느린 것이 섞인다.
+		Ask(Product::IronPlate, 2, 0, 0, 1);
+		Ask(Product::IronPlate, 4, 0, 0, 2);
+		Ask(Product::Concrete, 2, 0, 0, 1);
+		Ask(Product::SteelBeam, 2, 0, 0, 1);
+		Ask(Product::ReinforcedPlate, 2, 0, 0, 1);
+		Ask(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::IronAlloyIngot});
+		Ask(Product::ModularFrame, 1, 0, 0, 1);
+		Ask(Product::Stator, 1, 0, 0, 1, {}, {}, true);
+		Ask(Product::HeavyFrame, 1, 0, 0, 1);
+		StartMeasuring(DearWarmSeconds, DearMeasureSeconds);
+		Then(0.0, [this] {
+			for (const FFactory& Factory : Factories)
+			{
+				CheckRefunds(Factory);
+			}
+		});
+		return;
+	}
 	if (Scenario == TEXT("rates") || Scenario == TEXT("slow"))
 	{
 		const bool bSlow = Scenario == TEXT("slow");
@@ -379,20 +411,7 @@ void ACheckActor::Start()
 		AskRate(Product::SteelBeam, 2, 0, 0, 1, {}, {RecipeKind::SteelIngot});
 		AskRate(Product::EncasedBeam, 2, 0, 0, 1, {}, {RecipeKind::EncasedBeam});
 		AskRate(Product::Rotor, 2, 0, 0, 1, {}, {RecipeKind::Rotor, RecipeKind::Screw});
-		Then(0.0, [this] {
-			BuildAll();
-			UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
-		});
-		const FVector Eye = Factories.IsEmpty() ? FirstSite : Factories[0].Site.TransformPosition(FVector(-6000.0, -4000.0, 4000.0));
-		Camera->SetActorLocationAndRotation(Eye, FRotator(-20.0, 45.0, 0.0));
-		Then(bSlow ? SlowWarmSeconds : WarmSeconds, [this] {
-			MeasuredFrom = GetWorld()->GetTimeSeconds();
-			for (FFactory& Factory : Factories)
-			{
-				Factory.MadeBefore = MadeBy(Factory);
-			}
-		});
-		Then(bSlow ? SlowMeasureSeconds : MeasureSeconds, [this] { MeasureRates(); });
+		StartMeasuring(bSlow ? SlowWarmSeconds : WarmSeconds, bSlow ? SlowMeasureSeconds : MeasureSeconds);
 		return;
 	}
 	if (Scenario == TEXT("roads"))
@@ -641,6 +660,47 @@ int32 ACheckActor::MadeBy(const FFactory& Factory) const
 		Made += Box.IsValid() ? Box->GetStorageInventory()->GetNumItems(Game.ProductOf(Factory.Request.Item)) : 0;
 	}
 	return Made;
+}
+
+void ACheckActor::StartMeasuring(double Warm, double Measure)
+{
+	Then(0.0, [this] {
+		BuildAll();
+		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
+	});
+	const FVector Eye = Factories.IsEmpty() ? FirstSite : Factories[0].Site.TransformPosition(FVector(-6000.0, -4000.0, 4000.0));
+	Camera->SetActorLocationAndRotation(Eye, FRotator(-20.0, 45.0, 0.0));
+	Then(Warm, [this] {
+		MeasuredFrom = GetWorld()->GetTimeSeconds();
+		for (FFactory& Factory : Factories)
+		{
+			Factory.MadeBefore = MadeBy(Factory);
+		}
+	});
+	Then(Measure, [this] { MeasureRates(); });
+}
+
+// 배율이 걸리지 않으면 뒤의 생산량은 보통 게임과 같아 아무것도 가리지 못한다.
+void ACheckActor::CheckCosts()
+{
+	int32 Seen = 0;
+	int32 Wrong = 0;
+	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
+	{
+		if (Index == static_cast<std::size_t>(RecipeKind::CoalPower) || !Game.Recipes[Index])
+		{
+			continue;
+		}
+		++Seen;
+		const double Plain = Game.Recipes[Index].GetDefaultObject()->GetIngredients()[0].Amount;
+		if (Game.Production[Index].InputPerCycle != Plain * DearParts)
+		{
+			++Wrong;
+			Report(FString::Printf(TEXT("  %s takes %.1f, not twice %.1f"), *Game.Recipes[Index]->GetName(), Game.Production[Index].InputPerCycle, Plain));
+		}
+	}
+	const FString Line = FString::Printf(TEXT("%d recipes take twice as much, %d off"), Seen, Wrong);
+	Seen > 0 && Wrong == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
 }
 
 void ACheckActor::MeasureRates()

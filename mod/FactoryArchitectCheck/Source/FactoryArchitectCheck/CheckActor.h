@@ -130,7 +130,9 @@ private:
 	// 게임의 표시와 함께 찍는다. 화면을 그리지 않으면 아무 단계도 더하지 않는다.
 	void Snap(const FString& Name, TFunction<void()> Point);
 	void SnapFrom(const FString& Name, const FVector& Eye, const FVector& Aim);
+	void StartMeasuring(double Warm, double Measure);
 	void MeasureRates();
+	void CheckCosts();
 	void UnlockBoost();
 	void CheckBoost(const FFactory& Factory);
 	// 해체할 때 돌려받을 소머슬룹의 수.
@@ -230,7 +232,7 @@ private:
 	void CheckInside(const FFactory& Factory);
 	void ClimbStairs(const FFactory& Factory);
 	void Walk();
-	void Reattach(FFactory& Factory);
+	void Reattach(FFactory& Factory, bool bBoxed);
 	void CheckRefunds(const FFactory& Factory);
 	void FindInlet(FFactory& Factory, AFGBuildable* One);
 	void ClickWay(const FString& Name, const FVector& At, bool bBuilds);
@@ -243,6 +245,7 @@ private:
 	void CheckPillars(const FString& Name);
 	void CheckOrder(const FString& Name, const std::vector<FactoryArchitect::ItemAmount>& Cost, bool bBagFirst, int32 Bag, int32 Stored);
 	void CheckPlacing();
+	void CheckWorldGrid(const FVector& Aim);
 	void Give(int32 Each);
 	void Expect(bool bGood, const FString& Line);
 	void StartStations();
