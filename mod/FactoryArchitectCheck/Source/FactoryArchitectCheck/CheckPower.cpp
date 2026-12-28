@@ -7,6 +7,7 @@
 #include "FGPipeNetwork.h"
 #include "FGPipeSubsystem.h"
 #include "FGPowerConnectionComponent.h"
+#include "Core/RecipeChoice.h"
 
 using namespace FactoryArchitect;
 using namespace ArchitectGame;
@@ -37,24 +38,34 @@ TArray<AFGBuildableGeneratorFuel*> BurnersIn(const TArray<FBuiltPart>& Built)
 
 void ACheckActor::StartPower()
 {
-	for (int32 Generators = 1; Generators <= MaxLinesOf({Product::CoalPower}); ++Generators)
-	{
+	const auto Ask = [this](Product Item, int32 Generators, RecipeKind Fuel) {
 		Request One;
-		One.Item = Product::CoalPower;
+		One.Item = Item;
+		One = WithRecipe(One, Fuel);
 		One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * Generators;
 		One.Style = (Generators - 1) % Styles().size();
 		One.Shape = (Generators - 1) * 3 % Shapes().size();
-		Add(FString::Printf(TEXT("power%d-style%d-shape%d"), Generators, static_cast<int32>(One.Style), static_cast<int32>(One.Shape)), One);
+		Add(FString::Printf(TEXT("%s%d-style%d-shape%d"), *Game.NameOf(Fuel).ToString(), Generators, static_cast<int32>(One.Style), static_cast<int32>(One.Shape)), One);
+	};
+	for (int32 Generators = 1; Generators <= MaxLinesOf({Product::CoalPower}); ++Generators)
+	{
+		Ask(Product::CoalPower, Generators, RecipeKind::CoalPower);
+	}
+	Ask(Product::FuelPower, 1, RecipeKind::FuelPower);
+	Ask(Product::FuelPower, 2, RecipeKind::FuelPower);
+	for (const RecipeKind Fuel : {RecipeKind::BiofuelPower, RecipeKind::TurboFuelPower, RecipeKind::RocketFuelPower, RecipeKind::IonizedFuelPower})
+	{
+		Ask(Product::FuelPower, 1, Fuel);
 	}
 	Then(0.0, [this] {
 		BuildAll();
 		for (FFactory& Factory : Factories)
 		{
-			// 앞쪽 발전기의 석탄 칸이 차는 동안에는 뒤쪽이 덜 받는다. 다 찬 뒤의 정격을 잰다.
+			// 앞쪽 발전기의 연료 칸이 차는 동안에는 뒤쪽이 덜 받는다. 다 찬 뒤의 정격을 잰다.
 			for (const AFGBuildableGeneratorFuel* Burner : PowerCheck::BurnersIn(Factory.Built))
 			{
-				const TSubclassOf<UFGItemDescriptor> Coal = Game.Used[static_cast<std::size_t>(RecipeKind::CoalPower)];
-				Burner->GetFuelInventory()->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Coal), Coal), true);
+				const TSubclassOf<UFGItemDescriptor> Fuel = Game.RawsOf(Factory.Request)[0];
+				Burner->GetFuelInventory()->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Fuel), Fuel), true);
 			}
 		}
 	});
@@ -129,7 +140,9 @@ void ACheckActor::PourWater(FFactory& Factory, double DeltaSeconds)
 	{
 		if (Inlet.Port.IsValid())
 		{
-			const int32 Offered = FMath::CeilToInt32(Inlet.PerMinute / 60.0 * PowerCheck::Surplus * PowerCheck::Litres * DeltaSeconds);
+			// 연료는 물보다 훨씬 적게 들어, 드는 양에 맞추면 재기 전에 파이프가 차지 않는다.
+			const double PerMinute = Factory.Request.Item == Product::FuelPower ? Game.Catalog.PipePerMinute : Inlet.PerMinute * PowerCheck::Surplus;
+			const int32 Offered = FMath::CeilToInt32(PerMinute / 60.0 * PowerCheck::Litres * DeltaSeconds);
 			Factory.WaterUsed += Inlet.Port->Factory_Internal_PushPipeOutput(DeltaSeconds, FInventoryStack(Offered, Inlet.Item)) / PowerCheck::Litres;
 		}
 	}
@@ -159,9 +172,13 @@ void ACheckActor::MeasurePower(const FFactory& Factory)
 		Megawatts += Burner->GetPowerProductionCapacity();
 		Need += Burner->GetSupplementalConsumptionRateMaximum() * 60.0;
 	}
+	const bool bFuel = Factory.Request.Item == Product::FuelPower;
+	const double Planned = bFuel ? Factory.Plan.OrePerMinute : Factory.Plan.SecondOrePerMinute;
 	const double Water = Factory.WaterUsed * 60.0 / PowerCheck::MeasureSeconds;
-	const FString Line = FString::Printf(TEXT("%s generators %d power %.1f planned %.1f MW, water %.1f game needs %.1f planned %.1f, idle samples %d"), *Factory.Name, Burners.Num(), Megawatts, Factory.Plan.MaxPerMinute, Water, Need, Factory.Plan.SecondOrePerMinute, Factory.IdleSamples);
-	const bool bRight = Burners.Num() == Factory.Plan.Lines && FMath::IsNearlyEqual(Megawatts, Factory.Plan.MaxPerMinute, 0.1) && FMath::IsNearlyEqual(Need, Factory.Plan.SecondOrePerMinute, 0.1) && FMath::Abs(Water - Need) <= Need * 0.05;
+	const FString Line = FString::Printf(TEXT("%s generators %d power %.1f planned %.1f MW, poured %.2f supplemental %.1f planned %.2f, idle samples %d"), *Factory.Name, Burners.Num(), Megawatts, Factory.Plan.MaxPerMinute, Water, Need, Planned, Factory.IdleSamples);
+	// 발전기는 연료를 1 m³ 씩 태운다 → 재는 구간의 양 끝에서 한 대에 1 m³ 씩 어긋날 수 있다.
+	const double Slack = Planned * 0.05 + (bFuel ? Burners.Num() * 60.0 / PowerCheck::MeasureSeconds : 0.0);
+	const bool bRight = Burners.Num() == Factory.Plan.Lines && FMath::IsNearlyEqual(Megawatts, Factory.Plan.MaxPerMinute, 0.1) && FMath::IsNearlyEqual(Need, bFuel ? 0.0 : Planned, 0.1) && Planned > 0.0 && FMath::Abs(Water - Planned) <= Slack;
 	bRight && Factory.IdleSamples == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
 	CheckPower(Factory);
 	CheckUnits(Factory);

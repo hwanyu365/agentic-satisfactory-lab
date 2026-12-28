@@ -181,6 +181,11 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::LeachedIronIngot, Part::OilRefinery, 2, RecipeKind::IronIngot, std::nullopt, 1},
 	{RecipeKind::LeachedCopperIngot, Part::OilRefinery, 2, RecipeKind::CopperIngot, std::nullopt, 1},
 	{RecipeKind::LeachedCateriumIngot, Part::OilRefinery, 2, RecipeKind::CateriumIngot, std::nullopt, 1},
+	{RecipeKind::FuelPower, Part::FuelGenerator, 1, RecipeKind::FuelPower, std::nullopt, 1},
+	{RecipeKind::BiofuelPower, Part::FuelGenerator, 1, RecipeKind::FuelPower, std::nullopt, 1},
+	{RecipeKind::TurboFuelPower, Part::FuelGenerator, 1, RecipeKind::FuelPower, std::nullopt, 1},
+	{RecipeKind::RocketFuelPower, Part::FuelGenerator, 1, RecipeKind::FuelPower, std::nullopt, 1},
+	{RecipeKind::IonizedFuelPower, Part::FuelGenerator, 1, RecipeKind::FuelPower, std::nullopt, 1},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -258,6 +263,7 @@ RecipeKind BaseOf(Product product)
 	case Product::DarkMatterCrystal: return RecipeKind::DarkMatterCrystal;
 	case Product::PlutoniumPellet: return RecipeKind::PlutoniumPellet;
 	case Product::CoalPower: return RecipeKind::CoalPower;
+	case Product::FuelPower: return RecipeKind::FuelPower;
 	default: return RecipeKind::Concrete;
 	}
 }
@@ -303,6 +309,8 @@ bool Contains(const std::vector<RecipeKind>& recipes, RecipeKind recipe) { retur
 }
 
 const RecipeFacts& FactsOf(RecipeKind recipe) { return RecipeTable[static_cast<std::size_t>(recipe)]; }
+
+bool Generates(Part machine) { return machine == Part::CoalGenerator || machine == Part::FuelGenerator; }
 
 bool IsAlternate(RecipeKind recipe) { return FactsOf(recipe).Base != recipe; }
 

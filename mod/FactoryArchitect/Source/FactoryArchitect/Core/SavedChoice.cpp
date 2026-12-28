@@ -43,7 +43,7 @@ std::vector<RecipeKind> RecipesFrom(std::string_view text, bool alternate)
 		const std::optional<std::size_t> index = IndexIn(text.substr(0, comma), RecipeCount);
 		text.remove_prefix(comma == std::string_view::npos ? text.size() : comma + 1);
 		const std::optional<RecipeKind> recipe = index ? std::optional(static_cast<RecipeKind>(*index)) : std::nullopt;
-		if (recipe && IsAlternate(*recipe) == alternate && *recipe != RecipeKind::CoalPower && std::none_of(recipes.begin(), recipes.end(), [&](RecipeKind each) { return FactsOf(each).Base == FactsOf(*recipe).Base; }))
+		if (recipe && IsAlternate(*recipe) == alternate && (alternate || !Generates(FactsOf(*recipe).Machine)) && std::none_of(recipes.begin(), recipes.end(), [&](RecipeKind each) { return FactsOf(each).Base == FactsOf(*recipe).Base; }))
 		{
 			recipes.push_back(*recipe);
 		}

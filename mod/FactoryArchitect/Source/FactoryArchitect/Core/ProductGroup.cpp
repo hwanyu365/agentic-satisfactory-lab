@@ -8,14 +8,14 @@ const std::vector<ProductGroup>& ProductGroups()
 {
 	static const std::vector<ProductGroup> groups = {
 		{L"소재", {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Concrete, Product::QuartzCrystal, Product::Silica, Product::CopperPowder}},
-		{L"화학", {Product::Rubber, Product::Plastic, Product::BlackPowder, Product::Battery, Product::ReanimatedSam, Product::Diamond, Product::DarkMatterCrystal}},
+		{L"화학", {Product::Rubber, Product::Plastic, Product::BlackPowder, Product::Battery, Product::ReanimatedSam, Product::Diamond, Product::DarkMatterCrystal, Product::NonFissileUranium}},
 		{L"골조", {Product::SteelBeam, Product::SteelPipe, Product::EncasedBeam, Product::ReinforcedPlate, Product::ModularFrame, Product::HeavyFrame, Product::FusedFrame, Product::FicsiteTrigon}},
 		{L"알루미늄", {Product::AluminumScrap, Product::AluminumIngot, Product::AlcladSheet, Product::AluminumCasing, Product::HeatSink, Product::EmptyTank, Product::EmptyCanister}},
 		{L"전자", {Product::Wire, Product::Cable, Product::Quickwire, Product::CircuitBoard, Product::AiLimiter, Product::HighSpeedConnector, Product::Computer, Product::Supercomputer}},
 		{L"기계", {Product::Rotor, Product::Stator, Product::Motor, Product::TurboMotor, Product::ElectromagneticControlRod, Product::RadioControlUnit, Product::CrystalOscillator, Product::CoolingSystem}},
 		{L"엘리베이터", {Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket}},
 		{L"5단계", {Product::BallisticWarpDrive, Product::NuclearPasta, Product::BiochemicalSculptor, Product::AiExpansionServer, Product::SingularityCell, Product::SuperpositionOscillator, Product::NeuralProcessor, Product::SamFluctuator}},
-		{L"발전", {Product::CoalPower, Product::UraniumCell, Product::UraniumRod, Product::NonFissileUranium, Product::PressureCube, Product::PlutoniumPellet, Product::PlutoniumCell, Product::PlutoniumRod}},
+		{L"발전", {Product::CoalPower, Product::FuelPower, Product::UraniumCell, Product::UraniumRod, Product::PressureCube, Product::PlutoniumPellet, Product::PlutoniumCell, Product::PlutoniumRod}},
 	};
 	return groups;
 }

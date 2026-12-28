@@ -24,6 +24,7 @@ enum class Part
 	PowerLine,
 	Lift,
 	CoalGenerator,
+	FuelGenerator,
 	Pipe,
 	PipeJunction,
 	PipeWallHole,

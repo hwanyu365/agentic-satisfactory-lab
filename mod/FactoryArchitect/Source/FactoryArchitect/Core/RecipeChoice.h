@@ -25,6 +25,8 @@ struct RecipeFacts
 };
 
 const RecipeFacts& FactsOf(RecipeKind recipe);
+
+bool Generates(Part machine);
 bool IsAlternate(RecipeKind recipe);
 
 // 조립기 한 대의 두 부품을 만드는 기본 레시피. 앞 레인의 것과 옆 레인의 것이다.

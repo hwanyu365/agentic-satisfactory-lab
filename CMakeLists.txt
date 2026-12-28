@@ -113,7 +113,7 @@ target_include_directories(power_tests PRIVATE test/support)
 target_link_libraries(power_tests PRIVATE factory_architect_core)
 
 add_test(NAME "power all" COMMAND power_tests)
-foreach(number 180 181 182 183 184 185 186 187 188 189 193)
+foreach(number 180 181 182 183 184 185 186 187 188 189 193 354 355 356 357 358 359)
   add_test(NAME "TC#${number}" COMMAND power_tests "TC#${number}")
 endforeach()
 

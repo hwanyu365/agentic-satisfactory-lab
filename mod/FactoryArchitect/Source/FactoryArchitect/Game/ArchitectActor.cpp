@@ -1061,6 +1061,11 @@ void AArchitectActor::BuildHere()
 	}
 	Game.Consume(*Character, Cost);
 	const OutsideBelts Belts = OutsideBeltsOf(Chosen);
+	if (Request.Item == Product::FuelPower)
+	{
+		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute)));
+		return;
+	}
 	if (MakesPower(Request.Item))
 	{
 		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute), *Game.SecondRawNameOf(Request).ToString(), *Tidy(Chosen.SecondOrePerMinute)));
@@ -1197,7 +1202,7 @@ FString AArchitectActor::WhyNotBoosted(const Plan& Chosen) const
 	}
 }
 
-FRecipeCard AArchitectActor::RecipeCardOf(RecipeKind Recipe) const { return CardOf(WithRecipe(Request, Recipe), static_cast<int32>(Recipe), UFGRecipe::GetRecipeName(Game.Recipes[static_cast<std::size_t>(Recipe)])); }
+FRecipeCard AArchitectActor::RecipeCardOf(RecipeKind Recipe) const { return CardOf(WithRecipe(Request, Recipe), static_cast<int32>(Recipe), Game.NameOf(Recipe)); }
 
 FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice, const FText& Name) const
 {
@@ -1207,7 +1212,7 @@ FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice,
 	FRecipeCard Card{Choice, Name};
 	if (const Plan* Single = std::get_if<Plan>(&Line))
 	{
-		Card.Rate = FText::FromString(FString::Printf(TEXT("한 줄에 분당 %s개"), *Tidy(Single->MaxPerMinute)));
+		Card.Rate = FText::FromString(MakesPower(One.Item) ? FString::Printf(TEXT("한 대에 %s MW"), *Tidy(Single->MaxPerMinute)) : FString::Printf(TEXT("한 줄에 분당 %s개"), *Tidy(Single->MaxPerMinute)));
 		TArray<FString> Raws;
 		for (const FRawNeed& Raw : RawNeeds(Game, One, *Single))
 		{
@@ -1307,11 +1312,12 @@ FMenuState AArchitectActor::MenuState() const
 	State.Storeys = StoreysToBuild();
 	State.MaxStoreys = MaxStoreysOf(Request);
 	State.bPower = MakesPower(Request.Item);
+	State.bFuelPower = Request.Item == Product::FuelPower;
 	State.StoreyMeters = StoreyMetersOf(Request);
 	State.TopMeters = TopMetersOf(Request);
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
-	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || State.bPower || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder))); };
+	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || (State.bPower && !State.bFuelPower) || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder))); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
@@ -1371,8 +1377,15 @@ FMenuState AArchitectActor::MenuState() const
 	if (State.bPower)
 	{
 		State.Generators = Chosen->Lines;
-		State.Extractors = ExtractorsFor(Chosen->SecondOrePerMinute, Game.ExtractorPerMinute);
-		Note(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."));
+		if (State.bFuelPower)
+		{
+			Note(FString::Printf(TEXT("%s 파이프를 건물 앞의 입구 하나에 이어 주세요. 물은 필요 없습니다."), *State.Raw.ToString()));
+		}
+		else
+		{
+			State.Extractors = ExtractorsFor(Chosen->SecondOrePerMinute, Game.ExtractorPerMinute);
+			Note(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."));
+		}
 	}
 	else if (State.Belts.Water > 0)
 	{

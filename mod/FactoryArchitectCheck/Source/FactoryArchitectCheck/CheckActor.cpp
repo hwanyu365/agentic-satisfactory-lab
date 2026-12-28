@@ -287,6 +287,7 @@ void ACheckActor::Start()
 				Ask(Product::IronPlate, Shape % 2 == 0 ? 3 : 4, Style, Shape, Shape == 0 ? 2 : 1);
 			}
 			Ask(Product::CoalPower, 2, Style, Style, 1);
+			Ask(Product::FuelPower, 2, Style, Style, 1);
 		}
 		for (std::size_t Shape = 0; Shape < Shapes().size(); ++Shape)
 		{

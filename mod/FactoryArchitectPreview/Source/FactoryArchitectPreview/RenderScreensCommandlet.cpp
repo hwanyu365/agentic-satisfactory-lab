@@ -141,6 +141,7 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("다이아몬드")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("암흑 물질 수정")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("플루토늄 펠릿")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("연료 발전")), nullptr},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -614,6 +615,25 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Power.Notes = {FText::FromString(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."))};
 	Save(TEXT("menu_power"), Menu(Power), Full);
 	Save(TEXT("menu_power_720"), Menu(Power), FIntPoint(1280, 720));
+
+	FMenuState Fuel = Power;
+	Fuel.bFuelPower = true;
+	Fuel.Product = static_cast<int32>(FactoryArchitect::Product::FuelPower);
+	Fuel.Supplies.Empty();
+	Fuel.Raw = FText::FromString(TEXT("터보 연료"));
+	Fuel.SecondRaw = FText::GetEmpty();
+	Fuel.RawKinds = Fuel.FluidKinds = 1;
+	Fuel.PerLine = 250;
+	Fuel.PerMinute = Fuel.MaxPerMinute = 500;
+	Fuel.Lines = Fuel.MaxLines = Fuel.Generators = 2;
+	Fuel.OrePerMinute = 0;
+	Fuel.SecondOrePerMinute = 0;
+	Fuel.FluidsPerMinute = 15;
+	Fuel.Extractors = 0;
+	Fuel.Belts = {0, 0, 0, 1};
+	Fuel.WidthTiles = 7;
+	Fuel.Notes = {FText::FromString(TEXT("터보 연료 파이프를 건물 앞의 입구 하나에 이어 주세요. 물은 필요 없습니다."))};
+	Save(TEXT("menu_fuel_power_720"), Menu(Fuel), FIntPoint(1280, 720));
 
 	FMenuState Steel = Assembled;
 	Steel.Product = 13;
