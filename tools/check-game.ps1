@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('looks', 'rates', 'slow', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'ways', 'reload', 'nomod', 'mine', 'drive', 'yard', 'crossing', 'power')]
+    [ValidateSet('looks', 'rates', 'slow', 'costs', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'ways', 'reload', 'nomod', 'mine', 'drive', 'yard', 'crossing', 'power')]
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,
@@ -126,7 +126,14 @@ finally {
     Start-Sleep -Seconds 2
     if (Test-Path -LiteralPath $installed) { Remove-Item -LiteralPath $installed -Recurse -Force }
     if (Test-Path -LiteralPath $parked) { Move-Item -LiteralPath $parked -Destination $shipped; Write-Output 'the mod is back' }
-    Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "$session*.sav" | Remove-Item -Force
+    # 게임이 꺼진 직후에는 다른 프로그램이 세이브를 읽고 있을 수 있다.
+    for ($try = 0; $try -lt 15; $try++) {
+        $mine = @(Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "$session*.sav")
+        if (-not $mine) { break }
+        $mine | Remove-Item -Force -ErrorAction SilentlyContinue
+        if ($mine | Where-Object { Test-Path -LiteralPath $_.FullName }) { Start-Sleep -Seconds 2 }
+    }
+    Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "$session*.sav" | ForEach-Object { Write-Output "left behind: $($_.Name)" }
     if (Test-Path -LiteralPath $results) {
         if (Test-Path -LiteralPath $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null

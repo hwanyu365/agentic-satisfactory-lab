@@ -558,6 +558,52 @@ TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 �
 	CHECK(inlets > 500 && manufactured > 0);
 }
 
+TEST_CASE("TC#316 재료 배율이 커져도 한 줄이 나눠 쓰는 입구가 벨트 한도를 넘지 않는다")
+{
+	const auto dear = [](Catalog catalog, double times) {
+		for (std::optional<ProductionRecipe>& recipe : catalog.Recipes)
+		{
+			if (recipe)
+			{
+				recipe->InputPerCycle *= times;
+				recipe->SecondInputPerCycle *= times;
+				std::for_each(recipe->MoreInputsPerCycle.begin(), recipe->MoreInputsPerCycle.end(), [&](double& input) { input *= times; });
+			}
+		}
+		return catalog;
+	};
+	for (const auto& [times, isFast] : std::initializer_list<std::pair<double, bool>>{{1.0, false}, {2.0, false}, {2.0, true}, {5.0, true}})
+	{
+		Catalog catalog = dear(RichCatalog(), times);
+		std::for_each(catalog.FasterBelts.begin(), catalog.FasterBelts.end(), [&](FasterBelt& belt) { belt.Unlocked = isFast; });
+		for (std::size_t item = 0; item < ProductCount; ++item)
+		{
+			if (MakesPower(static_cast<Product>(item)))
+			{
+				continue;
+			}
+			for (Request request : EveryChoice(static_cast<Product>(item), catalog))
+			{
+				request.PerMinute = *LineRateOf(request, catalog);
+				const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
+				CHECK(plan.Lines == 1);
+				const double belt = plan.BeltGrade == 0 ? catalog.BeltPerMinute : catalog.FasterBelts[plan.BeltGrade - 1].PerMinute;
+				CHECK(std::all_of(plan.Raws.begin(), plan.Raws.end(), [&](const RawFlow& raw) { return raw.PerMinute <= belt + 1e-6; }));
+			}
+		}
+	}
+
+	// 광석이 강화 철판 하나에 120개, 모듈식 프레임 하나에 408개 든다.
+	Catalog catalog = dear(FullCatalog(), 2.0);
+	CHECK(Near(*LineRateOf({Product::ReinforcedPlate}, catalog), 0.5));
+	CHECK(Near(*LineRateOf({Product::ModularFrame}, catalog), 60.0 / 408.0));
+	catalog.FasterBelts = {{true, 120.0, catalog.Cost[Index(Part::Belt)], catalog.Cost[Index(Part::Lift)]}};
+	Request plates{Product::ReinforcedPlate};
+	plates.PerMinute = 0.5;
+	const Plan faster = std::get<Plan>(MakePlan(plates, catalog, Plenty()));
+	CHECK(faster.BeltGrade == 1 && Near(faster.MaxPerMinute, 5.0 / 6.0) && Near(faster.OrePerMinute, 100.0));
+}
+
 TEST_CASE("TC#270 해제한 대체 레시피만 고를 수 있고 나머지는 수로 알린다")
 {
 	const auto ingots = [](const Request& request, const Catalog& catalog) { return RecipeStepsOf(request, catalog).front(); };

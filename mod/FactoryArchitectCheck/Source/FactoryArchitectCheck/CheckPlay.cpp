@@ -11,6 +11,7 @@
 #include "FGPlayerState.h"
 #include "FGRecipeManager.h"
 #include "GameFramework/PlayerController.h"
+#include "Hologram/FGHologram.h"
 #include "Play/PlayActor.h"
 #include "PlayInput.h"
 #include "Ui/ArchitectHud.h"
@@ -49,7 +50,7 @@ TArray<TPair<FString, double>> RawsFromGame(const APlayActor& Play)
 	const TSubclassOf<UFGRecipe> Recipe = Play.Game.Recipes[static_cast<std::size_t>(ProductionOf(Play.Request).Lanes.front().front())];
 	const double Cycles = Play.MenuState().MaxPerMinute / UFGRecipe::GetProducts(Recipe)[0].Amount;
 	TArray<TPair<FString, double>> Raws;
-	for (const FItemAmount& One : Recipe.GetDefaultObject()->GetIngredients())
+	for (const FItemAmount& One : UFGRecipe::GetIngredients(Play.GetWorld(), Recipe))
 	{
 		Raws.Add({UFGItemDescriptor::GetItemName(One.ItemClass).ToString(), One.Amount * Cycles});
 	}
@@ -66,7 +67,7 @@ TArray<TPair<FString, double>> InletsFromGame(const APlayActor& Play)
 	}
 	const auto RecipeOfKind = [&](RecipeKind Kind) { return Play.Game.Recipes[static_cast<std::size_t>(Kind)]; };
 	const auto MadeOnce = [&](RecipeKind Kind) { return UFGRecipe::GetProducts(RecipeOfKind(Kind))[0]; };
-	const auto Ingredients = [&](RecipeKind Kind) { return RecipeOfKind(Kind).GetDefaultObject()->GetIngredients(); };
+	const auto Ingredients = [&](RecipeKind Kind) { return UFGRecipe::GetIngredients(Play.GetWorld(), RecipeOfKind(Kind)); };
 	const RecipeKind Last = Making.Assemblies[0];
 	const double Assembled = Play.MenuState().MaxPerMinute / MadeOnce(Last).Amount;
 	TArray<TPair<FString, double>> Inlets;
@@ -439,6 +440,7 @@ void ACheckActor::CheckPlacing()
 		First.Depth = Play->SizeOfSite().Depth * 100.0;
 		First.Width = Play->SizeOfSite().Width * 100.0;
 		Expect(Play->HudState().Snap.ToString().Contains(TEXT("격자")), TEXT("control snaps: ") + Play->HudState().Snap.ToString());
+		CheckWorldGrid(Plate + FVector(-12030.0, -12170.0, 0.0));
 		const FMenuState Shown = Play->MenuState();
 		int32 Off = 0;
 		for (const ItemAmount& One : TotalCost(Play->ChosenPlan(), Play->Game.Catalog, Play->Current.Pillars.Num()))
@@ -862,6 +864,34 @@ void ACheckActor::CheckMixedRaws()
 }
 
 // 두 부품을 밖에서 받거나 만드는 것을 고르면 원료와 생산량이 따라간다.
+// 게임의 건설 총이 토대를 전체 격자에 맞추는 자리와 견준다.
+void ACheckActor::CheckWorldGrid(const FVector& Aim)
+{
+	APawn* Pawn = Play->GetCharacter();
+	const auto PlaceAt = [&](const FVector& At, bool bGrid) {
+		FHitResult Hit;
+		GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0.0, 0.0, 500.0), At - FVector(0.0, 0.0, 500.0), ECC_WorldStatic, FCollisionQueryParams(NAME_None, false, Pawn));
+		AFGHologram* Hologram = AFGHologram::SpawnHologramFromRecipe(Play->Game.PartOf(Part::Floor).Recipe, Pawn, At, Pawn);
+		Hologram->SetSnapToGuideLines(bGrid);
+		Hologram->SetHologramLocationAndRotation(Hit);
+		const FVector Where = Hologram->GetActorLocation();
+		Hologram->Destroy();
+		return Where;
+	};
+	const auto Whole = [](double Value) { return FMath::IsNearlyEqual(Value, FMath::RoundToDouble(Value), 0.001); };
+	const FVector Free = PlaceAt(Aim, false);
+	const FVector Snapped = PlaceAt(Aim, true);
+	const FVector Other = PlaceAt(Aim + FVector(2730.0, 3190.0, 0.0), true);
+	const FVector Step = (Other - Snapped) / 800.0;
+	Report(FString::Printf(TEXT("  the game puts a foundation at %s, on the grid at %s and %s"), *Free.ToCompactString(), *Snapped.ToCompactString(), *Other.ToCompactString()));
+	Expect(!Free.Equals(Snapped, 1.0) && Whole(Step.X) && Whole(Step.Y), TEXT("the game snaps foundations to one grid"));
+	const Plan Chosen = Play->ChosenPlan();
+	const auto Floor = std::find_if(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& One) { return One.Kind == Part::Floor; });
+	const FVector Ours = Play->Current.Site.TransformPosition(FVector(Floor->Position.X, Floor->Position.Y, 0.0) * 100.0);
+	const FVector Apart = (Ours - Snapped) / 800.0;
+	Expect(Whole(Apart.X) && Whole(Apart.Y), FString::Printf(TEXT("our grid is the game's: %.3f %.3f tiles apart"), Apart.X, Apart.Y));
+}
+
 void ACheckActor::CheckParts()
 {
 	const FMenuActions& Do = PlayInput::Actions();

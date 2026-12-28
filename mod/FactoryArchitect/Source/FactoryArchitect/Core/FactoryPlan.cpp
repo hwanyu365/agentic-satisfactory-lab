@@ -189,7 +189,10 @@ LineRates RatesOf(const Production& production, const Catalog& catalog, double b
 	if (SharesInlets(production))
 	{
 		const double total = std::accumulate(made.Raws.begin(), made.Raws.end(), 0.0, [](double sum, const RawFlow& raw) { return sum + raw.PerMinute; });
-		made.Raws = {{production.Lanes.front().front(), 0, total}};
+		// 레인을 모두 합친 원료가 한 줄의 입구 하나로 들어온다.
+		const double use = std::min(1.0, beltPerMinute / total);
+		made.Product *= use;
+		made.Raws = {{production.Lanes.front().front(), 0, total * use}};
 	}
 	return made;
 }
