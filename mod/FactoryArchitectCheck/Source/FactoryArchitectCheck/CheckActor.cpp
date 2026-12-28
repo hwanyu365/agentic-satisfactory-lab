@@ -680,7 +680,7 @@ void ACheckActor::MeasureRates()
 			}
 		}
 		// 재는 구간의 양 끝에서 줄마다 한 묶음씩 어긋날 수 있다. 구간은 정한 시간보다 한 프레임쯤 길어 딱 한 묶음이 한도를 조금 넘는다.
-		constexpr double FrameSlack = 0.01;
+		constexpr double FrameSlack = 0.001;
 		const RecipeKind Last = RecipeOf(Factory.Request);
 		const double Batch = Game.Production[static_cast<std::size_t>(Last)].OutputPerCycle * (IsBoosted(Factory.Request, Last) ? Game.Catalog.Boosts[static_cast<std::size_t>(FactsOf(Last).Machine)].Output : 1.0);
 		const double Slack = FMath::Max(Wanted * 0.03, Factory.Plan.Lines * Batch * (1.0 + FrameSlack) / Minutes);

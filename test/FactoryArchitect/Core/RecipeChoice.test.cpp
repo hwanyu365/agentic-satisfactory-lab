@@ -505,6 +505,7 @@ TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 �
 {
 	const Catalog catalog = RichCatalog();
 	std::size_t inlets = 0;
+	std::size_t manufactured = 0;
 	for (const Product product : {Product::ReinforcedPlate, Product::Rotor, Product::ModularFrame, Product::Stator, Product::EncasedBeam, Product::AiLimiter, Product::AutomatedWiring})
 	{
 		for (Request request : EveryChoice(product, catalog))
@@ -516,8 +517,7 @@ TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 �
 				const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
 				const std::vector<RawInlet> wanted = InletsOf(ProductionOf(request));
 				CHECK(std::equal(plan.Raws.begin(), plan.Raws.end(), wanted.begin(), wanted.end(), [](const RawFlow& raw, const RawInlet& inlet) { return raw.Recipe == inlet.Recipe && raw.Input == inlet.Input; }));
-				// 제조기의 투입구는 자리가 달라 따로 본다.
-				if (plan.Raws.size() < 2 || FactsOf(plan.Raws[0].Recipe).Machine == Part::Manufacturer)
+				if (plan.Raws.size() < 2)
 				{
 					continue;
 				}
@@ -545,13 +545,17 @@ TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 �
 					const Placement& machine = plan.Placements[*link->To.Placement];
 					const double aside = link->To.Position.Y - machine.Position.Y;
 					CHECK(machine.Recipe == raw.Recipe);
-					CHECK(FactsOf(raw.Recipe).OutsideInputs == 1 ? Near(aside, 0.0) : Near(aside, raw.Input == 0 ? -2.0 : 2.0));
+					// 제조기는 투입구가 넷이고 재료를 오른쪽 투입구부터 채운다.
+					const int ports = machine.Kind == Part::Manufacturer ? 4 : FactsOf(raw.Recipe).OutsideInputs;
+					const int port = ports - FactsOf(raw.Recipe).OutsideInputs + static_cast<int>(raw.Input);
+					CHECK(Near(aside, 4.0 * port - 2.0 * (ports - 1)));
 					++inlets;
+					manufactured += machine.Kind == Part::Manufacturer ? 1 : 0;
 				}
 			}
 		}
 	}
-	CHECK(inlets > 500);
+	CHECK(inlets > 500 && manufactured > 0);
 }
 
 TEST_CASE("TC#270 해제한 대체 레시피만 고를 수 있고 나머지는 수로 알린다")

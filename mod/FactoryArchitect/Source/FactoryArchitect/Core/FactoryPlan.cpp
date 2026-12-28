@@ -469,7 +469,7 @@ private:
 		}
 	}
 
-	// 기계 하나뿐인 레인을 첫 자리에 두면 둘째 조립기까지 벨트 하나로 닿지 않고, 제작기에서 첫째 조립기까지는 게임이 재료를 적게 세는 31 m 가 된다.
+	// 제작기 하나나 셋째 레인의 주조소 하나를 첫 자리에 두면 둘째 조립기까지 벨트 하나로 닿지 않고, 제작기에서 첫째 조립기까지는 게임이 재료를 적게 세는 31 m 가 된다.
 	std::size_t SkippedStages(std::size_t branch) const
 	{
 		if (mProduction.Lanes.size() == 1 || mProduction.Lanes[branch].size() > 1)
