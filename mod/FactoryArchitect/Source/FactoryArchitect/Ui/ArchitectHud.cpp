@@ -63,10 +63,10 @@ TSharedRef<SWidget> SArchitectHud::MakeStatus() const
 	const auto Headline = [this] {
 		switch (State.Placing)
 		{
-		case EPlacing::Ready: return State.bMine ? Say(State.bHasStart ? (State.bPipe ? TEXT("클릭하면 파이프를 짓습니다") : State.bOutlet ? TEXT("클릭하면 벨트를 짓습니다") : TEXT("클릭하면 채굴기와 벨트를 짓습니다")) : State.bOutlet ? TEXT("클릭해서 출구를 고릅니다") : TEXT("클릭해서 광맥을 고릅니다")) : !State.bRoad ? Say(TEXT("여기에 지을 수 있습니다")) : State.bDock ? Say(State.bLoop ? TEXT("클릭하면 고리를 짓습니다") : State.bYard ? TEXT("클릭하면 정류장을 짓습니다") : TEXT("클릭하면 역을 짓습니다")) : State.bHasStart ? Say(State.bRail ? TEXT("끝점을 클릭하면 철도를 짓습니다") : TEXT("끝점을 클릭하면 도로를 짓습니다")) : Say(State.bRail ? TEXT("철도를 시작할 곳을 클릭하세요") : TEXT("도로를 시작할 곳을 클릭하세요"));
+		case EPlacing::Ready: return State.bWire ? Say(State.bHasStart ? TEXT("클릭하면 전력선을 짓습니다") : TEXT("클릭해서 전력을 이을 곳을 고릅니다")) : State.bMine ? Say(State.bHasStart ? (State.bPipe ? TEXT("클릭하면 파이프를 짓습니다") : State.bOutlet ? TEXT("클릭하면 벨트를 짓습니다") : TEXT("클릭하면 채굴기와 벨트를 짓습니다")) : State.bOutlet ? TEXT("클릭해서 출구를 고릅니다") : TEXT("클릭해서 광맥을 고릅니다")) : !State.bRoad ? Say(TEXT("여기에 지을 수 있습니다")) : State.bDock ? Say(State.bLoop ? TEXT("클릭하면 고리를 짓습니다") : State.bYard ? TEXT("클릭하면 정류장을 짓습니다") : TEXT("클릭하면 역을 짓습니다")) : State.bHasStart ? Say(State.bRail ? TEXT("끝점을 클릭하면 철도를 짓습니다") : TEXT("끝점을 클릭하면 도로를 짓습니다")) : Say(State.bRail ? TEXT("철도를 시작할 곳을 클릭하세요") : TEXT("도로를 시작할 곳을 클릭하세요"));
 		case EPlacing::Short: return Say(TEXT("재료가 부족합니다"));
 		case EPlacing::Blocked: return Say(TEXT("여기에는 지을 수 없습니다"));
-		default: return Say(!State.bMine ? TEXT("땅을 바라봐 주세요") : State.bHasStart ? TEXT("비어 있는 입구를 바라봐 주세요") : TEXT("광맥이나 출구를 바라봐 주세요"));
+		default: return Say(!State.bMine ? TEXT("땅을 바라봐 주세요") : State.bHasStart ? (State.bWire ? TEXT("이을 전봇대나 기계를 바라봐 주세요") : TEXT("비어 있는 입구를 바라봐 주세요")) : TEXT("광맥, 출구, 전봇대를 바라봐 주세요"));
 		}
 	};
 	const auto Line = [this](auto Read, const FLinearColor& Ink) {
@@ -147,7 +147,7 @@ TSharedRef<SWidget> SArchitectHud::MakeRoadKeys() const
 {
 	const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
 	const auto Add = [&](const TSharedRef<SWidget>& Row) { Rows->AddSlot().AutoHeight().Padding(0, 4)[Row]; };
-	Add(KeyRow({TEXT("왼쪽 클릭")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bMine ? (State.bHasStart ? TEXT("입구까지 짓기") : TEXT("광맥, 출구 고르기")) : State.bDock ? TEXT("짓기") : State.bHasStart ? TEXT("끝점까지 짓기") : TEXT("시작점 고르기")); })));
+	Add(KeyRow({TEXT("왼쪽 클릭")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bMine ? (State.bHasStart ? (State.bWire ? TEXT("전력선 짓기") : TEXT("입구까지 짓기")) : TEXT("이을 곳 고르기")) : State.bDock ? TEXT("짓기") : State.bHasStart ? TEXT("끝점까지 짓기") : TEXT("시작점 고르기")); })));
 	Add(SNew(SBox).Visibility_Lambda([this] { return ShownIf(!State.bLoop && !State.bMine); })[KeyRow({TEXT("R")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bYard ? TEXT("도로 반대쪽에 놓기") : State.bDock ? TEXT("벨트 쪽 바꾸기") : TEXT("꺾는 방향 바꾸기")); }))]);
 	Add(SNew(SBox).Visibility_Lambda([this] { return ShownIf(!State.bDock && !State.bMine); })[KeyRow({TEXT("Ctrl")}, Say(TEXT("전체 격자에 맞추기")))]);
 	Add(KeyRow({TEXT("오른쪽 클릭")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bHasStart ? State.bMine ? TEXT("다시 고르기") : TEXT("시작점 다시 고르기") : TEXT("선택 화면으로")); })));

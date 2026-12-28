@@ -145,6 +145,7 @@ void AArchitectActor::ClickPipe()
 	{
 		if (RoadCheck.Problem.IsEmpty())
 		{
+			ForgetStart();
 			PipeOutlet = PipeCheck.Link.Outlet;
 			RoadStart = PipeOutlet->GetConnectorLocation();
 			RoadCheck.bPlanned = false;

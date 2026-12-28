@@ -103,6 +103,7 @@ void AArchitectActor::StartRoad()
 	RoadCheck = FRoadCheck();
 	MineCheck = FMineCheck();
 	PipeCheck = FPipeCheck();
+	WireCheck = FWireCheck();
 	MineSearch = FMineSearch();
 	bRoadOtherWay = false;
 	bAiming = false;
@@ -574,6 +575,7 @@ void AArchitectActor::BackFromRoad()
 	RoadCheck = FRoadCheck();
 	MineCheck = FMineCheck();
 	PipeCheck = FPipeCheck();
+	WireCheck = FWireCheck();
 }
 
 FHudState AArchitectActor::RoadHudState() const

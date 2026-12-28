@@ -9,6 +9,7 @@
 #include "FactorySpawner.h"
 #include "MineFinder.h"
 #include "PipeFinder.h"
+#include "WireFinder.h"
 #include "GameFramework/Actor.h"
 #include "ArchitectActor.generated.h"
 
@@ -132,6 +133,15 @@ private:
 		bool bFeedsGenerator = false;
 	};
 
+	struct FWireCheck
+	{
+		ArchitectGame::FWireLink Link;
+		// 두 곳을 모두 골랐으면 합이다.
+		FactoryArchitect::PowerLoad Load;
+		double Short = 0.0;
+		bool bTripped = false;
+	};
+
 	// 여러 프레임에 나누어 보는 배선 후보.
 	struct FMineSearch
 	{
@@ -188,6 +198,17 @@ private:
 	void ClickPipe();
 	ArchitectUi::FHudState PipeHudState() const;
 	static FString PumpText(double Short);
+	// 다른 종류의 자리에서 시작했던 것을 잊는다.
+	void ForgetStart();
+	bool OnWire() const;
+	void PlanWire(const FVector& Eye, UFGPowerConnectionComponent& From);
+	// 전력선을 걸 수 없으면 이유를 낸다.
+	FString AimAtSocket(const UFGPowerConnectionComponent& Port) const;
+	FString FitWire();
+	void DrawWire();
+	void ClickWire();
+	ArchitectUi::FHudState WireHudState() const;
+	static FString PowerWarning(const FWireCheck& Check);
 	void DrawMine();
 	void ClickMine();
 	double MinerMegawatts(std::size_t Grade) const;
@@ -293,12 +314,14 @@ private:
 	TOptional<ArchitectGame::FRailFork> RoadFork;
 	FVector RoadAim = FVector::ZeroVector;
 	FRoadCheck RoadCheck;
-	// 먼저 고른 광맥이나 출구.
+	// 먼저 고른 광맥이나 출구, 전력을 잇는 자리. 하나만 있다.
 	TWeakObjectPtr<AFGResourceNode> MineNode;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> MineOutlet;
 	TWeakObjectPtr<UFGPipeConnectionComponent> PipeOutlet;
+	TWeakObjectPtr<UFGPowerConnectionComponent> PowerFrom;
 	FMineCheck MineCheck;
 	FPipeCheck PipeCheck;
+	FWireCheck WireCheck;
 	FMineSearch MineSearch;
 	bool bRoadOtherWay = false;
 	std::vector<FactoryArchitect::FloorTile> Floors;

@@ -69,6 +69,8 @@ struct FGameParts
 	// 유체를 내보내는 기계가 액체를 밀어 올리는 높이(m). 모르면 0 이다.
 	double PipeLift = 0.0;
 	bool bPipeLinks = false;
+	// 전력선 하나의 가장 긴 길이(m).
+	double WireMeters = 0.0;
 	TStaticArray<TSubclassOf<UFGRecipe>, FactoryArchitect::RecipeCount> Recipes;
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;

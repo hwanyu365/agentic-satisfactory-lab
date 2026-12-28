@@ -932,6 +932,13 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Mined.Snap = FText::FromString(TEXT("분당 60개"));
 	Mined.Advice = FText::FromString(TEXT("출구에서는 분당 75개가 나오지만 해제한 벨트로는 60개까지 나릅니다. 입구에는 분당 20개가 들어 40개가 남습니다."));
 	Save(TEXT("hud_outlet_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
+	FHudState Wired;
+	Wired.bPlacing = Wired.bRoad = Wired.bMine = Wired.bWire = Wired.bHasStart = true;
+	Wired.Placing = EPlacing::Ready;
+	Wired.Title = FText::FromString(TEXT("전신주 Mk.1 → 전신주 Mk.1"));
+	Wired.Snap = FText::FromString(TEXT("발전 150 MW · 최대 소비 212.5 MW"));
+	Wired.Advice = FText::FromString(TEXT("전봇대 2개를 세웁니다. 모든 기계가 돌면 전력이 62.5 MW 모자라 차단기가 내려갑니다. 차단기가 내려간 전력망입니다. 이은 뒤 차단기를 올려 주세요."));
+	Save(TEXT("hud_wire_720"), Hud(Wired, {}, 0), FIntPoint(1280, 720));
 	FlushRenderingCommands();
 	return Failures;
 }

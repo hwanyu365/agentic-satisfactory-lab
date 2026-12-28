@@ -5,6 +5,8 @@
 #include "Buildables/FGBuildablePole.h"
 #include "Buildables/FGBuildableResourceExtractor.h"
 #include "Buildables/FGBuildableStorage.h"
+#include "Buildables/FGBuildablePowerPole.h"
+#include "Buildables/FGBuildableWire.h"
 #include "CheckActor.h"
 #include "EngineUtils.h"
 #include "FGBuildableSubsystem.h"
@@ -439,11 +441,27 @@ void ACheckActor::CheckReturned(const TCHAR* Name)
 		{
 			continue;
 		}
-		TArray<FInventoryStack> Stacks;
-		IFGDismantleInterface::Execute_GetDismantleRefund(One, Stacks, false);
-		for (const FInventoryStack& Stack : Stacks)
+		const auto Count = [&](AFGBuildable& Building, int32 Sign) {
+			TArray<FInventoryStack> Stacks;
+			IFGDismantleInterface::Execute_GetDismantleRefund(&Building, Stacks, false);
+			for (const FInventoryStack& Stack : Stacks)
+			{
+				Back.FindOrAdd(Stack.Item.GetItemClass()) += Sign * Stack.NumItems;
+			}
+		};
+		Count(*One, 1);
+		// 전봇대가 돌려주는 것에는 걸린 전력선의 것이 들어 있다. 전력선도 따로 센다.
+		if (const AFGBuildablePowerPole* Pole = Cast<AFGBuildablePowerPole>(One))
 		{
-			Back.FindOrAdd(Stack.Item.GetItemClass()) += Stack.NumItems;
+			for (const UFGPowerConnectionComponent* Port : Pole->GetPowerConnections())
+			{
+				TArray<AFGBuildableWire*> Wires;
+				Port->GetWires(Wires);
+				for (AFGBuildableWire* Wire : Wires)
+				{
+					Count(*Wire, -1);
+				}
+			}
 		}
 	}
 	int32 Off = 0;

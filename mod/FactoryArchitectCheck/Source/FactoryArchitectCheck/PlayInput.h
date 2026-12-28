@@ -5,6 +5,7 @@
 #include "Game/MineFinder.h"
 #include "Game/PipeFinder.h"
 #include "Game/RailFork.h"
+#include "Game/WireFinder.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "Ui/ArchitectMenu.h"
 
@@ -24,6 +25,7 @@ bool& BreakShards();
 int32& PutBeforeBreak();
 ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FMineLink& Link);
 ArchitectGame::FBuildOutcome LinkPipe(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FPipeLink& Link);
+ArchitectGame::FBuildOutcome LinkWire(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FWireLink& Link);
 bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch);
 ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars);
 }
