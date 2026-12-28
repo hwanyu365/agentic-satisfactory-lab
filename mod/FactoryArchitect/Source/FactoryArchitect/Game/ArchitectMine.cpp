@@ -481,12 +481,35 @@ FString AArchitectActor::FitMine()
 	{
 		return TEXT("벨트가 지나는 자리를 바위나 절벽이 막고 있습니다. 다른 입구를 골라 주세요.");
 	}
-	return IsTaken(TrunkBoxes(MineCheck.Link)) ? Taken : TEXT("");
+	const auto Boxes = [&] { return TrunkBoxes(MineCheck.Link); };
+	return IsTaken(Boxes()) && !RaiseOverBelts(Route, Boxes) ? Taken : TEXT("");
+}
+
+bool AArchitectActor::RaiseOverBelts(LinkRoute& Route, TFunctionRef<TArray<FBeltBox>()> Boxes) const
+{
+	const LinkRoute Low = Route;
+	double Near = Route.Joints.front().Z * 100.0;
+	const auto Ground = [&](const LinkSpot& Spot) {
+		Near = Spot.Belt == 0 ? Low.Joints.front().Z * 100.0 : Near;
+		const FVector Point(Spot.X * 100.0, Spot.Y * 100.0, Near);
+		FVector Hit;
+		ESurface Surface = ESurface::Ground;
+		const bool bHit = TraceSurface(Point + FVector(0, 0, ArchitectMine::GroundUp), Point - FVector(0, 0, ArchitectMine::GroundDown), Hit, Surface, true);
+		Near = bHit ? Hit.Z : Near;
+		return bHit ? std::optional<double>(Hit.Z / 100.0) : std::nullopt;
+	};
+	const std::vector<Vector> Hurdles = HurdlesNear(*GetWorld(), Route, Boxes());
+	if (!Hurdles.empty() && RaiseOver(Route, Ground, Hurdles) && !CrossesRock(BeltsOf(Route)) && !IsTaken(Boxes()))
+	{
+		return true;
+	}
+	Route = Low;
+	return false;
 }
 
 bool AArchitectActor::IsTaken(const TArray<FBeltBox>& Boxes) const
 {
-	return Boxes.ContainsByPredicate([&](const FBeltBox& One) { return OverlapsBuilding(*GetWorld(), One.Site, One.Local, true, One.Joined); });
+	return Boxes.ContainsByPredicate([&](const FBeltBox& One) { return OverlapsBuilding(*GetWorld(), One.Site, One.Local, true, One.Joined); }) || HitsBelt(*GetWorld(), Boxes);
 }
 
 FString AArchitectActor::RaiseOverGround(LinkRoute& Route, const TCHAR* What) const

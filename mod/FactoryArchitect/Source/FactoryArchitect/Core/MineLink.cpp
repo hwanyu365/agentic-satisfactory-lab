@@ -138,6 +138,111 @@ struct Heights
 	}
 };
 
+constexpr double HurdleStep = 0.5;
+
+std::vector<Vector> HitBy(const LinkRoute& route, const std::vector<Vector>& hurdles)
+{
+	std::vector<Vector> hit;
+	for (std::size_t belt = 0; belt + 1 < route.Joints.size(); ++belt)
+	{
+		const Vector& from = route.Joints[belt];
+		const Vector& to = route.Joints[belt + 1];
+		const int steps = std::max(1, static_cast<int>(std::ceil(Flat(from, to) / HurdleStep)));
+		for (const Vector& one : hurdles)
+		{
+			bool touches = false;
+			for (int step = 0; step <= steps && !touches; ++step)
+			{
+				const double t = static_cast<double>(step) / steps;
+				touches = std::hypot(from.X + (to.X - from.X) * t - one.X, from.Y + (to.Y - from.Y) * t - one.Y) < CrossingBeside && std::abs(from.Z + (to.Z - from.Z) * t - one.Z) < CrossingRise - Settled;
+			}
+			if (touches)
+			{
+				hit.push_back(one);
+			}
+		}
+	}
+	return hit;
+}
+
+// 넘을 벨트의 위에서는 땅이 그만큼 솟은 것으로 본다. 이음매 사이가 곧으므로 옆으로 조금 더 넓게 본다.
+double FloorOver(const LinkSpot& spot, const std::vector<Vector>& crossed)
+{
+	double floor = -1e9;
+	for (const Vector& one : crossed)
+	{
+		if (std::hypot(spot.X - one.X, spot.Y - one.Y) < CrossingBeside + HurdleStep)
+		{
+			floor = std::max(floor, one.Z + CrossingRise - (spot.Along == 1.0 ? MinerPortHeight : BeltClearance));
+		}
+	}
+	return floor;
+}
+
+// 곧은 벨트를 넘을 자리의 앞뒤에서 나눈다 → 그 사이만 높이고 나머지는 낮게 둔다.
+LinkRoute WithRamps(const LinkRoute& route, const std::vector<Vector>& crossed)
+{
+	struct Hump
+	{
+		double From = 0.0;
+		double To = 0.0;
+		double Ramp = 0.0;
+	};
+	LinkRoute split = route;
+	split.Joints = {route.Joints.front()};
+	for (std::size_t belt = 0; belt + 1 < route.Joints.size(); ++belt)
+	{
+		const Vector& from = route.Joints[belt];
+		const Vector& to = route.Joints[belt + 1];
+		if (route.IsBend(belt))
+		{
+			(belt == route.Bend ? split.Bend : *split.FirstBend) = split.Joints.size() - 1;
+			split.Joints.push_back(to);
+			continue;
+		}
+		const double meters = Flat(from, to);
+		const int steps = std::max(1, static_cast<int>(std::ceil(meters / HurdleStep)));
+		std::vector<Hump> humps;
+		for (int step = 0; step <= steps; ++step)
+		{
+			const double t = static_cast<double>(step) / steps;
+			const Vector at{from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t, from.Z + (to.Z - from.Z) * t};
+			double top = -1e9;
+			for (const Vector& one : crossed)
+			{
+				top = Flat(at, one) < CrossingBeside ? std::max(top, one.Z + CrossingRise) : top;
+			}
+			if (top <= at.Z)
+			{
+				continue;
+			}
+			const Hump here{meters * t - HurdleStep, meters * t + HurdleStep, (top - at.Z) / MaxBeltSlope + HurdleStep};
+			if (!humps.empty() && here.From - humps.back().To < here.Ramp + humps.back().Ramp + ShortestStraight)
+			{
+				humps.back().To = here.To;
+				humps.back().Ramp = std::max(humps.back().Ramp, here.Ramp);
+				continue;
+			}
+			humps.push_back(here);
+		}
+		double last = 0.0;
+		for (const Hump& hump : humps)
+		{
+			for (const double along : {hump.From - hump.Ramp, hump.From, hump.To, hump.To + hump.Ramp})
+			{
+				if (along - last >= ShortestStraight && meters - along >= ShortestStraight)
+				{
+					const double t = along / meters;
+					split.Joints.push_back({from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t, from.Z + (to.Z - from.Z) * t});
+					last = along;
+				}
+			}
+		}
+		split.Joints.push_back(to);
+	}
+	return split;
+}
+
 std::vector<double> Capped(std::vector<double> heights, double cap)
 {
 	for (std::size_t joint = 1; joint + 1 < heights.size(); ++joint)
@@ -318,6 +423,39 @@ bool RaiseLink(LinkRoute& route, const std::vector<double>& ground)
 		route.Joints[joint].Z = heights[joint];
 	}
 	return true;
+}
+
+bool RaiseOver(LinkRoute& route, const LandAt& ground, const std::vector<Vector>& hurdles)
+{
+	// 넘은 자리에서 더 높은 벨트를 만나면 그것까지 넘는다.
+	constexpr int MostPasses = 8;
+	std::vector<Vector> crossed;
+	for (int pass = 0; pass < MostPasses; ++pass)
+	{
+		LinkRoute raised = WithRamps(route, crossed);
+		std::vector<double> heights;
+		for (const LinkSpot& spot : SpotsOf(raised))
+		{
+			const std::optional<double> land = ground(spot);
+			if (!land)
+			{
+				return false;
+			}
+			heights.push_back(std::max(*land, FloorOver(spot, crossed)));
+		}
+		if (!RaiseLink(raised, heights))
+		{
+			return false;
+		}
+		const std::vector<Vector> hit = HitBy(raised, hurdles);
+		if (hit.empty())
+		{
+			route = raised;
+			return true;
+		}
+		crossed.insert(crossed.end(), hit.begin(), hit.end());
+	}
+	return false;
 }
 
 std::vector<ItemAmount> BeltCost(const LinkRoute& route, std::size_t grade, std::int32_t poles, const Catalog& catalog)

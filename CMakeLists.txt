@@ -203,7 +203,7 @@ target_include_directories(mine_tests PRIVATE test/support)
 target_link_libraries(mine_tests PRIVATE factory_architect_core)
 
 add_test(NAME "mine all" COMMAND mine_tests)
-foreach(number 287 288 289 290 291 292 369 370 371)
+foreach(number 287 288 289 290 291 292 369 370 371 422 423)
   add_test(NAME "TC#${number}" COMMAND mine_tests "TC#${number}")
 endforeach()
 

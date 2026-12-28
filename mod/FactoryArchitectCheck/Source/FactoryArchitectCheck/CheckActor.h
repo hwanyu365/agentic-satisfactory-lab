@@ -132,6 +132,7 @@ private:
 	void Fail(const FString& Line);
 	void Add(const FString& Name, const FactoryArchitect::Request& Request);
 	void BuildAll();
+	TSubclassOf<UFGItemDescriptor> RawInto(const FFactory& Factory, const class AFGBuildableConveyorBelt& Belt) const;
 	void Supply(FFactory& Factory);
 	void Refill(const FFactory& Factory) const;
 	int32 MadeBy(const FFactory& Factory) const;
@@ -193,6 +194,10 @@ private:
 	void StartWire();
 	void CheckWiring();
 	UFGPowerConnectionComponent* PutPole(const FVector& At, double Megawatts, int32 Generators = 1);
+	void StartChain();
+	void BuildChain();
+	void JoinChain();
+	void MeasureChain();
 	void StartPipe();
 	void BuildByPipe();
 	void CheckPiping();
@@ -255,6 +260,9 @@ private:
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FedPort;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FreePortOfFed;
 	std::vector<FactoryArchitect::ItemAmount> MineCost;
+	// 밖에서 구하기로 한 것.
+	TArray<TSubclassOf<UFGItemDescriptor>> OutsideItems;
+	double ChainGoal = 0.0;
 	// 멈춘 공장에서 바깥 전력을 받는 자리.
 	TWeakObjectPtr<UFGPowerConnectionComponent> DeadPole;
 	// 이은 출구에서 철판을 받는 기계.

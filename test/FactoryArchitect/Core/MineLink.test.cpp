@@ -259,6 +259,105 @@ TEST_CASE("TC#290 ground that the slope cannot clear has no heights")
 	CHECK(!raised(Inlet(-60.0), node, [](double, double) { return -100.0; }));
 }
 
+// x 를 따라가는 길을 가로지르는 벨트.
+std::vector<Vector> BeltAcross(double x, double z, double lean = 0.0)
+{
+	std::vector<Vector> points;
+	for (double y = 0.0; y <= 100.0; y += 0.5)
+	{
+		points.push_back({x + (y - 50.0) * lean, y, z});
+	}
+	return points;
+}
+
+// 오르내림을 빼고 위에서 본 길.
+LinkRoute Level(LinkRoute route)
+{
+	for (Vector& joint : route.Joints)
+	{
+		joint.Z = route.Joints.front().Z;
+	}
+	return route;
+}
+
+double NearestOver(const LinkRoute& route, const std::vector<Vector>& hurdles)
+{
+	double least = 1e9;
+	for (std::size_t belt = 0; belt + 1 < route.Joints.size(); ++belt)
+	{
+		const Vector& a = route.Joints[belt];
+		const Vector& b = route.Joints[belt + 1];
+		for (int step = 0; step <= 200; ++step)
+		{
+			const double t = step / 200.0;
+			for (const Vector& one : hurdles)
+			{
+				const double beside = std::hypot(a.X + (b.X - a.X) * t - one.X, a.Y + (b.Y - a.Y) * t - one.Y);
+				least = beside < 1.5 ? std::min(least, std::abs(a.Z + (b.Z - a.Z) * t - one.Z)) : least;
+			}
+		}
+	}
+	return least;
+}
+
+TEST_CASE("TC#422 a link rises over the belts it would run into")
+{
+	const auto floor = [](const LinkSpot&) { return std::optional<double>(0.0); };
+	const auto flat = [](double, double) { return 0.0; };
+	const LinkTarget inlet = Inlet();
+	const LinkOutlet ahead{{40.0, 50.0, 1.0}, 1.0, 0.0};
+	const LinkOutlet aside{{60.0, 20.0, 1.0}, 1.0, 0.0};
+	const auto join = [](std::vector<Vector> a, const std::vector<Vector>& b) {
+		a.insert(a.end(), b.begin(), b.end());
+		return a;
+	};
+	const std::vector<std::vector<Vector>> crossings{BeltAcross(70.0, 1.0), BeltAcross(70.0, 1.0, 0.6), join(BeltAcross(66.0, 1.0), BeltAcross(74.0, 1.0)), join(BeltAcross(70.0, 1.0), BeltAcross(70.0, 3.0)), BeltAcross(72.0, 0.2)};
+	for (const std::vector<Vector>& hurdles : crossings)
+	{
+		LinkRoute route = std::get<LinkRoute>(RouteLink(ahead, inlet));
+		CHECK(NearestOver(route, hurdles) < CrossingRise - 0.01);
+		CHECK(RaiseOver(route, floor, hurdles));
+		CHECK(NearestOver(route, hurdles) >= CrossingRise - 0.01);
+		CHECK(IsClear(route, flat));
+		CheckUnbroken(Level(route), ahead.At, inlet);
+	}
+
+	// 두 굽이 사이에서 옆으로 건너가는 길.
+	std::vector<Vector> along;
+	for (double x = 0.0; x <= 200.0; x += 0.5)
+	{
+		along.push_back({x, 35.0, 1.0});
+	}
+	LinkRoute bent = std::get<LinkRoute>(RouteLink(aside, inlet));
+	CHECK(RaiseOver(bent, floor, along));
+	CHECK(NearestOver(bent, along) >= CrossingRise - 0.01);
+	CHECK(IsClear(bent, flat));
+	CheckUnbroken(Level(bent), aside.At, inlet);
+
+	// 부딪히지 않는 벨트는 길을 바꾸지 않는다.
+	LinkRoute plain = std::get<LinkRoute>(RouteLink(ahead, inlet));
+	LinkRoute under = plain;
+	CHECK(RaiseLink(plain, Measured(plain, flat)));
+	CHECK(RaiseOver(under, floor, join(BeltAcross(70.0, 5.0), BeltAcross(200.0, 1.0))));
+	CHECK(under.Joints.size() == plain.Joints.size() && std::equal(under.Joints.begin(), under.Joints.end(), plain.Joints.begin(), [](const Vector& a, const Vector& b) { return Near(a.Z, b.Z); }));
+}
+
+TEST_CASE("TC#423 a belt too close to either end cannot be crossed")
+{
+	const auto floor = [](const LinkSpot&) { return std::optional<double>(0.0); };
+	const LinkTarget inlet = Inlet();
+	const LinkOutlet outlet{{40.0, 50.0, 1.0}, 1.0, 0.0};
+	const LinkRoute before = std::get<LinkRoute>(RouteLink(outlet, inlet));
+	for (const double x : {41.5, 98.5})
+	{
+		LinkRoute route = before;
+		CHECK(!RaiseOver(route, floor, BeltAcross(x, 1.0)));
+		CHECK(route.Joints.size() == before.Joints.size() && Near(route.Joints[2].Z, before.Joints[2].Z));
+	}
+	LinkRoute lost = before;
+	CHECK(!RaiseOver(lost, [](const LinkSpot&) { return std::optional<double>(); }, BeltAcross(70.0, 1.0)));
+}
+
 Catalog Mines(std::size_t miners, std::size_t belts)
 {
 	Catalog catalog = FullCatalog();

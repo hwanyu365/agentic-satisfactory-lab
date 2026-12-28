@@ -3,6 +3,7 @@
 #include "Buildables/FGBuildableConveyorAttachment.h"
 #include "Buildables/FGBuildableConveyorBase.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
+#include "Buildables/FGBuildablePipeBase.h"
 #include "Buildables/FGBuildableGeneratorFuel.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildableResourceExtractor.h"
@@ -72,6 +73,30 @@ TSet<const AActor*> Follow(TArray<const AActor*> Open, bool bUp)
 TSet<const AActor*> Follow(const AActor& From, bool bUp) { return Follow(TArray<const AActor*>{&From}, bUp); }
 
 bool IsOnBelts(const AActor* One) { return One->IsA<AFGBuildableConveyorBase>() || One->IsA<AFGBuildableConveyorAttachment>(); }
+
+// 기계마다 재료가 대는 만큼 도는 비율.
+using FRunning = TMap<const AActor*, double>;
+
+double RunsAt(const AFGBuildableManufacturer& Machine, FRunning& Running);
+
+double GivenBy(const AActor& One, TSubclassOf<UFGItemDescriptor> Item, FRunning& Running)
+{
+	if (const AFGBuildableResourceExtractor* Miner = Cast<AFGBuildableResourceExtractor>(&One))
+	{
+		const AFGResourceNode* Node = Cast<AFGResourceNode>(Miner->GetExtractableResource().GetObject());
+		return Node != nullptr && Node->GetResourceClass() == Item ? Miner->GetExtractionPerMinute() : 0.0;
+	}
+	const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(&One);
+	const TSubclassOf<UFGRecipe> Recipe = Machine != nullptr ? Machine->GetCurrentRecipe() : nullptr;
+	if (!Recipe)
+	{
+		return 0.0;
+	}
+	const TArray<FItemAmount> Products = UFGRecipe::GetProducts(Recipe);
+	const FItemAmount* Mine = Products.FindByPredicate([&](const FItemAmount& Each) { return Each.ItemClass == Item; });
+	const double Seconds = Machine->GetProductionCycleTimeForRecipe(Recipe) / FMath::Max(0.01, static_cast<double>(Machine->GetPendingPotential()));
+	return Mine != nullptr && Seconds > 0.0 ? Mine->Amount * Machine->GetPendingProductionBoost() * 60.0 / Seconds * RunsAt(*Machine, Running) : 0.0;
+}
 
 // 기계가 가득 돌 때 쓰는 양. 쓰지 않으면 0 이다.
 double EatenBy(const AActor& One, TSubclassOf<UFGItemDescriptor> Item)
@@ -198,8 +223,66 @@ FLinkOutlet OutletAt(UFGFactoryConnectionComponent& Port)
 	return {&Port, {{At.X, At.Y, At.Z}, Out.X, Out.Y}};
 }
 
+namespace
+{
+double RunsAt(const AFGBuildableManufacturer& Machine, FRunning& Running)
+{
+	if (const double* Known = Running.Find(&Machine))
+	{
+		return *Known;
+	}
+	// 서로의 재료를 대는 기계에서 끝난다.
+	Running.Add(&Machine, 1.0);
+	TArray<const AActor*> Open;
+	for (const UFGFactoryConnectionComponent* Port : FPorts(&Machine))
+	{
+		if (const AActor* Next = Port->GetDirection() == EFactoryConnectionDirection::FCD_INPUT ? Beyond(Port) : nullptr)
+		{
+			Open.AddUnique(Next);
+		}
+	}
+	const TSet<const AActor*> Up = Follow(Open, true);
+	TArray<const AActor*> Belts;
+	for (const AActor* One : Up)
+	{
+		const AFGBuildableConveyorBase* Belt = Cast<AFGBuildableConveyorBase>(One);
+		const AFGBuildableManufacturer* Maker = Cast<AFGBuildableManufacturer>(One);
+		if (IsOnBelts(One))
+		{
+			Belts.Add(One);
+		}
+		// 비어 있는 입구와 보관함에서는 얼마나 올지 알 수 없다 → 가득 도는 것으로 본다.
+		if (Belt != nullptr ? !Belt->GetConnection0()->IsConnected() : !IsOnBelts(One) && !One->IsA<AFGBuildableResourceExtractor>() && (Maker == nullptr || !Maker->GetCurrentRecipe()))
+		{
+			return 1.0;
+		}
+	}
+	const TSet<const AActor*> Down = Follow(Belts, false);
+	double Runs = 1.0;
+	for (const FItemAmount& Needed : UFGRecipe::GetIngredients(Machine.GetWorld(), Machine.GetCurrentRecipe()))
+	{
+		double Given = 0.0;
+		for (const AActor* One : Up)
+		{
+			Given += GivenBy(*One, Needed.ItemClass, Running);
+		}
+		// 다른 레시피의 기계와 나누는 양은 알 수 없어, 같은 레시피의 기계끼리만 나눈다.
+		double Eaten = 0.0;
+		for (const AActor* One : Down)
+		{
+			const AFGBuildableManufacturer* Other = Cast<AFGBuildableManufacturer>(One);
+			Eaten += Other != nullptr && Other->GetCurrentRecipe() == Machine.GetCurrentRecipe() ? EatenBy(*Other, Needed.ItemClass) : 0.0;
+		}
+		Runs = Given > 0.0 && Eaten > 0.0 ? FMath::Min(Runs, Given / Eaten) : Runs;
+	}
+	Running.Add(&Machine, Runs);
+	return Runs;
+}
+}
+
 FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet)
 {
+	FRunning Running;
 	FOutletFlow Flow;
 	const auto Give = [&](TSubclassOf<UFGItemDescriptor> Item, double PerMinute) {
 		if (UFGItemDescriptor::GetForm(Item) == EResourceForm::RF_SOLID)
@@ -228,10 +311,9 @@ FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet)
 			Flow.bUnknown = true;
 			continue;
 		}
-		const double Seconds = Machine->GetProductionCycleTimeForRecipe(Recipe) / FMath::Max(0.01, static_cast<double>(Machine->GetPendingPotential()));
 		for (const FItemAmount& Product : UFGRecipe::GetProducts(Recipe))
 		{
-			Give(Product.ItemClass, Seconds > 0.0 ? Product.Amount * Machine->GetPendingProductionBoost() * 60.0 / Seconds : 0.0);
+			Give(Product.ItemClass, GivenBy(*Machine, Product.ItemClass, Running));
 		}
 	}
 	return Flow;
@@ -458,6 +540,85 @@ const AActor* OwnerOf(const FMineLink& Link, std::size_t Inlet)
 	const UFGFactoryConnectionComponent* Port = Link.Inlets[static_cast<int32>(Inlet)].Get();
 	return Port != nullptr ? Port->GetOwner() : nullptr;
 }
+}
+
+namespace
+{
+// 벨트와 파이프를 따라가며 잰 자리를 낸다. Visit 가 참을 내면 멈춘다.
+bool AlongBelts(const UWorld& World, const FBox& Area, TFunctionRef<bool(const AActor&, const FVector&)> Visit)
+{
+	constexpr double Step = 50.0;
+	const auto Runs = [&](const auto& Line) {
+		const double Length = Line.GetLength();
+		if (Line.IsActorBeingDestroyed() || Area.ComputeSquaredDistanceToPoint(Line.GetActorLocation()) > Length * Length)
+		{
+			return false;
+		}
+		for (double Offset = 0.0; Offset <= Length; Offset += Step)
+		{
+			FVector At;
+			FVector Along;
+			Line.GetLocationAndDirectionAtOffset(Offset, At, Along);
+			if (Area.IsInsideOrOn(At) && Visit(Line, At))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	for (TActorIterator<AFGBuildableConveyorBelt> One(&World); One; ++One)
+	{
+		if (Runs(**One))
+		{
+			return true;
+		}
+	}
+	for (TActorIterator<AFGBuildablePipeBase> One(&World); One; ++One)
+	{
+		if (Runs(**One))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+}
+
+bool HitsBelt(const UWorld& World, const TArray<FBeltBox>& Boxes)
+{
+	constexpr double Beside = CrossingBeside * Centimeters;
+	const auto Wide = [](const FBeltBox& Box) { return FBox(FVector(Box.Local.Min.X, -Beside, -Beside), FVector(Box.Local.Max.X, Beside, Beside)); };
+	FBox Area(ForceInit);
+	for (const FBeltBox& Box : Boxes)
+	{
+		Area += Wide(Box).TransformBy(Box.Site);
+	}
+	// 플레이어에게서 먼 벨트는 충돌 검사에 닿지 않는다 → 벨트의 자리로 견준다.
+	return !Boxes.IsEmpty() && AlongBelts(World, Area, [&](const AActor& Belt, const FVector& At) {
+		return Boxes.ContainsByPredicate([&](const FBeltBox& Box) { return Box.Joined != &Belt && Wide(Box).IsInside(Box.Site.InverseTransformPosition(At)); });
+	});
+}
+
+std::vector<Vector> HurdlesNear(const UWorld& World, const LinkRoute& Route, const TArray<FBeltBox>& Mine)
+{
+	constexpr double Beside = CrossingBeside * Centimeters;
+	// 넘다가 만나는 높은 벨트까지 본다.
+	constexpr double Above = 2000.0;
+	FBox Area(ForceInit);
+	for (const Vector& Joint : Route.Joints)
+	{
+		Area += FVector(Joint.X, Joint.Y, Joint.Z) * Centimeters;
+	}
+	Area = FBox(Area.Min - FVector(Beside), Area.Max + FVector(Beside, Beside, Above));
+	std::vector<Vector> Hurdles;
+	AlongBelts(World, Area, [&](const AActor& Belt, const FVector& At) {
+		if (!Mine.ContainsByPredicate([&](const FBeltBox& Box) { return Box.Joined == &Belt; }))
+		{
+			Hurdles.push_back({At.X / Centimeters, At.Y / Centimeters, At.Z / Centimeters});
+		}
+		return false;
+	});
+	return Hurdles;
 }
 
 TArray<FBeltBox> RouteBoxes(const LinkRoute& Route, const AActor* Source, const AActor* Target)
