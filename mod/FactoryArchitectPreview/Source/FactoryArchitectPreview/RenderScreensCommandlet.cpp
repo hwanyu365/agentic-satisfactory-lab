@@ -107,6 +107,24 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("슈퍼컴퓨터")), LoadIcon(TEXT("Parts/ComputerSuper/Desc_ComputerSuper"))},
 		{FText::FromString(TEXT("무선 제어 장치")), LoadIcon(TEXT("Parts/ModularFrameLightweight/Desc_ModularFrameLightweight"))},
 		{FText::FromString(TEXT("터보 모터")), LoadIcon(TEXT("Parts/MotorLightweight/Desc_MotorLightweight"))},
+		{FText::FromString(TEXT("구리 분말")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("알루미늄 주괴")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("알루미늄 케이스")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("알클래드 알루미늄 판")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("방열판")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("빈 통")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("빈 가스통")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("흑색 화약")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("수정 발진기")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("압력 변환 큐브")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("재생 S.A.M.")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("S.A.M. 변동기")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("픽사이트 삼각판")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("특이점 셀")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("탄도 워프 드라이브")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("우라늄 연료봉")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("포장된 플루토늄 전지")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("플루토늄 연료봉")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -374,7 +392,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_products"), Menu(Concrete), Full);
 	Save(TEXT("menu_products_720"), Menu(Concrete), FIntPoint(1280, 720));
 	// 카테고리마다 하나씩.
-	for (const Product Item : {Product::Silica, Product::HeavyFrame, Product::Supercomputer, Product::RadioControlUnit, Product::ThermalRocket, Product::CoalPower})
+	for (const Product Item : {Product::Silica, Product::HeavyFrame, Product::Supercomputer, Product::RadioControlUnit, Product::ThermalRocket, Product::HeatSink, Product::BallisticWarpDrive, Product::CoalPower})
 	{
 		FMenuState Grouped = Concrete;
 		Grouped.Product = static_cast<int32>(Item);

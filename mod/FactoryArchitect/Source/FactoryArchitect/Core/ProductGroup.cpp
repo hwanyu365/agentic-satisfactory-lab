@@ -7,12 +7,14 @@ namespace FactoryArchitect
 const std::vector<ProductGroup>& ProductGroups()
 {
 	static const std::vector<ProductGroup> groups = {
-		{L"소재", {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Concrete, Product::QuartzCrystal, Product::Silica}},
+		{L"소재", {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Concrete, Product::QuartzCrystal, Product::Silica, Product::BlackPowder}},
 		{L"골조", {Product::SteelBeam, Product::SteelPipe, Product::EncasedBeam, Product::ReinforcedPlate, Product::ModularFrame, Product::HeavyFrame}},
+		{L"알루미늄", {Product::AluminumIngot, Product::AlcladSheet, Product::AluminumCasing, Product::HeatSink, Product::EmptyTank, Product::EmptyCanister}},
 		{L"전자", {Product::Wire, Product::Cable, Product::Quickwire, Product::CircuitBoard, Product::AiLimiter, Product::HighSpeedConnector, Product::Computer, Product::Supercomputer}},
-		{L"기계", {Product::Rotor, Product::Stator, Product::Motor, Product::TurboMotor, Product::ElectromagneticControlRod, Product::RadioControlUnit}},
+		{L"기계", {Product::Rotor, Product::Stator, Product::Motor, Product::TurboMotor, Product::ElectromagneticControlRod, Product::RadioControlUnit, Product::CrystalOscillator}},
 		{L"엘리베이터", {Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket}},
-		{L"발전", {Product::CoalPower}},
+		{L"5단계", {Product::BallisticWarpDrive, Product::SingularityCell, Product::PressureCube, Product::CopperPowder, Product::ReanimatedSam, Product::SamFluctuator, Product::FicsiteTrigon}},
+		{L"발전", {Product::CoalPower, Product::UraniumRod, Product::PlutoniumCell, Product::PlutoniumRod}},
 	};
 	return groups;
 }

@@ -107,6 +107,34 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::RadioControlSystem, Part::Manufacturer, 4, RecipeKind::RadioControlUnit, std::nullopt},
 	{RecipeKind::ElectricTurboMotor, Part::Manufacturer, 4, RecipeKind::TurboMotor, std::nullopt},
 	{RecipeKind::PressureTurboMotor, Part::Manufacturer, 4, RecipeKind::TurboMotor, std::nullopt},
+	{RecipeKind::CopperPowder, Part::Constructor, 1, RecipeKind::CopperPowder, RecipeKind::CopperIngot},
+	{RecipeKind::AluminumIngot, Part::Foundry, 2, RecipeKind::AluminumIngot, std::nullopt},
+	{RecipeKind::AluminumCasing, Part::Constructor, 1, RecipeKind::AluminumCasing, RecipeKind::AluminumIngot},
+	{RecipeKind::AlcladSheet, Part::Assembler, 2, RecipeKind::AlcladSheet, std::nullopt},
+	{RecipeKind::HeatSink, Part::Assembler, 2, RecipeKind::HeatSink, std::nullopt},
+	{RecipeKind::EmptyCanister, Part::Constructor, 1, RecipeKind::EmptyCanister, std::nullopt},
+	{RecipeKind::EmptyTank, Part::Constructor, 1, RecipeKind::EmptyTank, std::nullopt},
+	{RecipeKind::BlackPowder, Part::Assembler, 2, RecipeKind::BlackPowder, std::nullopt},
+	{RecipeKind::CrystalOscillator, Part::Manufacturer, 3, RecipeKind::CrystalOscillator, std::nullopt},
+	{RecipeKind::PressureCube, Part::Assembler, 2, RecipeKind::PressureCube, std::nullopt},
+	{RecipeKind::ReanimatedSam, Part::Constructor, 1, RecipeKind::ReanimatedSam, std::nullopt},
+	{RecipeKind::SamFluctuator, Part::Manufacturer, 3, RecipeKind::SamFluctuator, std::nullopt},
+	{RecipeKind::FicsiteTrigon, Part::Constructor, 1, RecipeKind::FicsiteTrigon, std::nullopt},
+	{RecipeKind::SingularityCell, Part::Manufacturer, 4, RecipeKind::SingularityCell, std::nullopt},
+	{RecipeKind::BallisticWarpDrive, Part::Manufacturer, 4, RecipeKind::BallisticWarpDrive, std::nullopt},
+	{RecipeKind::UraniumRod, Part::Manufacturer, 3, RecipeKind::UraniumRod, std::nullopt},
+	{RecipeKind::PlutoniumCell, Part::Assembler, 2, RecipeKind::PlutoniumCell, std::nullopt},
+	{RecipeKind::PlutoniumRod, Part::Manufacturer, 4, RecipeKind::PlutoniumRod, std::nullopt},
+	{RecipeKind::PureAluminumIngot, Part::Smelter, 1, RecipeKind::AluminumIngot, std::nullopt},
+	{RecipeKind::AlcladCasing, Part::Assembler, 2, RecipeKind::AluminumCasing, std::nullopt},
+	{RecipeKind::HeatExchanger, Part::Assembler, 2, RecipeKind::HeatSink, std::nullopt},
+	{RecipeKind::SteelCanister, Part::Constructor, 1, RecipeKind::EmptyCanister, RecipeKind::SteelIngot},
+	{RecipeKind::CoatedIronCanister, Part::Assembler, 2, RecipeKind::EmptyCanister, std::nullopt},
+	{RecipeKind::FineBlackPowder, Part::Assembler, 2, RecipeKind::BlackPowder, std::nullopt},
+	{RecipeKind::InsulatedOscillator, Part::Manufacturer, 3, RecipeKind::CrystalOscillator, std::nullopt},
+	{RecipeKind::CrystalComputer, Part::Assembler, 2, RecipeKind::Computer, std::nullopt},
+	{RecipeKind::UraniumUnit, Part::Manufacturer, 4, RecipeKind::UraniumRod, std::nullopt},
+	{RecipeKind::PlutoniumUnit, Part::Assembler, 2, RecipeKind::PlutoniumRod, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -149,6 +177,24 @@ RecipeKind BaseOf(Product product)
 	case Product::Supercomputer: return RecipeKind::Supercomputer;
 	case Product::RadioControlUnit: return RecipeKind::RadioControlUnit;
 	case Product::TurboMotor: return RecipeKind::TurboMotor;
+	case Product::CopperPowder: return RecipeKind::CopperPowder;
+	case Product::AluminumIngot: return RecipeKind::AluminumIngot;
+	case Product::AluminumCasing: return RecipeKind::AluminumCasing;
+	case Product::AlcladSheet: return RecipeKind::AlcladSheet;
+	case Product::HeatSink: return RecipeKind::HeatSink;
+	case Product::EmptyCanister: return RecipeKind::EmptyCanister;
+	case Product::EmptyTank: return RecipeKind::EmptyTank;
+	case Product::BlackPowder: return RecipeKind::BlackPowder;
+	case Product::CrystalOscillator: return RecipeKind::CrystalOscillator;
+	case Product::PressureCube: return RecipeKind::PressureCube;
+	case Product::ReanimatedSam: return RecipeKind::ReanimatedSam;
+	case Product::SamFluctuator: return RecipeKind::SamFluctuator;
+	case Product::FicsiteTrigon: return RecipeKind::FicsiteTrigon;
+	case Product::SingularityCell: return RecipeKind::SingularityCell;
+	case Product::BallisticWarpDrive: return RecipeKind::BallisticWarpDrive;
+	case Product::UraniumRod: return RecipeKind::UraniumRod;
+	case Product::PlutoniumCell: return RecipeKind::PlutoniumCell;
+	case Product::PlutoniumRod: return RecipeKind::PlutoniumRod;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	default: return RecipeKind::Concrete;
 	}

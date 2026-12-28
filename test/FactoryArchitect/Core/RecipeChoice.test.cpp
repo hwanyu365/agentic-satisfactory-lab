@@ -75,6 +75,16 @@ Catalog RichCatalog()
 	add(RecipeKind::RadioControlSystem, {40.0, 1.0, 3.0, 10.0, {60.0, 30.0}});
 	add(RecipeKind::ElectricTurboMotor, {64.0, 7.0, 3.0, 9.0, {5.0, 7.0}});
 	add(RecipeKind::PressureTurboMotor, {32.0, 4.0, 2.0, 1.0, {24.0, 8.0}});
+	add(RecipeKind::PureAluminumIngot, {2.0, 2.0, 1.0});
+	add(RecipeKind::AlcladCasing, {8.0, 20.0, 15.0, 10.0});
+	add(RecipeKind::HeatExchanger, {6.0, 3.0, 1.0, 3.0});
+	add(RecipeKind::SteelCanister, {6.0, 4.0, 4.0});
+	add(RecipeKind::CoatedIronCanister, {4.0, 2.0, 4.0, 1.0});
+	add(RecipeKind::FineBlackPowder, {8.0, 1.0, 6.0, 2.0});
+	add(RecipeKind::InsulatedOscillator, {32.0, 10.0, 1.0, 7.0, {1.0, 0.0}});
+	add(RecipeKind::CrystalComputer, {36.0, 3.0, 2.0, 1.0});
+	add(RecipeKind::UraniumUnit, {300.0, 100.0, 3.0, 10.0, {3.0, 10.0}});
+	add(RecipeKind::PlutoniumUnit, {120.0, 20.0, 1.0, 1.0});
 	return catalog;
 }
 
@@ -283,6 +293,16 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::RadioControlSystem, Product::RadioControlUnit, "M"},
 		{RecipeKind::ElectricTurboMotor, Product::TurboMotor, "M"},
 		{RecipeKind::PressureTurboMotor, Product::TurboMotor, "M"},
+		{RecipeKind::PureAluminumIngot, Product::AluminumIngot, "S"},
+		{RecipeKind::AlcladCasing, Product::AluminumCasing, "A"},
+		{RecipeKind::HeatExchanger, Product::HeatSink, "A"},
+		{RecipeKind::SteelCanister, Product::EmptyCanister, "FC"},
+		{RecipeKind::CoatedIronCanister, Product::EmptyCanister, "A"},
+		{RecipeKind::FineBlackPowder, Product::BlackPowder, "A"},
+		{RecipeKind::InsulatedOscillator, Product::CrystalOscillator, "M"},
+		{RecipeKind::CrystalComputer, Product::Computer, "A"},
+		{RecipeKind::UraniumUnit, Product::UraniumRod, "M"},
+		{RecipeKind::PlutoniumUnit, Product::PlutoniumRod, "A"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)
