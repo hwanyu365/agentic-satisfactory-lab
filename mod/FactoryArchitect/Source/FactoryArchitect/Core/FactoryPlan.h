@@ -41,6 +41,9 @@ enum class Product
 	Computer,
 	ModularEngine,
 	AdaptiveControlUnit,
+	AssemblyDirector,
+	MagneticFieldGenerator,
+	ThermalRocket,
 	Count
 };
 
@@ -130,6 +133,9 @@ enum class RecipeKind
 	PlasticSmartPlating,
 	HighSpeedWiring,
 	FlexibleFramework,
+	AssemblyDirector,
+	MagneticFieldGenerator,
+	ThermalRocket,
 	Count
 };
 

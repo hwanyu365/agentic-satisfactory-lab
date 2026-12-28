@@ -91,6 +91,9 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::PlasticSmartPlating, Part::Manufacturer, 3, RecipeKind::SmartPlating, std::nullopt},
 	{RecipeKind::HighSpeedWiring, Part::Manufacturer, 3, RecipeKind::AutomatedWiring, std::nullopt},
 	{RecipeKind::FlexibleFramework, Part::Manufacturer, 3, RecipeKind::VersatileFramework, std::nullopt},
+	{RecipeKind::AssemblyDirector, Part::Assembler, 2, RecipeKind::AssemblyDirector, std::nullopt},
+	{RecipeKind::MagneticFieldGenerator, Part::Assembler, 2, RecipeKind::MagneticFieldGenerator, std::nullopt},
+	{RecipeKind::ThermalRocket, Part::Manufacturer, 4, RecipeKind::ThermalRocket, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -125,6 +128,9 @@ RecipeKind BaseOf(Product product)
 	case Product::Computer: return RecipeKind::Computer;
 	case Product::ModularEngine: return RecipeKind::ModularEngine;
 	case Product::AdaptiveControlUnit: return RecipeKind::AdaptiveControlUnit;
+	case Product::AssemblyDirector: return RecipeKind::AssemblyDirector;
+	case Product::MagneticFieldGenerator: return RecipeKind::MagneticFieldGenerator;
+	case Product::ThermalRocket: return RecipeKind::ThermalRocket;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	default: return RecipeKind::Concrete;
 	}
