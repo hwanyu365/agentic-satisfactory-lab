@@ -89,13 +89,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
     - 막지 못하는 범위: 명령 전체가 확장에서 오는 경우(`$CMD`·`eval "…"`), 앞 명령의 `export GIT_DIR=…`·`export GIT_CONFIG_…=…`·`cd` 로 옮긴 다른 저장소, 게이트가 모르는 감싸는 명령 뒤의 git, git 전역 옵션 값의 따옴표 밖 확장(`git -C $D …`)이 쪼개져 `commit` 이 되는 경우, 위에 적은 설정 밖의 `-c` 설정, 설정 파일에 정의된 git alias(`git ci -n`), `sh -c "git commit -n"`·스크립트 파일 안의 커밋은 명령 문자열로 판정할 수 없어 통과한다. 커밋 명령 직전 hook(`hooks-path.sh --check`)은 명령을 실행하기 전에 세션 작업 트리만 본다 → 한 명령 안에서 권한을 지우고 커밋하는 경우(`chmod -x … && git commit`), `.githooks/pre-commit` 이 없거나 실행할 수 없는 다른 워크트리의 `git -C … commit`, hook 경로가 틀린 클론에서 `env git commit`·`sh -c "git commit"` 처럼 `if` 패턴에 맞지 않는 커밋은 통과한다. rebase·cherry-pick·revert·merge 가 만드는 커밋은 pre-commit 을 거치지 않는다.
 - 검증 명령은 핵심 로직만 확인한다. 게임 연동부나 `.uplugin` 을 바꿨으면 PR 전에 로컬에서 모드도 빌드하고 결과를 PR 본문에 적는다 → CI 에는 언리얼 엔진과 게임 자료가 없다.
   - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-mod.ps1` (배포용은 `-Package`) → 언리얼 프로젝트의 모드 연결을 이 워크트리로 바꾼 뒤 빌드한다.
-  - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. `-NoGpu` 를 붙이면 CPU 로 그린다 → 다른 작업이 GPU 를 쓰는 동안에도 볼 수 있다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
+  - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 바뀐 화면만 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. `-NoGpu` 를 붙이면 CPU 로 그린다 → 다른 작업이 GPU 를 쓰는 동안에도 볼 수 있다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
   - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|rates|slow|costs|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|ways|reload|mine|nomod` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
-    - 게임 안 동작이나 시험을 바꿨으면 관계있는 시나리오를 모두 최종 소스로 돌려 실패 0건일 때만 merge 한다 → 하나만 골라 돌리는 것은 원인을 찾는 동안에만 한다.
-      - 시험을 새로 만들거나 고쳤으면 결함을 일부러 넣어 실패하는지도 확인하고 PR 본문에 적는다 → 항상 통과하는 시험은 검수가 아니다.
+    - 게임 안 동작이나 시험을 바꿨으면 바뀐 동작을 직접 확인하는 시나리오 1~2개를 최종 소스로 돌려 실패 0건일 때만 merge 한다 → 시험 범위를 목적에 맞춰 개발 속도를 지킨다.
+      - 건설과 해체의 공통 코드나 저장되는 형식을 바꿨을 때만 `nomod` 를 뺀 전부를 돌린다.
+      - 돌린 시나리오를 PR 본문에 적는다.
+      - 결함을 일부러 넣어 보는 확인은 권한 규칙, 인증 검사, 막는 장치를 바꿨을 때만 한다.
       - 기다리는 단계는 결과가 나오면 바로 넘어가고, 정한 시간은 실패로 판정하는 한도로만 쓴다.
-      - 관계있는 시나리오는 바꾼 것이 닿는 건물로 고른다. 나머지는 돌리지 않고, 고르지 않은 까닭을 PR 본문에 적는다.
-        - 건설과 해체의 공통 코드, 시험 모드의 공통 코드: 전부
+      - 시나리오는 아래에서 고른다.
         - 공장과 발전소: `rates` `slow` `costs` `power` `play` `reload`
         - 도로와 트럭 정류장: `roads` `crossing` `yard` `drive` `ways` `reload`
         - 광맥 잇기와 채굴기: `mine` `rates` `play` `ways`

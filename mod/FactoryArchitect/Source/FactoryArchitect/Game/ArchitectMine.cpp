@@ -72,7 +72,7 @@ void AArchitectActor::PlanMine(double Seconds)
 	}
 	if (!Most)
 	{
-		RoadCheck.Problem = TEXT("채굴기를 해제해야 합니다.");
+		RoadCheck.Problem = TEXT("먼저 해제해야 합니다: 채굴기") + Game.MinerHint();
 		return;
 	}
 	MineCheck.Link.Grades = *Most;
@@ -534,7 +534,7 @@ void AArchitectActor::FillMineMenu(FMenuState& State) const
 	const std::optional<LinkGrades> Least = GradesFor(0.0, 1.0, Game.Catalog);
 	if (!Least)
 	{
-		State.RoadBlocked = FText::FromString(TEXT("채굴기를 해제해야 합니다."));
+		State.RoadBlocked = FText::FromString(TEXT("먼저 해제해야 합니다: 채굴기") + Game.MinerHint());
 		return;
 	}
 	const auto Sample = RouteLink({}, {{ArchitectMine::SampleMeters, 0.0, MinerPortHeight}, 1.0, 0.0});

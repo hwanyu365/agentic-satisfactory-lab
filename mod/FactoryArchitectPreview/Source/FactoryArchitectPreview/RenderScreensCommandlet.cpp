@@ -201,7 +201,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	{
 		FMenuState Early = Sample;
 		Early.Supplies.Reset();
-		Early.SupplyNote = FText::FromString(TEXT("채굴기를 해제하면 원료를 캘 광맥의 수를 알려 드립니다."));
+		Early.SupplyNote = FText::FromString(TEXT("채굴기를 해제하면 원료를 캘 광맥의 수를 알려 드립니다. (허브 업그레이드 5)"));
 		Save(TEXT("menu_supply_locked_720"), Menu(Early), FIntPoint(1280, 720));
 	}
 	Save(TEXT("menu_ready_1440"), Menu(Sample), FIntPoint(2560, 1440));
@@ -218,7 +218,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Short.Materials[3].Owned = 12;
 	Short.Materials[0].Owned = 0;
 	Short.Materials[0].Needed = 12450;
-	Short.Notes = {FText::FromString(TEXT("창문 재료가 부족해 기본 벽으로 짓습니다.")), FText::FromString(TEXT("해제하지 않아 창고 부품으로 대신합니다: 솟을지붕용 경사 지붕 (1 m), 강철 삼각형 벽 (1 m), 강철 프레임 창문 벽, 컨베이어 구멍 벽")), FText::FromString(TEXT("해제하지 않아 빠지는 장식: 품목 간판")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 앞뒤 기둥, 천장 조명"))};
+	Short.Notes = {FText::FromString(TEXT("창문 재료가 부족해 기본 벽으로 짓습니다.")), FText::FromString(TEXT("해제하지 않아 창고 부품으로 대신합니다: 솟을지붕용 경사 지붕 (1 m), 강철 삼각형 벽 (1 m), 강철 프레임 창문 벽, 컨베이어 구멍 벽 (AWESOME 상점: 금속 지붕 자재, FICSIT 지붕, 금속 벽 자재, 경사로 벽 모음, 창문 벽, 컨베이어 벽)")), FText::FromString(TEXT("해제하지 않아 빠지는 장식: 품목 간판 (AWESOME 상점: 디스플레이 표지판 모음)")), FText::FromString(TEXT("재료가 부족해 빠지는 장식: 앞뒤 기둥, 천장 조명"))};
 	Short.bPiers = false;
 	Short.bSign = false;
 	Save(TEXT("menu_short"), Menu(Short), Full);
@@ -254,7 +254,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Locked.Product = 1;
 	Locked.Products[1].bLocked = true;
 	Locked.Lines = 0;
-	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 분배기"));
+	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 분배기 (마일스톤 1단계: 물류)"));
 	Save(TEXT("menu_locked"), Menu(Locked), Full);
 	Locked.Product = 0;
 	Locked.Products[7].bLocked = true;
@@ -263,7 +263,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Locked.WidthTiles = 0;
 	Locked.HeightMeters = 0;
 	Locked.bPiers = Locked.bCanopy = Locked.bSign = false;
-	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 리프트 Mk.1"));
+	Locked.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 컨베이어 리프트 Mk.1 (마일스톤 1단계: 물류)"));
 	Save(TEXT("menu_locked_storeys"), Menu(Locked), Full);
 	Save(TEXT("menu_locked_storeys_720"), Menu(Locked), FIntPoint(1280, 720));
 
@@ -281,10 +281,10 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_road_wide_design"), Menu(Road), Full);
 	Road.Road = {3, true, true, true, 3};
 	Road.DesignLocked = {false, false, false, true, true, true};
-	Road.DesignNote = FText::FromString(TEXT("H 빔 부품을 해제하지 않아 트러스 다리 없이 짓습니다."));
+	Road.DesignNote = FText::FromString(TEXT("H 빔 (AWESOME 상점: 빔 확장 패키지) 부품을 해제하지 않아 트러스 다리 없이 짓습니다."));
 	Road.bAsphaltLocked = true;
 	Road.bBarrierLocked = true;
-	Road.RoadBlocked = FText::FromString(TEXT("아스팔트 토대 부품을 해제해야 합니다."));
+	Road.RoadBlocked = FText::FromString(TEXT("먼저 해제해야 합니다: 토대 (1m) (AWESOME 상점: 아스팔트 토대 자재)"));
 	Save(TEXT("menu_road_locked_720"), Menu(Road), FIntPoint(1280, 720));
 
 	FMenuState Rail = Sample;
@@ -305,7 +305,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Rail.DesignNote = FText();
 	Rail.bRailLocked = true;
 	Rail.RoadMaterials.Reset();
-	Rail.RoadBlocked = FText::FromString(TEXT("철도 선로를 해제해야 합니다."));
+	Rail.RoadBlocked = FText::FromString(TEXT("먼저 해제해야 합니다: 철도 (마일스톤 6단계: 모노레일 열차 기술)"));
 	Save(TEXT("menu_rail_locked_720"), Menu(Rail), FIntPoint(1280, 720));
 
 	FMenuState Dock = Sample;
@@ -335,11 +335,11 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Dock.DesignNote = FText();
 	Dock.bAsphaltLocked = true;
 	Dock.RoadMaterials.Reset();
-	Dock.RoadBlocked = FText::FromString(TEXT("기차역 부품을 해제해야 합니다."));
+	Dock.RoadBlocked = FText::FromString(TEXT("먼저 해제해야 합니다: 열차 정류장 (마일스톤 6단계: 모노레일 열차 기술)"));
 	Save(TEXT("menu_dock_locked_720"), Menu(Dock), FIntPoint(1280, 720));
 	Dock.Dock.Trucks = true;
 	Dock.bYardLocked = true;
-	Dock.RoadBlocked = FText::FromString(TEXT("트럭 정류장 부품을 해제해야 합니다."));
+	Dock.RoadBlocked = FText::FromString(TEXT("먼저 해제해야 합니다: 트럭 정류장 (마일스톤 3단계: 차량 운송)"));
 	Save(TEXT("menu_yard_locked_720"), Menu(Dock), FIntPoint(1280, 720));
 
 	FMenuState Mine = Sample;
@@ -355,7 +355,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_mine_720"), Menu(Mine), FIntPoint(1280, 720));
 	Mine.Miners[0].bLocked = Mine.Miners[1].bLocked = true;
 	Mine.RoadMaterials.Reset();
-	Mine.RoadBlocked = Told(TEXT("채굴기를 해제해야 합니다."));
+	Mine.RoadBlocked = Told(TEXT("먼저 해제해야 합니다: 채굴기 (허브 업그레이드 5)"));
 	Save(TEXT("menu_mine_locked_720"), Menu(Mine), FIntPoint(1280, 720));
 
 	FMenuState Concrete = Sample;

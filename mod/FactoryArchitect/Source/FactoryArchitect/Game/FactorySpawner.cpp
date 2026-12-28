@@ -1051,6 +1051,7 @@ bool FGameParts::Load(UWorld& World)
 	LoadFasterBelts(World);
 	LoadMiners(World);
 	LoadPurities(World);
+	LoadGuide(World);
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
 	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW manufacturer=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.ManufacturerMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
@@ -1273,6 +1274,7 @@ void FGameParts::UpdateUnlocks(UWorld& World)
 	{
 		Catalog.Miners[static_cast<std::size_t>(Index)].Unlocked = Manager != nullptr && Manager->IsRecipeAvailable(Miners[Index].Recipe);
 	}
+	Guide.Update(World);
 	bBeltPole = BeltPole.IsValid() && Manager != nullptr && Manager->IsRecipeAvailable(BeltPole.Recipe);
 	for (int32 Slot = 0; Slot < Parts.Num(); ++Slot)
 	{
@@ -1379,6 +1381,63 @@ FText FGameParts::NameOf(const Locked& Locked) const
 		return Name.IsEmpty() ? FText::FromString(Unloaded) : Name;
 	}
 	return UFGRecipe::GetRecipeName(Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]);
+}
+
+void FGameParts::LoadGuide(UWorld& World)
+{
+	TArray<TSubclassOf<UFGRecipe>> Wanted;
+	for (const TArray<FPart>* Each : {&Parts, &Miners})
+	{
+		for (const FPart& One : *Each)
+		{
+			if (One.Recipe)
+			{
+				Wanted.AddUnique(One.Recipe);
+			}
+		}
+	}
+	for (const TSubclassOf<UFGRecipe>& One : Recipes)
+	{
+		if (One)
+		{
+			Wanted.AddUnique(One);
+		}
+	}
+	Guide.Load(World, Wanted);
+}
+
+FString FGameParts::LockedText(const Locked& Locked) const
+{
+	const Part* Kind = std::get_if<Part>(&Locked.Missing);
+	return NameOf(Locked).ToString() + Guide.Hint({Kind != nullptr ? PartOf(*Kind).Recipe : Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]});
+}
+
+FString FGameParts::LockedText(const std::vector<std::size_t>& Slots) const
+{
+	TArray<FString> Names;
+	TArray<TSubclassOf<UFGRecipe>> Locked;
+	for (const std::size_t Slot : Slots)
+	{
+		const FPart& One = Parts[static_cast<int32>(Slot)];
+		// 고른 스타일의 부품을 읽지 못했으면 같은 역할의 이름을 쓴다.
+		const FString Name = (One.IsValid() ? One : Parts[static_cast<int32>(Slot % PartCount)]).Name.ToString();
+		if (!Name.IsEmpty())
+		{
+			Names.AddUnique(Name);
+		}
+		Locked.Add(One.Recipe);
+	}
+	return FString::Join(Names, TEXT(", ")) + Guide.Hint(Locked);
+}
+
+FString FGameParts::LockedText(const std::vector<Part>& Kinds, std::size_t Style) const
+{
+	std::vector<std::size_t> Slots;
+	for (const Part Kind : Kinds)
+	{
+		Slots.push_back(SlotOf(Style, Kind));
+	}
+	return LockedText(Slots);
 }
 
 bool IsBuilding(const AActor* Actor)

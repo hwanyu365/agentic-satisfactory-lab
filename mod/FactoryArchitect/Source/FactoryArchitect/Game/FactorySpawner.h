@@ -9,6 +9,7 @@
 #include "FGRecipe.h"
 #include "Resources/FGItemDescriptor.h"
 #include "Templates/SubclassOf.h"
+#include "UnlockGuide.h"
 
 class AFGBuildable;
 class AFGCharacterPlayer;
@@ -74,6 +75,7 @@ struct FGameParts
 	FactoryArchitect::Catalog Catalog;
 	// 물 추출기 하나가 분당 퍼 올리는 물(m³).
 	double ExtractorPerMinute = 0.0;
+	FUnlockGuide Guide;
 
 	// 게임의 재료 배율이 적용된 값을 담으므로 월드마다 다시 읽는다.
 	const FPart& PartOf(FactoryArchitect::Part Kind, std::size_t Style = 0) const { return Parts[static_cast<int32>(FactoryArchitect::SlotOf(Style, Kind))]; }
@@ -86,6 +88,12 @@ struct FGameParts
 	std::vector<FactoryArchitect::ItemAmount> Owned(const AFGCharacterPlayer& Player) const;
 	void Consume(const AFGCharacterPlayer& Player, const std::vector<FactoryArchitect::ItemAmount>& Cost) const;
 	FText NameOf(const FactoryArchitect::Locked& Locked) const;
+	// 이름 뒤에 해제하는 곳을 붙인다.
+	FString LockedText(const FactoryArchitect::Locked& Locked) const;
+	// SlotOf 의 값마다 이름을 한 번씩 적고, 해제하는 곳은 끝에 모아 붙인다.
+	FString LockedText(const std::vector<std::size_t>& Slots) const;
+	FString LockedText(const std::vector<FactoryArchitect::Part>& Kinds, std::size_t Style = 0) const;
+	FString MinerHint() const { return Miners.IsEmpty() ? FString() : Guide.Hint({Miners[0].Recipe}); }
 	TSubclassOf<UFGItemDescriptor> ProductOf(FactoryArchitect::Product Item) const;
 	FText NameOf(FactoryArchitect::Product Item) const;
 	FText RawNameOf(const FactoryArchitect::Request& Wanted) const;
@@ -106,6 +114,7 @@ private:
 	void LoadPower();
 	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);
+	void LoadGuide(UWorld& World);
 };
 
 FNodePurity PurityOf(const AFGResourceNode& Node);
