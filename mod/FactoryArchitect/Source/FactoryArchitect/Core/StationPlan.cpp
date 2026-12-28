@@ -112,18 +112,11 @@ std::vector<StationPort> PortsOf(const Placement& platform)
 
 std::variant<Plan, Locked> MakeStation(const StationRequest& request, bool beltsRight, const Catalog& catalog)
 {
-	for (const Part part : {Part::TrainStation, Part::FreightPlatform})
-	{
-		if (!catalog.Unlocked[SlotOf(0, part)])
-		{
-			return Locked{part};
-		}
-	}
 	RoadRequest floor;
 	floor.Asphalt = request.Asphalt;
 	floor.Barriers = false;
 	const RoadLayout bed = StationLayout(request.Cars, request.Hall.Built);
-	auto made = MakeRoad(bed, floor, catalog);
+	auto made = AlsoNeeds({Part::TrainStation, Part::FreightPlatform}, catalog, MakeRoad(bed, floor, catalog));
 	if (Plan* plan = std::get_if<Plan>(&made))
 	{
 		for (std::int32_t car = 0; car <= request.Cars; ++car)
@@ -288,15 +281,11 @@ void AddYardHall(Plan& plan, const YardRequest& request, const Catalog& catalog)
 
 std::variant<Plan, Locked> MakeYard(const YardRequest& request, const Catalog& catalog)
 {
-	if (!catalog.Unlocked[SlotOf(0, Part::TruckStation)])
-	{
-		return Locked{Part::TruckStation};
-	}
 	RoadRequest floor;
 	floor.Asphalt = request.Asphalt;
 	floor.Barriers = false;
 	const RoadLayout layout = YardLayout(request.Stops);
-	auto made = MakeRoad(layout, floor, catalog);
+	auto made = AlsoNeeds({Part::TruckStation}, catalog, MakeRoad(layout, floor, catalog));
 	Plan* plan = std::get_if<Plan>(&made);
 	if (plan == nullptr)
 	{

@@ -2558,6 +2558,25 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 	}
 }
 
+TEST_CASE("TC#381 해제하지 않은 것을 한 번에 모두, 꼭 필요한 것만 알린다")
+{
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		const Product product = static_cast<Product>(index);
+		for (std::int32_t storeys = 1; storeys <= MaxStoreysOf({product}); ++storeys)
+		{
+			for (const int lines : {1, std::min(2, MaxLinesOf({product}))})
+			{
+				const Request request{product, LineRate(product) * lines * storeys, true, 0, 0, storeys};
+				CHECK(TellsAllLocked(FullCatalog(), [&](const Catalog& catalog) { return MakePlan(request, catalog, Plenty()); }));
+			}
+		}
+	}
+	Request parts{Product::Stator, 1.0, true};
+	parts.MakesParts = true;
+	CHECK(TellsAllLocked(FullCatalog(), [&](const Catalog& catalog) { return MakePlan(parts, catalog, Plenty()); }));
+}
+
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);

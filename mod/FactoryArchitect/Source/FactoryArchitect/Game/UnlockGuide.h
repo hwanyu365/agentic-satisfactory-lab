@@ -17,6 +17,8 @@ public:
 	void Update(UWorld& World);
 	// 앞에 빈칸이 있는 괄호. 찾지 못했거나 이미 해제했으면 비어 있다.
 	FString Hint(const TArray<TSubclassOf<UFGRecipe>>& Locked) const;
+	// 괄호가 없는 Hint.
+	FString Where(const TArray<TSubclassOf<UFGRecipe>>& Locked) const;
 	// 아직 얻어야 하는 항목. 시험이 안내한 대로 얻어 볼 때 쓴다.
 	TArray<TSubclassOf<UFGSchematic>> StepsFor(TSubclassOf<UFGRecipe> Recipe) const;
 

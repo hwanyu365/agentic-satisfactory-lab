@@ -148,21 +148,26 @@ std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest&
 	const Part flat = request.Asphalt ? Part::AsphaltFloor : Part::Floor;
 	const std::array<Part, 2> ramps = request.Asphalt ? std::array{Part::AsphaltRamp, Part::SteepAsphaltRamp} : std::array{Part::RoadRamp, Part::SteepRoadRamp};
 	Plan plan;
+	std::vector<LockedKind> missing;
 	std::set<Tile> covered;
 	for (std::size_t index = 0; index < layout.Slices.size(); ++index)
 	{
 		const RoadSlice& slice = layout.Slices[index];
 		const std::int32_t rise = layout.Levels[index + 1] - layout.Levels[index];
 		const Part part = rise == 0 ? flat : ramps[static_cast<std::size_t>(std::abs(rise) - 1)];
-		if (!catalog.Unlocked[SlotOf(0, part)])
+		if (!catalog.Unlocked[SlotOf(0, part)] && std::find(missing.begin(), missing.end(), LockedKind(part)) == missing.end())
 		{
-			return Locked{part};
+			missing.push_back(part);
 		}
 		for (const Vector& at : TilesOf(slice, layout.WidthTiles, (layout.Levels[index] + layout.Levels[index + 1]) / 2.0))
 		{
 			covered.insert(TileAt(at));
 			plan.Placements.push_back({part, at, rise < 0 ? Opposite(slice.Travel) : slice.Travel});
 		}
+	}
+	if (const std::optional<Locked> locked = LockedAmong(missing))
+	{
+		return *locked;
 	}
 	AddDesign(plan, layout, request.Design, catalog);
 	if (!request.Barriers || !catalog.Unlocked[SlotOf(0, Part::Barrier)])

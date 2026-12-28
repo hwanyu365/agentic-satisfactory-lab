@@ -23,7 +23,7 @@ constexpr double MeasureSeconds = 60.0;
 constexpr int32 FirstTiers = 2;
 }
 
-// 아무것도 해제하지 않은 새 게임에서, 화면이 안내한 것만 차례로 해제해 첫 철판 공장을 짓는다.
+// 아무것도 해제하지 않은 새 게임에서, 화면이 안내한 것만 한 번에 해제해 첫 철판 공장을 짓는다.
 void ACheckActor::StartFirst()
 {
 	using namespace FirstCheck;
@@ -115,31 +115,39 @@ void ACheckActor::UnlockWhatIsAsked()
 {
 	AFGSchematicManager* Schematics = AFGSchematicManager::Get(GetWorld());
 	AFGCharacterPlayer* Player = Cast<AFGCharacterPlayer>(UGameplayStatics::GetPlayerCharacter(GetWorld(), 0));
-	int32 Late = 0;
-	int32 Unlocks = 0;
-	TSubclassOf<UFGRecipe> Asked;
-	while (const Locked* Missing = std::get_if<Locked>(&Play->Result))
+	const Locked* Missing = std::get_if<Locked>(&Play->Result);
+	if (Missing == nullptr)
 	{
-		const Part* Kind = std::get_if<Part>(&Missing->Missing);
-		const TSubclassOf<UFGRecipe> Recipe = Kind != nullptr ? Play->Game.PartOf(*Kind).Recipe : Play->Game.Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Missing->Missing))];
-		const FString Why = Play->MenuState().Blocked.ToString();
-		const TArray<TSubclassOf<UFGSchematic>> Guided = Play->Game.Guide.StepsFor(Recipe);
-		if (Recipe == Asked || Guided.IsEmpty())
-		{
-			Fail(TEXT("the guide does not help: ") + Why);
-			return;
-		}
-		Asked = Recipe;
-		Report(TEXT("  asks ") + Why);
-		for (const TSubclassOf<UFGSchematic>& One : Guided)
-		{
-			++Unlocks;
-			Late += UFGSchematic::GetTechTier(One) > FirstCheck::FirstTiers || UFGSchematic::GetType(One) == ESchematicType::EST_MAM ? 1 : 0;
-			Report(FString::Printf(TEXT("    unlock %s (tier %d)"), *UFGSchematic::GetSchematicDisplayName(One).ToString(), UFGSchematic::GetTechTier(One)));
-			Schematics->GiveAccessToSchematic(One, Player);
-		}
-		Play->RefreshMenu();
+		Fail(TEXT("nothing is locked"));
+		return;
 	}
+	Report(TEXT("  asks ") + Play->MenuState().Blocked.ToString());
+	for (const auto& Row : Play->MenuState().Unlocks)
+	{
+		Report(FString::Printf(TEXT("  needs %s: %s"), *Row.Name.ToString(), *Row.Where.ToString()));
+	}
+	int32 Late = 0;
+	TArray<TSubclassOf<UFGSchematic>> Guided;
+	for (const LockedKind& One : FGameParts::AllOf(*Missing))
+	{
+		const TArray<TSubclassOf<UFGSchematic>> Each = Play->Game.Guide.StepsFor(Play->Game.UnlockerOf(One));
+		if (Each.IsEmpty())
+		{
+			Fail(TEXT("the guide does not help: ") + Play->Game.NameOf(One).ToString());
+		}
+		for (const TSubclassOf<UFGSchematic>& Next : Each)
+		{
+			Guided.AddUnique(Next);
+		}
+	}
+	for (const TSubclassOf<UFGSchematic>& One : Guided)
+	{
+		Late += UFGSchematic::GetTechTier(One) > FirstCheck::FirstTiers || UFGSchematic::GetType(One) == ESchematicType::EST_MAM ? 1 : 0;
+		Report(FString::Printf(TEXT("    unlock %s (tier %d)"), *UFGSchematic::GetSchematicDisplayName(One).ToString(), UFGSchematic::GetTechTier(One)));
+		Schematics->GiveAccessToSchematic(One, Player);
+	}
+	Play->RefreshMenu();
+	const int32 Unlocks = Guided.Num();
 	Expect(Unlocks > 0 && Late == 0 && Play->CanPlace(), FString::Printf(TEXT("%d unlocks open the first factory, %d of them late: %s"), Unlocks, Late, *Play->MenuState().Blocked.ToString()));
 	for (const FText& Note : Play->MenuState().Notes)
 	{

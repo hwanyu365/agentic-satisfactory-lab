@@ -215,11 +215,7 @@ std::vector<RailTrack> RailTracks(const RoadLayout& layout, const std::vector<st
 
 std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest& request, const Catalog& catalog, std::optional<double> sinceSignal, bool isFork)
 {
-	if (!catalog.Unlocked[SlotOf(0, Part::RailTrack)])
-	{
-		return Locked{Part::RailTrack};
-	}
-	auto made = MakeRoad(layout, BedOf(request), catalog);
+	auto made = AlsoNeeds({Part::RailTrack}, catalog, MakeRoad(layout, BedOf(request), catalog));
 	if (Plan* plan = std::get_if<Plan>(&made))
 	{
 		SignalBounds signals;
@@ -272,11 +268,7 @@ std::vector<RailTrack> LoopTracks()
 
 std::variant<Plan, Locked> MakeLoop(const RailRequest& request, const Catalog& catalog)
 {
-	if (!catalog.Unlocked[SlotOf(0, Part::RailTrack)])
-	{
-		return Locked{Part::RailTrack};
-	}
-	auto made = MakeRoad(LoopLayout(), {RailGeometry::LoopWidth, false, request.Asphalt, false}, catalog);
+	auto made = AlsoNeeds({Part::RailTrack}, catalog, MakeRoad(LoopLayout(), {RailGeometry::LoopWidth, false, request.Asphalt, false}, catalog));
 	if (Plan* plan = std::get_if<Plan>(&made))
 	{
 		plan->Tracks = LoopTracks();

@@ -1638,15 +1638,28 @@ int32 FGameParts::ElevatorNeed(UWorld& World, Product Item) const
 	return Found != nullptr ? Found->RemainingCost : 0;
 }
 
-FText FGameParts::NameOf(const Locked& Locked) const
+FText FGameParts::NameOf(const LockedKind& Locked) const
 {
-	if (const Part* Kind = std::get_if<Part>(&Locked.Missing))
+	if (const Part* Kind = std::get_if<Part>(&Locked))
 	{
 		const FText& Name = PartOf(*Kind).Name;
 		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::FuelGenerator ? TEXT("연료 발전기") : *Kind == Part::NuclearGenerator ? TEXT("원자력 발전소") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : *Kind == Part::TrainStation ? TEXT("기차역") : *Kind == Part::FreightPlatform ? TEXT("화물 플랫폼") : *Kind == Part::TruckStation ? TEXT("트럭 정류장") : TEXT("");
 		return Name.IsEmpty() ? FText::FromString(Unloaded) : Name;
 	}
-	return NameOf(std::get<RecipeKind>(Locked.Missing));
+	return NameOf(std::get<RecipeKind>(Locked));
+}
+
+TSubclassOf<UFGRecipe> FGameParts::UnlockerOf(const LockedKind& Locked) const
+{
+	const Part* Kind = std::get_if<Part>(&Locked);
+	return Kind != nullptr ? PartOf(*Kind).Recipe : Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked))];
+}
+
+std::vector<LockedKind> FGameParts::AllOf(const Locked& Locked)
+{
+	std::vector<LockedKind> All{Locked.Missing};
+	All.insert(All.end(), Locked.Rest.begin(), Locked.Rest.end());
+	return All;
 }
 
 FText FGameParts::NameOf(RecipeKind Recipe) const
@@ -1680,8 +1693,14 @@ void FGameParts::LoadGuide(UWorld& World)
 
 FString FGameParts::LockedText(const Locked& Locked) const
 {
-	const Part* Kind = std::get_if<Part>(&Locked.Missing);
-	return NameOf(Locked).ToString() + Guide.Hint({Kind != nullptr ? PartOf(*Kind).Recipe : Recipes[static_cast<std::size_t>(std::get<RecipeKind>(Locked.Missing))]});
+	TArray<FString> Names;
+	TArray<TSubclassOf<UFGRecipe>> Asked;
+	for (const LockedKind& One : AllOf(Locked))
+	{
+		Names.AddUnique(NameOf(One).ToString());
+		Asked.Add(UnlockerOf(One));
+	}
+	return FString::Join(Names, TEXT(", ")) + Guide.Hint(Asked);
 }
 
 FString FGameParts::LockedText(const std::vector<std::size_t>& Slots) const

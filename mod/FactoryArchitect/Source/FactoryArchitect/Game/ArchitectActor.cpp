@@ -1238,7 +1238,7 @@ FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice,
 	}
 	else if (const Locked* Missing = std::get_if<Locked>(&Line))
 	{
-		Card.Rate = FText::FromString(FString::Printf(TEXT("해제 필요: %s"), *Game.NameOf(*Missing).ToString()));
+		Card.Rate = FText::FromString(FString::Printf(TEXT("해제 필요: %s"), *Game.NameOf(Missing->Missing).ToString()));
 	}
 	return Card;
 }
@@ -1266,7 +1266,10 @@ FString AArchitectActor::WhyBlocked() const
 	}
 	if (const Locked* Missing = std::get_if<Locked>(&Result))
 	{
-		return FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing));
+		// 화면의 아래 줄에는 두 이름까지만 들어간다. 나머지는 목록에 나온다.
+		const int32 Others = static_cast<int32>(Missing->Rest.size()) - 1;
+		const FString Text = Others < 0 ? Game.LockedText(*Missing) : Game.NameOf(Missing->Missing).ToString() + TEXT(", ") + Game.NameOf(Missing->Rest[0]).ToString() + (Others > 0 ? FString::Printf(TEXT(" 외 %d가지"), Others) : FString());
+		return FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Text);
 	}
 	return std::holds_alternative<InvalidRate>(Result) ? FString(MakesPower(Request.Item) ? TEXT("올바른 발전량을 넣어 주세요.") : TEXT("올바른 생산량을 넣어 주세요.")) : FString();
 }
@@ -1342,6 +1345,13 @@ FMenuState AArchitectActor::MenuState() const
 	}
 	FillRoadMenu(State);
 	State.Blocked = FText::FromString(WhyBlocked());
+	if (const Locked* Missing = std::get_if<Locked>(&Result); Missing != nullptr && !Missing->Rest.empty())
+	{
+		for (const LockedKind& One : FGameParts::AllOf(*Missing))
+		{
+			State.Unlocks.Add({Game.NameOf(One), FText::FromString(Game.Guide.Where({Game.UnlockerOf(One)}))});
+		}
+	}
 	const Plan* Bare = std::get_if<Plan>(&Result);
 	if (Bare == nullptr)
 	{
