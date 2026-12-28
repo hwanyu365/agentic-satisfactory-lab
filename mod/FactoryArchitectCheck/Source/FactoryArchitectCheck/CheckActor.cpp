@@ -23,6 +23,7 @@
 #include "FGSignTypes.h"
 #include "FGTimeSubsystem.h"
 #include "FGUnlockSubsystem.h"
+#include "FGVertexAnimatedMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "Kismet/GameplayStatics.h"
@@ -152,7 +153,7 @@ void ACheckActor::Tick(float DeltaSeconds)
 	}
 	if (AFGTimeOfDaySubsystem* Clock = AFGTimeOfDaySubsystem::Get(GetWorld()))
 	{
-		Clock->SetDaySeconds(NoonSeconds);
+		Clock->SetDaySeconds(bNight ? 0.0f : NoonSeconds);
 	}
 	if (!bStarted)
 	{
@@ -301,25 +302,22 @@ void ACheckActor::Start()
 		Ask(Product::AdaptiveControlUnit, 3, 0, 0, 3);
 		Ask(Product::ReinforcedPlate, 4, 0, 0, 2, {RecipeKind::IronAlloyIngot});
 		Ask(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::StitchedPlate}, {}, true);
-		Then(0.0, [this] { BuildAll(); });
-		Then(5.0, [this] {
-			for (const FFactory& Factory : Factories)
-			{
-				Photograph(Factory);
-			}
-			Then(1.0, [this] {
-				for (const FFactory& Factory : Factories)
-				{
-					// 여기서는 물을 주지 않아 발전소가 전기를 내지 않는다.
-					if (!MakesPower(Factory.Request.Item))
-					{
-						CheckPower(Factory);
-					}
-					CheckUnits(Factory);
-					CheckSign(Factory);
-				}
-			});
-		});
+		ShowAll();
+		return;
+	}
+	if (Scenario == TEXT("machines"))
+	{
+		// 높거나 파이프가 드는 기계마다 하나씩.
+		Ask(Product::NuclearPasta, 1, 0, 0, 1);
+		Ask(Product::DarkMatterCrystal, 1, 1, 0, 1);
+		Ask(Product::AiExpansionServer, 1, 2, 0, 1);
+		Ask(Product::TimeCrystal, 2, 0, 0, 1);
+		Ask(Product::Plastic, 2, 1, 0, 1);
+		Ask(Product::CoolingSystem, 1, 2, 0, 1);
+		Ask(Product::IronPlate, 3, 0, 0, 1, {RecipeKind::PureIronIngot});
+		Ask(Product::Cable, 2, 1, 0, 1, {RecipeKind::LeachedCopperIngot});
+		Ask(Product::FuelPower, 2, 0, 0, 1);
+		ShowAll();
 		return;
 	}
 	if (Scenario == TEXT("costs"))
@@ -1014,6 +1012,51 @@ void ACheckActor::SnapFrom(const FString& Name, const FVector& Eye, const FVecto
 	Snap(Name, [this, Eye, Aim] { Camera->SetActorLocationAndRotation(Eye, (Aim - Eye).Rotation()); });
 }
 
+void ACheckActor::ShowAll()
+{
+	Then(0.0, [this] {
+		BuildAll();
+		// 소리를 끄고 켠 게임은 가까운 기계의 움직임에 붙은 소리를 내다 멈춘다.
+		for (TObjectIterator<UFGAnimatedSFXNotify> Sound(RF_NoFlags); Sound; ++Sound)
+		{
+			Sound->MaximumDistance = 0.0f;
+			Sound->NotifyTriggerTime = MAX_flt;
+		}
+	});
+	Then(5.0, [this] {
+		for (const FFactory& Factory : Factories)
+		{
+			Photograph(Factory);
+		}
+		if (Scenario == TEXT("machines") && FApp::CanEverRender())
+		{
+			// 높은 천장의 조명이 바닥을 밝히는지는 밤에만 보인다.
+			constexpr double Dusk = 3.0;
+			Then(0.0, [this] { bNight = true; });
+			Then(Dusk, [] {});
+			for (const FFactory& Factory : Factories)
+			{
+				const double Width = Factory.Plan.WidthTiles * TileMeters;
+				const double Depth = Factory.Plan.DepthTiles * TileMeters;
+				Look(Factory, TEXT("night"), FVector(3.0, Width - 3.0, 2.5), FVector(Depth - 4.0, 4.0, 6.0));
+				Look(Factory, TEXT("night-front"), FVector(-Width * 0.7 - 8.0, -Width * 0.25, Factory.Plan.HeightMeters + 6.0), FVector(Depth * 0.3, Width * 0.5, Factory.Plan.HeightMeters * 0.4));
+			}
+		}
+		Then(1.0, [this] {
+			for (const FFactory& Factory : Factories)
+			{
+				// 여기서는 물을 주지 않아 발전소가 전기를 내지 않는다.
+				if (!MakesPower(Factory.Request.Item))
+				{
+					CheckPower(Factory);
+				}
+				CheckUnits(Factory);
+				CheckSign(Factory);
+			}
+		});
+	});
+}
+
 void ACheckActor::Photograph(const FFactory& Factory)
 {
 	const double Width = Factory.Plan.WidthTiles * TileMeters;
@@ -1026,6 +1069,7 @@ void ACheckActor::Photograph(const FFactory& Factory)
 	const double Door = CanopyY(Factory.Plan.WidthTiles);
 	Look(Factory, TEXT("door"), FVector(-11.0, Door, 2.0), FVector(2.0, Door, 4.0));
 	Look(Factory, TEXT("inside"), FVector(3.0, Width - 3.0, 2.5), FVector(Depth - 4.0, 4.0, 6.0));
+	Look(Factory, TEXT("inside-back"), FVector(Depth - 3.0, 3.0, 2.5), FVector(4.0, Width - 4.0, 6.0));
 }
 
 void ACheckActor::Finish()
