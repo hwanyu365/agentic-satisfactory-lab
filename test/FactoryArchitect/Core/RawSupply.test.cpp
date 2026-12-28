@@ -108,6 +108,72 @@ TEST_CASE("TC#285 supply needs an unlocked miner")
 	gap.FasterBelts[0].Unlocked = false;
 	Expect(SupplyFrom(100.0, Normal, gap), 1, 2, 2);
 }
+
+double MostOf(const PlanResult& result)
+{
+	const Plan* plan = std::get_if<Plan>(&result);
+	return plan != nullptr ? plan->MaxPerMinute : 0.0;
+}
+
+TEST_CASE("TC#385 a feeder is the smallest factory that makes enough")
+{
+	const Catalog catalog = FullCatalog();
+	for (const Product item : AllFactoryProducts())
+	{
+		for (const bool building : {true, false})
+		{
+			Request user{Product::IronPlate, 60.0, building};
+			user.Style = 1;
+			user.Shape = 2;
+			user.Storeys = 2;
+			user.Boosted = {RecipeKind::IronPlate};
+			const double line = LineRateOf({item}, catalog).value();
+			const std::int32_t most = MaxLinesOf({item});
+			const std::int32_t storeys = building ? MaxStoreysOf({item}) : 1;
+			for (std::int32_t lines = 1; lines <= most * storeys; ++lines)
+			{
+				for (const double part : {1.0, 0.6})
+				{
+					const double need = line * (lines - 1 + part);
+					const Feeder feeder = FeederFor(item, need, user, catalog);
+					const Request& made = feeder.Wanted;
+					CHECK(feeder.Factories == 1);
+					CHECK(made.Item == item && made.WithBuilding == building && made.Style == 1 && made.Shape == 2);
+					CHECK(made.Boosted.empty());
+					const PlanResult result = MakePlan(made, catalog, {});
+					CHECK(std::holds_alternative<Plan>(result));
+					CHECK(MostOf(result) >= need - 1e-6);
+					CHECK(std::abs(MostOf(result) - made.PerMinute) < 1e-6);
+					Request less = made;
+					less.PerMinute -= line * made.Storeys;
+					CHECK(less.PerMinute < need - 1e-6);
+					CHECK(made.Storeys == 1 || line * most * (made.Storeys - 1) < need - 1e-6);
+				}
+			}
+		}
+	}
+	Request user{Product::Motor, 5.0};
+	user.Recipes = {RecipeKind::CastScrew};
+	CHECK(FeederFor(Product::Screw, 10.0, user, catalog).Wanted.Recipes == user.Recipes);
+}
+
+TEST_CASE("TC#386 a feeder says how many factories it takes")
+{
+	Catalog catalog = FullCatalog();
+	const double line = LineRateOf({Product::Screw}, catalog).value();
+	const double most = line * MaxLinesOf({Product::Screw}) * MaxStoreysOf({Product::Screw});
+	const Request user{Product::Rotor, 5.0};
+	CHECK(FeederFor(Product::Screw, most, user, catalog).Factories == 1);
+	const Feeder three = FeederFor(Product::Screw, most * 2.1, user, catalog);
+	CHECK(three.Factories == 3);
+	CHECK(std::abs(three.Wanted.PerMinute - most) < 1e-6);
+	CHECK(three.Wanted.Storeys == MaxStoreysOf({Product::Screw}));
+
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Screw)].reset();
+	const Feeder locked = FeederFor(Product::Screw, 42.0, user, catalog);
+	CHECK(locked.Factories == 0);
+	CHECK(locked.Wanted.Item == Product::Screw && locked.Wanted.PerMinute == 42.0);
+}
 }
 
 int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }

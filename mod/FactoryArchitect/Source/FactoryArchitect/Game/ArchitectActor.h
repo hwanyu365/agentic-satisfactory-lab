@@ -185,6 +185,7 @@ private:
 	ArchitectUi::FHudState RoadHudState() const;
 	void FillRoadMenu(ArchitectUi::FMenuState& State) const;
 	void FillSupplies(ArchitectUi::FMenuState& State, const FactoryArchitect::Plan& Chosen) const;
+	void FillFeeders(ArchitectUi::FMenuState& State, const FactoryArchitect::Plan& Chosen) const;
 
 	bool Prepare();
 	void CloseMenu();
@@ -220,6 +221,8 @@ private:
 
 	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();
 	void SetProduct(FactoryArchitect::Product Product);
+	void PickFeeder(FactoryArchitect::Product Item);
+	void LeaveFeeder();
 	void PickRecipe(FactoryArchitect::RecipeKind Recipe);
 	void SetParts(bool bMade);
 	// 줄의 수를 되도록 그대로 두고 만드는 방법을 바꾼다.
@@ -275,6 +278,8 @@ private:
 	double BaseYaw = 0.0;
 	int32 Turns = 0;
 	double LineRate = 20.0;
+	// 재료를 누르기 직전에 고른 공장들. 마지막 것으로 돌아간다.
+	TArray<FactoryArchitect::Request> Users;
 	EMode Mode = EMode::Idle;
 	bool bReady = false;
 	bool bAiming = false;

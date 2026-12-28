@@ -184,6 +184,7 @@ private:
 	void CheckPipedRaws();
 	void CheckMixedRaws();
 	void CheckParts();
+	void CheckFeeders();
 	void CheckDigging();
 	void StartMine();
 	void StartMineReloaded();

@@ -800,6 +800,7 @@ void ACheckActor::CheckRecipes()
 	CheckSupplies();
 	CheckManyRaws();
 	CheckParts();
+	CheckFeeders();
 	Do.PickProduct(static_cast<int32>(Product::IronPlate));
 	Do.PickStoreys(1);
 	Do.SetRate(Play->LineRate * 2.0);
@@ -978,6 +979,44 @@ void ACheckActor::CheckWorldGrid(const FVector& Aim)
 	const FVector Ours = Play->Current.Site.TransformPosition(FVector(Floor->Position.X, Floor->Position.Y, 0.0) * 100.0);
 	const FVector Apart = (Ours - Snapped) / 800.0;
 	Expect(Whole(Apart.X) && Whole(Apart.Y), FString::Printf(TEXT("our grid is the game's: %.3f %.3f tiles apart"), Apart.X, Apart.Y));
+}
+
+// 재료를 누르면 필요한 양을 만드는 그 재료의 공장이 골라지고, 한 단계씩 돌아온다.
+void ACheckActor::CheckFeeders()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	Do.PickProduct(static_cast<int32>(Product::IronPlate));
+	Expect(Play->MenuState().Feeders.IsEmpty() && Play->MenuState().FeederOf.IsEmpty(), TEXT("ore has no feeder factory"));
+	Do.PickProduct(static_cast<int32>(Product::ModularEngine));
+	Do.PickStoreys(1);
+	Do.SetRate(Play->LineRate * 2.0);
+	const FMenuState Top = Play->MenuState();
+	TArray<Product> Seen{Product::ModularEngine};
+	FMenuState Now = Top;
+	while (Seen.Num() < 4 && !Now.Feeders.IsEmpty())
+	{
+		// 첫 재료는 모터다.
+		const FFeederRow Row = Now.Feeders[0];
+		Do.PickFeeder(Row.Product);
+		const FMenuState Next = Play->MenuState();
+		const bool bEnough = Row.Factories == 1 ? Next.MaxPerMinute >= Row.PerMinute - 0.01 : Next.MaxPerMinute * Row.Factories >= Row.PerMinute - 0.01;
+		Expect(Row.Factories > 0 && Next.Blocked.IsEmpty() && Next.Product == Row.Product && bEnough && Next.FeederOf.EqualTo(Play->Game.NameOf(Seen.Last())),
+			FString::Printf(TEXT("%s for %s: %d factories of %.2f make %.2f %s"), *Row.Name.ToString(), *Next.FeederOf.ToString(), Row.Factories, Next.MaxPerMinute, Row.PerMinute, *Next.Blocked.ToString()));
+		Seen.Add(static_cast<Product>(Row.Product));
+		Now = Next;
+	}
+	Expect(Top.Feeders.Num() == 3 && Seen.Num() > 2, FString::Printf(TEXT("%d feeders, %d factories deep"), Top.Feeders.Num(), Seen.Num()));
+	while (Seen.Num() > 1)
+	{
+		Seen.Pop();
+		Do.LeaveFeeder();
+		Expect(Play->Request.Item == Seen.Last(), TEXT("back to ") + Play->Game.NameOf(Seen.Last()).ToString());
+	}
+	const FMenuState Back = Play->MenuState();
+	Expect(Back.FeederOf.IsEmpty() && Back.Lines == Top.Lines && Back.PerMinute == Top.PerMinute, TEXT("the first factory is as it was"));
+	Do.PickFeeder(Top.Feeders[0].Product);
+	Do.PickProduct(static_cast<int32>(Product::IronRod));
+	Expect(Play->MenuState().FeederOf.IsEmpty(), TEXT("picking a product by hand ends the chain"));
 }
 
 // 두 부품을 밖에서 받거나 만드는 것을 고르면 원료와 생산량이 따라간다.

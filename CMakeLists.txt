@@ -194,7 +194,7 @@ target_include_directories(supply_tests PRIVATE test/support)
 target_link_libraries(supply_tests PRIVATE factory_architect_core)
 
 add_test(NAME "supply all" COMMAND supply_tests)
-foreach(number RANGE 283 285)
+foreach(number 283 284 285 385 386)
   add_test(NAME "TC#${number}" COMMAND supply_tests "TC#${number}")
 endforeach()
 
