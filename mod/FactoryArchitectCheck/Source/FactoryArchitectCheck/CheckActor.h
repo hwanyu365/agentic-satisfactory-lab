@@ -64,7 +64,10 @@ private:
 		TArray<FInlet> Inlets;
 		TArray<TWeakObjectPtr<AFGBuildableStorage>> Outlets;
 		TArray<FPipeInlet> Pipes;
+		// 함께 나오는 유체가 건물 밖으로 나가는 파이프.
+		TArray<FPipeInlet> Drains;
 		double WaterUsed = 0.0;
+		double FluidTaken = 0.0;
 		int32 IdleSamples = 0;
 		int32 MadeBefore = 0;
 	};
@@ -150,6 +153,7 @@ private:
 	void MeasurePower(const FFactory& Factory);
 	void DescribeFlow(const FFactory& Factory);
 	void PourWater(FFactory& Factory, double DeltaSeconds);
+	void DrainFluid(FFactory& Factory, double DeltaSeconds);
 	void StartCrossing();
 	void PassOver(const FRoad& Below, const FString& Name);
 	void JoinRoad(const FVector& From, const FVector& Aim, const FactoryArchitect::RoadRequest& Request, const FString& Name);

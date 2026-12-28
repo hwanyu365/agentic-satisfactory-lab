@@ -106,6 +106,8 @@ FString OrderOf(const TArray<TPair<FString, double>>& Raws, int32 Each)
 struct FPipedRaws
 {
 	FString Order;
+	// 함께 나오는 유체가 없으면 비어 있다.
+	FString FluidOut;
 	double Solids = 0.0;
 	double Fluids = 0.0;
 };
@@ -125,7 +127,11 @@ FPipedRaws PipedFromGame(const APlayActor& Play)
 		(bSolid ? Raws.Solids : Raws.Fluids) += Amount;
 		(bSolid ? Solids : Fluids).Add(FString::Printf(TEXT("%s(분당 %s%s)"), *UFGItemDescriptor::GetItemName(One.ItemClass).ToString(), *FString::SanitizeFloat(FMath::RoundToDouble(Amount * 10.0) / 10.0, 0), bSolid ? TEXT("개") : TEXT(" m³")));
 	}
-	Raws.Order = FString::Printf(TEXT("벨트: %s. 파이프: %s."), *FString::Join(Solids, TEXT(", ")), *FString::Join(Fluids, TEXT(", ")));
+	Raws.Order = (Solids.IsEmpty() ? FString() : FString::Printf(TEXT("벨트: %s. "), *FString::Join(Solids, TEXT(", ")))) + FString::Printf(TEXT("파이프: %s."), *FString::Join(Fluids, TEXT(", ")));
+	if (const TArray<FItemAmount> Out = UFGRecipe::GetProducts(Recipe); Out.Num() > 1)
+	{
+		Raws.FluidOut = FString::Printf(TEXT("%s(분당 %s m³)도 나옵니다. 빼내지 않으면 기계가 멈춥니다."), *UFGItemDescriptor::GetItemName(Out[1].ItemClass).ToString(), *FString::SanitizeFloat(FMath::RoundToDouble(Out[1].Amount * Cycles / 100.0) / 10.0, 0));
+	}
 	return Raws;
 }
 
@@ -738,6 +744,24 @@ void ACheckActor::CheckHeights()
 		ClickBuild(TEXT("piped"));
 		const FString Told = PlayCheck::LastNotice(*Play);
 		Expect(Told.Contains(TEXT("재료 둘의 벨트 2개, 파이프 2개와")) && Told.Contains(Power) && Told.Contains(Order), TEXT("notice names belts and pipes: ") + Told);
+		AFGRecipeManager::Get(GetWorld())->AddAvailableRecipe(Play->Game.Recipes[static_cast<std::size_t>(RecipeKind::CrudePlastic)]);
+		Play->OpenMenu();
+		const FMenuActions& Do = PlayInput::Actions();
+		Do.PickProduct(static_cast<int32>(Product::Plastic));
+		Do.PickRecipe(static_cast<int32>(RecipeKind::CrudePlastic));
+		Do.SetRate(Play->LineRate * 2.0);
+		const FMenuState Now = Play->MenuState();
+		const PlayCheck::FPipedRaws Wanted = PlayCheck::PipedFromGame(*Play);
+		Expect(Now.Blocked.IsEmpty() && Now.RawKinds == 1 && Now.FluidKinds == 1 && Now.Belts.Ore == 0 && Now.Belts.Water == 2 && Now.Belts.FluidOut == 2 && FMath::IsNearlyEqual(Now.FluidsPerMinute, Wanted.Fluids, 0.01), FString::Printf(TEXT("crude plastic takes %.1f m3 by %d pipes only %s"), Now.FluidsPerMinute, Now.Belts.Water, *Now.Blocked.ToString()));
+		Give(FullBag);
+		Do.Place();
+		AimAt(PipedPlate + FVector(0.0, 7000.0, 0.0));
+	});
+	Then(Settle, [this] {
+		const PlayCheck::FPipedRaws Wanted = PlayCheck::PipedFromGame(*Play);
+		ClickBuild(TEXT("crude"));
+		const FString Told = PlayCheck::LastNotice(*Play);
+		Expect(!Told.Contains(TEXT("의 벨트")) && Told.Contains(TEXT("파이프 2개와 전력")) && Told.Contains(Wanted.Order) && Told.Contains(TEXT("뒤쪽 파이프 2개로 ") + Wanted.FluidOut), TEXT("notice names the fluid that comes out: ") + Told);
 	});
 }
 
@@ -752,14 +776,14 @@ void ACheckActor::CheckPipedRaws()
 		int32 Fluids;
 		int32 Lines;
 	};
-	const FPiped Items[] = {{Product::CoolingSystem, 4, 2, 1}, {Product::Rubber, 2, 1, 2}};
+	const FPiped Items[] = {{Product::CoolingSystem, 4, 2, 1}, {Product::Battery, 3, 2, 1}, {Product::Rubber, 2, 1, 2}};
 	for (const FPiped& One : Items)
 	{
 		Do.PickProduct(static_cast<int32>(One.Item));
 		Do.SetRate(Play->LineRate * One.Lines);
 		const FMenuState Now = Play->MenuState();
 		const PlayCheck::FPipedRaws Wanted = PlayCheck::PipedFromGame(*Play);
-		const bool bNoted = Now.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Wanted.Order); });
+		const bool bNoted = Now.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Wanted.Order); }) && Now.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(TEXT("빼내지 않으면")) && Note.ToString().Contains(Wanted.FluidOut); }) == !Wanted.FluidOut.IsEmpty();
 		const bool bCounts = Now.RawKinds == One.Kinds && Now.FluidKinds == One.Fluids && Now.Belts.Ore == One.Lines && Now.Belts.Water == One.Fluids * One.Lines && Now.Blenders + Now.Refineries == One.Lines;
 		Expect(Now.Blocked.IsEmpty() && bCounts && FMath::IsNearlyEqual(Now.RawsPerMinute, Wanted.Solids, 0.01) && FMath::IsNearlyEqual(Now.FluidsPerMinute, Wanted.Fluids, 0.01) && bNoted,
 			FString::Printf(TEXT("%s takes %d raws, %d of them piped, %.1f and %.1f m3 a minute: %s %s"), *Play->Game.NameOf(One.Item).ToString(), Now.RawKinds, Now.FluidKinds, Now.RawsPerMinute, Now.FluidsPerMinute, *Wanted.Order, *Now.Blocked.ToString()));

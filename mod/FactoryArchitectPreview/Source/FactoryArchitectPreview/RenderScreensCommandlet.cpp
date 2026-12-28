@@ -131,6 +131,13 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("냉각 시스템")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("고무")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("플라스틱")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("알루미늄 조각")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("배터리")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("포장된 우라늄 전지")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("비분열성 우라늄")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("중첩 발진기")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("신경 양자 처리기")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("인공지능 확장 서버")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -514,6 +521,25 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Cooling.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 순서대로 번갈아 이어 주세요. 벨트: 방열판(분당 48개), 고무(분당 48개). 파이프: 물(분당 120 m³), 질소 가스(분당 600 m³)."))};
 	Save(TEXT("menu_piped"), Menu(Cooling), Full);
 	Save(TEXT("menu_piped_720"), Menu(Cooling), FIntPoint(1280, 720));
+	FMenuState Server = Cooling;
+	Server.Product = static_cast<int32>(Product::AiExpansionServer);
+	Server.Raw = FText::FromString(TEXT("자기장 발생기"));
+	Server.SecondRaw = FText::FromString(TEXT("신경 양자 처리기"));
+	Server.FluidKinds = 1;
+	Server.PerLine = 4;
+	Server.PerMinute = Server.MaxPerMinute = 8;
+	Server.RawsPerMinute = 24;
+	Server.FluidsPerMinute = 200;
+	Server.Lines = Server.MaxLines = 2;
+	Server.WidthTiles = 7;
+	Server.DepthTiles = 7;
+	Server.Belts = {2, 2, 2, 2, 2};
+	Server.Blenders = 0;
+	Server.Encoders = 2;
+	Server.Megawatts = 4004;
+	Server.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 순서대로 번갈아 이어 주세요. 벨트: 자기장 발생기(분당 8개), 신경 양자 처리기(분당 8개), 중첩 발진기(분당 8개). 파이프: 들뜬 광자 물질(분당 200 m³).")), FText::FromString(TEXT("뒤쪽 파이프 2개로 암흑 물질 잔여물(분당 200 m³)도 나옵니다. 빼내지 않으면 기계가 멈춥니다."))};
+	Save(TEXT("menu_encoded"), Menu(Server), Full);
+	Save(TEXT("menu_encoded_720"), Menu(Server), FIntPoint(1280, 720));
 	{
 		FMenuState Early = Control;
 		for (int32 Index = 12; Index < Early.Products.Num(); ++Index)

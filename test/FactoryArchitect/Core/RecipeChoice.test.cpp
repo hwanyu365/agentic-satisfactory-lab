@@ -89,6 +89,11 @@ Catalog RichCatalog()
 	add(RecipeKind::HeatFusedFrame, {20.0, 1.0, 1.0, 50.0, {8.0, 10.0}});
 	add(RecipeKind::RecycledPlastic, {12.0, 6.0, 12.0, 6.0});
 	add(RecipeKind::RecycledRubber, {12.0, 6.0, 12.0, 6.0});
+	add(RecipeKind::CrudePlastic, {6.0, 3.0, 2.0, 0.0, {}, false, 1.0});
+	add(RecipeKind::CrudeRubber, {6.0, 3.0, 2.0, 0.0, {}, false, 2.0});
+	add(RecipeKind::ElectrodeScrap, {4.0, 4.0, 20.0, 12.0, {}, false, 7.0});
+	add(RecipeKind::InstantScrap, {6.0, 15.0, 30.0, 10.0, {5.0, 6.0}, false, 5.0});
+	add(RecipeKind::FertileUranium, {12.0, 5.0, 20.0, 5.0, {3.0, 5.0}, false, 8.0});
 	return catalog;
 }
 
@@ -104,7 +109,7 @@ Request Picking(Product product, std::initializer_list<RecipeKind> recipes)
 
 std::string MachinesOf(const std::vector<RecipeKind>& recipes)
 {
-	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}};
+	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}, {Part::QuantumEncoder, 'Q'}};
 	std::string text;
 	for (const RecipeKind recipe : recipes)
 	{
@@ -190,8 +195,10 @@ void CheckLayout(const Plan& plan)
 		}
 		if (link.Kind == Part::Pipe)
 		{
-			CHECK(!link.From.Placement && used.insert({*link.To.Placement, link.To.Position.X, link.To.Position.Y, link.To.Position.Z}).second);
-			++fed[*link.To.Placement];
+			CHECK(link.From.Placement.has_value() != link.To.Placement.has_value());
+			const Endpoint& inside = link.From.Placement ? link.From : link.To;
+			CHECK(used.insert({*inside.Placement, inside.Position.X, inside.Position.Y, inside.Position.Z}).second);
+			++(link.From.Placement ? drained : fed)[*inside.Placement];
 			continue;
 		}
 		const Vector span{link.To.Position.X - link.From.Position.X, link.To.Position.Y - link.From.Position.Y, link.To.Position.Z - link.From.Position.Z};
@@ -224,7 +231,7 @@ void CheckLayout(const Plan& plan)
 		if (IsMachine(p.Kind))
 		{
 			const std::size_t wanted = p.Kind == Part::Assembler ? 2 : static_cast<std::size_t>(FactsOf(*p.Recipe).OutsideInputs);
-			CHECK(fed[i] == wanted && drained[i] == 1);
+			CHECK(fed[i] == wanted && drained[i] == (FactsOf(*p.Recipe).GivesFluid ? 2u : 1u));
 			CHECK(FactsOf(*p.Recipe).Machine == p.Kind);
 		}
 		if (IsMachine(p.Kind) || p.Kind == Part::PowerPole)
@@ -317,6 +324,11 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::HeatFusedFrame, Product::FusedFrame, "B"},
 		{RecipeKind::RecycledPlastic, Product::Plastic, "R"},
 		{RecipeKind::RecycledRubber, Product::Rubber, "R"},
+		{RecipeKind::CrudePlastic, Product::Plastic, "R"},
+		{RecipeKind::CrudeRubber, Product::Rubber, "R"},
+		{RecipeKind::ElectrodeScrap, Product::AluminumScrap, "R"},
+		{RecipeKind::InstantScrap, Product::AluminumScrap, "B"},
+		{RecipeKind::FertileUranium, Product::NonFissileUranium, "B"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)

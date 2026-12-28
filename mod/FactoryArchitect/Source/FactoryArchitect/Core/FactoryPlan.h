@@ -73,6 +73,13 @@ enum class Product
 	CoolingSystem,
 	Rubber,
 	Plastic,
+	AluminumScrap,
+	Battery,
+	UraniumCell,
+	NonFissileUranium,
+	SuperpositionOscillator,
+	NeuralProcessor,
+	AiExpansionServer,
 	Count
 };
 
@@ -216,6 +223,18 @@ enum class RecipeKind
 	HeatFusedFrame,
 	RecycledPlastic,
 	RecycledRubber,
+	AluminumScrap,
+	Battery,
+	UraniumCell,
+	NonFissileUranium,
+	SuperpositionOscillator,
+	NeuralProcessor,
+	AiExpansionServer,
+	CrudePlastic,
+	CrudeRubber,
+	ElectrodeScrap,
+	InstantScrap,
+	FertileUranium,
 	Count
 };
 
@@ -241,6 +260,8 @@ struct ProductionRecipe
 	std::array<double, 2> MoreInputsPerCycle{};
 	// 첫째 재료가 뒤에 오는 레인의 품목이다.
 	bool SidePartFirst = false;
+	// 제품과 함께 나오는 유체(m³).
+	double FluidOutPerCycle = 0.0;
 };
 
 struct Request
@@ -300,6 +321,7 @@ struct Catalog
 	double AcceleratorMegawatts = 0.0;
 	double BlenderMegawatts = 0.0;
 	double RefineryMegawatts = 0.0;
+	double EncoderMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	double PipePerMinute = 0.0;
@@ -474,6 +496,7 @@ struct Plan
 	double OrePerMinute = 0.0;
 	// 입구가 한 가지인 품목은 0 이다.
 	double SecondOrePerMinute = 0.0;
+	double FluidOutPerMinute = 0.0;
 	double MaxMegawatts = 0.0;
 	std::int32_t WidthTiles = 0;
 	std::int32_t DepthTiles = 0;
@@ -566,6 +589,7 @@ struct OutsideBelts
 	std::int32_t Product = 0;
 	std::int32_t SecondOre = 0;
 	std::int32_t Water = 0;
+	std::int32_t FluidOut = 0;
 };
 
 OutsideBelts OutsideBeltsOf(const Plan& plan);

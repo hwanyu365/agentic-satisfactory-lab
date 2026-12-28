@@ -80,6 +80,7 @@ const FPartSource EquipmentSources[] = {
 	{Part::ParticleAccelerator, TEXT("Recipes/Buildings/Recipe_HadronCollider")},
 	{Part::Blender, TEXT("Recipes/Buildings/Recipe_Blender")},
 	{Part::OilRefinery, TEXT("Recipes/Buildings/Recipe_OilRefinery")},
+	{Part::QuantumEncoder, TEXT("Recipes/Buildings/Recipe_QuantumEncoder")},
 	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
 	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
@@ -235,6 +236,18 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::HeatFusedFrame, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_HeatFusedFrame")},
 	{RecipeKind::RecycledPlastic, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Plastic_1")},
 	{RecipeKind::RecycledRubber, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_RecycledRubber")},
+	{RecipeKind::AluminumScrap, TEXT("OilRefinery/"), TEXT("Recipe_AluminumScrap")},
+	{RecipeKind::Battery, TEXT("Manufacturer/"), TEXT("Recipe_Battery")},
+	{RecipeKind::UraniumCell, TEXT("Assembler/"), TEXT("Recipe_UraniumCell")},
+	{RecipeKind::NonFissileUranium, TEXT("Blender/"), TEXT("Recipe_NonFissileUranium")},
+	{RecipeKind::SuperpositionOscillator, TEXT("QuantumEncoder/"), TEXT("Recipe_SuperpositionOscillator")},
+	{RecipeKind::NeuralProcessor, TEXT("QuantumEncoder/"), TEXT("Recipe_TemporalProcessor")},
+	{RecipeKind::AiExpansionServer, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_12")},
+	{RecipeKind::CrudePlastic, TEXT("OilRefinery/"), TEXT("Recipe_Plastic")},
+	{RecipeKind::CrudeRubber, TEXT("OilRefinery/"), TEXT("Recipe_Rubber")},
+	{RecipeKind::ElectrodeScrap, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_ElectroAluminumScrap")},
+	{RecipeKind::InstantScrap, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_InstantScrap")},
+	{RecipeKind::FertileUranium, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_FertileUranium")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
@@ -333,6 +346,7 @@ double AssetYaw(Part Kind)
 	case Part::Manufacturer:
 	case Part::ParticleAccelerator:
 	case Part::Blender:
+	case Part::QuantumEncoder:
 	case Part::Sign:
 	case Part::StreetLight: return -90.0;
 	case Part::GentleRoof:
@@ -577,21 +591,22 @@ public:
 		Points.Add(FSplinePointData(FVector::ZeroVector, Way));
 		Points.Add(FSplinePointData(Span, Way));
 		Line->FinishSpawning(Transform);
-		if ((Out != nullptr && !JoinPipes(*Out, *Line->GetPipeConnection0())) || (In != nullptr && !JoinPipes(*Line->GetPipeConnection1(), *In)))
+		if ((Out != nullptr && !JoinPipes(*Line->GetPipeConnection0(), *Out)) || (In != nullptr && !JoinPipes(*Line->GetPipeConnection1(), *In)))
 		{
 			return nullptr;
 		}
 		return Line;
 	}
 
-	bool JoinPipes(UFGPipeConnectionComponent& From, UFGPipeConnectionComponent& To)
+	// 게임은 유체를 내놓는 연결구에 물으면 파이프도 거절한다.
+	bool JoinPipes(UFGPipeConnectionComponent& Pipe, UFGPipeConnectionComponent& Port)
 	{
-		if (!From.CanConnectTo(&To))
+		if (!Pipe.CanConnectTo(&Port))
 		{
-			return Fail(FString::Printf(TEXT("cannot connect %s to %s"), *From.GetPathName(), *To.GetPathName()));
+			return Fail(FString::Printf(TEXT("cannot connect %s (type %d) to %s (type %d)"), *Pipe.GetPathName(), static_cast<int32>(Pipe.GetPipeConnectionType()), *Port.GetPathName(), static_cast<int32>(Port.GetPipeConnectionType())));
 		}
-		From.SetConnection(&To);
-		return From.IsConnected() && To.IsConnected() ? true : Fail(TEXT("pipe connection did not hold"));
+		Pipe.SetConnection(&Port);
+		return Pipe.IsConnected() && Port.IsConnected() ? true : Fail(TEXT("pipe connection did not hold"));
 	}
 
 	// Start 는 물건이 들어오는 끝이고, 물건은 부지의 +X 쪽으로 흐른다.
@@ -996,10 +1011,14 @@ bool FGameParts::Load(UWorld& World)
 			bLoaded &= IsAlternate(Source.Kind);
 			continue;
 		}
-		const TArray<FItemAmount> In = UFGRecipe::GetIngredients(&World, Recipes[Index]);
+		TArray<FItemAmount> In = UFGRecipe::GetIngredients(&World, Recipes[Index]);
+		// 게임은 유체를 먼저 적기도 한다. 벨트 입구가 왼쪽에 오는 배치에 맞춘다.
+		In.StableSort([](const FItemAmount& A, const FItemAmount& B) { return !IsPoured(A.ItemClass) && IsPoured(B.ItemClass); });
 		const TArray<FItemAmount> Out = UFGRecipe::GetProducts(Recipes[Index]);
 		const TArray<double> Amounts = InputsOf(Source.Kind, In);
-		if (Amounts.IsEmpty() || Out.Num() != 1 || !MatchesParts(Source.Kind, In) || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
+		const bool bGivesFluid = FactsOf(Source.Kind).GivesFluid;
+		const bool bMatchesOut = Out.Num() == (bGivesFluid ? 2 : 1) && !IsPoured(Out[0].ItemClass) && (!bGivesFluid || IsPoured(Out[1].ItemClass));
+		if (Amounts.IsEmpty() || !bMatchesOut || !MatchesParts(Source.Kind, In) || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
 		{
 			Step(FString::Printf(TEXT("unexpected recipe %s"), Source.Recipe));
 			Recipes[Index] = nullptr;
@@ -1019,6 +1038,11 @@ bool FGameParts::Load(UWorld& World)
 			UsedMore[Index].Add(In[Input].ItemClass);
 		}
 		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), AmountAt(0), static_cast<double>(Out[0].Amount), AmountAt(1), {AmountAt(2), AmountAt(3)}};
+		if (bGivesFluid)
+		{
+			FluidOut[Index] = Out[1].ItemClass;
+			Production[Index].FluidOutPerCycle = Out[1].Amount / Litres;
+		}
 		if (const std::optional<PartMakers> Makers = PartsOf(Source.Kind); Makers && FactsOf(Source.Kind).OutsideInputs > 1)
 		{
 			Production[Index].SidePartFirst = In[0].ItemClass == Made[static_cast<std::size_t>(Makers->Side)];
@@ -1040,8 +1064,12 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.ManufacturerMegawatts = MegawattsOf(Part::Manufacturer);
 	Catalog.BlenderMegawatts = MegawattsOf(Part::Blender);
 	Catalog.RefineryMegawatts = MegawattsOf(Part::OilRefinery);
-	const UFGRecipe* Pasta = Recipes[static_cast<std::size_t>(RecipeKind::NuclearPasta)].GetDefaultObject();
-	Catalog.AcceleratorMegawatts = Pasta->GetPowerConsumptionConstant() + Pasta->GetPowerConsumptionFactor();
+	const auto MostMegawatts = [&](RecipeKind Kind) {
+		const UFGRecipe* Recipe = Recipes[static_cast<std::size_t>(Kind)].GetDefaultObject();
+		return Recipe->GetPowerConsumptionConstant() + Recipe->GetPowerConsumptionFactor();
+	};
+	Catalog.AcceleratorMegawatts = MostMegawatts(RecipeKind::NuclearPasta);
+	Catalog.EncoderMegawatts = FMath::Max3(MostMegawatts(RecipeKind::SuperpositionOscillator), MostMegawatts(RecipeKind::NeuralProcessor), MostMegawatts(RecipeKind::AiExpansionServer));
 	LoadBoosts(World);
 	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
@@ -1201,7 +1229,7 @@ void FGameParts::LoadBoosts(UWorld& World)
 		return;
 	}
 	Catalog.BoostItem = static_cast<ItemId>(Items.AddUnique(Shard));
-	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery})
+	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder})
 	{
 		const AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(PartOf(Kind).Class.GetDefaultObject());
 		if (Machine == nullptr || !Machine->CanChangeProductionBoost())
@@ -1430,6 +1458,8 @@ TArray<TSubclassOf<UFGItemDescriptor>> FGameParts::RawsOf(const Request& Wanted)
 	}
 	return Raws;
 }
+
+TSubclassOf<UFGItemDescriptor> FGameParts::FluidOutOf(const Request& Wanted) const { return FluidOut[static_cast<std::size_t>(RecipeOf(Wanted))]; }
 
 bool FGameParts::IsMined(TSubclassOf<UFGItemDescriptor> Item)
 {

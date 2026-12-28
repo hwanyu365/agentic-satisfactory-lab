@@ -145,6 +145,18 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::HeatFusedFrame, Part::Blender, 4, RecipeKind::FusedFrame, std::nullopt, 2},
 	{RecipeKind::RecycledPlastic, Part::OilRefinery, 2, RecipeKind::Plastic, std::nullopt, 1},
 	{RecipeKind::RecycledRubber, Part::OilRefinery, 2, RecipeKind::Rubber, std::nullopt, 1},
+	{RecipeKind::AluminumScrap, Part::OilRefinery, 2, RecipeKind::AluminumScrap, std::nullopt, 1, true},
+	{RecipeKind::Battery, Part::Blender, 3, RecipeKind::Battery, std::nullopt, 2, true},
+	{RecipeKind::UraniumCell, Part::Blender, 3, RecipeKind::UraniumCell, std::nullopt, 1, true},
+	{RecipeKind::NonFissileUranium, Part::Blender, 4, RecipeKind::NonFissileUranium, std::nullopt, 2, true},
+	{RecipeKind::SuperpositionOscillator, Part::QuantumEncoder, 4, RecipeKind::SuperpositionOscillator, std::nullopt, 1, true},
+	{RecipeKind::NeuralProcessor, Part::QuantumEncoder, 4, RecipeKind::NeuralProcessor, std::nullopt, 1, true},
+	{RecipeKind::AiExpansionServer, Part::QuantumEncoder, 4, RecipeKind::AiExpansionServer, std::nullopt, 1, true},
+	{RecipeKind::CrudePlastic, Part::OilRefinery, 1, RecipeKind::Plastic, std::nullopt, 1, true},
+	{RecipeKind::CrudeRubber, Part::OilRefinery, 1, RecipeKind::Rubber, std::nullopt, 1, true},
+	{RecipeKind::ElectrodeScrap, Part::OilRefinery, 2, RecipeKind::AluminumScrap, std::nullopt, 1, true},
+	{RecipeKind::InstantScrap, Part::Blender, 4, RecipeKind::AluminumScrap, std::nullopt, 2, true},
+	{RecipeKind::FertileUranium, Part::Blender, 4, RecipeKind::NonFissileUranium, std::nullopt, 2, true},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -211,6 +223,13 @@ RecipeKind BaseOf(Product product)
 	case Product::CoolingSystem: return RecipeKind::CoolingSystem;
 	case Product::Rubber: return RecipeKind::Rubber;
 	case Product::Plastic: return RecipeKind::Plastic;
+	case Product::AluminumScrap: return RecipeKind::AluminumScrap;
+	case Product::Battery: return RecipeKind::Battery;
+	case Product::UraniumCell: return RecipeKind::UraniumCell;
+	case Product::NonFissileUranium: return RecipeKind::NonFissileUranium;
+	case Product::SuperpositionOscillator: return RecipeKind::SuperpositionOscillator;
+	case Product::NeuralProcessor: return RecipeKind::NeuralProcessor;
+	case Product::AiExpansionServer: return RecipeKind::AiExpansionServer;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	default: return RecipeKind::Concrete;
 	}

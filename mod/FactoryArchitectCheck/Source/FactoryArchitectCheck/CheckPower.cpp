@@ -135,6 +135,20 @@ void ACheckActor::PourWater(FFactory& Factory, double DeltaSeconds)
 	}
 }
 
+// 나가는 파이프를 큰 탱크에 이은 것처럼 비운다.
+void ACheckActor::DrainFluid(FFactory& Factory, double DeltaSeconds)
+{
+	for (const FPipeInlet& Outlet : Factory.Drains)
+	{
+		FInventoryStack Taken;
+		const int32 Wanted = FMath::CeilToInt32(Outlet.PerMinute / 60.0 * PowerCheck::Surplus * PowerCheck::Litres * DeltaSeconds);
+		if (Outlet.Port.IsValid() && Outlet.Port->Factory_Internal_PullPipeInput(DeltaSeconds, Taken, Outlet.Item, Wanted))
+		{
+			Factory.FluidTaken += Taken.NumItems / PowerCheck::Litres;
+		}
+	}
+}
+
 void ACheckActor::MeasurePower(const FFactory& Factory)
 {
 	double Megawatts = 0.0;

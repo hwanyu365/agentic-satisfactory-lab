@@ -133,6 +133,7 @@ void ACheckActor::Tick(float DeltaSeconds)
 	for (FFactory& Factory : Factories)
 	{
 		PourWater(Factory, DeltaSeconds);
+		DrainFluid(Factory, DeltaSeconds);
 	}
 	Walk();
 	Steer();
@@ -408,6 +409,12 @@ void ACheckActor::Start()
 		AskRate(Product::FusedFrame, 1, 0, 0, 1, {RecipeKind::HeatFusedFrame});
 		AskRate(Product::Plastic, 1, 0, 0, 1, {RecipeKind::RecycledPlastic}, {RecipeKind::RecycledPlastic});
 		AskRate(Product::Rubber, 4, 0, 0, 1, {RecipeKind::RecycledRubber});
+		AskRate(Product::Plastic, 2, 0, 0, 1, {RecipeKind::CrudePlastic});
+		AskRate(Product::Rubber, 1, 0, 0, 1, {RecipeKind::CrudeRubber}, {RecipeKind::CrudeRubber});
+		AskRate(Product::AluminumScrap, 1, 0, 0, 1, {RecipeKind::ElectrodeScrap});
+		AskRate(Product::AluminumScrap, 1, 0, 0, 1, {RecipeKind::InstantScrap});
+		AskRate(Product::NonFissileUranium, 2, 0, 0, 1, {RecipeKind::FertileUranium});
+		AskRate(Product::AiExpansionServer, 1, 0, 0, 1, {}, {RecipeKind::AiExpansionServer});
 		// 두 부품을 함께 만드는 레시피는 저마다 레인의 짝이 다르다.
 		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::ReinforcedPlate, RecipeKind::StitchedPlate}, {Product::ReinforcedPlate, RecipeKind::BoltedPlate}, {Product::Rotor, RecipeKind::CopperRotor}, {Product::Rotor, RecipeKind::SteelRotor}, {Product::ModularFrame, RecipeKind::BoltedFrame}, {Product::ModularFrame, RecipeKind::SteeledFrame},
 				 {Product::Stator, RecipeKind::Stator}, {Product::Stator, RecipeKind::QuickwireStator}, {Product::EncasedBeam, RecipeKind::EncasedBeam}, {Product::EncasedBeam, RecipeKind::EncasedPipe}, {Product::AiLimiter, RecipeKind::AiLimiter}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring}})
@@ -689,6 +696,7 @@ void ACheckActor::StartMeasuring(double Warm, double Measure)
 		for (FFactory& Factory : Factories)
 		{
 			Factory.MadeBefore = MadeBy(Factory);
+			Factory.FluidTaken = 0.0;
 		}
 	});
 	Then(Measure, [this] { MeasureRates(); });
@@ -706,7 +714,9 @@ void ACheckActor::CheckCosts()
 			continue;
 		}
 		++Seen;
-		const double Plain = Game.Recipes[Index].GetDefaultObject()->GetIngredients()[0].Amount;
+		const TArray<FItemAmount> In = Game.Recipes[Index].GetDefaultObject()->GetIngredients();
+		const FItemAmount* Solid = In.FindByPredicate([](const FItemAmount& One) { return UFGItemDescriptor::GetForm(One.ItemClass) == EResourceForm::RF_SOLID; });
+		const double Plain = Solid != nullptr ? Solid->Amount : In[0].Amount / 1000.0;
 		if (Game.Production[Index].InputPerCycle != Plain * DearParts)
 		{
 			++Wrong;
@@ -766,6 +776,13 @@ void ACheckActor::MeasureRates()
 		else
 		{
 			Report(TEXT("ok ") + Line);
+		}
+		if (!Factory.Drains.IsEmpty())
+		{
+			const double FluidBatch = Game.Production[static_cast<std::size_t>(Last)].FluidOutPerCycle * (IsBoosted(Factory.Request, Last) ? Game.Catalog.Boosts[static_cast<std::size_t>(FactsOf(Last).Machine)].Output : 1.0);
+			const double Taken = Factory.FluidTaken / Minutes;
+			const double Planned = Factory.Plan.FluidOutPerMinute;
+			Expect(FMath::Abs(Taken - Planned) <= FMath::Max(Planned * 0.03, Factory.Plan.Lines * FluidBatch * (1.0 + FrameSlack) / Minutes), FString::Printf(TEXT("%s gives %.2f m3 of fluid, wanted %.2f"), *Factory.Name, Taken, Planned));
 		}
 		CheckPower(Factory);
 		CheckUnits(Factory);
