@@ -47,6 +47,13 @@ private:
 		TSubclassOf<UFGItemDescriptor> Item;
 	};
 
+	struct FPipeInlet
+	{
+		TWeakObjectPtr<UFGPipeConnectionComponent> Port;
+		TSubclassOf<UFGItemDescriptor> Item;
+		double PerMinute = 0.0;
+	};
+
 	struct FFactory
 	{
 		FString Name;
@@ -56,7 +63,7 @@ private:
 		TArray<ArchitectGame::FBuiltPart> Built;
 		TArray<FInlet> Inlets;
 		TArray<TWeakObjectPtr<AFGBuildableStorage>> Outlets;
-		TWeakObjectPtr<UFGPipeConnectionComponent> Inlet;
+		TArray<FPipeInlet> Pipes;
 		double WaterUsed = 0.0;
 		int32 IdleSamples = 0;
 		int32 MadeBefore = 0;
@@ -166,6 +173,7 @@ private:
 	void CheckBoosts();
 	void CheckSupplies();
 	void CheckManyRaws();
+	void CheckPipedRaws();
 	void CheckMixedRaws();
 	void CheckParts();
 	void CheckDigging();
@@ -236,7 +244,7 @@ private:
 	void Walk();
 	void Reattach(FFactory& Factory, bool bBoxed);
 	void CheckRefunds(const FFactory& Factory);
-	void FindInlet(FFactory& Factory, AFGBuildable* One);
+	void FindPipes(FFactory& Factory);
 	void ClickWay(const FString& Name, const FVector& At, bool bBuilds);
 	enum class EBreak { InBuild, SplittingRail, AtSeam, InShards };
 	void BreakBuild(const FString& Name, bool bClears, EBreak Where = EBreak::InBuild);

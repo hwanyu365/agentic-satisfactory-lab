@@ -78,6 +78,8 @@ const FPartSource EquipmentSources[] = {
 	{Part::Foundry, TEXT("Recipes/Buildings/Recipe_SmelterMk1")},
 	{Part::Manufacturer, TEXT("Recipes/Buildings/Recipe_ManufacturerMk1")},
 	{Part::ParticleAccelerator, TEXT("Recipes/Buildings/Recipe_HadronCollider")},
+	{Part::Blender, TEXT("Recipes/Buildings/Recipe_Blender")},
+	{Part::OilRefinery, TEXT("Recipes/Buildings/Recipe_OilRefinery")},
 	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
 	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
@@ -224,6 +226,15 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::UraniumUnit, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_NuclearFuelRod_1")},
 	{RecipeKind::PlutoniumUnit, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_PlutoniumFuelUnit")},
 	{RecipeKind::NuclearPasta, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_9")},
+	{RecipeKind::BiochemicalSculptor, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_10")},
+	{RecipeKind::FusedFrame, TEXT("Blender/"), TEXT("Recipe_FusedModularFrame")},
+	{RecipeKind::CoolingSystem, TEXT("Blender/"), TEXT("Recipe_CoolingSystem")},
+	{RecipeKind::Rubber, TEXT("OilRefinery/"), TEXT("Recipe_ResidualRubber")},
+	{RecipeKind::Plastic, TEXT("OilRefinery/"), TEXT("Recipe_ResidualPlastic")},
+	{RecipeKind::CoolingDevice, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_CoolingDevice")},
+	{RecipeKind::HeatFusedFrame, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_HeatFusedFrame")},
+	{RecipeKind::RecycledPlastic, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Plastic_1")},
+	{RecipeKind::RecycledRubber, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_RecycledRubber")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
@@ -232,6 +243,15 @@ static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
 bool IsOptional(Part Kind)
 {
 	return IsDecor(Kind) || IsRoad(Kind) || Kind == Part::Lift || Kind == Part::CoalGenerator || Kind == Part::Pipe || Kind == Part::PipeJunction || Kind == Part::PipeWallHole;
+}
+
+// 게임은 유체를 리터로 센다.
+constexpr double Litres = 1000.0;
+
+bool IsPoured(TSubclassOf<UFGItemDescriptor> Item)
+{
+	const EResourceForm Form = UFGItemDescriptor::GetForm(Item);
+	return Form == EResourceForm::RF_LIQUID || Form == EResourceForm::RF_GAS;
 }
 
 template <typename T>
@@ -312,6 +332,7 @@ double AssetYaw(Part Kind)
 	case Part::Foundry:
 	case Part::Manufacturer:
 	case Part::ParticleAccelerator:
+	case Part::Blender:
 	case Part::Sign:
 	case Part::StreetLight: return -90.0;
 	case Part::GentleRoof:
@@ -327,6 +348,7 @@ double AssetYaw(Part Kind)
 	case Part::SteepTriangleHighRight:
 	case Part::TrainStation: return 180.0;
 	case Part::FreightPlatform: return -90.0;
+	case Part::OilRefinery:
 	case Part::CoalGenerator:
 	case Part::PipeJunction: return 90.0;
 	default: return 0.0;
@@ -545,9 +567,11 @@ public:
 		}
 		Line->SetBuiltWithRecipe(What.Recipe);
 		Into.Add({Line, What.Class, What.Recipe, Transform});
-		// 연결구가 모두 수평을 보므로 양 끝은 수평으로 들고 난다.
+		// 연결구가 모두 부지의 축을 보므로, 옆으로 비껴 가는 파이프도 양 끝은 그 축으로 들고 난다.
 		const FVector Span = End - Start;
-		const FVector Way = Span.GetSafeNormal2D() * Span.Size();
+		const FVector Local = Site.InverseTransformVectorNoScale(Span);
+		const FVector Axis = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? FVector(FMath::Sign(Local.X), 0.0, 0.0) : FVector(0.0, FMath::Sign(Local.Y), 0.0);
+		const FVector Way = Site.TransformVectorNoScale(Axis) * Span.Size();
 		TArray<FSplinePointData>& Points = *Line->GetMutableSplinePointData();
 		Points.Reset();
 		Points.Add(FSplinePointData(FVector::ZeroVector, Way));
@@ -941,7 +965,11 @@ bool FGameParts::Load(UWorld& World)
 		{
 			for (const FItemAmount& Each : In)
 			{
-				Amounts.Add(Each.Amount);
+				if (IsPoured(Each.ItemClass) != IsFluid({Kind, static_cast<std::size_t>(Amounts.Num()), 0.0}))
+				{
+					return {};
+				}
+				Amounts.Add(IsPoured(Each.ItemClass) ? Each.Amount / Litres : Each.Amount);
 			}
 		}
 		return Amounts;
@@ -1010,6 +1038,8 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.AssemblerMegawatts = MegawattsOf(Part::Assembler);
 	Catalog.FoundryMegawatts = MegawattsOf(Part::Foundry);
 	Catalog.ManufacturerMegawatts = MegawattsOf(Part::Manufacturer);
+	Catalog.BlenderMegawatts = MegawattsOf(Part::Blender);
+	Catalog.RefineryMegawatts = MegawattsOf(Part::OilRefinery);
 	const UFGRecipe* Pasta = Recipes[static_cast<std::size_t>(RecipeKind::NuclearPasta)].GetDefaultObject();
 	Catalog.AcceleratorMegawatts = Pasta->GetPowerConsumptionConstant() + Pasta->GetPowerConsumptionFactor();
 	LoadBoosts(World);
@@ -1071,6 +1101,7 @@ bool FGameParts::Load(UWorld& World)
 		}
 		Catalog.BeamMetersPerCost = Meters;
 	}
+	LoadPipe();
 	LoadPower();
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
 	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(PartOf(Part::PowerLine).Class.GetDefaultObject());
@@ -1106,38 +1137,51 @@ void FGameParts::LoadStation(bool bUsable)
 	}
 }
 
+void FGameParts::LoadPipe()
+{
+	FPart& Pipe = Parts[static_cast<int32>(SlotOf(0, Part::Pipe))];
+	if (!Pipe.IsValid())
+	{
+		return;
+	}
+	const AFGBuildablePipeline* Line = Cast<AFGBuildablePipeline>(Pipe.Class.GetDefaultObject());
+	Catalog.PipeMetersPerCost = Line != nullptr ? Line->GetMeshLength() * AFGBuildablePipeBase::PIPE_COST_LENGTH_MULTIPLIER / Meter : 0.0;
+	Catalog.PipePerMinute = Line != nullptr ? Line->GetFlowLimit() * 60.0 : 0.0;
+	if (Catalog.PipeMetersPerCost <= 0.0 || Catalog.PipePerMinute <= 0.0)
+	{
+		Step(TEXT("pipe structure is unknown"));
+		Pipe = FPart();
+		return;
+	}
+	Step(FString::Printf(TEXT("pipe %.1f/min unit %.1fm"), Catalog.PipePerMinute, Catalog.PipeMetersPerCost));
+}
+
 void FGameParts::LoadPower()
 {
 	const std::size_t Index = static_cast<std::size_t>(RecipeKind::CoalPower);
 	Production[Index] = ProductionRecipe();
 	ExtractorPerMinute = 0.0;
 	FPart& Generator = Parts[static_cast<int32>(SlotOf(0, Part::CoalGenerator))];
-	const FPart& Pipe = PartOf(Part::Pipe);
 	if (!Generator.IsValid())
 	{
 		return;
 	}
 	const AFGBuildableGeneratorFuel* Burner = Cast<AFGBuildableGeneratorFuel>(Generator.Class.GetDefaultObject());
-	const AFGBuildablePipeline* Line = Pipe.IsValid() ? Cast<AFGBuildablePipeline>(Pipe.Class.GetDefaultObject()) : nullptr;
 	const TSubclassOf<UFGItemDescriptor> Coal = LoadGameClass<UFGItemDescriptor>(TEXT("Resource/RawResources/Coal/Desc_Coal"));
 	const TSubclassOf<AFGBuildableWaterPump> Extractor = LoadGameClass<AFGBuildableWaterPump>(TEXT("Buildable/Factory/WaterPump/Build_WaterPump"));
 	const FFloatProperty* Ratio = FindFProperty<FFloatProperty>(Generator.Class, TEXT("mSupplementalToPowerRatio"));
 	const double Megawatts = Burner != nullptr ? Burner->GetDefaultPowerProductionCapacity() : 0.0;
 	const double Energy = Coal ? UFGItemDescriptor::GetEnergyValue(Coal) : 0.0;
-	const double PipeUnit = Line != nullptr ? Line->GetMeshLength() * AFGBuildablePipeBase::PIPE_COST_LENGTH_MULTIPLIER : 0.0;
 	const double PumpSeconds = Extractor ? Extractor.GetDefaultObject()->GetDefaultExtractCycleTime() : 0.0;
-	if (Ratio == nullptr || Megawatts <= 0.0 || Energy <= 0.0 || PipeUnit <= 0.0 || PumpSeconds <= 0.0 || !Burner->GetSupplementalResourceClass())
+	if (Ratio == nullptr || Megawatts <= 0.0 || Energy <= 0.0 || !PartOf(Part::Pipe).IsValid() || PumpSeconds <= 0.0 || !Burner->GetSupplementalResourceClass())
 	{
 		Step(TEXT("generator structure is unknown"));
 		Generator = FPart();
 		return;
 	}
-	Catalog.PipeMetersPerCost = PipeUnit / Meter;
 	Used[Index] = Coal;
 	UsedSecond[Index] = Burner->GetSupplementalResourceClass();
 	Made[Index] = UFGRecipe::GetProducts(Generator.Recipe)[0].ItemClass;
-	// 게임은 액체를 리터로 센다.
-	constexpr double Litres = 1000.0;
 	Production[Index] = ProductionRecipe{Energy / Megawatts, 1.0, Megawatts, Energy * Ratio->GetPropertyValue_InContainer(Burner) / Litres};
 	ExtractorPerMinute = Extractor.GetDefaultObject()->GetNumExtractedItemsPerCycle() / Litres / PumpSeconds * 60.0;
 	Step(FString::Printf(TEXT("power %.1fMW coal every %.2fs water %.2f extractor %.1f/min pipeUnit=%.1fm"), Megawatts, Production[Index].DurationSeconds, Production[Index].SecondInputPerCycle, ExtractorPerMinute, Catalog.PipeMetersPerCost));
@@ -1157,7 +1201,7 @@ void FGameParts::LoadBoosts(UWorld& World)
 		return;
 	}
 	Catalog.BoostItem = static_cast<ItemId>(Items.AddUnique(Shard));
-	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator})
+	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery})
 	{
 		const AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(PartOf(Kind).Class.GetDefaultObject());
 		if (Machine == nullptr || !Machine->CanChangeProductionBoost())

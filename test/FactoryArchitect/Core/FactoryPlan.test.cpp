@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <string>
@@ -29,7 +30,10 @@ int LanesPerLine(Product product)
 	switch (product)
 	{
 	case Product::NuclearPasta: return 5;
-	case Product::ModularFrame: return 3;
+	case Product::ModularFrame:
+	case Product::BiochemicalSculptor:
+	case Product::FusedFrame:
+	case Product::CoolingSystem: return 3;
 	case Product::HeavyFrame:
 	case Product::Computer:
 	case Product::ModularEngine:
@@ -66,12 +70,18 @@ int LanesPerLine(Product product)
 	case Product::HeatSink:
 	case Product::BlackPowder:
 	case Product::PressureCube:
-	case Product::PlutoniumCell: return 2;
+	case Product::PlutoniumCell:
+	case Product::Rubber:
+	case Product::Plastic: return 2;
 	default: return 1;
 	}
 }
 
-bool NeedsMerger(Product product) { return LanesPerLine(product) > 1; }
+bool IsPiped(Product product) { return product >= Product::BiochemicalSculptor && product <= Product::Plastic; }
+
+bool IsBlended(Product product) { return product >= Product::BiochemicalSculptor && product <= Product::CoolingSystem; }
+
+bool NeedsMerger(Product product) { return LanesPerLine(product) > 1 && !IsPiped(product); }
 
 bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator || product == Product::ElectromagneticControlRod || product == Product::AlcladSheet || product == Product::HeatSink || product == Product::BlackPowder || product == Product::PressureCube || product == Product::PlutoniumCell; }
 
@@ -81,7 +91,7 @@ bool IsManufactured(Product product) { return (product >= Product::HeavyFrame &&
 
 bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || product == Product::AluminumIngot || product == Product::AluminumCasing || IsAccelerated(product) || JoinsTwoParts(product); }
 
-bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product) && !IsManufactured(product); }
+bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product) && !IsManufactured(product) && !IsPiped(product); }
 
 bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica || product == Product::EmptyCanister || product == Product::EmptyTank || product == Product::ReanimatedSam || product == Product::FicsiteTrigon; }
 
@@ -139,6 +149,11 @@ double LineRate(Product product)
 	case Product::UraniumRod: return 0.4;
 	case Product::PlutoniumRod: return 0.25;
 	case Product::NuclearPasta: return 0.3;
+	case Product::BiochemicalSculptor: return 2.0;
+	case Product::FusedFrame: return 1.2;
+	case Product::CoolingSystem: return 6.0;
+	case Product::Rubber:
+	case Product::Plastic: return 20.0;
 	default: return 15.0;
 	}
 }
@@ -227,7 +242,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 	{
 		for (const Product product : Products)
 		{
-			if (IsAccelerated(product) || (NeedsMerger(product) && !catalog.Unlocked[Index(Part::Merger)]))
+			if (MaxStoreysOf(product) == 1 || (NeedsMerger(product) && !catalog.Unlocked[Index(Part::Merger)]))
 			{
 				continue;
 			}
@@ -242,7 +257,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 	}
 }
 
-double StoreyHeight(Product product) { return IsAccelerated(product) ? 36.0 : IsManufactured(product) ? 20.0 : IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
+double StoreyHeight(Product product) { return IsAccelerated(product) ? 36.0 : IsBlended(product) ? 16.0 : IsPiped(product) ? 24.0 : IsManufactured(product) ? 20.0 : IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
 
 }
 
@@ -790,6 +805,134 @@ TEST_CASE("TC#330 핵 파스타는 입자 가속기 한 대가 건물 하나를 
 	CHECK(windows == wantedWindows);
 }
 
+TEST_CASE("TC#334 유체는 파이프의 한도를 따르고 혼합기와 정제소 한 대가 한 줄이다")
+{
+	Catalog catalog = WithFasterBelts({1, 2, 3});
+	catalog.Recipes[Index(RecipeKind::CoolingDevice)] = ProductionRecipe{24.0, 4.0, 2.0, 1.0, {24.0, 0.0}};
+	catalog.Recipes[Index(RecipeKind::HeatFusedFrame)] = ProductionRecipe{20.0, 1.0, 1.0, 50.0, {8.0, 10.0}};
+	catalog.Recipes[Index(RecipeKind::RecycledPlastic)] = ProductionRecipe{12.0, 6.0, 12.0, 6.0};
+	catalog.Recipes[Index(RecipeKind::RecycledRubber)] = ProductionRecipe{12.0, 6.0, 12.0, 6.0};
+	struct Case
+	{
+		Product Item;
+		RecipeKind Recipe;
+		Part Machine;
+		double Slow;
+		double Rate;
+		std::size_t Grade;
+		std::vector<double> Raws;
+		double Megawatts;
+	};
+	const Case cases[] = {
+		{Product::BiochemicalSculptor, RecipeKind::BiochemicalSculptor, Part::Blender, 2.0, 2.0, 0, {0.5, 40.0, 10.0}, 75.0},
+		{Product::FusedFrame, RecipeKind::FusedFrame, Part::Blender, 1.2, 1.5, 1, {1.5, 75.0, 37.5}, 75.0},
+		{Product::CoolingSystem, RecipeKind::CoolingSystem, Part::Blender, 6.0, 6.0, 0, {12.0, 12.0, 30.0, 150.0}, 75.0},
+		{Product::Rubber, RecipeKind::Rubber, Part::OilRefinery, 20.0, 20.0, 0, {40.0, 40.0}, 30.0},
+		{Product::Plastic, RecipeKind::Plastic, Part::OilRefinery, 20.0, 20.0, 0, {60.0, 20.0}, 30.0},
+		{Product::CoolingSystem, RecipeKind::CoolingDevice, Part::Blender, 5.0, 5.0, 0, {10.0, 2.5, 60.0}, 75.0},
+		{Product::FusedFrame, RecipeKind::HeatFusedFrame, Part::Blender, 1.2, 3.0, 2, {3.0, 150.0, 24.0, 30.0}, 75.0},
+		{Product::Plastic, RecipeKind::RecycledPlastic, Part::OilRefinery, 60.0, 60.0, 0, {30.0, 30.0}, 30.0},
+		{Product::Rubber, RecipeKind::RecycledRubber, Part::OilRefinery, 60.0, 60.0, 0, {30.0, 30.0}, 30.0},
+	};
+	for (const Case& one : cases)
+	{
+		const Request request = WithRecipe({one.Item, one.Rate}, one.Recipe);
+		const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
+		CHECK(plan.Lines == 1 && plan.BeltGrade == one.Grade && Near(plan.MaxPerMinute, one.Rate) && Near(plan.MaxMegawatts, one.Megawatts));
+		CHECK(Count(plan, one.Machine) == 1);
+		const std::vector<double> raws = RawsPerMinute(plan);
+		CHECK(std::equal(raws.begin(), raws.end(), one.Raws.begin(), one.Raws.end(), Near));
+		Catalog slow = catalog;
+		std::for_each(slow.FasterBelts.begin(), slow.FasterBelts.end(), [](FasterBelt& belt) { belt.Unlocked = false; });
+		CHECK(Near(LineRateOf(request, slow).value_or(0.0), one.Slow));
+		const OutsideBelts belts = OutsideBeltsOf(plan);
+		const int fluids = FactsOf(one.Recipe).Fluids;
+		CHECK(belts.Water == fluids && belts.Ore == 1 && belts.Product == 1 && belts.SecondOre == (one.Raws.size() - fluids > 1 ? 1 : 0));
+	}
+
+	Catalog dear = FullCatalog();
+	dear.Recipes[Index(RecipeKind::CoolingSystem)]->MoreInputsPerCycle = {15.0, 75.0};
+	CHECK(Near(LineRateOf({Product::CoolingSystem}, dear).value_or(0.0), 4.0));
+
+	for (const auto& [product, most, machine] : {std::tuple(Product::CoolingSystem, 2, Part::Blender), std::tuple(Product::Rubber, 4, Part::OilRefinery)})
+	{
+		Request request{product, LineRate(product) * most};
+		CHECK(MaxLinesOf(request) == most && MaxStoreysOf(product) == 1);
+		request.Storeys = 3;
+		const Plan plan = std::get<Plan>(MakePlan(request, FullCatalog(), Plenty()));
+		CHECK(plan.Storeys == 1 && plan.Lines == most && Count(plan, machine) == most);
+		CHECK(plan.WidthTiles == most * LanesPerLine(product) + 1 && plan.DepthTiles == (IsBlended(product) ? 4 : 5) && Near(plan.TopMeters, StoreyHeight(product)));
+		CHECK(OccupiedHeightMeters(plan) >= (IsBlended(product) ? 15.0 : 31.0));
+		request.PerMinute += 1.0;
+		CHECK(std::get<TooLarge>(MakePlan(request, FullCatalog(), Plenty())).MaxPerMinute == LineRate(product) * most);
+		request.PerMinute = LineRate(product);
+		for (const Part part : {machine, Part::Pipe})
+		{
+			CHECK(std::get<Locked>(MakePlan(request, Without({part}), Plenty())).Missing == decltype(Locked::Missing){part});
+		}
+		CHECK(std::holds_alternative<Plan>(MakePlan(request, Without({Part::Merger, Part::Splitter, Part::PipeJunction}), Plenty())));
+	}
+	CHECK(std::holds_alternative<Plan>(MakePlan({Product::IronPlate, 20.0}, Without({Part::Blender, Part::OilRefinery, Part::Pipe}), Plenty())));
+}
+
+TEST_CASE("TC#335 벨트와 파이프가 재료의 순서대로 기계의 연결구에 닿고 서로 떨어져 있다")
+{
+	const auto away = [](const Connection& a, const Connection& b) {
+		double nearest = 1e9;
+		for (int i = 0; i <= 40; ++i)
+		{
+			for (int j = 0; j <= 40; ++j)
+			{
+				const auto at = [](const Connection& c, double share) { return Vector{c.From.Position.X + (c.To.Position.X - c.From.Position.X) * share, c.From.Position.Y + (c.To.Position.Y - c.From.Position.Y) * share, c.From.Position.Z + (c.To.Position.Z - c.From.Position.Z) * share}; };
+				const Vector p = at(a, i / 40.0);
+				const Vector q = at(b, j / 40.0);
+				nearest = std::min(nearest, std::hypot(p.X - q.X, p.Y - q.Y, p.Z - q.Z));
+			}
+		}
+		return nearest;
+	};
+	for (const Product product : {Product::BiochemicalSculptor, Product::FusedFrame, Product::CoolingSystem, Product::Rubber, Product::Plastic})
+	{
+		const std::size_t fluids = product == Product::CoolingSystem ? 2 : 1;
+		const std::size_t solids = IsBlended(product) ? 2 : 1;
+		const std::vector<double> beltPorts = IsBlended(product) ? std::vector{-6.0, -2.0} : std::vector{2.0};
+		const std::vector<double> pipePorts = IsBlended(product) ? std::vector{2.0, 6.0} : std::vector{-2.0};
+		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
+		{
+			const Plan plan = Make(product, LineRate(product) * lines);
+			for (const auto& [kind, ports, each, height, deep] : {std::tuple(Part::Belt, beltPorts, solids, 1.0, 1.0), std::tuple(Part::Pipe, pipePorts, fluids, 3.0, 1.75)})
+			{
+				std::vector<Connection> inlets;
+				std::copy_if(plan.Connections.begin(), plan.Connections.end(), std::back_inserter(inlets), [&](const Connection& c) { return c.Kind == kind && !c.From.Placement; });
+				std::sort(inlets.begin(), inlets.end(), [](const Connection& a, const Connection& b) { return a.From.Position.Y < b.From.Position.Y; });
+				CHECK(inlets.size() == each * static_cast<std::size_t>(lines));
+				for (std::size_t order = 0; order < inlets.size(); ++order)
+				{
+					const Placement& machine = plan.Placements[*inlets[order].To.Placement];
+					const Vector& port = inlets[order].To.Position;
+					CHECK(machine.Kind == (IsBlended(product) ? Part::Blender : Part::OilRefinery));
+					CHECK(Near(port.Y - machine.Position.Y, ports[order % each]) && Near(port.X - machine.Position.X, IsBlended(product) ? -7.0 : -9.0) && Near(port.Z, deep));
+					CHECK(Near(inlets[order].From.Position.Z, height));
+				}
+			}
+			for (const Connection& pipe : plan.Connections)
+			{
+				if (pipe.Kind != Part::Pipe)
+				{
+					continue;
+				}
+				CHECK(std::none_of(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& other) { return &other != &pipe && other.Kind != Part::PowerLine && away(pipe, other) < 2.0; }));
+				const auto hole = [&](const Placement& p) { return p.Kind == Part::PipeWallHole && Near(p.Position.X, 0.0) && Near(p.Position.Y, pipe.From.Position.Y) && Near(p.Position.Z, 3.0); };
+				CHECK(std::count_if(plan.Placements.begin(), plan.Placements.end(), hole) == 1);
+				// 구멍은 벽 한 장 안에 있고 벨트 구멍이 난 벽에는 뚫지 않는다.
+				const double inTile = std::fmod(pipe.From.Position.Y, TileMeters);
+				CHECK(inTile >= 1.5 && inTile <= TileMeters - 1.5);
+				CHECK(std::any_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::Wall && Near(p.Position.X, 0.0) && Near(p.Position.Z, 0.0) && std::abs(p.Position.Y - pipe.From.Position.Y) < TileMeters / 2.0; }));
+			}
+		}
+	}
+}
+
 TEST_CASE("TC#302 제조기마다 재료의 순서대로 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
 {
 	for (const Product product : {Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::ThermalRocket, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor})
@@ -866,7 +1009,7 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
 		const Product product = static_cast<Product>(index);
-		if (product == Product::AiLimiter || IsAccelerated(product) || product == Product::HeavyFrame || product == Product::HighSpeedConnector || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::ReanimatedSam || product == Product::SingularityCell)
+		if (product == Product::AiLimiter || IsAccelerated(product) || product == Product::FusedFrame || product == Product::HeavyFrame || product == Product::HighSpeedConnector || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::ReanimatedSam || product == Product::SingularityCell)
 		{
 			continue;
 		}
@@ -1003,6 +1146,12 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 			}
 			return ore;
 		};
+		if (IsPiped(product))
+		{
+			CHECK(Count(plan, Part::Splitter) == 0);
+			CHECK(std::all_of(plan.Raws.begin(), plan.Raws.end(), [&](const RawFlow& raw) { return raw.PerMinute / OutsideBeltsOf(plan).Ore <= (IsFluid(raw) ? 300.0 : 60.0) + 1e-6; }));
+			return;
+		}
 		if (IsManufactured(product) || IsAccelerated(product))
 		{
 			CHECK(Count(plan, Part::Splitter) == 0);
@@ -1276,7 +1425,7 @@ TEST_CASE("TC#31 설비는 겹치지 않고 창고 안에 있다")
 		std::vector<Box> boxes;
 		for (const Placement& p : plan.Placements)
 		{
-			if (IsBuildingPart(p.Kind))
+			if (IsBuildingPart(p.Kind) || p.Kind == Part::PipeWallHole)
 			{
 				continue;
 			}
@@ -1308,6 +1457,16 @@ TEST_CASE("TC#31 설비는 겹치지 않고 창고 안에 있다")
 				halfX = 11.0;
 				back = 9.0;
 				halfY = 9.0;
+			}
+			else if (p.Kind == Part::Blender)
+			{
+				halfX = back = 8.0;
+				halfY = 9.0;
+			}
+			else if (p.Kind == Part::OilRefinery)
+			{
+				halfX = back = 11.0;
+				halfY = 5.0;
 			}
 			else if (p.Kind == Part::Foundry)
 			{
@@ -1672,7 +1831,7 @@ TEST_CASE("TC#126 계획하지 않고도 층 높이를 안다")
 	{
 		const Product product = static_cast<Product>(index);
 		CHECK(Near(StoreyMetersOf({product}), StoreyHeight(product)));
-		CHECK(IsAccelerated(product) || Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf({product})));
+		CHECK(MaxStoreysOf(product) == 1 || Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf({product})));
 	}
 }
 
@@ -1905,7 +2064,7 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 		}
 		CHECK(Near(LimitedRate({product, most * MaxStoreys, false, 0, 0, MaxStoreys}, FullCatalog()), most));
 
-		const Part machine = IsAccelerated(product) ? Part::ParticleAccelerator : IsManufactured(product) ? Part::Manufacturer : JoinsTwoParts(product) ? Part::Assembler : product == Product::AluminumIngot ? Part::Foundry : Part::Constructor;
+		const Part machine = IsAccelerated(product) ? Part::ParticleAccelerator : IsBlended(product) ? Part::Blender : IsPiped(product) ? Part::OilRefinery : IsManufactured(product) ? Part::Manufacturer : JoinsTwoParts(product) ? Part::Assembler : product == Product::AluminumIngot ? Part::Foundry : Part::Constructor;
 		CHECK(!LineRateOf({product}, Without({machine})).has_value());
 		CHECK(LimitedRate({product, most * MaxStoreys, true, 0, 0, 1}, Without({machine})) == most * MaxStoreys);
 	}

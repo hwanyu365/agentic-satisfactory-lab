@@ -404,6 +404,10 @@ void ACheckActor::Start()
 		}
 		AskRate(Product::Computer, 2, 0, 0, 1, {}, {RecipeKind::Computer});
 		AskRate(Product::NuclearPasta, 1, 0, 0, 1, {}, {RecipeKind::NuclearPasta});
+		AskRate(Product::CoolingSystem, 1, 0, 0, 1, {RecipeKind::CoolingDevice}, {RecipeKind::CoolingDevice});
+		AskRate(Product::FusedFrame, 1, 0, 0, 1, {RecipeKind::HeatFusedFrame});
+		AskRate(Product::Plastic, 1, 0, 0, 1, {RecipeKind::RecycledPlastic}, {RecipeKind::RecycledPlastic});
+		AskRate(Product::Rubber, 4, 0, 0, 1, {RecipeKind::RecycledRubber});
 		// 두 부품을 함께 만드는 레시피는 저마다 레인의 짝이 다르다.
 		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::ReinforcedPlate, RecipeKind::StitchedPlate}, {Product::ReinforcedPlate, RecipeKind::BoltedPlate}, {Product::Rotor, RecipeKind::CopperRotor}, {Product::Rotor, RecipeKind::SteelRotor}, {Product::ModularFrame, RecipeKind::BoltedFrame}, {Product::ModularFrame, RecipeKind::SteeledFrame},
 				 {Product::Stator, RecipeKind::Stator}, {Product::Stator, RecipeKind::QuickwireStator}, {Product::EncasedBeam, RecipeKind::EncasedBeam}, {Product::EncasedBeam, RecipeKind::EncasedPipe}, {Product::AiLimiter, RecipeKind::AiLimiter}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring}})
@@ -571,8 +575,9 @@ void ACheckActor::Supply(FFactory& Factory)
 	const auto RawFor = [&](const AFGBuildableConveyorBelt& Belt) {
 		const double Y = Factory.Site.InverseTransformPosition(Belt.GetConnection0()->GetComponentLocation()).Y / 100.0;
 		const auto Order = std::count_if(Inlets.begin(), Inlets.end(), [&](double Inlet) { return Inlet < Y - 0.5; });
-		// 발전소의 물은 벨트로 오지 않는다.
-		return MakesPower(Factory.Request.Item) ? Raws[0] : Raws[static_cast<int32>(Order) / Factory.Plan.Storeys % Raws.Num()];
+		// 유체는 재료의 맨 뒤에 있고 벨트로 오지 않는다.
+		const auto Solids = static_cast<int32>(std::count_if(Factory.Plan.Raws.begin(), Factory.Plan.Raws.end(), [](const RawFlow& Raw) { return !IsFluid(Raw); }));
+		return Raws[static_cast<int32>(Order) / Factory.Plan.Storeys % Solids];
 	};
 	int32 Belts = 0;
 	for (const FBuiltPart& Part : Factory.Built)
@@ -604,6 +609,7 @@ void ACheckActor::Supply(FFactory& Factory)
 	}
 
 	Refill(Factory);
+	FindPipes(Factory);
 	if (MakesPower(Factory.Request.Item))
 	{
 		return;

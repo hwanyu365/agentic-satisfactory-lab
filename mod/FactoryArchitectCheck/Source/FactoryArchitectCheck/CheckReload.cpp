@@ -286,7 +286,6 @@ void ACheckActor::StartReload()
 			CheckInside(Factory);
 			for (const FBuiltPart& One : Factory.Built)
 			{
-				FindInlet(Factory, One.Actor.Get());
 				if (const AFGBuildableGeneratorFuel* Burner = Cast<AFGBuildableGeneratorFuel>(One.Actor.Get()))
 				{
 					const TSubclassOf<UFGItemDescriptor> Coal = Game.Used[static_cast<std::size_t>(RecipeKind::CoalPower)];
@@ -617,13 +616,35 @@ void ACheckActor::CheckRefunds(const FFactory& Factory)
 	Expect(Seen > 0 && Short == 0, FString::Printf(TEXT("%s refunds %d parts, %d short"), *Factory.Name, Seen, Short));
 }
 
-void ACheckActor::FindInlet(FFactory& Factory, AFGBuildable* One)
+// 밖에서 유체를 받는 파이프를 왼쪽부터 재료의 순서대로 짝짓는다.
+void ACheckActor::FindPipes(FFactory& Factory)
 {
-	const AFGBuildablePipeline* Pipe = Cast<AFGBuildablePipeline>(One);
-	if (Pipe != nullptr && !Pipe->GetPipeConnection0()->IsConnected())
+	Factory.Pipes.Reset();
+	for (const FBuiltPart& One : Factory.Built)
 	{
-		Factory.Inlet = Pipe->GetPipeConnection0();
+		const AFGBuildablePipeline* Pipe = Cast<AFGBuildablePipeline>(One.Actor.Get());
+		if (Pipe != nullptr && !Pipe->GetPipeConnection0()->IsConnected())
+		{
+			Factory.Pipes.Add({Pipe->GetPipeConnection0()});
+		}
 	}
+	Factory.Pipes.Sort([&](const FPipeInlet& A, const FPipeInlet& B) { return Factory.Site.InverseTransformPosition(A.Port->GetConnectorLocation()).Y < Factory.Site.InverseTransformPosition(B.Port->GetConnectorLocation()).Y; });
+	const TArray<TSubclassOf<UFGItemDescriptor>> Raws = Game.RawsOf(Factory.Request);
+	TArray<int32> Fluids;
+	for (int32 Index = 0; Index < Raws.Num(); ++Index)
+	{
+		if (IsFluid(Factory.Plan.Raws[Index]))
+		{
+			Fluids.Add(Index);
+		}
+	}
+	for (int32 Index = 0; Index < Factory.Pipes.Num() && !Fluids.IsEmpty(); ++Index)
+	{
+		const int32 Raw = Fluids[Index % Fluids.Num()];
+		Factory.Pipes[Index].Item = Raws[Raw];
+		Factory.Pipes[Index].PerMinute = Factory.Plan.Raws[Raw].PerMinute * Fluids.Num() / Factory.Pipes.Num();
+	}
+	Expect(Factory.Pipes.Num() == OutsideBeltsOf(Factory.Plan).Water, FString::Printf(TEXT("%s has %d open pipes"), *Factory.Name, Factory.Pipes.Num()));
 }
 
 // 저장할 때보다 완제품이 늘었으면 그사이 게임이 혼자 만든 것이다.
@@ -674,7 +695,6 @@ void ACheckActor::Reattach(FFactory& Factory, bool bBoxed)
 				continue;
 			}
 			Factory.Built.Add({*One, One->GetClass(), One->GetBuiltWithRecipe(), One->GetActorTransform()});
-			FindInlet(Factory, *One);
 		}
 	}
 	for (const auto& [Class, Instances] : AFGLightweightBuildableSubsystem::Get(GetWorld())->GetAllLightweightBuildableInstances())
@@ -687,6 +707,7 @@ void ACheckActor::Reattach(FFactory& Factory, bool bBoxed)
 			}
 		}
 	}
+	FindPipes(Factory);
 	const int32 Boxes = bBoxed ? Belts : 0;
 	Expect(Factory.Inlets.Num() + Factory.Outlets.Num() == Boxes, FString::Printf(TEXT("found %s parts %d inlets %d outlets %d of %d boxes"), *Factory.Name, Factory.Built.Num(), Factory.Inlets.Num(), Factory.Outlets.Num(), Boxes));
 }

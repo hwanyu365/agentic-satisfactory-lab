@@ -131,16 +131,22 @@ struct FMenuState
 	int32 Foundries = 0;
 	int32 Manufacturers = 0;
 	int32 Accelerators = 0;
+	int32 Blenders = 0;
+	int32 Refineries = 0;
 	int32 Generators = 0;
 	int32 Extractors = 0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
 	double SecondOrePerMinute = 0.0;
 	int32 RawKinds = 1;
+	// RawKinds 가운데 파이프로 받는 재료의 수.
+	int32 FluidKinds = 0;
 	// 재료마다 벨트의 수가 다를 때 모두 더한 수. 같으면 0 이다.
 	int32 UnevenBelts = 0;
-	// 모든 재료의 합.
+	// 벨트로 받는 재료의 합.
 	double RawsPerMinute = 0.0;
+	// 파이프로 받는 재료의 합(m³).
+	double FluidsPerMinute = 0.0;
 	FactoryArchitect::OutsideBelts Belts;
 	FText Raw;
 	// 원료가 하나면 비어 있다.
@@ -243,6 +249,9 @@ private:
 	TSharedRef<SWidget> MakeResult();
 	TSharedRef<SWidget> MakeFacts() const;
 	FText AmountText(double PerMinute) const;
+	bool TakesFluid() const;
+	// 조립에 쓰는 기계 가운데 화면에 적을 하나의 이름과 대수.
+	TPair<const TCHAR*, int32> BigMachine() const;
 	TSharedRef<SWidget> MakeModeTab(const TCHAR* Name, EMenuPage Page) const;
 	TSharedRef<SWidget> MakeRoadChoices() const;
 	TSharedRef<SWidget> MakeRailChoices() const;

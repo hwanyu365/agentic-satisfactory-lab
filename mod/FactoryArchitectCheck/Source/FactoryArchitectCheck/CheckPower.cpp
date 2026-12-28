@@ -33,19 +33,6 @@ TArray<AFGBuildableGeneratorFuel*> BurnersIn(const TArray<FBuiltPart>& Built)
 	}
 	return Burners;
 }
-
-UFGPipeConnectionComponent* OpenInlet(const TArray<FBuiltPart>& Built)
-{
-	for (const FBuiltPart& One : Built)
-	{
-		const AFGBuildablePipeline* Pipe = Cast<AFGBuildablePipeline>(One.Actor.Get());
-		if (Pipe != nullptr && !Pipe->GetPipeConnection0()->IsConnected())
-		{
-			return Pipe->GetPipeConnection0();
-		}
-	}
-	return nullptr;
-}
 }
 
 void ACheckActor::StartPower()
@@ -68,11 +55,6 @@ void ACheckActor::StartPower()
 			{
 				const TSubclassOf<UFGItemDescriptor> Coal = Game.Used[static_cast<std::size_t>(RecipeKind::CoalPower)];
 				Burner->GetFuelInventory()->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(Coal), Coal), true);
-			}
-			Factory.Inlet = PowerCheck::OpenInlet(Factory.Built);
-			if (!Factory.Inlet.IsValid())
-			{
-				Fail(Factory.Name + TEXT(" water"));
 			}
 		}
 	});
@@ -120,10 +102,10 @@ void ACheckActor::StartPower()
 // 물이 모자랄 때 막힌 자리를 찾는다.
 void ACheckActor::DescribeFlow(const FFactory& Factory)
 {
-	if (Factory.Inlet.IsValid())
+	for (const FPipeInlet& Inlet : Factory.Pipes)
 	{
-		const AFGPipeNetwork* Network = AFGPipeSubsystem::Get(GetWorld())->FindPipeNetwork(Factory.Inlet->GetPipeNetworkID());
-		Report(FString::Printf(TEXT("  poured %.1f, network %d fluid %s parts %d runs %d"), Factory.WaterUsed, Factory.Inlet->GetPipeNetworkID(), Network != nullptr && Network->GetFluidDescriptor() ? *Network->GetFluidDescriptor()->GetName() : TEXT("none"), Network != nullptr ? Network->NumFluidIntegrants() : 0, Network != nullptr && Network->ShouldRunSimulation()));
+		const AFGPipeNetwork* Network = AFGPipeSubsystem::Get(GetWorld())->FindPipeNetwork(Inlet.Port->GetPipeNetworkID());
+		Report(FString::Printf(TEXT("  poured %.1f, network %d fluid %s parts %d runs %d"), Factory.WaterUsed, Inlet.Port->GetPipeNetworkID(), Network != nullptr && Network->GetFluidDescriptor() ? *Network->GetFluidDescriptor()->GetName() : TEXT("none"), Network != nullptr ? Network->NumFluidIntegrants() : 0, Network != nullptr && Network->ShouldRunSimulation()));
 	}
 	for (const FBuiltPart& One : Factory.Built)
 	{
@@ -140,13 +122,16 @@ void ACheckActor::DescribeFlow(const FFactory& Factory)
 	}
 }
 
-// 물 추출기처럼 발전소로 들어가는 파이프에 물을 밀어 넣는다.
+// 물 추출기처럼 건물로 들어가는 파이프마다 유체를 밀어 넣는다.
 void ACheckActor::PourWater(FFactory& Factory, double DeltaSeconds)
 {
-	if (Factory.Inlet.IsValid())
+	for (const FPipeInlet& Inlet : Factory.Pipes)
 	{
-		const int32 Offered = FMath::CeilToInt32(Factory.Plan.SecondOrePerMinute / 60.0 * PowerCheck::Surplus * PowerCheck::Litres * DeltaSeconds);
-		Factory.WaterUsed += Factory.Inlet->Factory_Internal_PushPipeOutput(DeltaSeconds, FInventoryStack(Offered, Game.UsedSecond[static_cast<std::size_t>(RecipeKind::CoalPower)])) / PowerCheck::Litres;
+		if (Inlet.Port.IsValid())
+		{
+			const int32 Offered = FMath::CeilToInt32(Inlet.PerMinute / 60.0 * PowerCheck::Surplus * PowerCheck::Litres * DeltaSeconds);
+			Factory.WaterUsed += Inlet.Port->Factory_Internal_PushPipeOutput(DeltaSeconds, FInventoryStack(Offered, Inlet.Item)) / PowerCheck::Litres;
+		}
 	}
 }
 

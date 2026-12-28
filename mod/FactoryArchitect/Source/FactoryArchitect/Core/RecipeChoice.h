@@ -18,6 +18,8 @@ struct RecipeFacts
 	RecipeKind Base;
 	// 재료를 만드는 앞 단계의 기본 레시피. 재료를 밖에서 받거나 레인을 모으는 레시피는 비어 있다.
 	std::optional<RecipeKind> Before;
+	// 재료 가운데 뒤의 이만큼은 파이프로 받는다.
+	int Fluids = 0;
 };
 
 const RecipeFacts& FactsOf(RecipeKind recipe);
@@ -48,6 +50,9 @@ bool CanChooseParts(const Request& request);
 std::vector<RecipeKind> RecipesIn(const Production& production);
 // 모든 레인이 같은 원료 하나로 시작하면 입구 하나를 나눠 쓴다.
 bool SharesInlets(const Production& production);
+
+// 발전소의 물도 유체다.
+bool IsFluid(const RawFlow& raw);
 
 struct RawInlet
 {

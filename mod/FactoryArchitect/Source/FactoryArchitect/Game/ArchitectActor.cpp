@@ -138,19 +138,25 @@ struct FRawNeed
 	TSubclassOf<UFGItemDescriptor> Item;
 	FString Name;
 	double PerMinute = 0.0;
+	// 유체면 파이프의 수다.
 	int32 Belts = 0;
+	bool bFluid = false;
 };
 
 // 한 줄의 입구마다 하나씩 왼쪽부터.
 TArray<FRawNeed> InletNeeds(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
 {
 	const std::vector<double> Amounts = RawsPerMinute(Chosen);
-	const int32 Belts = OutsideBeltsOf(Chosen).Ore;
+	const OutsideBelts Belts = OutsideBeltsOf(Chosen);
+	const std::vector<RawInlet> Inlets = InletsOf(ProductionOf(Wanted));
+	const auto IsPiped = [](const RawInlet& Inlet) { return IsFluid({Inlet.Recipe, Inlet.Input, 0.0}); };
+	const int32 Fluids = static_cast<int32>(std::count_if(Inlets.begin(), Inlets.end(), IsPiped));
 	TArray<FRawNeed> Needs;
 	for (const TSubclassOf<UFGItemDescriptor>& Item : Game.RawsOf(Wanted))
 	{
 		const std::size_t Index = static_cast<std::size_t>(Needs.Num());
-		Needs.Add({Item, UFGItemDescriptor::GetItemName(Item).ToString(), Index < Amounts.size() ? Amounts[Index] : 0.0, Belts});
+		const bool bFluid = IsPiped(Inlets[Index]);
+		Needs.Add({Item, UFGItemDescriptor::GetItemName(Item).ToString(), Index < Amounts.size() ? Amounts[Index] : 0.0, bFluid ? Belts.Water / Fluids : Belts.Ore, bFluid});
 	}
 	return Needs;
 }
@@ -192,6 +198,28 @@ double TotalOf(const TArray<FRawNeed>& Raws)
 		Total += Raw.PerMinute;
 	}
 	return Total;
+}
+
+TArray<FRawNeed> OnlyOf(const TArray<FRawNeed>& Raws, bool bFluid) { return Raws.FilterByPredicate([&](const FRawNeed& Raw) { return Raw.bFluid == bFluid; }); }
+
+FString AmountOf(const FRawNeed& Raw) { return Tidy(Raw.PerMinute) + (Raw.bFluid ? TEXT(" m³") : TEXT("개")); }
+
+FString NamesOf(const TArray<FRawNeed>& Raws)
+{
+	TArray<FString> Names;
+	for (const FRawNeed& Raw : Raws)
+	{
+		Names.Add(FString::Printf(TEXT("%s(분당 %s)"), *Raw.Name, *AmountOf(Raw)));
+	}
+	return FString::Join(Names, TEXT(", "));
+}
+
+FString PipedOrder(const TArray<FRawNeed>& Inlets)
+{
+	const TArray<FRawNeed> Solids = OnlyOf(Inlets, false);
+	const TArray<FRawNeed> Fluids = OnlyOf(Inlets, true);
+	const TCHAR* Order = Solids.Num() > 1 || Fluids.Num() > 1 ? TEXT("앞에서 볼 때 왼쪽부터 순서대로 번갈아 이어 주세요. ") : TEXT("");
+	return FString::Printf(TEXT("%s벨트: %s. 파이프: %s."), Order, *NamesOf(Solids), *NamesOf(Fluids));
 }
 
 // 입구가 셋 이상이면 화면의 칸에 입구마다의 양이 나오지 않아 여기에 함께 적는다.
@@ -1034,6 +1062,11 @@ void AArchitectActor::BuildHere()
 	const FString ProductBelts = (Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString()) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString()) + (Unboosted.IsEmpty() ? FString() : TEXT(" ") + Unboosted);
 	const TArray<FRawNeed> Raws = RawNeeds(Game, Request, Chosen);
 	const TArray<FRawNeed> Inlets = InletNeeds(Game, Request, Chosen);
+	if (Belts.Water > 0)
+	{
+		Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("재료 %s의 벨트 %d개, 파이프 %d개와 전력(%s MW)을 연결해 주세요. %s%s"), *CountWord(Raws.Num()), OnlyOf(Raws, false).Num() * Belts.Ore, Belts.Water, *Tidy(Chosen.MaxMegawatts), *PipedOrder(Inlets), *ProductBelts));
+		return;
+	}
 	if (Inlets.Num() > 2)
 	{
 		const int32 Uneven = UnevenBeltsOf(Raws);
@@ -1124,7 +1157,9 @@ FBoostCard AArchitectActor::BoostCardOf(RecipeKind Recipe) const
 			Shards += One.Recipe == Recipe ? One.Shards : 0;
 		}
 		Card.Shards = FText::FromString(FString::Printf(TEXT("%s %d개"), *BoostItemName(), Shards));
-		Card.Effect = FText::FromString(FString::Printf(TEXT("원료 분당 %s개, 전력 %s MW"), *Tidy(TotalOf(RawNeeds(Game, WithBoost(Request, Recipe, true), *On))), *Tidy(On->MaxMegawatts)));
+		const TArray<FRawNeed> Raws = RawNeeds(Game, WithBoost(Request, Recipe, true), *On);
+		const double Poured = TotalOf(OnlyOf(Raws, true));
+		Card.Effect = FText::FromString(FString::Printf(TEXT("원료 분당 %s개%s, 전력 %s MW"), *Tidy(TotalOf(OnlyOf(Raws, false))), Poured > 0.0 ? *FString::Printf(TEXT(" + %s m³"), *Tidy(Poured)) : TEXT(""), *Tidy(On->MaxMegawatts)));
 	}
 	return Card;
 }
@@ -1155,7 +1190,7 @@ FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice,
 		TArray<FString> Raws;
 		for (const FRawNeed& Raw : RawNeeds(Game, One, *Single))
 		{
-			Raws.Add(FString::Printf(TEXT("%s %s개"), *Raw.Name, *Tidy(Raw.PerMinute)));
+			Raws.Add(FString::Printf(TEXT("%s %s"), *Raw.Name, *AmountOf(Raw)));
 		}
 		Card.Raw = FText::FromString(FString::Join(Raws, TEXT(", ")));
 	}
@@ -1255,7 +1290,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.TopMeters = TopMetersOf(Request);
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
-	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || State.bPower))); };
+	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || State.bPower || FactsOf(RecipeOf(Request)).Machine == Part::Blender))); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
@@ -1283,6 +1318,8 @@ FMenuState AArchitectActor::MenuState() const
 		State.Foundries += Item.Kind == Part::Foundry ? 1 : 0;
 		State.Manufacturers += Item.Kind == Part::Manufacturer ? 1 : 0;
 		State.Accelerators += Item.Kind == Part::ParticleAccelerator ? 1 : 0;
+		State.Blenders += Item.Kind == Part::Blender ? 1 : 0;
+		State.Refineries += Item.Kind == Part::OilRefinery ? 1 : 0;
 	}
 	State.Lines = Chosen->Lines;
 	State.MaxPerMinute = Chosen->MaxPerMinute;
@@ -1291,10 +1328,12 @@ FMenuState AArchitectActor::MenuState() const
 	State.OrePerMinute = Raws[0].PerMinute;
 	State.SecondOrePerMinute = Raws.Num() > 1 ? Raws[1].PerMinute : 0.0;
 	State.RawKinds = Raws.Num();
-	State.RawsPerMinute = TotalOf(Raws);
+	State.FluidKinds = OnlyOf(Raws, true).Num();
+	State.RawsPerMinute = TotalOf(OnlyOf(Raws, false));
+	State.FluidsPerMinute = TotalOf(OnlyOf(Raws, true));
 	State.Belts = OutsideBeltsOf(*Chosen);
 	State.Belts.Ore = Raws[0].Belts;
-	State.UnevenBelts = UnevenBeltsOf(Raws);
+	State.UnevenBelts = UnevenBeltsOf(OnlyOf(Raws, false));
 	State.Megawatts = Chosen->MaxMegawatts;
 	State.WidthTiles = Chosen->WidthTiles;
 	State.DepthTiles = Chosen->DepthTiles;
@@ -1312,6 +1351,10 @@ FMenuState AArchitectActor::MenuState() const
 		State.Generators = Chosen->Lines;
 		State.Extractors = ExtractorsFor(Chosen->SecondOrePerMinute, Game.ExtractorPerMinute);
 		Note(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."));
+	}
+	else if (State.Belts.Water > 0)
+	{
+		Note(PipedOrder(Inlets));
 	}
 	else if (Inlets.Num() > 1)
 	{

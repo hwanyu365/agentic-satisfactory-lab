@@ -26,6 +26,7 @@ namespace PlayCheck
 {
 const FVector Plate(-160000.0, -200000.0, 60000.0);
 const FVector BoostPlate = Plate + FVector(50000.0, 0.0, 0.0);
+const FVector PipedPlate = BoostPlate + FVector(40000.0, 0.0, 0.0);
 constexpr double PlateSize = 40000.0;
 constexpr double Settle = 0.7;
 
@@ -100,6 +101,32 @@ FString OrderOf(const TArray<TPair<FString, double>>& Raws, int32 Each)
 		Names.Add(FString::Printf(TEXT("%s %d개(분당 %s개)"), *Raw.Key, Each, *FString::SanitizeFloat(FMath::RoundToDouble(Raw.Value * 10.0) / 10.0, 0)));
 	}
 	return FString::Join(Names, TEXT(", "));
+}
+
+struct FPipedRaws
+{
+	FString Order;
+	double Solids = 0.0;
+	double Fluids = 0.0;
+};
+
+// 유체가 드는 공장이 안내해야 할 순서와 양. 게임 레시피에서 바로 구한다.
+FPipedRaws PipedFromGame(const APlayActor& Play)
+{
+	const TSubclassOf<UFGRecipe> Recipe = Play.Game.Recipes[static_cast<std::size_t>(RecipeOf(Play.Request))];
+	const double Cycles = Play.MenuState().MaxPerMinute / UFGRecipe::GetProducts(Recipe)[0].Amount;
+	FPipedRaws Raws;
+	TArray<FString> Solids;
+	TArray<FString> Fluids;
+	for (const FItemAmount& One : UFGRecipe::GetIngredients(Play.GetWorld(), Recipe))
+	{
+		const bool bSolid = UFGItemDescriptor::GetForm(One.ItemClass) == EResourceForm::RF_SOLID;
+		const double Amount = One.Amount * Cycles / (bSolid ? 1.0 : 1000.0);
+		(bSolid ? Raws.Solids : Raws.Fluids) += Amount;
+		(bSolid ? Solids : Fluids).Add(FString::Printf(TEXT("%s(분당 %s%s)"), *UFGItemDescriptor::GetItemName(One.ItemClass).ToString(), *FString::SanitizeFloat(FMath::RoundToDouble(Amount * 10.0) / 10.0, 0), bSolid ? TEXT("개") : TEXT(" m³")));
+	}
+	Raws.Order = FString::Printf(TEXT("벨트: %s. 파이프: %s."), *FString::Join(Solids, TEXT(", ")), *FString::Join(Fluids, TEXT(", ")));
+	return Raws;
 }
 
 std::vector<ItemAmount> PlentyFor(const APlayActor& Play)
@@ -698,7 +725,45 @@ void ACheckActor::CheckHeights()
 		ClickBuild(TEXT("lanes with their own ores"));
 		const FString Told = PlayCheck::LastNotice(*Play);
 		Expect(Told.Contains(TEXT("재료 둘의 벨트 4개씩과")) && Told.Contains(Order), TEXT("notice names the raw of every inlet: ") + Told);
+		Play->OpenMenu();
+		CheckPipedRaws();
+		Give(FullBag);
+		Ground(PipedPlate - FVector(0.0, 0.0, 100.0), FVector(20000.0, 20000.0, 200.0));
+		PlayInput::Actions().Place();
+		AimAt(PipedPlate);
 	});
+	Then(Settle, [this] {
+		const FString Order = PlayCheck::PipedFromGame(*Play).Order;
+		const FString Power = FString::Printf(TEXT("전력(%s MW)"), *FString::SanitizeFloat(FMath::RoundToDouble(Play->ChosenPlan().MaxMegawatts * 10.0) / 10.0, 0));
+		ClickBuild(TEXT("piped"));
+		const FString Told = PlayCheck::LastNotice(*Play);
+		Expect(Told.Contains(TEXT("재료 둘의 벨트 2개, 파이프 2개와")) && Told.Contains(Power) && Told.Contains(Order), TEXT("notice names belts and pipes: ") + Told);
+	});
+}
+
+// 마지막 품목이 고른 채로 남는다.
+void ACheckActor::CheckPipedRaws()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	struct FPiped
+	{
+		Product Item;
+		int32 Kinds;
+		int32 Fluids;
+		int32 Lines;
+	};
+	const FPiped Items[] = {{Product::CoolingSystem, 4, 2, 1}, {Product::Rubber, 2, 1, 2}};
+	for (const FPiped& One : Items)
+	{
+		Do.PickProduct(static_cast<int32>(One.Item));
+		Do.SetRate(Play->LineRate * One.Lines);
+		const FMenuState Now = Play->MenuState();
+		const PlayCheck::FPipedRaws Wanted = PlayCheck::PipedFromGame(*Play);
+		const bool bNoted = Now.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Wanted.Order); });
+		const bool bCounts = Now.RawKinds == One.Kinds && Now.FluidKinds == One.Fluids && Now.Belts.Ore == One.Lines && Now.Belts.Water == One.Fluids * One.Lines && Now.Blenders + Now.Refineries == One.Lines;
+		Expect(Now.Blocked.IsEmpty() && bCounts && FMath::IsNearlyEqual(Now.RawsPerMinute, Wanted.Solids, 0.01) && FMath::IsNearlyEqual(Now.FluidsPerMinute, Wanted.Fluids, 0.01) && bNoted,
+			FString::Printf(TEXT("%s takes %d raws, %d of them piped, %.1f and %.1f m3 a minute: %s %s"), *Play->Game.NameOf(One.Item).ToString(), Now.RawKinds, Now.FluidKinds, Now.RawsPerMinute, Now.FluidsPerMinute, *Wanted.Order, *Now.Blocked.ToString()));
+	}
 }
 
 // 해제한 대체 레시피만 고를 수 있고, 고르면 원료와 생산량이 따라간다.

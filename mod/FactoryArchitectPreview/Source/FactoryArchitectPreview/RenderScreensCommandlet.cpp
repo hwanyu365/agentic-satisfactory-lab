@@ -126,6 +126,11 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("포장된 플루토늄 전지")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("플루토늄 연료봉")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("핵 파스타")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("생화학 조형기")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("융합된 모듈식 골조")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("냉각 시스템")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("고무")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("플라스틱")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -489,6 +494,26 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Pasta.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 구리 분말, 압력 변환 큐브 순서로 이어 주세요."))};
 	Save(TEXT("menu_accelerated"), Menu(Pasta), Full);
 	Save(TEXT("menu_accelerated_720"), Menu(Pasta), FIntPoint(1280, 720));
+	FMenuState Cooling = Pasta;
+	Cooling.Product = static_cast<int32>(Product::CoolingSystem);
+	Cooling.Raw = FText::FromString(TEXT("방열판"));
+	Cooling.SecondRaw = FText::FromString(TEXT("고무"));
+	Cooling.RawKinds = 4;
+	Cooling.FluidKinds = 2;
+	Cooling.PerLine = 6;
+	Cooling.PerMinute = Cooling.MaxPerMinute = 24;
+	Cooling.RawsPerMinute = 96;
+	Cooling.FluidsPerMinute = 720;
+	Cooling.Lines = Cooling.MaxLines = 4;
+	Cooling.TopMeters = Cooling.StoreyMeters = 16;
+	Cooling.HeightMeters = 20;
+	Cooling.Belts = {4, 4, 4, 8};
+	Cooling.Accelerators = 0;
+	Cooling.Blenders = 4;
+	Cooling.Megawatts = 300;
+	Cooling.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 순서대로 번갈아 이어 주세요. 벨트: 방열판(분당 48개), 고무(분당 48개). 파이프: 물(분당 120 m³), 질소 가스(분당 600 m³)."))};
+	Save(TEXT("menu_piped"), Menu(Cooling), Full);
+	Save(TEXT("menu_piped_720"), Menu(Cooling), FIntPoint(1280, 720));
 	{
 		FMenuState Early = Control;
 		for (int32 Index = 12; Index < Early.Products.Num(); ++Index)

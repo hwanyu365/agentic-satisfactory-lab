@@ -85,6 +85,10 @@ Catalog RichCatalog()
 	add(RecipeKind::CrystalComputer, {36.0, 3.0, 2.0, 1.0});
 	add(RecipeKind::UraniumUnit, {300.0, 100.0, 3.0, 10.0, {3.0, 10.0}});
 	add(RecipeKind::PlutoniumUnit, {120.0, 20.0, 1.0, 1.0});
+	add(RecipeKind::CoolingDevice, {24.0, 4.0, 2.0, 1.0, {24.0, 0.0}});
+	add(RecipeKind::HeatFusedFrame, {20.0, 1.0, 1.0, 50.0, {8.0, 10.0}});
+	add(RecipeKind::RecycledPlastic, {12.0, 6.0, 12.0, 6.0});
+	add(RecipeKind::RecycledRubber, {12.0, 6.0, 12.0, 6.0});
 	return catalog;
 }
 
@@ -100,7 +104,7 @@ Request Picking(Product product, std::initializer_list<RecipeKind> recipes)
 
 std::string MachinesOf(const std::vector<RecipeKind>& recipes)
 {
-	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}};
+	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}};
 	std::string text;
 	for (const RecipeKind recipe : recipes)
 	{
@@ -182,6 +186,12 @@ void CheckLayout(const Plan& plan)
 		if (link.Kind == Part::PowerLine)
 		{
 			power.Join(*link.From.Placement, *link.To.Placement);
+			continue;
+		}
+		if (link.Kind == Part::Pipe)
+		{
+			CHECK(!link.From.Placement && used.insert({*link.To.Placement, link.To.Position.X, link.To.Position.Y, link.To.Position.Z}).second);
+			++fed[*link.To.Placement];
 			continue;
 		}
 		const Vector span{link.To.Position.X - link.From.Position.X, link.To.Position.Y - link.From.Position.Y, link.To.Position.Z - link.From.Position.Z};
@@ -303,6 +313,10 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::CrystalComputer, Product::Computer, "A"},
 		{RecipeKind::UraniumUnit, Product::UraniumRod, "M"},
 		{RecipeKind::PlutoniumUnit, Product::PlutoniumRod, "A"},
+		{RecipeKind::CoolingDevice, Product::CoolingSystem, "B"},
+		{RecipeKind::HeatFusedFrame, Product::FusedFrame, "B"},
+		{RecipeKind::RecycledPlastic, Product::Plastic, "R"},
+		{RecipeKind::RecycledRubber, Product::Rubber, "R"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)
@@ -624,7 +638,7 @@ TEST_CASE("TC#316 재료 배율이 커져도 한 줄이 나눠 쓰는 입구가 
 				const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
 				CHECK(plan.Lines == 1);
 				const double belt = plan.BeltGrade == 0 ? catalog.BeltPerMinute : catalog.FasterBelts[plan.BeltGrade - 1].PerMinute;
-				CHECK(std::all_of(plan.Raws.begin(), plan.Raws.end(), [&](const RawFlow& raw) { return raw.PerMinute <= belt + 1e-6; }));
+				CHECK(std::all_of(plan.Raws.begin(), plan.Raws.end(), [&](const RawFlow& raw) { return raw.PerMinute <= (IsFluid(raw) ? catalog.PipePerMinute : belt) + 1e-6; }));
 			}
 		}
 	}

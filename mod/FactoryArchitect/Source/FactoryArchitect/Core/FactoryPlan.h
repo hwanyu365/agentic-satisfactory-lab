@@ -68,6 +68,11 @@ enum class Product
 	PlutoniumCell,
 	PlutoniumRod,
 	NuclearPasta,
+	BiochemicalSculptor,
+	FusedFrame,
+	CoolingSystem,
+	Rubber,
+	Plastic,
 	Count
 };
 
@@ -202,6 +207,15 @@ enum class RecipeKind
 	UraniumUnit,
 	PlutoniumUnit,
 	NuclearPasta,
+	BiochemicalSculptor,
+	FusedFrame,
+	CoolingSystem,
+	Rubber,
+	Plastic,
+	CoolingDevice,
+	HeatFusedFrame,
+	RecycledPlastic,
+	RecycledRubber,
 	Count
 };
 
@@ -284,8 +298,11 @@ struct Catalog
 	double ManufacturerMegawatts = 0.0;
 	// 쓰는 전력이 오르내리는 기계라 가장 클 때의 값을 둔다.
 	double AcceleratorMegawatts = 0.0;
+	double BlenderMegawatts = 0.0;
+	double RefineryMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
+	double PipePerMinute = 0.0;
 	// 느린 것부터. 재료를 세는 길이는 기본 벨트와 같다.
 	std::vector<FasterBelt> FasterBelts;
 	// 느린 것부터.
