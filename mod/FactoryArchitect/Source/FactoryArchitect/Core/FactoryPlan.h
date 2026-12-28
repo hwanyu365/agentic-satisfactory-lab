@@ -107,6 +107,8 @@ enum class Product
 	NukeNobelisk,
 	SolidBiofuel,
 	IronRebar,
+	TimeCrystal,
+	FicsiteIngot,
 	Count
 };
 
@@ -315,6 +317,11 @@ enum class RecipeKind
 	SolidBiofuel,
 	IronRebar,
 	PolyesterFabric,
+	TimeCrystal,
+	FicsiteIngot,
+	AluminumFicsiteIngot,
+	CateriumFicsiteIngot,
+	PinkDiamond,
 	Count
 };
 

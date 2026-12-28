@@ -136,6 +136,7 @@ struct FMenuState
 	int32 Blenders = 0;
 	int32 Refineries = 0;
 	int32 Encoders = 0;
+	int32 Converters = 0;
 	int32 Generators = 0;
 	int32 Extractors = 0;
 	double MaxPerMinute = 0.0;

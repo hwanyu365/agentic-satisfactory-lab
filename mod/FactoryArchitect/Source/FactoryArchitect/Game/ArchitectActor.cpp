@@ -1317,7 +1317,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.TopMeters = TopMetersOf(Request);
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
-	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || (State.bPower && !State.bFuelPower) || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder))); };
+	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || (State.bPower && !State.bFuelPower) || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder || FactsOf(RecipeOf(Request)).Machine == Part::Converter))); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
@@ -1348,6 +1348,7 @@ FMenuState AArchitectActor::MenuState() const
 		State.Blenders += Item.Kind == Part::Blender ? 1 : 0;
 		State.Refineries += Item.Kind == Part::OilRefinery ? 1 : 0;
 		State.Encoders += Item.Kind == Part::QuantumEncoder ? 1 : 0;
+		State.Converters += Item.Kind == Part::Converter ? 1 : 0;
 	}
 	State.Lines = Chosen->Lines;
 	State.MaxPerMinute = Chosen->MaxPerMinute;
