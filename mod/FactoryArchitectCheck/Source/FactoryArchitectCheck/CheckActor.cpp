@@ -50,7 +50,7 @@ constexpr double MeasureSeconds = 240.0;
 constexpr double SlowPerMinute = 10.0;
 // 분배기 뒤쪽 줄은 앞 기계의 재고가 다 찬 뒤에야 제 속도가 난다.
 constexpr double SlowWarmSeconds = 2700.0;
-constexpr double SlowMeasureSeconds = 900.0;
+constexpr double SlowMeasureSeconds = 3600.0;
 // 재료가 두 배인 모듈식 프레임은 7분에 한 번 나온다.
 constexpr double DearWarmSeconds = 7200.0;
 constexpr double DearMeasureSeconds = 1800.0;
@@ -396,7 +396,8 @@ void ACheckActor::Start()
 		AskRate(Product::HeavyFrame, 4, 0, 1, 2);
 		AskRate(Product::AdaptiveControlUnit, 3, 0, 0, 3);
 		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::Computer, RecipeKind::CateriumComputer}, {Product::HeavyFrame, RecipeKind::EncasedHeavyFrame}, {Product::HeavyFrame, RecipeKind::FlexibleHeavyFrame}, {Product::Motor, RecipeKind::RigorMotor},
-				 {Product::SmartPlating, RecipeKind::PlasticSmartPlating}, {Product::AutomatedWiring, RecipeKind::HighSpeedWiring}, {Product::VersatileFramework, RecipeKind::FlexibleFramework}})
+				 {Product::SmartPlating, RecipeKind::PlasticSmartPlating}, {Product::AutomatedWiring, RecipeKind::HighSpeedWiring}, {Product::VersatileFramework, RecipeKind::FlexibleFramework},
+				 {Product::ElectromagneticControlRod, RecipeKind::ElectromagneticConnectionRod}, {Product::HighSpeedConnector, RecipeKind::SiliconConnector}, {Product::Supercomputer, RecipeKind::SuperStateComputer}, {Product::Supercomputer, RecipeKind::OverclockedSupercomputer}, {Product::RadioControlUnit, RecipeKind::RadioConnectionUnit}, {Product::RadioControlUnit, RecipeKind::RadioControlSystem}, {Product::TurboMotor, RecipeKind::ElectricTurboMotor}, {Product::TurboMotor, RecipeKind::PressureTurboMotor}})
 		{
 			AskRate(Item, 1, 0, 0, 1, {Recipe});
 		}

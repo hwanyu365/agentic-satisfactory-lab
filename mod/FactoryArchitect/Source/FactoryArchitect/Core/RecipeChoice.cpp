@@ -94,6 +94,19 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::AssemblyDirector, Part::Assembler, 2, RecipeKind::AssemblyDirector, std::nullopt},
 	{RecipeKind::MagneticFieldGenerator, Part::Assembler, 2, RecipeKind::MagneticFieldGenerator, std::nullopt},
 	{RecipeKind::ThermalRocket, Part::Manufacturer, 4, RecipeKind::ThermalRocket, std::nullopt},
+	{RecipeKind::ElectromagneticControlRod, Part::Assembler, 2, RecipeKind::ElectromagneticControlRod, std::nullopt},
+	{RecipeKind::HighSpeedConnector, Part::Manufacturer, 3, RecipeKind::HighSpeedConnector, std::nullopt},
+	{RecipeKind::Supercomputer, Part::Manufacturer, 4, RecipeKind::Supercomputer, std::nullopt},
+	{RecipeKind::RadioControlUnit, Part::Manufacturer, 3, RecipeKind::RadioControlUnit, std::nullopt},
+	{RecipeKind::TurboMotor, Part::Manufacturer, 4, RecipeKind::TurboMotor, std::nullopt},
+	{RecipeKind::ElectromagneticConnectionRod, Part::Assembler, 2, RecipeKind::ElectromagneticControlRod, std::nullopt},
+	{RecipeKind::SiliconConnector, Part::Manufacturer, 3, RecipeKind::HighSpeedConnector, std::nullopt},
+	{RecipeKind::SuperStateComputer, Part::Manufacturer, 4, RecipeKind::Supercomputer, std::nullopt},
+	{RecipeKind::OverclockedSupercomputer, Part::Assembler, 2, RecipeKind::Supercomputer, std::nullopt},
+	{RecipeKind::RadioConnectionUnit, Part::Manufacturer, 3, RecipeKind::RadioControlUnit, std::nullopt},
+	{RecipeKind::RadioControlSystem, Part::Manufacturer, 4, RecipeKind::RadioControlUnit, std::nullopt},
+	{RecipeKind::ElectricTurboMotor, Part::Manufacturer, 4, RecipeKind::TurboMotor, std::nullopt},
+	{RecipeKind::PressureTurboMotor, Part::Manufacturer, 4, RecipeKind::TurboMotor, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -131,6 +144,11 @@ RecipeKind BaseOf(Product product)
 	case Product::AssemblyDirector: return RecipeKind::AssemblyDirector;
 	case Product::MagneticFieldGenerator: return RecipeKind::MagneticFieldGenerator;
 	case Product::ThermalRocket: return RecipeKind::ThermalRocket;
+	case Product::ElectromagneticControlRod: return RecipeKind::ElectromagneticControlRod;
+	case Product::HighSpeedConnector: return RecipeKind::HighSpeedConnector;
+	case Product::Supercomputer: return RecipeKind::Supercomputer;
+	case Product::RadioControlUnit: return RecipeKind::RadioControlUnit;
+	case Product::TurboMotor: return RecipeKind::TurboMotor;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	default: return RecipeKind::Concrete;
 	}

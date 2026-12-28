@@ -67,6 +67,14 @@ Catalog RichCatalog()
 	add(RecipeKind::PlasticSmartPlating, {24.0, 1.0, 2.0, 1.0, {3.0, 0.0}});
 	add(RecipeKind::HighSpeedWiring, {32.0, 2.0, 4.0, 40.0, {1.0, 0.0}});
 	add(RecipeKind::FlexibleFramework, {16.0, 1.0, 2.0, 6.0, {8.0, 0.0}});
+	add(RecipeKind::ElectromagneticConnectionRod, {15.0, 2.0, 2.0, 1.0});
+	add(RecipeKind::SiliconConnector, {40.0, 60.0, 2.0, 25.0, {2.0, 0.0}});
+	add(RecipeKind::SuperStateComputer, {25.0, 3.0, 1.0, 1.0, {10.0, 25.0}});
+	add(RecipeKind::OverclockedSupercomputer, {20.0, 2.0, 1.0, 2.0});
+	add(RecipeKind::RadioConnectionUnit, {16.0, 4.0, 1.0, 2.0, {12.0, 0.0}});
+	add(RecipeKind::RadioControlSystem, {40.0, 1.0, 3.0, 10.0, {60.0, 30.0}});
+	add(RecipeKind::ElectricTurboMotor, {64.0, 7.0, 3.0, 9.0, {5.0, 7.0}});
+	add(RecipeKind::PressureTurboMotor, {32.0, 4.0, 2.0, 1.0, {24.0, 8.0}});
 	return catalog;
 }
 
@@ -267,6 +275,14 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::PlasticSmartPlating, Product::SmartPlating, "M"},
 		{RecipeKind::HighSpeedWiring, Product::AutomatedWiring, "M"},
 		{RecipeKind::FlexibleFramework, Product::VersatileFramework, "M"},
+		{RecipeKind::ElectromagneticConnectionRod, Product::ElectromagneticControlRod, "A"},
+		{RecipeKind::SiliconConnector, Product::HighSpeedConnector, "M"},
+		{RecipeKind::SuperStateComputer, Product::Supercomputer, "M"},
+		{RecipeKind::OverclockedSupercomputer, Product::Supercomputer, "A"},
+		{RecipeKind::RadioConnectionUnit, Product::RadioControlUnit, "M"},
+		{RecipeKind::RadioControlSystem, Product::RadioControlUnit, "M"},
+		{RecipeKind::ElectricTurboMotor, Product::TurboMotor, "M"},
+		{RecipeKind::PressureTurboMotor, Product::TurboMotor, "M"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)
