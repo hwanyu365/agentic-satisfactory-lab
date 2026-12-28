@@ -236,7 +236,8 @@ void ACheckActor::CheckWiring()
 
 	// 전봇대가 섰던 자리마다 그 위로 전력선을 걸어 두고 다시 잇는다.
 	const TSharedRef<TArray<FVector>> Spots = MakeShared<TArray<FVector>>();
-	Then(0.0, [this, Spots] {
+	const TSharedRef<TArray<FBuiltPart>> Hung = MakeShared<TArray<FBuiltPart>>();
+	Then(0.0, [this, Spots, Hung] {
 		constexpr double Aside = 900.0;
 		for (const FBuiltPart& One : Loose)
 		{
@@ -254,6 +255,10 @@ void ACheckActor::CheckWiring()
 			const bool bHung = Wire->Connect(Left, Right);
 			Wire->FinishSpawning(At);
 			Expect(bHung, TEXT("a line hangs over the spot"));
+			for (AFGBuildable* One : {Cast<AFGBuildable>(Left->GetOwner()), Cast<AFGBuildable>(Right->GetOwner()), Cast<AFGBuildable>(Wire)})
+			{
+				Hung->Add({One, One->GetClass(), One->GetBuiltWithRecipe(), One->GetActorTransform()});
+			}
 		}
 	});
 	Then(1.0, [this, Spots] {
@@ -265,7 +270,7 @@ void ACheckActor::CheckWiring()
 	Pick(TEXT("source under lines"), Source);
 	Then(0.0, LookInside);
 	BuildLine(TEXT("line under lines"), Source, DeadPole, 2, false);
-	Then(0.0, [this, Spots] {
+	Then(0.0, [this, Spots, Hung] {
 		int32 Same = 0;
 		for (const FBuiltPart& One : Loose)
 		{
@@ -273,8 +278,9 @@ void ACheckActor::CheckWiring()
 		}
 		Expect(Spots->Num() >= 2 && Same == Spots->Num(), FString::Printf(TEXT("%d of %d poles stand under lines"), Same, Spots->Num()));
 		Remove(*GetWorld(), Loose);
+		Remove(*GetWorld(), *Hung);
 	});
-	Then(4.0, [] {});
+	Then(4.0, [this, Source, Hung] { Expect(!OnSameGrid(*Source, *DeadPole) && !Hung->ContainsByPredicate([](const FBuiltPart& One) { return One.Actor.IsValid(); }), TEXT("nothing is left of the lines")); });
 
 	Pick(TEXT("weak source"), Weak);
 	Then(0.0, LookInside);
