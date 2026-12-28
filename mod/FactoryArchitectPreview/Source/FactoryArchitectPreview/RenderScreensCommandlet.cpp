@@ -418,6 +418,35 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Mine.DesignNote = Told(TEXT("광맥을 이으려면 먼저 해제해야 합니다: 채굴기 (허브 업그레이드 5)"));
 	Save(TEXT("menu_mine_locked_720"), Menu(Mine), FIntPoint(1280, 720));
 
+	FMenuState Planned = Sample;
+	Planned.Page = EMenuPage::Plan;
+	Planned.Plan.Blocked = Told(TEXT("먼저 목표를 담아 주세요."));
+	Save(TEXT("menu_plan_empty_720"), Menu(Planned), FIntPoint(1280, 720));
+	Planned.Plan.Goals = {{40, Told(TEXT("어댑티브 컨트롤 유닛")), LoadIcon(TEXT("Parts/ComputerSuper/Desc_ComputerSuper")), 1250.5}, {23, Told(TEXT("컴퓨터")), LoadIcon(TEXT("Parts/ComputerSuper/Desc_ComputerSuper")), 5.0}};
+	const TCHAR* Needed[] = {TEXT("어댑티브 컨트롤 유닛"), TEXT("컴퓨터"), TEXT("자동 배선기"), TEXT("고중량 모듈식 골조"), TEXT("회로 기판"), TEXT("모듈식 골조"), TEXT("고정자"), TEXT("케이블"), TEXT("포장된 산업용 빔"), TEXT("강철 파이프"), TEXT("강화 철판"), TEXT("플라스틱"), TEXT("구리판"), TEXT("나사"), TEXT("철봉")};
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Needed); ++Index)
+	{
+		const double Need = 12.5 * (Index + 1) * (Index + 1);
+		Planned.Plan.Rows.Add({Index, Told(Needed[Index]), Sample.Products[Index].Icon, Index == 7 ? 0 : 1 + Index * 2, Need, Need * 1.1, Index == 7 ? Need : 0.0, Index == 3 ? Need * 1.1 : Index == 4 ? 60.0 : 0.0});
+	}
+	Planned.Plan.Picked = 3;
+	Planned.Plan.PickedFacts = Told(TEXT("한 채에 분당 5개 · 2층 · 330 MW"));
+	Planned.Plan.Factories = 210;
+	Planned.Plan.Megawatts = 12345.6;
+	Planned.Plan.Outside = {
+		{Told(TEXT("철광석")), LoadIcon(TEXT("RawResources/OreIron/Desc_OreIron")), Told(TEXT("분당 4812.5개")), Told(TEXT("광맥"))},
+		{Told(TEXT("원유")), LoadIcon(TEXT("RawResources/CrudeOil/Desc_LiquidOil")), Told(TEXT("분당 1350 m³")), Told(TEXT("파이프"))},
+		{Told(TEXT("물")), LoadIcon(TEXT("RawResources/CrudeOil/Desc_LiquidOil")), Told(TEXT("분당 600 m³")), Told(TEXT("물 추출기"))},
+		{Told(TEXT("알루미늄 케이스")), LoadIcon(TEXT("Parts/SteelPlate/Desc_SteelPlate")), Told(TEXT("분당 30개")), Told(TEXT("해제 필요 · 7단계 보크사이트 정제")), true}};
+	Planned.Plan.Byproducts = {{Told(TEXT("중유 잔여물")), LoadIcon(TEXT("RawResources/CrudeOil/Desc_LiquidOil")), Told(TEXT("분당 450 m³")), Told(TEXT("빼내야 할 유체"))}};
+	Planned.Plan.Materials = Sample.Materials;
+	Planned.Plan.Blocked = FText::GetEmpty();
+	Save(TEXT("menu_plan_720"), Menu(Planned), FIntPoint(1280, 720));
+	Planned.Plan.bPinned = Planned.Plan.bSavesRaw = true;
+	Planned.Plan.Recipes = Recipes.Recipes;
+	Save(TEXT("menu_plan_picked"), Menu(Planned), Full);
+	Save(TEXT("menu_plan_picked_720"), Menu(Planned), FIntPoint(1280, 720));
+
 	FMenuState Concrete = Sample;
 	Concrete.Product = 6;
 	Concrete.Products[3].bLocked = true;

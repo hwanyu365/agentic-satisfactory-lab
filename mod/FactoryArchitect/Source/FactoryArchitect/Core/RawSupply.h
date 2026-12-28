@@ -44,6 +44,9 @@ struct Feeder
 	std::int32_t Factories = 0;
 };
 
+// wanted 의 품목과 레시피, 건물로 perMinute 를 채우는 가장 작은 층과 줄.
+Feeder SizedFor(const Request& wanted, double perMinute, const Catalog& catalog);
+
 // 건물과 대체 레시피는 user 의 것을 따른다.
 Feeder FeederFor(Product item, double perMinute, const Request& user, const Catalog& catalog);
 

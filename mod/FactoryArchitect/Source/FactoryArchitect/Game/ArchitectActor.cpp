@@ -550,6 +550,12 @@ void AArchitectActor::OpenMenu()
 	{
 		return;
 	}
+	LoadSupply();
+	SuppliedFor.clear();
+	if (OnPlan())
+	{
+		RefreshSupply();
+	}
 	Menu = MakeMenu();
 	Viewport->AddViewportWidgetContent(Menu.ToSharedRef(), 100);
 	FInputModeUIOnly InputMode;
@@ -568,6 +574,7 @@ void AArchitectActor::CloseMenu()
 	}
 	Menu.Reset();
 	SaveChoice(Request);
+	SaveSupply();
 	if (APlayerController* Controller = GetController())
 	{
 		Controller->SetInputMode(FInputModeGameOnly());
@@ -1097,6 +1104,7 @@ void AArchitectActor::BuildHere()
 		return;
 	}
 	Game.Consume(*Character, Cost);
+	CountBuilt(Chosen);
 	const OutsideBelts Belts = OutsideBeltsOf(Chosen);
 	if (Request.Item == Product::FuelPower)
 	{
@@ -1265,7 +1273,35 @@ FString AArchitectActor::WhyNotBoosted(const Plan& Chosen) const
 	}
 }
 
-FRecipeCard AArchitectActor::RecipeCardOf(RecipeKind Recipe) const { return CardOf(WithRecipe(Request, Recipe), static_cast<int32>(Recipe), Game.NameOf(Recipe)); }
+int32 AArchitectActor::AddRecipeRows(const FactoryArchitect::Request& Wanted, FRecipeRow& PartsRow, TArray<FRecipeRow>& Rows) const
+{
+	if (CanChooseParts(Wanted))
+	{
+		PartsRow = {FText::FromString(TEXT("부품")), nullptr, Wanted.MakesParts ? 1 : 0};
+		for (const bool bMade : {false, true})
+		{
+			FactoryArchitect::Request One = Wanted;
+			One.MakesParts = bMade;
+			PartsRow.Cards.Add(CardOf(One, bMade ? 1 : 0, FText::FromString(bMade ? TEXT("이 공장에서 만들기") : TEXT("밖에서 받기"))));
+		}
+	}
+	int32 Hidden = 0;
+	for (const RecipeStep& Step : RecipeStepsOf(Wanted, Game.Catalog))
+	{
+		Hidden += static_cast<int32>(Step.Locked);
+		if (Step.Choices.size() < 2)
+		{
+			continue;
+		}
+		const TSubclassOf<UFGItemDescriptor>& Item = Game.Made[static_cast<std::size_t>(Step.Chosen)];
+		FRecipeRow& Row = Rows.Add_GetRef({UFGItemDescriptor::GetItemName(Item), UFGItemDescriptor::GetSmallIcon(Item), static_cast<int32>(Step.Chosen)});
+		for (const RecipeKind Choice : Step.Choices)
+		{
+			Row.Cards.Add(CardOf(WithRecipe(Wanted, Choice), static_cast<int32>(Choice), Game.NameOf(Choice)));
+		}
+	}
+	return Hidden;
+}
 
 FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice, const FText& Name) const
 {
@@ -1297,6 +1333,10 @@ void AArchitectActor::LimitRate() { Request.PerMinute = LimitedRate(Request, Gam
 void AArchitectActor::RefreshMenu()
 {
 	Replan();
+	if (OnPlan())
+	{
+		RefreshSupply();
+	}
 	if (Menu.IsValid())
 	{
 		Menu->Show(MenuState());
@@ -1338,30 +1378,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.Product = static_cast<int32>(Request.Item);
 	State.Raw = Game.RawNameOf(Request);
 	State.SecondRaw = Game.SecondRawNameOf(Request);
-	if (CanChooseParts(Request))
-	{
-		State.Parts = {FText::FromString(TEXT("부품")), nullptr, Request.MakesParts ? 1 : 0};
-		for (const bool bMade : {false, true})
-		{
-			FactoryArchitect::Request One = Request;
-			One.MakesParts = bMade;
-			State.Parts.Cards.Add(CardOf(One, bMade ? 1 : 0, FText::FromString(bMade ? TEXT("이 공장에서 만들기") : TEXT("밖에서 받기"))));
-		}
-	}
-	for (const RecipeStep& Step : RecipeStepsOf(Request, Game.Catalog))
-	{
-		State.LockedRecipes += static_cast<int32>(Step.Locked);
-		if (Step.Choices.size() < 2)
-		{
-			continue;
-		}
-		const TSubclassOf<UFGItemDescriptor>& Item = Game.Made[static_cast<std::size_t>(Step.Chosen)];
-		FRecipeRow& Row = State.Recipes.Add_GetRef({UFGItemDescriptor::GetItemName(Item), UFGItemDescriptor::GetSmallIcon(Item), static_cast<int32>(Step.Chosen)});
-		for (const RecipeKind Choice : Step.Choices)
-		{
-			Row.Cards.Add(RecipeCardOf(Choice));
-		}
-	}
+	State.LockedRecipes = AddRecipeRows(Request, State.Parts, State.Recipes);
 	State.bBoostLocked = !Game.Catalog.BoostUnlocked;
 	for (const RecipeKind Step : BoostStepsOf(Request, Game.Catalog))
 	{
@@ -1395,6 +1412,7 @@ FMenuState AArchitectActor::MenuState() const
 		State.StyleLocked.Add(std::any_of(Parts.begin(), Parts.end(), [&](const StylePart& One) { return IsUsed(One.Kind) && !Game.Catalog.Unlocked[SlotOf(Style, One.Kind)]; }));
 	}
 	FillRoadMenu(State);
+	FillPlanMenu(State);
 	State.Blocked = FText::FromString(WhyBlocked());
 	if (const Locked* Missing = std::get_if<Locked>(&Result); Missing != nullptr && !Missing->Rest.empty())
 	{
@@ -1674,6 +1692,11 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	Actions.Place = [Self] {
 		if (Self.IsValid())
 		{
+			if (Self->OnPlan())
+			{
+				Self->PlaceFromSupply();
+				return;
+			}
 			Page == EMenuPage::Factory ? Self->StartPreview() : Self->StartRoad();
 		}
 	};
@@ -1683,5 +1706,6 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 			Self->CloseMenu();
 		}
 	};
+	BindPlan(Actions);
 	return SNew(SArchitectMenu, Theme.ToSharedRef(), MenuState(), Actions);
 }

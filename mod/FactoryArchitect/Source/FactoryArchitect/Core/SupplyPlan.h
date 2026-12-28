@@ -1,0 +1,106 @@
+#pragma once
+
+#include "FactoryPlan.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace FactoryArchitect
+{
+constexpr double MaxSupplyPerMinute = 10000.0;
+
+struct SupplyAmount
+{
+	Product Item = Product::IronPlate;
+	double PerMinute = 0.0;
+};
+
+// 한 품목의 공장에서 직접 고른 것. 기본 레시피도 담는다.
+struct SupplyPin
+{
+	Product Item = Product::IronPlate;
+	std::vector<RecipeKind> Recipes;
+	std::optional<bool> MakesParts;
+};
+
+struct SupplyRequest
+{
+	std::vector<SupplyAmount> Goals;
+	// 이미 만들고 있는 양.
+	std::vector<SupplyAmount> Stock;
+	std::vector<SupplyAmount> Built;
+	std::vector<SupplyPin> Pins;
+	bool SavesRaw = false;
+};
+
+enum class OutsideReason
+{
+	Mined,
+	Water,
+	Fluid,
+	Unmade,
+	Locked,
+	Loop
+};
+
+struct OutsideNeed
+{
+	ItemId Item = NoItem;
+	OutsideReason Why = OutsideReason::Mined;
+	double PerMinute = 0.0;
+	// 해제하면 모드로 만들 수 있는 품목.
+	std::optional<Product> Maker;
+};
+
+struct SupplyFactory
+{
+	// 한 채.
+	Request Wanted;
+	std::int32_t Factories = 0;
+	double NeedPerMinute = 0.0;
+	// 이미 만들고 있는 것으로 채운 양.
+	double StockPerMinute = 0.0;
+	// 모두 지었을 때의 합.
+	double MaxPerMinute = 0.0;
+	double Megawatts = 0.0;
+};
+
+struct FluidAmount
+{
+	ItemId Item = NoItem;
+	double PerMinute = 0.0;
+};
+
+struct SupplyPlan
+{
+	// 쓰는 공장이 재료 공장보다 앞에 온다. 이미 만들고 있는 것으로 모두 채웠으면 채수가 0 이다.
+	std::vector<SupplyFactory> Factories;
+	std::vector<OutsideNeed> Outside;
+	std::vector<FluidAmount> Byproducts;
+	double Megawatts = 0.0;
+	// 땅에 맞추는 기둥은 빼고 센다.
+	std::vector<ItemAmount> Cost;
+};
+
+// 스타일과 형태, 건물 포함 여부는 look 의 것을 따른다.
+SupplyPlan PlanSupply(const SupplyRequest& wanted, const Request& look, const Catalog& catalog);
+
+double AmountOf(const std::vector<SupplyAmount>& amounts, Product item);
+// 0 이하면 뺀다. MaxSupplyPerMinute 를 넘지 않는다.
+void SetAmount(std::vector<SupplyAmount>& amounts, Product item, double perMinute);
+
+// 공장에서 고른 레시피를 그 품목의 것으로 둔다.
+void PinRecipe(SupplyRequest& wanted, Product item, RecipeKind recipe);
+void PinParts(SupplyRequest& wanted, Product item, bool made);
+// 직접 고른 것을 잊는다.
+void Unpin(SupplyRequest& wanted, Product item);
+void AddGoal(SupplyRequest& wanted, const Request& factory);
+
+std::string WriteSupply(const SupplyRequest& wanted);
+// 읽을 수 없는 값은 뺀다.
+SupplyRequest ReadSupply(std::string_view text);
+}

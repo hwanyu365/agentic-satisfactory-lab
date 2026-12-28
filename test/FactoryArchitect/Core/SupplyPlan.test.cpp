@@ -1,0 +1,359 @@
+#include "GameRecipes.h"
+#include "RawSupply.h"
+#include "SupplyPlan.h"
+#include "TestRunner.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+using namespace FactoryArchitect;
+using namespace PlanChecks;
+
+namespace
+{
+Request Bare()
+{
+	Request look;
+	look.WithBuilding = false;
+	return look;
+}
+
+SupplyRequest Goals(std::vector<SupplyAmount> goals) { return SupplyRequest{std::move(goals)}; }
+
+const SupplyFactory* Find(const SupplyPlan& plan, Product item)
+{
+	const auto found = std::find_if(plan.Factories.begin(), plan.Factories.end(), [&](const SupplyFactory& one) { return one.Wanted.Item == item; });
+	return found != plan.Factories.end() ? &*found : nullptr;
+}
+
+double OutsideOf(const SupplyPlan& plan, const char* name, std::optional<OutsideReason> why = std::nullopt)
+{
+	double total = 0.0;
+	for (const OutsideNeed& need : plan.Outside)
+	{
+		total += need.Item == IdOf(name) && (!why || need.Why == *why) ? need.PerMinute : 0.0;
+	}
+	return total;
+}
+
+double RawTotal(const SupplyPlan& plan)
+{
+	double total = 0.0;
+	for (const OutsideNeed& need : plan.Outside)
+	{
+		total += need.Why != OutsideReason::Water ? need.PerMinute : 0.0;
+	}
+	return total;
+}
+
+Plan PlanOf(const SupplyFactory& factory, const Catalog& catalog)
+{
+	const PlanResult result = MakePlan(factory.Wanted, catalog, {{Silica, 1000000}});
+	CHECK(std::holds_alternative<Plan>(result));
+	return std::holds_alternative<Plan>(result) ? std::get<Plan>(result) : Plan{};
+}
+
+// 공장마다의 원료를 품목별로 더해, 공급과 밖에서 구할 것이 맞는지 본다.
+void CheckBalance(const SupplyPlan& plan, const SupplyRequest& wanted, const Catalog& catalog)
+{
+	std::map<ItemId, double> used;
+	std::map<ItemId, std::size_t> lastUser;
+	double megawatts = 0.0;
+	for (std::size_t index = 0; index < plan.Factories.size(); ++index)
+	{
+		const SupplyFactory& factory = plan.Factories[index];
+		if (factory.Factories == 0)
+		{
+			continue;
+		}
+		const Plan one = PlanOf(factory, catalog);
+		for (const RawFlow& raw : one.Raws)
+		{
+			const ItemId item = catalog.Items[Index(raw.Recipe)].In[raw.Input];
+			used[item] += raw.PerMinute * factory.Factories;
+			lastUser[item] = index;
+		}
+		megawatts += one.MaxMegawatts * factory.Factories;
+		CHECK(Near(factory.MaxPerMinute, one.MaxPerMinute * factory.Factories));
+		CHECK(factory.MaxPerMinute + factory.StockPerMinute >= factory.NeedPerMinute * (1.0 - 1e-9));
+	}
+	std::map<ItemId, double> supplied;
+	for (std::size_t index = 0; index < plan.Factories.size(); ++index)
+	{
+		const SupplyFactory& factory = plan.Factories[index];
+		const ItemId item = catalog.Items[Index(RecipeOf(factory.Wanted))].Out;
+		supplied[item] += factory.MaxPerMinute + factory.StockPerMinute - AmountOf(wanted.Goals, factory.Wanted.Item);
+		const bool loops = std::any_of(plan.Outside.begin(), plan.Outside.end(), [&](const OutsideNeed& need) { return need.Item == item && need.Why == OutsideReason::Loop; });
+		CHECK(loops || !lastUser.contains(item) || lastUser[item] < index);
+	}
+	std::map<ItemId, double> outside;
+	for (const OutsideNeed& need : plan.Outside)
+	{
+		outside[need.Item] += need.PerMinute;
+		supplied[need.Item] += need.PerMinute;
+	}
+	for (const auto& [item, amount] : used)
+	{
+		CHECK(supplied[item] >= amount * (1.0 - 1e-6));
+	}
+	for (const auto& [item, amount] : outside)
+	{
+		CHECK(amount <= used[item] * (1.0 + 1e-6) + 1e-9);
+	}
+	CHECK(Near(plan.Megawatts, megawatts));
+}
+
+TEST_CASE("TC#397 a motor plan lists every factory, and goals share their ingredients")
+{
+	const Catalog catalog = GameCatalog();
+	const SupplyPlan plan = PlanSupply(Goals({{Product::Motor, 5.0}}), Bare(), catalog);
+	CheckBalance(plan, Goals({{Product::Motor, 5.0}}), catalog);
+	CHECK(plan.Factories.size() == 5);
+	const SupplyFactory* motor = Find(plan, Product::Motor);
+	const SupplyFactory* rotor = Find(plan, Product::Rotor);
+	const SupplyFactory* stator = Find(plan, Product::Stator);
+	const SupplyFactory* pipe = Find(plan, Product::SteelPipe);
+	const SupplyFactory* wire = Find(plan, Product::Wire);
+	CHECK(motor && rotor && stator && pipe && wire);
+	if (motor && rotor && stator && pipe && wire)
+	{
+		CHECK(motor->Factories == 1 && Near(motor->MaxPerMinute, 5.0));
+		CHECK(Near(rotor->NeedPerMinute, 10.0) && Near(stator->NeedPerMinute, 10.0));
+		CHECK(Near(pipe->NeedPerMinute, stator->MaxPerMinute * 3.0));
+		CHECK(Near(wire->NeedPerMinute, stator->MaxPerMinute * 8.0));
+		// 로터 하나에 철 주괴 5 + 25 / 4, 강철 파이프 하나에 강철 주괴 1.5 가 든다.
+		CHECK(Near(OutsideOf(plan, "OreIron"), rotor->MaxPerMinute * 11.25 + pipe->MaxPerMinute * 1.5));
+		CHECK(Near(OutsideOf(plan, "Coal"), pipe->MaxPerMinute * 1.5));
+		CHECK(Near(OutsideOf(plan, "OreCopper"), wire->MaxPerMinute * 0.5));
+	}
+	CHECK(plan.Outside.size() == 3);
+	CHECK(std::all_of(plan.Outside.begin(), plan.Outside.end(), [](const OutsideNeed& need) { return need.Why == OutsideReason::Mined; }));
+
+	const SupplyRequest two = Goals({{Product::Motor, 5.0}, {Product::AutomatedWiring, 2.5}, {Product::Wire, 30.0}});
+	const SupplyPlan both = PlanSupply(two, Bare(), catalog);
+	CheckBalance(both, two, catalog);
+	const SupplyFactory* shared = Find(both, Product::Stator);
+	const SupplyFactory* wiring = Find(both, Product::AutomatedWiring);
+	const SupplyFactory* cable = Find(both, Product::Cable);
+	const SupplyFactory* wires = Find(both, Product::Wire);
+	CHECK(shared && wiring && cable && wires);
+	if (shared && wiring && cable && wires)
+	{
+		CHECK(Near(shared->NeedPerMinute, 10.0 + wiring->MaxPerMinute));
+		CHECK(Near(wires->NeedPerMinute, 30.0 + shared->MaxPerMinute * 8.0));
+	}
+	CHECK(std::count_if(both.Factories.begin(), both.Factories.end(), [](const SupplyFactory& one) { return one.Wanted.Item == Product::Stator; }) == 1);
+	CHECK(PlanSupply({}, Bare(), catalog).Factories.empty());
+	CHECK(PlanSupply(Goals({{Product::CoalPower, 75.0}}), Bare(), catalog).Factories.empty());
+}
+
+TEST_CASE("TC#398 every product balances down to what comes from outside")
+{
+	const Catalog catalog = GameCatalog();
+	Request built = Bare();
+	built.WithBuilding = true;
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		const Product item = static_cast<Product>(index);
+		if (MakesPower(item))
+		{
+			continue;
+		}
+		for (const bool saves : {false, true})
+		{
+			for (const double rate : {0.7, 47.0})
+			{
+				SupplyRequest wanted = Goals({{item, rate}});
+				wanted.SavesRaw = saves;
+				const SupplyPlan plan = PlanSupply(wanted, rate < 1.0 ? built : Bare(), catalog);
+				CHECK(!plan.Factories.empty() && plan.Factories.front().Wanted.Item == item && plan.Factories.front().Factories > 0);
+				CHECK(!plan.Cost.empty() && !plan.Outside.empty());
+				CheckBalance(plan, wanted, catalog);
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#399 what is already made is taken off")
+{
+	const Catalog catalog = GameCatalog();
+	SupplyRequest wanted = Goals({{Product::Motor, 5.0}});
+	wanted.Stock = {{Product::Rotor, 4.0}};
+	const SupplyPlan part = PlanSupply(wanted, Bare(), catalog);
+	CheckBalance(part, wanted, catalog);
+	const SupplyFactory* rotor = Find(part, Product::Rotor);
+	CHECK(rotor && Near(rotor->NeedPerMinute, 10.0) && Near(rotor->StockPerMinute, 4.0) && rotor->MaxPerMinute >= 6.0 && rotor->MaxPerMinute < 10.0);
+
+	wanted.Stock = {{Product::Stator, 25.0}};
+	const SupplyPlan all = PlanSupply(wanted, Bare(), catalog);
+	CheckBalance(all, wanted, catalog);
+	const SupplyFactory* stator = Find(all, Product::Stator);
+	CHECK(stator && stator->Factories == 0 && Near(stator->StockPerMinute, 10.0) && Near(stator->MaxPerMinute, 0.0));
+	CHECK(!Find(all, Product::SteelPipe) && !Find(all, Product::Wire));
+	CHECK(Near(OutsideOf(all, "Coal"), 0.0) && Near(OutsideOf(all, "OreCopper"), 0.0));
+
+	wanted.Stock = {{Product::Motor, 5.0}};
+	const SupplyPlan none = PlanSupply(wanted, Bare(), catalog);
+	CHECK(none.Outside.empty() && Near(none.Megawatts, 0.0) && none.Cost.empty());
+}
+
+TEST_CASE("TC#400 several factories share the amount evenly")
+{
+	const Catalog catalog = GameCatalog();
+	for (const bool building : {false, true})
+	{
+		Request look = Bare();
+		look.WithBuilding = building;
+		look.Item = Product::IronPlate;
+		const Feeder one = SizedFor(look, 1e6, catalog);
+		const double most = one.Wanted.PerMinute;
+		const SupplyPlan plan = PlanSupply(Goals({{Product::IronPlate, most * 1.1}}), look, catalog);
+		const SupplyFactory* plates = Find(plan, Product::IronPlate);
+		CHECK(plates && plates->Factories == 2);
+		if (plates)
+		{
+			CHECK(plates->Wanted.PerMinute < most && plates->MaxPerMinute >= most * 1.1 && plates->MaxPerMinute < most * 1.7);
+		}
+	}
+}
+
+TEST_CASE("TC#401 what cannot be made is told apart, and loops end")
+{
+	Catalog catalog = GameCatalog();
+	const SupplyPlan board = PlanSupply(Goals({{Product::CircuitBoard, 7.5}}), Bare(), catalog);
+	CHECK(OutsideOf(board, "LiquidOil", OutsideReason::Fluid) > 0.0);
+	CHECK(!board.Byproducts.empty() && board.Byproducts.front().Item == IdOf("HeavyOilResidue") && board.Byproducts.front().PerMinute > 0.0);
+	const SupplyPlan wet = PlanSupply(Goals({{Product::AluminumScrap, 60.0}}), Bare(), catalog);
+	CHECK(OutsideOf(wet, "AluminaSolution", OutsideReason::Fluid) > 0.0);
+
+	SupplyRequest loop = Goals({{Product::Plastic, 20.0}});
+	PinRecipe(loop, Product::Plastic, RecipeKind::RecycledPlastic);
+	PinRecipe(loop, Product::Rubber, RecipeKind::RecycledRubber);
+	const SupplyPlan round = PlanSupply(loop, Bare(), catalog);
+	CheckBalance(round, loop, catalog);
+	CHECK(OutsideOf(round, "Plastic", OutsideReason::Loop) > 0.0);
+	CHECK(round.Factories.size() == 2);
+
+	catalog.Recipes[Index(RecipeKind::Stator)].reset();
+	const SupplyPlan locked = PlanSupply(Goals({{Product::Motor, 5.0}}), Bare(), catalog);
+	CHECK(Near(OutsideOf(locked, "Stator", OutsideReason::Locked), 10.0));
+	CHECK(!Find(locked, Product::Stator));
+	const auto need = std::find_if(locked.Outside.begin(), locked.Outside.end(), [](const OutsideNeed& one) { return one.Why == OutsideReason::Locked; });
+	CHECK(need != locked.Outside.end() && need->Maker == Product::Stator);
+	catalog.Recipes[Index(RecipeKind::QuickwireStator)].reset();
+	catalog.Recipes[Index(RecipeKind::Motor)].reset();
+	catalog.Recipes[Index(RecipeKind::ElectricMotor)].reset();
+	catalog.Recipes[Index(RecipeKind::RigorMotor)].reset();
+	const SupplyPlan goal = PlanSupply(Goals({{Product::Motor, 5.0}}), Bare(), catalog);
+	CHECK(goal.Factories.empty() && goal.Outside.size() == 1 && goal.Outside.front().Why == OutsideReason::Locked && Near(goal.Outside.front().PerMinute, 5.0));
+
+	bool unmade = false;
+	const Catalog full = GameCatalog();
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		const SupplyPlan plan = PlanSupply(Goals({{static_cast<Product>(index), 1.0}}), Bare(), full);
+		unmade |= std::any_of(plan.Outside.begin(), plan.Outside.end(), [](const OutsideNeed& one) { return one.Why == OutsideReason::Unmade && !one.Maker; });
+	}
+	CHECK(unmade);
+}
+
+TEST_CASE("TC#402 saving raws never asks for something new, and picks stay")
+{
+	const Catalog catalog = GameCatalog();
+	int saved = 0;
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		const Product item = static_cast<Product>(index);
+		if (MakesPower(item))
+		{
+			continue;
+		}
+		// 줄 수를 올림한 차이가 묻히도록 많이 만든다.
+		SupplyRequest wanted = Goals({{item, MaxSupplyPerMinute}});
+		const SupplyPlan plain = PlanSupply(wanted, Bare(), catalog);
+		wanted.SavesRaw = true;
+		const SupplyPlan least = PlanSupply(wanted, Bare(), catalog);
+		CHECK(RawTotal(least) <= RawTotal(plain) * 1.02);
+		saved += RawTotal(least) < RawTotal(plain) * 0.9 ? 1 : 0;
+		for (const OutsideNeed& need : least.Outside)
+		{
+			CHECK(need.Why != OutsideReason::Loop);
+			CHECK(need.Why == OutsideReason::Mined || need.Why == OutsideReason::Water || std::any_of(plain.Outside.begin(), plain.Outside.end(), [&](const OutsideNeed& one) { return one.Item == need.Item; }));
+		}
+	}
+	CHECK(saved > 20);
+
+	SupplyRequest wanted = Goals({{Product::IronPlate, 60.0}});
+	wanted.SavesRaw = true;
+	const SupplyPlan least = PlanSupply(wanted, Bare(), catalog);
+	CHECK(!least.Factories.empty() && !least.Factories.front().Wanted.Recipes.empty());
+	PinRecipe(wanted, Product::IronPlate, RecipeKind::IronIngot);
+	PinRecipe(wanted, Product::IronPlate, RecipeKind::IronPlate);
+	const SupplyPlan pinned = PlanSupply(wanted, Bare(), catalog);
+	CHECK(!pinned.Factories.empty() && pinned.Factories.front().Wanted.Recipes.empty());
+	CHECK(Near(OutsideOf(pinned, "OreIron"), 90.0));
+	PinRecipe(wanted, Product::IronPlate, RecipeKind::PureIronIngot);
+	const SupplyPlan pure = PlanSupply(wanted, Bare(), catalog);
+	CHECK(!pure.Factories.empty() && pure.Factories.front().Wanted.Recipes == std::vector<RecipeKind>{RecipeKind::PureIronIngot});
+	CHECK(OutsideOf(pure, "Water", OutsideReason::Water) > 0.0);
+
+	Request factory = Bare();
+	factory.Item = Product::Stator;
+	factory.PerMinute = 5.0;
+	factory.MakesParts = true;
+	factory.Recipes = {RecipeKind::IronWire};
+	SupplyRequest added;
+	AddGoal(added, factory);
+	AddGoal(added, factory);
+	const SupplyPlan stator = PlanSupply(added, Bare(), catalog);
+	CHECK(added.Goals.size() == 1 && Near(AmountOf(added.Goals, Product::Stator), 5.0));
+	CHECK(stator.Factories.size() == 1 && stator.Factories.front().Wanted.MakesParts && stator.Factories.front().Wanted.Recipes == factory.Recipes);
+	PinParts(added, Product::Stator, false);
+	CHECK(PlanSupply(added, Bare(), catalog).Factories.size() == 3);
+	Unpin(added, Product::Stator);
+	CHECK(added.Pins.empty() && added.Goals.size() == 1);
+
+	// 고른 뒤 다시 잠긴 레시피는 쓰지 않는다.
+	Catalog without = catalog;
+	without.Recipes[Index(RecipeKind::PureIronIngot)].reset();
+	const SupplyPlan relocked = PlanSupply(wanted, Bare(), without);
+	CHECK(!relocked.Factories.empty() && relocked.Factories.front().Factories > 0);
+}
+
+TEST_CASE("TC#403 a plan survives being written, and broken values drop out")
+{
+	SupplyRequest wanted = Goals({{Product::Motor, 5.0}, {Product::Cable, 62.5}});
+	wanted.Stock = {{Product::Rotor, 4.25}};
+	wanted.Built = {{Product::Motor, 5.0}, {Product::Stator, 10.0}};
+	wanted.SavesRaw = true;
+	PinRecipe(wanted, Product::Cable, RecipeKind::IronWire);
+	PinRecipe(wanted, Product::Cable, RecipeKind::Cable);
+	PinParts(wanted, Product::Stator, true);
+	const std::string text = WriteSupply(wanted);
+	const SupplyRequest read = ReadSupply(text);
+	CHECK(WriteSupply(read) == text);
+	CHECK(read.SavesRaw && read.Goals.size() == 2 && read.Stock.size() == 1 && read.Built.size() == 2 && read.Pins.size() == 2);
+	CHECK(Near(AmountOf(read.Goals, Product::Cable), 62.5) && Near(AmountOf(read.Stock, Product::Rotor), 4.25) && Near(AmountOf(read.Built, Product::Stator), 10.0));
+	if (read.Pins.size() == 2)
+	{
+		CHECK(read.Pins[0].Item == Product::Cable && read.Pins[0].Recipes == (std::vector<RecipeKind>{RecipeKind::IronWire, RecipeKind::Cable}) && !read.Pins[0].MakesParts);
+		CHECK(read.Pins[1].Item == Product::Stator && read.Pins[1].Recipes.empty() && read.Pins[1].MakesParts == true);
+	}
+	const SupplyRequest broken = ReadSupply("goal=99999,5\ngoal=1,-3\ngoal=1,nan\ngoal=x\ngoal=1\ngoal=\nstock=2,inf\npin=5,9,1\npin=99999,1,1\npin=3,,99999\nsaves=7\nother=1\n\ngoal=0,12.5\r\ngoal=0,20\ngoal=2,1e999");
+	CHECK(!broken.SavesRaw && broken.Stock.empty() && broken.Goals.size() == 1 && Near(AmountOf(broken.Goals, Product::IronPlate), 20.0));
+	CHECK(ReadSupply("").Goals.empty());
+
+	SetAmount(wanted.Stock, Product::Rotor, 1e9);
+	CHECK(Near(AmountOf(wanted.Stock, Product::Rotor), MaxSupplyPerMinute));
+	SetAmount(wanted.Goals, Product::Cable, 0.0);
+	CHECK(wanted.Goals.size() == 1 && Near(AmountOf(wanted.Goals, Product::Cable), 0.0));
+}
+}
+
+int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }

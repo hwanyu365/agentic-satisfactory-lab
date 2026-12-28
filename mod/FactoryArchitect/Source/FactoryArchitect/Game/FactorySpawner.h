@@ -134,6 +134,7 @@ private:
 	void LoadPower();
 	void LoadFuelPower();
 	void LoadNuclearPower();
+	void LoadRecipeItems();
 	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);
 	void LoadGuide(UWorld& World);

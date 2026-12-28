@@ -2,6 +2,7 @@
 
 #include "Ui/ArchitectHud.cpp"
 #include "Ui/ArchitectMenu.cpp"
+#include "Ui/ArchitectMenuPlan.cpp"
 #include "Ui/ArchitectMenuRoad.cpp"
 #include "Ui/ArchitectShapes.cpp"
 #include "Ui/ArchitectTheme.cpp"

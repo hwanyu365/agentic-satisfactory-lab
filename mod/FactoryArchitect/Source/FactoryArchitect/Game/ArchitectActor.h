@@ -4,6 +4,7 @@
 #include "../Core/NoticeQueue.h"
 #include "../Core/RailPlan.h"
 #include "../Core/StationPlan.h"
+#include "../Core/SupplyPlan.h"
 #include "RailFork.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
@@ -26,7 +27,9 @@ enum class EMenuPage;
 struct FHudState;
 struct FMenuState;
 struct FBoostCard;
+struct FMenuActions;
 struct FRecipeCard;
+struct FRecipeRow;
 struct FTheme;
 }
 
@@ -235,6 +238,21 @@ private:
 	void FillSupplies(ArchitectUi::FMenuState& State, const FactoryArchitect::Plan& Chosen) const;
 	void FillFeeders(ArchitectUi::FMenuState& State, const FactoryArchitect::Plan& Chosen) const;
 
+	bool OnPlan() const;
+	// 한 채로 만들 수 없는 양도 담는다.
+	bool CanPlan() const;
+	// 지금 세션의 계획을 읽는다.
+	void LoadSupply();
+	void SaveSupply();
+	// 바뀐 것이 없으면 다시 계산하지 않는다.
+	void RefreshSupply();
+	const FactoryArchitect::SupplyFactory* PickedFactory() const;
+	void AddToSupply();
+	void PlaceFromSupply();
+	void CountBuilt(const FactoryArchitect::Plan& Chosen);
+	void FillPlanMenu(ArchitectUi::FMenuState& State) const;
+	void BindPlan(ArchitectUi::FMenuActions& Actions);
+
 	bool Prepare();
 	void CloseMenu();
 	void StartPreview();
@@ -280,7 +298,8 @@ private:
 	FString BoostItemName() const;
 	// 증폭했거나 켜지 않았으면 비어 있다.
 	FString WhyNotBoosted(const FactoryArchitect::Plan& Chosen) const;
-	ArchitectUi::FRecipeCard RecipeCardOf(FactoryArchitect::RecipeKind Recipe) const;
+	// 고를 것이 있는 단계만. 해제하지 않은 대체 레시피의 수를 낸다.
+	int32 AddRecipeRows(const FactoryArchitect::Request& Wanted, ArchitectUi::FRecipeRow& PartsRow, TArray<ArchitectUi::FRecipeRow>& Rows) const;
 	// 그렇게 만들 때 한 줄의 생산량과 원료.
 	ArchitectUi::FRecipeCard CardOf(FactoryArchitect::Request One, int32 Choice, const FText& Name) const;
 	int32 StoreysToBuild() const;
@@ -306,6 +325,12 @@ private:
 	static FactoryArchitect::RailRequest Rail;
 	static FactoryArchitect::DockRequest Dock;
 	static ArchitectUi::EMenuPage Page;
+	static FactoryArchitect::SupplyRequest SupplyWanted;
+	static FString SupplyPath;
+	static std::string SupplyText;
+	static FactoryArchitect::Product SupplyPick;
+	FactoryArchitect::SupplyPlan Supplied;
+	std::string SuppliedFor;
 	TOptional<FVector> RoadStart;
 	// 방금 지은 길이나 기존 선로의 끝. 이어 지을 때 이 자리와 방향에서 떠난다.
 	TOptional<FTransform> RoadJoin;
