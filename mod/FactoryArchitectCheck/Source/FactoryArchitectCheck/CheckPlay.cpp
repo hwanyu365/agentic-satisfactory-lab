@@ -60,6 +60,10 @@ TArray<TPair<FString, double>> RawsFromGame(const APlayActor& Play)
 TArray<TPair<FString, double>> InletsFromGame(const APlayActor& Play)
 {
 	const Production Making = ProductionOf(Play.Request);
+	if (Making.Assemblies.empty())
+	{
+		return {};
+	}
 	const auto RecipeOfKind = [&](RecipeKind Kind) { return Play.Game.Recipes[static_cast<std::size_t>(Kind)]; };
 	const auto MadeOnce = [&](RecipeKind Kind) { return UFGRecipe::GetProducts(RecipeOfKind(Kind))[0]; };
 	const auto Ingredients = [&](RecipeKind Kind) { return RecipeOfKind(Kind).GetDefaultObject()->GetIngredients(); };
