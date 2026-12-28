@@ -160,6 +160,7 @@ private:
 	void CheckLocks();
 	void CheckMenu();
 	void CheckClicks();
+	void CheckGuide();
 	void CheckBelts();
 	void CheckRecipes();
 	void CheckBoosts();

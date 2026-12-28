@@ -90,24 +90,38 @@ const TCHAR* NameOf(Decor Kind)
 	}
 }
 
+Part PartOf(Decor Kind)
+{
+	switch (Kind)
+	{
+	case Decor::Piers: return Part::Pier;
+	case Decor::Canopy: return Part::Canopy;
+	case Decor::Sign: return Part::Sign;
+	case Decor::Spires: return Part::Spire;
+	default: return Part::CeilingLight;
+	}
+}
+
 bool Has(const Plan& Chosen, Decor Kind)
 {
 	return std::any_of(Chosen.Decorations.begin(), Chosen.Decorations.end(), [&](const DecorResult& One) { return One.Kind == Kind && One.State == DecorState::Placed; });
 }
 
 // 빠지는 장식이 없으면 비어 있다.
-FString DroppedDecor(const Plan& Chosen, DecorState Why)
+FString DroppedDecor(const FGameParts& Game, const Plan& Chosen, DecorState Why)
 {
 	TArray<FString> Names;
+	TArray<TSubclassOf<UFGRecipe>> Recipes;
 	for (const DecorResult& One : Chosen.Decorations)
 	{
 		if (One.State == Why)
 		{
 			Names.Add(NameOf(One.Kind));
+			Recipes.Add(Game.PartOf(PartOf(One.Kind)).Recipe);
 		}
 	}
 	const TCHAR* Reason = Why == DecorState::Locked ? TEXT("해제하지 않아") : Why == DecorState::Short ? TEXT("재료가 부족해") : TEXT("자리가 막혀");
-	return Names.IsEmpty() ? FString() : FString::Printf(TEXT("%s 빠지는 장식: %s"), Reason, *FString::Join(Names, TEXT(", ")));
+	return Names.IsEmpty() ? FString() : FString::Printf(TEXT("%s 빠지는 장식: %s%s"), Reason, *FString::Join(Names, TEXT(", ")), Why == DecorState::Locked ? *Game.Guide.Hint(Recipes) : TEXT(""));
 }
 
 FString Duration(int32 Minutes)
@@ -931,7 +945,7 @@ bool AArchitectActor::RefreshPreview()
 	MoveTo(Spot);
 	const Plan Chosen = ChosenPlan();
 	ShortageText = DescribeShortage(Chosen);
-	TArray<FString> Dropped = {DroppedDecor(Chosen, DecorState::Short), DroppedDecor(Chosen, DecorState::Blocked)};
+	TArray<FString> Dropped = {DroppedDecor(Game, Chosen, DecorState::Short), DroppedDecor(Game, Chosen, DecorState::Blocked)};
 	Dropped.RemoveAll([](const FString& Line) { return Line.IsEmpty(); });
 	DecorText = FString::Join(Dropped, TEXT("\n"));
 	bHasCanopy = Has(Chosen, Decor::Canopy);
@@ -1175,7 +1189,7 @@ FString AArchitectActor::WhyBlocked() const
 	}
 	if (const Locked* Missing = std::get_if<Locked>(&Result))
 	{
-		return FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.NameOf(*Missing).ToString());
+		return FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing));
 	}
 	return std::holds_alternative<InvalidRate>(Result) ? FString(MakesPower(Request.Item) ? TEXT("올바른 발전량을 넣어 주세요.") : TEXT("올바른 생산량을 넣어 주세요.")) : FString();
 }
@@ -1319,25 +1333,17 @@ FMenuState AArchitectActor::MenuState() const
 	{
 		Note(TEXT("창문 재료가 부족해 기본 벽으로 짓습니다."));
 	}
-	const auto NamesOf = [&](const std::vector<Part>& Kinds) {
-		TArray<FString> Names;
-		for (const Part Kind : Kinds)
-		{
-			Names.AddUnique(Game.PartOf(Kind).Name.ToString());
-		}
-		return FString::Join(Names, TEXT(", "));
-	};
 	if (!Decorated.Substituted.empty())
 	{
-		Note(FString::Printf(TEXT("해제하지 않아 %s 부품으로 대신합니다: %s"), Styles().front().Name, *NamesOf(Decorated.Substituted)));
+		Note(FString::Printf(TEXT("해제하지 않아 %s 부품으로 대신합니다: %s"), Styles().front().Name, *Game.LockedText(Decorated.Substituted, Request.Style)));
 	}
 	if (!Chosen->Missing.empty())
 	{
-		Note(FString::Printf(TEXT("%s: %s"), HasFloor(*Chosen) ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *NamesOf(Chosen->Missing)));
+		Note(FString::Printf(TEXT("%s: %s"), HasFloor(*Chosen) ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *Game.LockedText(Chosen->Missing)));
 	}
 	for (const DecorState Why : {DecorState::Locked, DecorState::Short})
 	{
-		if (const FString Text = DroppedDecor(Decorated, Why); !Text.IsEmpty())
+		if (const FString Text = DroppedDecor(Game, Decorated, Why); !Text.IsEmpty())
 		{
 			Note(Text);
 		}
@@ -1363,7 +1369,7 @@ void AArchitectActor::FillSupplies(FMenuState& State, const Plan& Chosen) const
 			const std::optional<NodeSupply> Supply = SupplyFrom(PerMinute, Purity.Speed, Game.Catalog);
 			if (!Supply)
 			{
-				State.SupplyNote = FText::FromString(TEXT("채굴기를 해제하면 원료를 캘 광맥의 수를 알려 드립니다."));
+				State.SupplyNote = FText::FromString(FString::Printf(TEXT("채굴기를 해제하면 원료를 캘 광맥의 수를 알려 드립니다.%s"), *Game.MinerHint()));
 				return;
 			}
 			Row.Cells.Add({FText::FromString(FString::Printf(TEXT("%d곳 · %s"), Supply->Nodes, *GradeOf(Game.Miners[static_cast<int32>(Supply->Miner)].Name))), FText::FromString(FString::Printf(TEXT("벨트 %s"), *GradeOf(Game.BeltOf(Supply->Belt).Name)))});

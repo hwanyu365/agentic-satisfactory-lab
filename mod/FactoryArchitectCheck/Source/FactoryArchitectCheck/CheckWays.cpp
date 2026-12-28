@@ -254,6 +254,7 @@ void ACheckActor::StartWays()
 		{
 			Expect(!Play->MenuState().RoadBlocked.IsEmpty(), TEXT("locked station: ") + Play->MenuState().RoadBlocked.ToString());
 		}
+		CheckGuide();
 		for (const FPart& One : Play->Game.Parts)
 		{
 			if (One.IsValid() && !Manager->IsRecipeAvailable(One.Recipe))

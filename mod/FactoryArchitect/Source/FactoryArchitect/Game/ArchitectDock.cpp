@@ -30,28 +30,20 @@ constexpr double LoopHeadroom = 700.0;
 
 FString NameOf(const DockRequest& Request) { return Request.Trucks ? FString::Printf(TEXT("트럭 정류장 %d곳"), Request.Yard.Stops) : FString::Printf(TEXT("기차역 · 화물 %d칸"), Request.Rail.Cars); }
 
-FString HallNote(const FGameParts& Game, const Plan& Chosen)
+FString HallNote(const FGameParts& Game, const Plan& Chosen, std::size_t Style)
 {
-	const auto NamesOf = [&](const std::vector<Part>& Kinds) {
-		TArray<FString> Names;
-		for (const Part Kind : Kinds)
-		{
-			Names.AddUnique(Game.PartOf(Kind).Name.ToString());
-		}
-		return FString::Join(Names, TEXT(", "));
-	};
 	if (std::find(Chosen.Missing.begin(), Chosen.Missing.end(), Part::Wall) != Chosen.Missing.end())
 	{
-		return TEXT("건물 벽을 해제하지 않아 건물 없이 짓습니다.");
+		return FString::Printf(TEXT("해제하지 않아 건물 없이 짓습니다: %s"), *Game.LockedText(Locked{Part::Wall}));
 	}
 	TArray<FString> Notes;
 	if (!Chosen.Substituted.empty())
 	{
-		Notes.Add(FString::Printf(TEXT("해제하지 않아 %s 부품으로 대신합니다: %s"), Styles().front().Name, *NamesOf(Chosen.Substituted)));
+		Notes.Add(FString::Printf(TEXT("해제하지 않아 %s 부품으로 대신합니다: %s"), Styles().front().Name, *Game.LockedText(Chosen.Substituted, Style)));
 	}
 	if (!Chosen.Missing.empty())
 	{
-		Notes.Add(FString::Printf(TEXT("해제하지 않아 빠지는 건물 부품: %s"), *NamesOf(Chosen.Missing)));
+		Notes.Add(FString::Printf(TEXT("해제하지 않아 빠지는 건물 부품: %s"), *Game.LockedText(Chosen.Missing)));
 	}
 	return FString::Join(Notes, TEXT("\n"));
 }
@@ -106,7 +98,7 @@ void AArchitectActor::PlanDock()
 	const auto Made = MakeStation(Dock.Rail, bRight, Game.Catalog);
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{
-		RoadCheck.Problem = FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString());
+		RoadCheck.Problem = FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing));
 		return;
 	}
 	RoadCheck.Chosen = std::get<Plan>(Made);
@@ -168,7 +160,7 @@ void AArchitectActor::PlanLoop()
 	const auto Made = MakeLoop(Rail, Game.Catalog);
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{
-		RoadCheck.Problem = FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString());
+		RoadCheck.Problem = FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing));
 		return;
 	}
 	RoadCheck.Chosen = std::get<Plan>(Made);
@@ -210,7 +202,7 @@ void AArchitectActor::PlanYard()
 	const auto Made = MakeYard(Dock.Yard, Game.Catalog);
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{
-		RoadCheck.Problem = FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString());
+		RoadCheck.Problem = FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing));
 		return;
 	}
 	RoadCheck.Chosen = std::get<Plan>(Made);
@@ -378,11 +370,11 @@ void AArchitectActor::FillDockMenu(FMenuState& State) const
 	const auto Made = OnYard() ? MakeYard(Dock.Yard, Game.Catalog) : MakeStation(Dock.Rail, false, Game.Catalog);
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{
-		State.RoadBlocked = FText::FromString(FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString()));
+		State.RoadBlocked = FText::FromString(FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing)));
 		return;
 	}
 	const Plan& Chosen = std::get<Plan>(Made);
-	State.DesignNote = FText::FromString(ArchitectDock::HallNote(Game, Chosen));
+	State.DesignNote = FText::FromString(ArchitectDock::HallNote(Game, Chosen, OnYard() ? Dock.Yard.Hall.Style : Dock.Rail.Hall.Style));
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		DockRequest Tried = Dock;

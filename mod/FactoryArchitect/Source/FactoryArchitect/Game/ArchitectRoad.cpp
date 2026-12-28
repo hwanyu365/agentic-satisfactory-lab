@@ -40,8 +40,8 @@ FString WhyBare(const FGameParts& Game, const Plan& Chosen, std::size_t Design)
 {
 	if (Chosen.DesignLocked)
 	{
-		const FText& Name = Game.Parts[static_cast<int32>(*Chosen.DesignLocked)].Name;
-		return FString::Printf(TEXT("%s 해제하지 않아 %s 없이 짓습니다."), Name.IsEmpty() ? TEXT("디자인에 드는 부품을") : *FString::Printf(TEXT("%s 부품을"), *Name.ToString()), WayDesigns()[Design].Name);
+		const FString Name = Game.LockedText(std::vector<std::size_t>{*Chosen.DesignLocked});
+		return FString::Printf(TEXT("%s 해제하지 않아 %s 없이 짓습니다."), Name.IsEmpty() ? TEXT("디자인에 드는 부품을") : *FString::Printf(TEXT("%s 부품을"), *Name), WayDesigns()[Design].Name);
 	}
 	return Chosen.DesignTooShort ? FString::Printf(TEXT("곧은 구간이 %.0f m 보다 짧아 %s 없이 짓습니다."), WayDesigns()[Design].MinTiles * TileMeters, WayDesigns()[Design].Name) : FString();
 }
@@ -50,8 +50,8 @@ FString WhyUnsignalled(const FGameParts& Game, const Plan& Chosen, std::size_t D
 {
 	if (Chosen.SignalLocked)
 	{
-		const FText& Name = Game.PartOf(*Chosen.SignalLocked).Name;
-		return FString::Printf(TEXT("%s 해제하지 않아 신호 없이 짓습니다."), Name.IsEmpty() ? TEXT("신호를") : *FString::Printf(TEXT("%s 부품을"), *Name.ToString()));
+		const FString Name = Game.LockedText(std::vector<std::size_t>{SlotOf(0, *Chosen.SignalLocked)});
+		return FString::Printf(TEXT("%s 해제하지 않아 신호 없이 짓습니다."), Name.IsEmpty() ? TEXT("신호를") : *FString::Printf(TEXT("%s 부품을"), *Name));
 	}
 	if (Chosen.SignalTooShort)
 	{
@@ -318,7 +318,7 @@ void AArchitectActor::PlanRoad()
 	}
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{
-		RoadCheck.Problem = FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString());
+		RoadCheck.Problem = FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing));
 		return;
 	}
 	RoadCheck.Chosen = bFork ? WithoutLaid(std::get<Plan>(Made), OldBed, Base / 100.0) : std::get<Plan>(Made);
@@ -635,7 +635,7 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 		const auto Made = MakeLoop(Rail, Game.Catalog);
 		if (const Locked* Missing = std::get_if<Locked>(&Made))
 		{
-			State.RoadBlocked = FText::FromString(FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.NameOf(*Missing).ToString()));
+			State.RoadBlocked = FText::FromString(FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing)));
 			return;
 		}
 		FillWayMaterials(State, TotalCost(std::get<Plan>(Made), Game.Catalog, 0));
@@ -652,14 +652,14 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	}
 	if (OnRail() && State.bRailLocked)
 	{
-		State.RoadBlocked = FText::FromString(TEXT("철도 선로를 해제해야 합니다."));
+		State.RoadBlocked = FText::FromString(FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Part::RailTrack})));
 		return;
 	}
 	for (const Part Kind : Bed.Asphalt ? std::initializer_list<Part>{Part::AsphaltFloor, Part::AsphaltRamp, Part::SteepAsphaltRamp} : std::initializer_list<Part>{Part::Floor, Part::RoadRamp, Part::SteepRoadRamp})
 	{
 		if (IsLocked(Kind) && (Bed.Steep || (Kind != Part::SteepRoadRamp && Kind != Part::SteepAsphaltRamp)))
 		{
-			State.RoadBlocked = FText::FromString(FString::Printf(TEXT("%s 부품을 해제해야 합니다."), *Game.PartOf(Kind).Name.ToString()));
+			State.RoadBlocked = FText::FromString(FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Kind})));
 			return;
 		}
 	}
