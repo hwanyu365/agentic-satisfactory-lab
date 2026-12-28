@@ -906,6 +906,11 @@ bool FGameParts::Load(UWorld& World)
 		const bool bFed = !Facts.Before || In[0].ItemClass == Made[static_cast<std::size_t>(*Facts.Before)];
 		return bSameItem && bFed && UFGRecipe::GetProducedIn(Recipes[static_cast<std::size_t>(Kind)]).Contains(PartOf(Facts.Machine).Class.Get());
 	};
+	const auto MatchesParts = [this](RecipeKind Kind, const TArray<FItemAmount>& In) {
+		const std::optional<PartMakers> Makers = PartsOf(Kind);
+		const auto IsUsed = [&](RecipeKind Maker) { return In.ContainsByPredicate([&](const FItemAmount& Each) { return Each.ItemClass == Made[static_cast<std::size_t>(Maker)]; }); };
+		return !Makers || (In.Num() == 2 && IsUsed(Makers->Front) && IsUsed(Makers->Side));
+	};
 	for (const FRecipeSource& Source : RecipeSources)
 	{
 		const std::size_t Index = static_cast<std::size_t>(Source.Kind);
@@ -919,7 +924,7 @@ bool FGameParts::Load(UWorld& World)
 		const TArray<FItemAmount> In = UFGRecipe::GetIngredients(&World, Recipes[Index]);
 		const TArray<FItemAmount> Out = UFGRecipe::GetProducts(Recipes[Index]);
 		const TArray<double> Amounts = InputsOf(Source.Kind, In);
-		if (Amounts.IsEmpty() || Out.Num() != 1 || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
+		if (Amounts.IsEmpty() || Out.Num() != 1 || !MatchesParts(Source.Kind, In) || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
 		{
 			Step(FString::Printf(TEXT("unexpected recipe %s"), Source.Recipe));
 			Recipes[Index] = nullptr;
@@ -939,6 +944,10 @@ bool FGameParts::Load(UWorld& World)
 			UsedMore[Index].Add(In[Input].ItemClass);
 		}
 		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), AmountAt(0), static_cast<double>(Out[0].Amount), AmountAt(1), {AmountAt(2), AmountAt(3)}};
+		if (const std::optional<PartMakers> Makers = PartsOf(Source.Kind); Makers && FactsOf(Source.Kind).OutsideInputs > 1)
+		{
+			Production[Index].SidePartFirst = In[0].ItemClass == Made[static_cast<std::size_t>(Makers->Side)];
+		}
 	}
 	if (!bLoaded)
 	{

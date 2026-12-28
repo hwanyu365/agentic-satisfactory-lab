@@ -60,6 +60,10 @@ TArray<TPair<FString, double>> RawsFromGame(const APlayActor& Play)
 TArray<TPair<FString, double>> InletsFromGame(const APlayActor& Play)
 {
 	const Production Making = ProductionOf(Play.Request);
+	if (Making.Assemblies.empty())
+	{
+		return {};
+	}
 	const auto RecipeOfKind = [&](RecipeKind Kind) { return Play.Game.Recipes[static_cast<std::size_t>(Kind)]; };
 	const auto MadeOnce = [&](RecipeKind Kind) { return UFGRecipe::GetProducts(RecipeOfKind(Kind))[0]; };
 	const auto Ingredients = [&](RecipeKind Kind) { return RecipeOfKind(Kind).GetDefaultObject()->GetIngredients(); };
@@ -704,6 +708,7 @@ void ACheckActor::CheckRecipes()
 	Play->OpenMenu();
 	CheckSupplies();
 	CheckManyRaws();
+	CheckParts();
 	Do.PickProduct(static_cast<int32>(Product::IronPlate));
 	Do.PickStoreys(1);
 	Do.SetRate(Play->LineRate * 2.0);
@@ -854,6 +859,41 @@ void ACheckActor::CheckMixedRaws()
 		Expect(Now.Blocked.IsEmpty() && Now.RawKinds == Mix.Kinds && bBelts && Now.Supplies.Num() == Mix.Supplies && FMath::IsNearlyEqual(Now.RawsPerMinute, Total, 0.01) && bNoted,
 			FString::Printf(TEXT("%s on %d lanes takes %d raws, %.2f a minute of %.2f, belts %d or %d, %d ores to mine: %s %s"), *Play->Game.NameOf(Mix.Item).ToString(), Now.Smelters + Now.Foundries, Now.RawKinds, Now.RawsPerMinute, Total, Now.Belts.Ore, Now.UnevenBelts, Now.Supplies.Num(), *Order, *Now.Blocked.ToString()));
 	}
+}
+
+// 두 부품을 밖에서 받거나 만드는 것을 고르면 원료와 생산량이 따라간다.
+void ACheckActor::CheckParts()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	Do.PickProduct(static_cast<int32>(Product::IronPlate));
+	Expect(Play->MenuState().Parts.Cards.IsEmpty(), TEXT("iron plates have no parts to choose"));
+	Do.PickProduct(static_cast<int32>(Product::Stator));
+	Do.PickStoreys(2);
+	Do.SetRate(Play->LineRate * 2.0);
+	const FMenuState Outside = Play->MenuState();
+	Expect(Outside.Parts.Cards.Num() == 2 && Outside.Parts.Chosen == 0 && Outside.Smelters + Outside.Foundries == 0, TEXT("parts come from outside at first"));
+	Do.SetParts(true);
+	const FMenuState Inside = Play->MenuState();
+	const TArray<TPair<FString, double>> Inlets = PlayCheck::InletsFromGame(*Play);
+	double Total = 0.0;
+	for (const TPair<FString, double>& Inlet : Inlets)
+	{
+		Total += Inlet.Value;
+	}
+	const FString Order = PlayCheck::OrderOf(Inlets, 2);
+	const bool bNoted = Inside.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Order); });
+	Expect(Inside.Blocked.IsEmpty() && Inside.Parts.Chosen == 1 && Inside.Lines == Outside.Lines && Inlets.Num() == 3 && Inside.RawKinds == 3 && FMath::IsNearlyEqual(Inside.RawsPerMinute, Total, 0.01) && bNoted,
+		FString::Printf(TEXT("making the parts takes %.2f a minute of %.2f, lines %d -> %d: %s %s"), Inside.RawsPerMinute, Total, Outside.Lines, Inside.Lines, *Order, *Inside.Blocked.ToString()));
+	for (const FRecipeCard& Card : Inside.Parts.Cards)
+	{
+		Report(FString::Printf(TEXT("  %s | %s | %s"), *Card.Name.ToString(), *Card.Rate.ToString(), *Card.Raw.ToString()));
+	}
+	Do.SetParts(false);
+	const FMenuState Back = Play->MenuState();
+	Expect(Back.Parts.Chosen == 0 && Back.Lines == Outside.Lines && Back.PerMinute == Outside.PerMinute, TEXT("the parts come from outside again"));
+	Do.SetParts(true);
+	Do.PickProduct(static_cast<int32>(Product::EncasedBeam));
+	Expect(!Play->Request.MakesParts, TEXT("another product starts with parts from outside"));
 }
 
 void ACheckActor::GiveShards(int32 Count)

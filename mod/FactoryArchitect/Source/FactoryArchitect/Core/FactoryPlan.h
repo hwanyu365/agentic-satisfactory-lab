@@ -153,6 +153,8 @@ struct ProductionRecipe
 	double SecondInputPerCycle = 0.0;
 	// 제조기의 셋째와 넷째 재료.
 	std::array<double, 2> MoreInputsPerCycle{};
+	// 첫째 재료가 뒤에 오는 레인의 품목이다.
+	bool SidePartFirst = false;
 };
 
 struct Request
@@ -163,6 +165,8 @@ struct Request
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
 	std::int32_t Storeys = 1;
+	// 밖에서 받을 수 있는 두 부품을 앞 레인에서 만든다.
+	bool MakesParts = false;
 	// 고른 대체 레시피. 품목마다 하나까지다.
 	std::vector<RecipeKind> Recipes;
 	// 소머슬룹을 넣을 단계의 기본 레시피.

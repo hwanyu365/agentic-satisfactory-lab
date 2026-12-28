@@ -450,6 +450,13 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		Mixed.Foundries = 6;
 		Mixed.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 철광석 3개(분당 180개), 철광석 3개(분당 86.4개), 석탄 3개(분당 128.8개)씩 번갈아 이어 주세요."))};
 		Save(TEXT("menu_mixed_720"), Menu(Mixed), FIntPoint(1280, 720));
+		FMenuState Parts = Mixed;
+		Parts.Products.SetNum(4);
+		Parts.Product = 0;
+		Parts.LockedRecipes = 2;
+		Parts.Recipes.Empty();
+		Parts.Parts = {FText::FromString(TEXT("부품")), nullptr, 1, {Card(0, TEXT("밖에서 받기"), TEXT("한 줄에 분당 5개"), TEXT("강철 파이프 15개, 전선 40개")), Card(1, TEXT("이 공장에서 만들기"), TEXT("한 줄에 분당 3.8개"), TEXT("철광석 16.9개, 석탄 16.9개, 구리 광석 15개"))}};
+		Save(TEXT("menu_parts_720"), Menu(Parts), FIntPoint(1280, 720));
 	}
 
 	FMenuState Power = Assembled;

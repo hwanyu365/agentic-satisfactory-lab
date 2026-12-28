@@ -163,6 +163,7 @@ private:
 	void CheckSupplies();
 	void CheckManyRaws();
 	void CheckMixedRaws();
+	void CheckParts();
 	void CheckDigging();
 	void StartMine();
 	void StartMineReloaded();

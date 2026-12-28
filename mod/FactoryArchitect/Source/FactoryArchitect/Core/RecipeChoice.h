@@ -23,6 +23,16 @@ struct RecipeFacts
 const RecipeFacts& FactsOf(RecipeKind recipe);
 bool IsAlternate(RecipeKind recipe);
 
+// 조립기 한 대의 두 부품을 만드는 기본 레시피. 앞 레인의 것과 옆 레인의 것이다.
+struct PartMakers
+{
+	RecipeKind Front;
+	RecipeKind Side;
+};
+
+// 표의 레시피로 만들 수 없는 부품이 드는 레시피는 비어 있다.
+std::optional<PartMakers> PartsOf(RecipeKind recipe);
+
 struct Production
 {
 	// 레인마다 원료를 받는 단계부터의 레시피.
@@ -33,6 +43,8 @@ struct Production
 
 // 고른 대체 레시피 가운데 이 품목의 단계가 아닌 것은 쓰지 않는다.
 Production ProductionOf(const Request& request);
+// 두 부품을 밖에서 받을지 앞 레인에서 만들지 고를 수 있다.
+bool CanChooseParts(const Request& request);
 std::vector<RecipeKind> RecipesIn(const Production& production);
 // 모든 레인이 같은 원료 하나로 시작하면 입구 하나를 나눠 쓴다.
 bool SharesInlets(const Production& production);

@@ -177,10 +177,12 @@ LineRates RatesOf(const Production& production, const Catalog& catalog, double b
 	{
 		LineRates lane = LaneRates(production.Lanes[assembly + 1], catalog, beltPerMinute);
 		const ProductionRecipe& recipe = *catalog.Recipes[Index(production.Assemblies[assembly])];
-		const double cycles = std::min({60.0 / recipe.DurationSeconds, made.Product / recipe.InputPerCycle, lane.Product / recipe.SecondInputPerCycle, beltPerMinute / recipe.OutputPerCycle});
+		const double front = recipe.SidePartFirst ? recipe.SecondInputPerCycle : recipe.InputPerCycle;
+		const double side = recipe.SidePartFirst ? recipe.InputPerCycle : recipe.SecondInputPerCycle;
+		const double cycles = std::min({60.0 / recipe.DurationSeconds, made.Product / front, lane.Product / side, beltPerMinute / recipe.OutputPerCycle});
 		const auto slowTo = [](LineRates& rates, double use) { std::for_each(rates.Raws.begin(), rates.Raws.end(), [&](RawFlow& raw) { raw.PerMinute *= use; }); };
-		slowTo(made, cycles * recipe.InputPerCycle / made.Product);
-		slowTo(lane, cycles * recipe.SecondInputPerCycle / lane.Product);
+		slowTo(made, cycles * front / made.Product);
+		slowTo(lane, cycles * side / lane.Product);
 		made.Product = cycles * recipe.OutputPerCycle;
 		made.Raws.insert(made.Raws.end(), lane.Raws.begin(), lane.Raws.end());
 	}
@@ -467,8 +469,16 @@ private:
 		}
 	}
 
-	// 제작기 하나뿐인 레인을 첫 자리에 두면 둘째 조립기까지 벨트 하나로 닿지 않고, 첫째 조립기까지는 게임이 재료를 적게 세는 31 m 가 된다.
-	std::size_t SkippedStages(std::size_t branch) const { return mProduction.Lanes.size() > 1 && mProduction.Lanes[branch].size() == 1 && MachineOf(mProduction.Lanes[branch].front()) == Part::Constructor ? 1 : 0; }
+	// 제작기 하나나 셋째 레인의 주조소 하나를 첫 자리에 두면 둘째 조립기까지 벨트 하나로 닿지 않고, 제작기에서 첫째 조립기까지는 게임이 재료를 적게 세는 31 m 가 된다.
+	std::size_t SkippedStages(std::size_t branch) const
+	{
+		if (mProduction.Lanes.size() == 1 || mProduction.Lanes[branch].size() > 1)
+		{
+			return 0;
+		}
+		const Part machine = MachineOf(mProduction.Lanes[branch].front());
+		return machine == Part::Constructor || (machine == Part::Foundry && branch > 1) ? 1 : 0;
+	}
 
 	static double MachineX(std::size_t stage) { return FirstMachineX + static_cast<double>(stage) * StageMeters; }
 
@@ -1154,6 +1164,7 @@ std::optional<double> LineRateOf(const Request& request, const Catalog& catalog)
 {
 	constexpr double smallest = 0.001;
 	Request one{request.Item, smallest, false};
+	one.MakesParts = request.MakesParts;
 	one.Recipes = request.Recipes;
 	one.Boosted = request.Boosted;
 	const PlanResult single = MakePlan(one, catalog, EnoughShards(catalog));

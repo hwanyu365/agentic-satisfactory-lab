@@ -216,12 +216,17 @@ private:
 	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();
 	void SetProduct(FactoryArchitect::Product Product);
 	void PickRecipe(FactoryArchitect::RecipeKind Recipe);
+	void SetParts(bool bMade);
+	// 줄의 수를 되도록 그대로 두고 만드는 방법을 바꾼다.
+	void Remake(const FactoryArchitect::Request& Wanted);
 	void ToggleBoost(FactoryArchitect::RecipeKind Recipe);
 	ArchitectUi::FBoostCard BoostCardOf(FactoryArchitect::RecipeKind Recipe) const;
 	FString BoostItemName() const;
 	// 증폭했거나 켜지 않았으면 비어 있다.
 	FString WhyNotBoosted(const FactoryArchitect::Plan& Chosen) const;
 	ArchitectUi::FRecipeCard RecipeCardOf(FactoryArchitect::RecipeKind Recipe) const;
+	// 그렇게 만들 때 한 줄의 생산량과 원료.
+	ArchitectUi::FRecipeCard CardOf(FactoryArchitect::Request One, int32 Choice, const FText& Name) const;
 	int32 StoreysToBuild() const;
 	void LimitRate();
 	class AFGCharacterPlayer* GetCharacter() const;
