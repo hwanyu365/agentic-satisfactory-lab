@@ -48,6 +48,9 @@ void ACheckActor::CheckGuide()
 	Do.PickProduct(static_cast<int32>(Product::Quickwire));
 	Expect(Play->MenuState().Blocked.ToString().Contains(TEXT("(MAM: ")), TEXT("locked recipe: ") + Play->MenuState().Blocked.ToString());
 	Do.PickProduct(static_cast<int32>(Product::IronPlate));
+	const FPart* Tar = Play->Game.Parts.FindByPredicate([](const FPart& One) { return One.Recipe && One.Recipe->GetName() == TEXT("Recipe_Roof_Tar_01_C"); });
+	const FString Both = Tar != nullptr ? Play->Game.Guide.Hint({Tar->Recipe}) : FString();
+	Expect(Both.Contains(TEXT("FICSIT 지붕")) && Both.Contains(TEXT("타르 지붕 자재")), TEXT("needs both entries:") + Both);
 	for (const Part Kind : {Part::Floor, Part::Wall})
 	{
 		Follow(Play->Game.PartOf(Kind).Recipe, Play->Game.PartOf(Kind).Name.ToString());
