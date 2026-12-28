@@ -361,6 +361,19 @@ void ACheckActor::CheckLinking()
 		UFGPowerConnectionComponent* Socket = Miner != nullptr ? Miner->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
 		Expect(Socket != nullptr && GivePower(*Socket), TEXT("miner has power"));
 	});
+	ClickWay(TEXT("second node"), OtherIronAt, false);
+	Then(0.0, [this, Inlet] { AimAt(Inlet); });
+	Then(1.0, [this] {
+		ReportSplice(TEXT("node join"));
+		const TOptional<FSplice>& Join = Play->MineCheck.Link.Join;
+		Expect(Join && Play->HudState().Snap.ToString().Contains(TEXT("병합기")), TEXT("second node comes through a merger"));
+	});
+	BreakBuild(TEXT("node join"), false);
+	Then(0.0, [this] {
+		Expect(AreJoined(2) && !NodeAt(*GetWorld(), OtherIronAt)->IsOccupied(), TEXT("first node still feeds both inlets"));
+		CheckChains(TEXT("undone node join"));
+	});
+	OpenWay(EMenuPage::Mine, 0.0, TEXT("mine after a broken join"));
 	RefuseWay(TEXT("taken node"), IronAt + FVector(500.0, 0.0, 0.0), TEXT("이미 쓰고 있는"));
 
 	// 다른 광맥의 철이 한쪽으로 들어오는 주조소.
@@ -476,24 +489,34 @@ void ACheckActor::CheckReturned(const TCHAR* Name)
 
 int32 ACheckActor::PlatesEaten() const
 {
-	if (!Eater.IsValid())
-	{
-		return 0;
-	}
 	constexpr int32 PlatesEach = 6;
-	const int32 Made = Eater->GetOutputInventory()->GetNumItems(Game.ProductOf(Product::ReinforcedPlate));
-	return PlatesEach * Made + Eater->GetInputInventory()->GetNumItems(Game.ProductOf(Product::IronPlate));
+	int32 Eaten = 0;
+	for (const TWeakObjectPtr<AFGBuildableManufacturer>& One : {Eater, Twin})
+	{
+		if (One.IsValid())
+		{
+			Eaten += PlatesEach * One->GetOutputInventory()->GetNumItems(Game.ProductOf(Product::ReinforcedPlate)) + One->GetInputInventory()->GetNumItems(Game.ProductOf(Product::IronPlate));
+		}
+	}
+	return Eaten;
 }
 
 // 시험하는 재료가 아닌 나사는 손으로 채운다.
 void ACheckActor::FeedEater()
 {
-	UFGInventoryComponent* Input = Eater->GetInputInventory();
-	for (const FItemAmount& One : UFGRecipe::GetIngredients(GetWorld(), Eater->GetCurrentRecipe()))
+	for (const TWeakObjectPtr<AFGBuildableManufacturer>& Machine : {Eater, Twin})
 	{
-		if (One.ItemClass != Game.ProductOf(Product::IronPlate))
+		if (!Machine.IsValid())
 		{
-			Input->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(One.ItemClass) - Input->GetNumItems(One.ItemClass), One.ItemClass), true);
+			continue;
+		}
+		UFGInventoryComponent* Input = Machine->GetInputInventory();
+		for (const FItemAmount& One : UFGRecipe::GetIngredients(GetWorld(), Machine->GetCurrentRecipe()))
+		{
+			if (One.ItemClass != Game.ProductOf(Product::IronPlate))
+			{
+				Input->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(One.ItemClass) - Input->GetNumItems(One.ItemClass), One.ItemClass), true);
+			}
 		}
 	}
 }
@@ -502,19 +525,23 @@ void ACheckActor::FeedEater()
 void ACheckActor::CheckOutlet()
 {
 	using namespace MineCheck;
-	UFGFactoryConnectionComponent* Port = nullptr;
+	TArray<UFGFactoryConnectionComponent*> Leaving;
 	for (const FBuiltPart& One : Factories[0].Built)
 	{
 		const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(One.Actor.Get());
 		UFGFactoryConnectionComponent* End = Belt != nullptr ? Belt->GetConnection1() : nullptr;
-		const bool bLeaves = End != nullptr && End->IsConnected() && End->GetConnection()->GetOwner()->IsA<AFGBuildableStorage>();
-		Port = bLeaves && (Port == nullptr || End->GetConnectorLocation().Z < Port->GetConnectorLocation().Z) ? End : Port;
+		if (End != nullptr && End->IsConnected() && End->GetConnection()->GetOwner()->IsA<AFGBuildableStorage>())
+		{
+			Leaving.Add(End);
+		}
 	}
-	if (Port == nullptr)
+	Leaving.Sort([](const UFGFactoryConnectionComponent& A, const UFGFactoryConnectionComponent& B) { return A.GetConnectorLocation().Z < B.GetConnectorLocation().Z; });
+	if (Leaving.Num() != 2)
 	{
 		Fail(TEXT("factory has no outlet"));
 		return;
 	}
+	UFGFactoryConnectionComponent* Port = Leaving[0];
 	const FVector From = Port->GetConnectorLocation();
 	const FVector Out = Port->GetConnectorNormal().GetSafeNormal2D();
 	const FVector Beside = FVector::CrossProduct(FVector::UpVector, Out);
@@ -531,9 +558,11 @@ void ACheckActor::CheckOutlet()
 		return Built.Num() == 1 ? Cast<AFGBuildableManufacturer>(Built[0].Actor.Get()) : nullptr;
 	};
 	Eater = Put(Part::Assembler, RecipeKind::ReinforcedPlate, 1200.0);
+	Twin = Put(Part::Assembler, RecipeKind::ReinforcedPlate, 3000.0);
 	const AFGBuildableManufacturer* Other = Put(Part::Assembler, RecipeKind::Rotor, -1600.0);
 	UFGPowerConnectionComponent* Socket = Eater.IsValid() ? Eater->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
-	if (Other == nullptr || Socket == nullptr || !GivePower(*Socket))
+	UFGPowerConnectionComponent* Second = Twin.IsValid() ? Twin->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
+	if (Other == nullptr || Socket == nullptr || Second == nullptr || !GivePower(*Socket) || !GivePower(*Second))
 	{
 		Fail(TEXT("no consumers for the outlet"));
 		return;
@@ -609,9 +638,90 @@ void ACheckActor::CheckOutlet()
 	Until(200.0, [this] { return Eater->GetOutputInventory()->GetNumItems(Game.ProductOf(Product::ReinforcedPlate)) >= 3; }, [this] {
 		Expect(PlatesEaten() >= 18, FString::Printf(TEXT("%d plates went from the outlet into the machine"), PlatesEaten()));
 		FeedEater();
+	});
+	CheckSplices(*Port, *Leaving[1]);
+	Then(0.0, [this] {
+		FeedEater();
 		UFGSaveSession::Get(GetWorld())->SaveGame(TEXT("fa_autotest_reload"), FOnSaveGameComplete::CreateWeakLambda(this, [this](bool bSaved, const FText&, void*) { bWasSaved = bSaved; }), nullptr);
 	});
 	Then(10.0, [this] { Expect(bWasSaved, TEXT("game saved")); });
+}
+
+void ACheckActor::ReportSplice(const TCHAR* Name)
+{
+	constexpr int32 Times = 20;
+	const FHudState Hud = Play->HudState();
+	const double Start = FPlatformTime::Seconds();
+	for (int32 Index = 0; Index < Times; ++Index)
+	{
+		Play->MineSearch = {};
+		Play->PlanMine(0.0);
+	}
+	const double Each = (FPlatformTime::Seconds() - Start) * 1000.0 / Times;
+	Play->PlanMine();
+	Report(FString::Printf(TEXT("%s: one frame %.2f ms among %d buildings, shows %s, %s, %s, %s"), Name, Each, AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef().Num(), *Hud.Title.ToString(), *Hud.Snap.ToString(), *Hud.Advice.ToString(), *Hud.Reason.ToString()));
+}
+
+void ACheckActor::CheckSplices(UFGFactoryConnectionComponent& Joined, UFGFactoryConnectionComponent& Other)
+{
+	using namespace MineCheck;
+	const TWeakObjectPtr<UFGFactoryConnectionComponent> First = &Joined;
+	const TWeakObjectPtr<UFGFactoryConnectionComponent> Upper = &Other;
+	const TWeakObjectPtr<UFGFactoryConnectionComponent> Inlet = PortOf(*Eater, EFactoryConnectionDirection::FCD_INPUT);
+	const TWeakObjectPtr<UFGFactoryConnectionComponent> Free = PortOf(*Twin, EFactoryConnectionDirection::FCD_INPUT);
+	const FVector Out = Joined.GetConnectorNormal().GetSafeNormal2D();
+	const FVector Into = Inlet->GetConnectorLocation();
+	const FVector Second = Free->GetConnectorLocation();
+	const auto Pick = [this, Out](const TCHAR* Name, const FVector& At) {
+		OpenWay(EMenuPage::Mine, 0.0, Name);
+		Then(0.0, [this, Out] { AimYaw = (-Out).Rotation().Yaw; });
+		ClickWay(Name, At, false);
+		Then(0.0, [this, Out] { AimYaw = Out.Rotation().Yaw; });
+	};
+	const auto Splice = [this](const TCHAR* Name, const FVector& At, const TCHAR* Told) {
+		Then(0.0, [this, At] { AimAt(At); });
+		Then(1.0, [this, Name, Told] {
+			ReportSplice(Name);
+			const FHudState Hud = Play->HudState();
+			Expect(Hud.Placing == EPlacing::Ready && Hud.Snap.ToString().Contains(Told), FString::Printf(TEXT("%s shows %s"), Name, *Hud.Snap.ToString()));
+			const std::vector<ItemAmount> Cost = Play->RoadCheck.Cost;
+			const std::vector<ItemAmount> Before = Play->Game.Owned(*Play->GetCharacter());
+			Play->HandleMouse(EKeys::LeftMouseButton);
+			const std::vector<ItemAmount> After = Play->Game.Owned(*Play->GetCharacter());
+			const auto Off = std::count_if(Cost.begin(), Cost.end(), [&](const ItemAmount& One) { return Before[One.Item].Amount - After[One.Item].Amount != One.Amount; });
+			Expect(Off == 0 && !Cost.empty(), FString::Printf(TEXT("%s spends what it shows"), Name));
+		});
+		Then(1.0, [this, Name] {
+			Expect(!Play->RoadStart.IsSet(), FString::Printf(TEXT("%s is built"), Name));
+			CheckChains(Name);
+		});
+		CloseWay();
+	};
+
+	Then(0.0, [Upper] { Upper->ClearConnection(); });
+	Pick(TEXT("upper outlet"), Other.GetConnectorLocation());
+	Splice(TEXT("join"), Into, TEXT("병합기"));
+	Then(0.0, [this, First, Upper, Inlet] {
+		Expect(First.IsValid() && Upper.IsValid() && SharesLine(*First, *Inlet) && SharesLine(*Upper, *Inlet), TEXT("two outlets feed one machine"));
+		FeedEater();
+	});
+
+	Pick(TEXT("joined outlet"), Joined.GetConnectorLocation());
+	RefuseWay(TEXT("outlet into its own belt"), Into, TEXT("이미 이어진 벨트"));
+	Then(4.0, [this, Second] { AimAt(Second); });
+	BreakBuild(TEXT("fork"), false);
+	Then(0.0, [this, First, Inlet, Free] {
+		Expect(First.IsValid() && First->IsConnected() && Inlet->IsConnected() && !Free->IsConnected() && SharesLine(*First, *Inlet), TEXT("belt is whole again after a broken fork"));
+		CheckChains(TEXT("undone fork"));
+	});
+	Pick(TEXT("joined outlet again"), Joined.GetConnectorLocation());
+	Splice(TEXT("fork"), Second, TEXT("분배기"));
+	Then(0.0, [this, First, Inlet, Free] {
+		Expect(First.IsValid() && SharesLine(*First, *Inlet) && SharesLine(*First, *Free), TEXT("one outlet feeds two machines"));
+	});
+	Until(200.0, [this] { return Twin->GetOutputInventory()->GetNumItems(Game.ProductOf(Product::ReinforcedPlate)) >= 2; }, [this] {
+		Expect(Twin->GetOutputInventory()->GetNumItems(Game.ProductOf(Product::ReinforcedPlate)) >= 2, TEXT("second machine runs on the split belt"));
+	});
 }
 
 // 돌지 않는 석탄 발전기도 가득 돌 때의 석탄을 요구한다.
@@ -855,9 +965,12 @@ void ACheckActor::StartMineReloaded()
 		}
 		for (TActorIterator<AFGBuildableManufacturer> One(GetWorld()); One; ++One)
 		{
-			Eater = One->GetCurrentRecipe() == Game.Recipes[static_cast<std::size_t>(RecipeKind::ReinforcedPlate)] ? *One : Eater.Get();
+			if (One->GetCurrentRecipe() == Game.Recipes[static_cast<std::size_t>(RecipeKind::ReinforcedPlate)])
+			{
+				(Eater.IsValid() ? Twin : Eater) = *One;
+			}
 		}
-		Expect(Factories[0].Outlets.Num() == 2 && Eater.IsValid() && PortOf(*Eater, EFactoryConnectionDirection::FCD_INPUT)->IsConnected(), FString::Printf(TEXT("%d boxes and a machine take the plates"), Factories[0].Outlets.Num()));
+		Expect(Factories[0].Outlets.Num() == 2 && Eater.IsValid() && Twin.IsValid() && PortOf(*Eater, EFactoryConnectionDirection::FCD_INPUT)->IsConnected() && PortOf(*Twin, EFactoryConnectionDirection::FCD_INPUT)->IsConnected(), FString::Printf(TEXT("%d boxes and two machines take the plates"), Factories[0].Outlets.Num()));
 	});
 	Then(20.0, [this] {
 		if (Eater.IsValid())
@@ -871,8 +984,8 @@ void ACheckActor::StartMineReloaded()
 	Then(MeasureSeconds, [this] {
 		MeasureRates();
 		const int32 Eaten = PlatesEaten() - EatenBefore;
-		const double Half = Factories[0].Plan.MaxPerMinute / 2.0 * MeasureSeconds / 60.0;
-		Expect(FMath::Abs(Eaten - Half) <= Half * 0.1, FString::Printf(TEXT("machine got %d plates of %.0f after loading"), Eaten, Half));
+		const double Whole = Factories[0].Plan.MaxPerMinute * MeasureSeconds / 60.0;
+		Expect(FMath::Abs(Eaten - Whole) <= Whole * 0.1, FString::Printf(TEXT("two machines got %d plates of %.0f after loading"), Eaten, Whole));
 		AFGResourceNode* Node = NodeAt(*GetWorld(), IronAt);
 		Expect(Node->IsOccupied(), TEXT("node is still taken"));
 		int32 Miners = 0;

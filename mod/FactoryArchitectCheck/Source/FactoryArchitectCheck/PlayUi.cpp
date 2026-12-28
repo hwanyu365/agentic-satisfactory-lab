@@ -110,7 +110,7 @@ ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGamePart
 ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FMineLink& Link)
 {
 	ArchitectGame::FMineLink Broken = Link;
-	if (BreakNext() && Link.Outlet.IsValid())
+	if (BreakNext() && (Link.Outlet.IsValid() || Link.Join))
 	{
 		// 양 끝을 모두 이은 뒤에 실패한 것으로 본다.
 		BreakNext() = false;

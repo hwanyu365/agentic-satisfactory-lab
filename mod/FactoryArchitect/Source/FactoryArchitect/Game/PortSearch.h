@@ -17,9 +17,9 @@ struct TNearPort
 	double Away = MAX_dbl;
 };
 
-// 이어지지 않은 수평의 연결구 가운데 시선에 가장 가까운 것.
+// 수평의 연결구 가운데 시선에 가장 가까운 것. bJoined 면 이어진 것에서, 아니면 이어지지 않은 것에서 찾는다.
 template <typename TPort>
-TNearPort<TPort> PortNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, TFunctionRef<bool(const TPort&)> Suits)
+TNearPort<TPort> PortNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, TFunctionRef<bool(const TPort&)> Suits, bool bJoined = false)
 {
 	// 연결구는 바라본 바닥보다 위에 있어 시선이 닿은 곳보다 조금 뒤일 수 있다.
 	constexpr double Past = 200.0;
@@ -36,7 +36,7 @@ TNearPort<TPort> PortNear(UWorld& World, const FVector& Eye, const FVector& Aim,
 		{
 			const FVector At = Port->GetConnectorLocation();
 			const double Away = FVector::Dist(At, Aim) > Radius * 2.0 ? MAX_dbl : FMath::PointDistToSegment(At, Eye, Far);
-			if (Away <= Radius && Away <= Best.Away && !Port->IsConnected() && FMath::Abs(Port->GetConnectorNormal().Z) <= Level && Suits(*Port))
+			if (Away <= Radius && Away <= Best.Away && Port->IsConnected() == bJoined && FMath::Abs(Port->GetConnectorNormal().Z) <= Level && Suits(*Port))
 			{
 				Best = {Port, Away};
 			}

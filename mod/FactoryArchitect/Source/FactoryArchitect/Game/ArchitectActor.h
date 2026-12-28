@@ -122,6 +122,11 @@ private:
 		// 해제한 등급으로 이 광맥에서 캘 수 있는 가장 많은 양이나, 출구에서 나오는 양.
 		double Most = 0.0;
 		std::optional<double> Need;
+		// 이미 이어진 곳이 있을 때의 양. 그 벨트를 나누어 쓰거나 모을 때만 Flow 가 있다.
+		FactoryArchitect::SpliceLoad Load;
+		std::optional<FactoryArchitect::SpliceFlow> Flow;
+		// 고른 입구의 앞 벨트에 이미 지나는 양.
+		double Passing = 0.0;
 	};
 
 	struct FPipeCheck
@@ -151,7 +156,7 @@ private:
 		TWeakObjectPtr<AFGResourceNode> Node;
 		TWeakObjectPtr<UFGFactoryConnectionComponent> Outlet;
 		TWeakObjectPtr<UFGFactoryConnectionComponent> Inlet;
-		int32 Inlets = 0;
+		int32 Candidates = 0;
 		// 다음에 볼 후보. 0 이면 이어서 볼 것이 없다.
 		int32 Next = 0;
 		FMineCheck Shown;
@@ -183,6 +188,10 @@ private:
 	// 이을 수 있는 광맥이나 출구를 MineCheck 에 채운다. 쓸 수 없으면 이유를 낸다.
 	FString AimAtNode(AFGResourceNode& Node);
 	FString AimAtOutlet(UFGFactoryConnectionComponent& Outlet);
+	// 이어진 입구에 모을 수 있으면 이미 들어오는 양을 MineCheck 에 채운다. 모을 수 없으면 이유를 낸다.
+	FString AimAtJoined(const UFGFactoryConnectionComponent& Inlet, const std::optional<double>& Need);
+	void AddSpliceCost();
+	FString SharedAdvice() const;
 	bool IsAboveGround(const std::vector<FactoryArchitect::LinkBelt>& Belts) const;
 	bool CrossesRock(const std::vector<FactoryArchitect::LinkBelt>& Belts) const;
 	void PlaceBeltPoles();

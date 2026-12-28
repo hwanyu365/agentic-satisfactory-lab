@@ -196,7 +196,12 @@ void ACheckActor::Give(int32 Each)
 {
 	UFGInventoryComponent* Bag = Play->GetCharacter()->GetInventory();
 	Bag->Empty();
-	Bag->Resize(2000);
+	int32 Slots = 0;
+	for (const TSubclassOf<UFGItemDescriptor>& Item : Play->Game.Items)
+	{
+		Slots += FMath::DivideAndRoundUp(Each, UFGItemDescriptor::GetStackSize(Item));
+	}
+	Bag->Resize(Slots + 1);
 	for (const TSubclassOf<UFGItemDescriptor>& Item : Play->Game.Items)
 	{
 		const int32 Stack = UFGItemDescriptor::GetStackSize(Item);

@@ -3,6 +3,7 @@
 #include "Core/Decoration.cpp"
 #include "Core/FactoryPlan.cpp"
 #include "Core/LinkShare.cpp"
+#include "Core/LinkSplice.cpp"
 #include "Core/MineLink.cpp"
 #include "Core/NoticeQueue.cpp"
 #include "Core/PipeLink.cpp"
