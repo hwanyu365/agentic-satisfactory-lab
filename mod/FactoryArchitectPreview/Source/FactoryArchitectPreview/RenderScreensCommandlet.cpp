@@ -138,6 +138,9 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("중첩 발진기")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("신경 양자 처리기")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("인공지능 확장 서버")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("다이아몬드")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("암흑 물질 수정")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("플루토늄 펠릿")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -501,6 +504,17 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Pasta.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 구리 분말, 압력 변환 큐브 순서로 이어 주세요."))};
 	Save(TEXT("menu_accelerated"), Menu(Pasta), Full);
 	Save(TEXT("menu_accelerated_720"), Menu(Pasta), FIntPoint(1280, 720));
+	FMenuState Crystal = Pasta;
+	Crystal.Product = static_cast<int32>(Product::DarkMatterCrystal);
+	Crystal.Raw = FText::FromString(TEXT("다이아몬드"));
+	Crystal.SecondRaw = FText::FromString(TEXT("암흑 물질 잔여물"));
+	Crystal.FluidKinds = 1;
+	Crystal.PerLine = Crystal.PerMinute = Crystal.MaxPerMinute = 30;
+	Crystal.RawsPerMinute = 30;
+	Crystal.FluidsPerMinute = 150;
+	Crystal.Belts = {1, 1, 0, 1};
+	Crystal.Notes = {FText::FromString(TEXT("벨트: 다이아몬드(분당 30개). 파이프: 암흑 물질 잔여물(분당 150 m³)."))};
+	Save(TEXT("menu_crystal_720"), Menu(Crystal), FIntPoint(1280, 720));
 	FMenuState Cooling = Pasta;
 	Cooling.Product = static_cast<int32>(Product::CoolingSystem);
 	Cooling.Raw = FText::FromString(TEXT("방열판"));

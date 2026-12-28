@@ -405,6 +405,12 @@ void ACheckActor::Start()
 		}
 		AskRate(Product::Computer, 2, 0, 0, 1, {}, {RecipeKind::Computer});
 		AskRate(Product::NuclearPasta, 1, 0, 0, 1, {}, {RecipeKind::NuclearPasta});
+		for (const RecipeKind Recipe : {RecipeKind::TurboDiamond, RecipeKind::PetroleumDiamond, RecipeKind::OilDiamond, RecipeKind::CloudyDiamond})
+		{
+			AskRate(Product::Diamond, 1, 0, 0, 1, {Recipe});
+		}
+		AskRate(Product::DarkMatterCrystal, 1, 0, 0, 1, {RecipeKind::DarkMatterTrap}, {RecipeKind::DarkMatterTrap});
+		AskRate(Product::DarkMatterCrystal, 1, 0, 0, 1, {RecipeKind::DarkMatterCrystallization});
 		AskRate(Product::CoolingSystem, 1, 0, 0, 1, {RecipeKind::CoolingDevice}, {RecipeKind::CoolingDevice});
 		AskRate(Product::FusedFrame, 1, 0, 0, 1, {RecipeKind::HeatFusedFrame});
 		AskRate(Product::Plastic, 1, 0, 0, 1, {RecipeKind::RecycledPlastic}, {RecipeKind::RecycledPlastic});

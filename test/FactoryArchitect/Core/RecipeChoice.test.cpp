@@ -94,6 +94,12 @@ Catalog RichCatalog()
 	add(RecipeKind::ElectrodeScrap, {4.0, 4.0, 20.0, 12.0, {}, false, 7.0});
 	add(RecipeKind::InstantScrap, {6.0, 15.0, 30.0, 10.0, {5.0, 6.0}, false, 5.0});
 	add(RecipeKind::FertileUranium, {12.0, 5.0, 20.0, 5.0, {3.0, 5.0}, false, 8.0});
+	add(RecipeKind::TurboDiamond, {3.0, 30.0, 3.0, 2.0, {}, false, 0.0, 750.0});
+	add(RecipeKind::PetroleumDiamond, {2.0, 24.0, 1.0, 0.0, {}, false, 0.0, 750.0});
+	add(RecipeKind::OilDiamond, {3.0, 10.0, 2.0, 0.0, {}, false, 0.0, 750.0});
+	add(RecipeKind::CloudyDiamond, {3.0, 12.0, 1.0, 24.0, {}, false, 0.0, 750.0});
+	add(RecipeKind::DarkMatterTrap, {2.0, 1.0, 2.0, 5.0, {}, false, 0.0, 1500.0});
+	add(RecipeKind::DarkMatterCrystallization, {3.0, 10.0, 1.0, 0.0, {}, false, 0.0, 1500.0});
 	return catalog;
 }
 
@@ -329,6 +335,12 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::ElectrodeScrap, Product::AluminumScrap, "R"},
 		{RecipeKind::InstantScrap, Product::AluminumScrap, "B"},
 		{RecipeKind::FertileUranium, Product::NonFissileUranium, "B"},
+		{RecipeKind::TurboDiamond, Product::Diamond, "P"},
+		{RecipeKind::PetroleumDiamond, Product::Diamond, "P"},
+		{RecipeKind::OilDiamond, Product::Diamond, "P"},
+		{RecipeKind::CloudyDiamond, Product::Diamond, "P"},
+		{RecipeKind::DarkMatterTrap, Product::DarkMatterCrystal, "P"},
+		{RecipeKind::DarkMatterCrystallization, Product::DarkMatterCrystal, "P"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)
