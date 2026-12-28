@@ -1,4 +1,5 @@
 #include "Decoration.h"
+#include "GameRecipes.h"
 #include "PlanChecks.h"
 #include "RecipeChoice.h"
 #include "SitePlacement.h"
@@ -217,6 +218,7 @@ std::optional<Box> EquipmentBox(const Placement& p)
 	case Part::Blender: return Around(p, 8.0, 9.0, 0.0, 14.9);
 	case Part::Converter: return Around(p, 8.0, 8.0, 0.0, 17.5);
 	case Part::OilRefinery: return Around(p, 11.0, 5.0, 0.0, 22.8);
+	case Part::Packager: return Around(p, 4.5, 4.05, 0.0, 12.0);
 	case Part::QuantumEncoder: return Box{p.Position.X - 26.0, p.Position.X + 22.4, p.Position.Y - 11.0, p.Position.Y + 11.0, 0.0, 14.0};
 	case Part::ParticleAccelerator:
 	{
@@ -889,6 +891,10 @@ void CheckPipedBuilding(const Request& asked, const Catalog& catalog = FullCatal
 				{
 					bodies.back() = Around(machine, 7.98, 7.87, 0.0, 17.5);
 				}
+				if (kind == Part::Packager)
+				{
+					bodies.back() = Around(machine, 4.45, 4.01, 0.0, 11.7);
+				}
 				if (kind == Part::QuantumEncoder)
 				{
 					const std::vector<Box> sections = EncoderSections(machine);
@@ -944,8 +950,9 @@ void CheckPipedBuilding(const Request& asked, const Catalog& catalog = FullCatal
 						const bool feedsMaker = wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::Constructor;
 						// 제작기의 전기 연결구는 몸체 가운데에 있다.
 						const auto inside = [&](const Box& p) { return at.X > p.MinX && at.X < p.MaxX && at.Y > p.MinY && at.Y < p.MaxY && at.Z > p.MinZ && at.Z < p.MaxZ && !(feedsMaker && b.X > p.MinX && b.X < p.MaxX && b.Y > p.MinY && b.Y < p.MaxY); };
-						// 혼합기와 변환기의 전기 연결구는 몸체를 감싼 상자 안에 있다.
-						const bool isEnd = !isRefinery && step >= 88 && wire.To.Placement && (plan.Placements[*wire.To.Placement].Kind == Part::Blender || plan.Placements[*wire.To.Placement].Kind == Part::Converter);
+						// 혼합기, 변환기, 포장기의 전기 연결구는 몸체를 감싼 상자 안에 있다.
+						const bool isPacker = wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::Packager;
+						const bool isEnd = !isRefinery && step >= (isPacker ? 73 : 88) && wire.To.Placement && (isPacker || plan.Placements[*wire.To.Placement].Kind == Part::Blender || plan.Placements[*wire.To.Placement].Kind == Part::Converter);
 						CHECK(isEnd || std::none_of(bodies.begin(), bodies.end(), inside));
 					}
 				}
@@ -972,6 +979,15 @@ TEST_CASE("TC#366 변환기가 지붕과 조명에 닿지 않고 전선이 몸�
 {
 	CheckPipedBuilding({Product::TimeCrystal});
 	CheckPipedBuilding({Product::FicsiteIngot});
+}
+
+TEST_CASE("TC#408 포장기와 유체를 만드는 변환기가 지붕과 조명에 닿지 않고 전선이 몸체를 지나지 않는다")
+{
+	Catalog catalog = FullCatalog();
+	catalog.Recipes = PlanChecks::GameCatalog().Recipes;
+	CheckPipedBuilding({Product::PackagedWater}, catalog);
+	CheckPipedBuilding({Product::Water}, catalog);
+	CheckPipedBuilding({Product::PhotonicMatter}, catalog);
 }
 
 TEST_CASE("TC#373 굴뚝의 앞쪽 천장에도 조명이 있고 굴뚝과 기둥에 닿지 않는다")

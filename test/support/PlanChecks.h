@@ -157,6 +157,7 @@ inline Catalog FullCatalog()
 	catalog.ManufacturerMegawatts = 55.0;
 	catalog.BlenderMegawatts = 75.0;
 	catalog.RefineryMegawatts = 30.0;
+	catalog.PackagerMegawatts = 10.0;
 	catalog.PipePerMinute = 300.0;
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
@@ -274,6 +275,7 @@ inline std::vector<PortSpec> PortsOf(const Placement& p)
 	case Part::OilRefinery: return {facing(-9, 2, 1, false), facing(9, 2, 1, true)};
 	case Part::Converter: return {facing(-6.8, -2, 1, false), facing(-6.8, 2, 1, false), facing(6.6, -2, 1, true)};
 	case Part::QuantumEncoder: return {facing(-24.6, -2, 1, false), facing(-24.6, 2, 1, false), facing(-21, 6, 1, false), facing(21, 2, 1, true)};
+	case Part::Packager: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
 	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
 	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
@@ -322,6 +324,7 @@ inline std::optional<Solid> SolidOf(const Placement& p)
 	case Part::OilRefinery: return around(11.0, 11.0, 5.0, 0.0, 30.3);
 	case Part::Converter: return around(8.0, 8.0, 8.0, 0.0, 17.5);
 	case Part::QuantumEncoder: return around(26.0, 22.4, 11.0, 0.0, 14.0);
+	case Part::Packager: return around(4.5, 4.5, 4.05, 0.0, 12.0);
 	case Part::Splitter:
 	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);
@@ -339,12 +342,14 @@ struct Groups
 	std::vector<std::size_t> Parent;
 };
 
-inline std::vector<Product> AllFactoryProducts()
+// FullCatalog 에 레시피의 수치가 있는 품목.
+inline std::vector<Product> CountedProducts()
 {
+	const Catalog catalog = FullCatalog();
 	std::vector<Product> products;
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
-		if (!MakesPower(static_cast<Product>(index)))
+		if (catalog.Recipes[Index(RecipeOf({static_cast<Product>(index)}))])
 		{
 			products.push_back(static_cast<Product>(index));
 		}
@@ -352,7 +357,14 @@ inline std::vector<Product> AllFactoryProducts()
 	return products;
 }
 
-inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || part == Part::Converter; }
+inline std::vector<Product> AllFactoryProducts()
+{
+	std::vector<Product> products = CountedProducts();
+	std::erase_if(products, [](Product product) { return MakesPower(product); });
+	return products;
+}
+
+inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || part == Part::Converter || part == Part::Packager; }
 
 inline bool IsBuildingPart(Part part) { return part >= Part::Floor; }
 }

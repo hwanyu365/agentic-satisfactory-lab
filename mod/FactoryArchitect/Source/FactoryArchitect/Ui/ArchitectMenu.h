@@ -211,6 +211,7 @@ struct FMenuState
 	int32 Refineries = 0;
 	int32 Encoders = 0;
 	int32 Converters = 0;
+	int32 Packagers = 0;
 	int32 Generators = 0;
 	int32 Extractors = 0;
 	double MaxPerMinute = 0.0;
@@ -348,6 +349,7 @@ private:
 	bool TakesFluid() const;
 	// 조립에 쓰는 기계 가운데 화면에 적을 하나의 이름과 대수.
 	TPair<const TCHAR*, int32> BigMachine() const;
+	bool GivesFluid() const;
 	TSharedRef<SWidget> MakeModeTab(const TCHAR* Name, EMenuPage Page) const;
 	TSharedRef<SWidget> MakeRoadChoices() const;
 	TSharedRef<SWidget> MakeRailChoices() const;

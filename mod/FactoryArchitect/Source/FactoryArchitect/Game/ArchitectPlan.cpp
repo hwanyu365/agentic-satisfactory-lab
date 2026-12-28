@@ -179,7 +179,7 @@ void AArchitectActor::FillPlanMenu(FMenuState& State) const
 		const FString Where = Need.Why == OutsideReason::Locked && Need.Maker ? Game.Guide.Where({Game.Recipes[static_cast<std::size_t>(RecipeOf({*Need.Maker}))]}) : FString();
 		Menued.Outside.Add({NameAt(Need.Item), IconOf(Need.Item), AmountAt(Need.Item, Need.PerMinute), Say(Where.IsEmpty() ? FString(ArchitectSupply::Why(Need.Why)) : FString::Printf(TEXT("%s · %s"), ArchitectSupply::Why(Need.Why), *Where)), Need.Why == OutsideReason::Locked});
 	}
-	for (const FluidAmount& Fluid : Supplied.Byproducts)
+	for (const ByproductAmount& Fluid : Supplied.Byproducts)
 	{
 		Menued.Byproducts.Add({NameAt(Fluid.Item), IconOf(Fluid.Item), AmountAt(Fluid.Item, Fluid.PerMinute), Say(TEXT("빼내야 할 유체"))});
 	}
@@ -205,7 +205,7 @@ void AArchitectActor::FillPlanMenu(FMenuState& State) const
 		return;
 	}
 	const FString Storeys = Picked->Wanted.Storeys > 1 ? FString::Printf(TEXT(" · %d층"), Picked->Wanted.Storeys) : FString();
-	Menued.PickedFacts = Say(FString::Printf(TEXT("한 채에 분당 %s개%s · %s MW"), *Tidy(Picked->MaxPerMinute / Picked->Factories), *Storeys, *Tidy(Picked->Megawatts / Picked->Factories)));
+	Menued.PickedFacts = Say(FString::Printf(TEXT("한 채에 분당 %s%s%s · %s MW"), *Tidy(Picked->MaxPerMinute / Picked->Factories), MakesFluid(Picked->Wanted.Item) ? TEXT(" m³") : TEXT("개"), *Storeys, *Tidy(Picked->Megawatts / Picked->Factories)));
 }
 
 void AArchitectActor::BindPlan(FMenuActions& Actions)

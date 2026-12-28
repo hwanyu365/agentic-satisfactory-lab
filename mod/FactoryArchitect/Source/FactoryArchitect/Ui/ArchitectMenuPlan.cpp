@@ -156,7 +156,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanResult()
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 			[
 				SNew(SHorizontalBox).Visibility_Lambda([this] { return PickedRow() != nullptr && PickedRow()->Built > 0.0 ? EVisibility::Visible : EVisibility::Collapsed; })
-				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(TAttribute<FText>::CreateLambda([this] { return PickedRow() != nullptr ? Text(FString::Printf(TEXT("이 모드로 지은 양 · 분당 %s개"), *Tidy(PickedRow()->Built))) : FText::GetEmpty(); }), 12, Color::Ink)]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(TAttribute<FText>::CreateLambda([this] { return PickedRow() != nullptr ? Text(FString::Printf(TEXT("이 모드로 지은 양 · 분당 %s%s"), *Tidy(PickedRow()->Built), MakesFluid(static_cast<Product>(PickedRow()->Product)) ? TEXT(" m³") : TEXT("개"))) : FText::GetEmpty(); }), 12, Color::Ink)]
 				+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("표시 지우기"), [] { return true; }, [this] { if (PickedRow() != nullptr) { Actions.ForgetBuilt(PickedRow()->Product); } })]
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)

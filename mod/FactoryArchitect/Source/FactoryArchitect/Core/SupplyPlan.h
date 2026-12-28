@@ -69,7 +69,7 @@ struct SupplyFactory
 	double Megawatts = 0.0;
 };
 
-struct FluidAmount
+struct ByproductAmount
 {
 	ItemId Item = NoItem;
 	double PerMinute = 0.0;
@@ -80,7 +80,7 @@ struct SupplyPlan
 	// 쓰는 공장이 재료 공장보다 앞에 온다. 이미 만들고 있는 것으로 모두 채웠으면 채수가 0 이다.
 	std::vector<SupplyFactory> Factories;
 	std::vector<OutsideNeed> Outside;
-	std::vector<FluidAmount> Byproducts;
+	std::vector<ByproductAmount> Byproducts;
 	double Megawatts = 0.0;
 	// 땅에 맞추는 기둥은 빼고 센다.
 	std::vector<ItemAmount> Cost;

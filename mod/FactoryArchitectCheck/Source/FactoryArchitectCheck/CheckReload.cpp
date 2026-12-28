@@ -632,7 +632,8 @@ void ACheckActor::FindPipes(FFactory& Factory)
 		}
 		if (Pipe != nullptr && !Pipe->GetPipeConnection1()->IsConnected())
 		{
-			Factory.Drains.Add({Pipe->GetPipeConnection1(), Game.FluidOutOf(Factory.Request), Factory.Plan.FluidOutPerMinute / FMath::Max(1, OutsideBeltsOf(Factory.Plan).FluidOut)});
+			const bool bMade = MakesFluid(Factory.Request.Item);
+			Factory.Drains.Add({Pipe->GetPipeConnection1(), bMade ? Game.ProductOf(Factory.Request.Item) : Game.ByproductOf(Factory.Request), (bMade ? Factory.Plan.MaxPerMinute : Factory.Plan.ByproductPerMinute) / FMath::Max(1, OutsideBeltsOf(Factory.Plan).FluidOut)});
 		}
 	}
 	Factory.Pipes.Sort([&](const FPipeInlet& A, const FPipeInlet& B) { return Factory.Site.InverseTransformPosition(A.Port->GetConnectorLocation()).Y < Factory.Site.InverseTransformPosition(B.Port->GetConnectorLocation()).Y; });

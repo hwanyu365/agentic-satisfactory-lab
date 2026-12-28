@@ -776,6 +776,15 @@ void ACheckActor::CheckHeights()
 void ACheckActor::CheckPipedRaws()
 {
 	const FMenuActions& Do = PlayInput::Actions();
+	// 유체 제품은 파이프로 나오고 함께 나오는 고체가 벨트로 나온다.
+	Do.PickProduct(static_cast<int32>(Product::LiquidFuel));
+	Do.SetRate(Play->LineRate * 2.0);
+	const FMenuState Fuel = Play->MenuState();
+	Expect(Fuel.Blocked.IsEmpty() && Fuel.Belts.FluidOut == 2 && Fuel.Belts.Product == 2 && Fuel.Refineries == 2 && Fuel.Notes.ContainsByPredicate([](const FText& Note) { return Note.ToString().Contains(TEXT("뒤쪽 벨트 2개로 ")) && Note.ToString().Contains(TEXT("개)도 나옵니다")); }), FString::Printf(TEXT("fuel leaves by %d pipes and its solid by %d belts %s"), Fuel.Belts.FluidOut, Fuel.Belts.Product, *Fuel.Blocked.ToString()));
+	Do.PickProduct(static_cast<int32>(Product::PhotonicMatter));
+	Do.SetRate(Play->LineRate);
+	const FMenuState Light = Play->MenuState();
+	Expect(Light.Blocked.IsEmpty() && Light.RawKinds == 0 && Light.Raw.IsEmpty() && Light.Converters == 1 && Light.Belts.FluidOut == 1, FString::Printf(TEXT("photonic matter needs %d raws %s"), Light.RawKinds, *Light.Blocked.ToString()));
 	struct FPiped
 	{
 		Product Item;

@@ -446,13 +446,13 @@ private:
 		{
 			mCost[cost.Item] += static_cast<std::int64_t>(cost.Amount) * factories;
 		}
-		const ItemId fluid = mCatalog.Items[static_cast<std::size_t>(RecipeOf(ChosenFor(item)))].FluidOut;
-		if (fluid == NoItem || one.FluidOutPerMinute <= 0.0)
+		const ItemId byproduct = mCatalog.Items[static_cast<std::size_t>(RecipeOf(ChosenFor(item)))].Byproduct;
+		if (byproduct == NoItem || one.ByproductPerMinute <= 0.0)
 		{
 			return;
 		}
-		const auto found = std::find_if(mPlan.Byproducts.begin(), mPlan.Byproducts.end(), [&](const FluidAmount& each) { return each.Item == fluid; });
-		(found != mPlan.Byproducts.end() ? *found : mPlan.Byproducts.emplace_back(FluidAmount{fluid, 0.0})).PerMinute += one.FluidOutPerMinute * factories;
+		const auto found = std::find_if(mPlan.Byproducts.begin(), mPlan.Byproducts.end(), [&](const ByproductAmount& each) { return each.Item == byproduct; });
+		(found != mPlan.Byproducts.end() ? *found : mPlan.Byproducts.emplace_back(ByproductAmount{byproduct, 0.0})).PerMinute += one.ByproductPerMinute * factories;
 	}
 
 	const SupplyRequest& mWanted;

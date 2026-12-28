@@ -218,6 +218,71 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::NuclearPower, Part::NuclearGenerator, 2, RecipeKind::NuclearPower, std::nullopt, 1},
 	{RecipeKind::PlutoniumPower, Part::NuclearGenerator, 2, RecipeKind::NuclearPower, std::nullopt, 1},
 	{RecipeKind::FicsoniumPower, Part::NuclearGenerator, 2, RecipeKind::NuclearPower, std::nullopt, 1},
+	{RecipeKind::Charcoal, Part::Constructor, 1, RecipeKind::Coal, std::nullopt},
+	{RecipeKind::Biocoal, Part::Constructor, 1, RecipeKind::Coal, std::nullopt},
+	{RecipeKind::IronOre, Part::Converter, 2, RecipeKind::IronOre, std::nullopt},
+	{RecipeKind::CopperOre, Part::Converter, 2, RecipeKind::CopperOre, std::nullopt},
+	{RecipeKind::SulfurCopperOre, Part::Converter, 2, RecipeKind::CopperOre, std::nullopt},
+	{RecipeKind::CateriumOre, Part::Converter, 2, RecipeKind::CateriumOre, std::nullopt},
+	{RecipeKind::QuartzCateriumOre, Part::Converter, 2, RecipeKind::CateriumOre, std::nullopt},
+	{RecipeKind::Coal, Part::Converter, 2, RecipeKind::Coal, std::nullopt},
+	{RecipeKind::LimestoneCoal, Part::Converter, 2, RecipeKind::Coal, std::nullopt},
+	{RecipeKind::Limestone, Part::Converter, 2, RecipeKind::Limestone, std::nullopt},
+	{RecipeKind::RawQuartz, Part::Converter, 2, RecipeKind::RawQuartz, std::nullopt},
+	{RecipeKind::BauxiteRawQuartz, Part::Converter, 2, RecipeKind::RawQuartz, std::nullopt},
+	{RecipeKind::Sulfur, Part::Converter, 2, RecipeKind::Sulfur, std::nullopt},
+	{RecipeKind::IronSulfur, Part::Converter, 2, RecipeKind::Sulfur, std::nullopt},
+	{RecipeKind::Bauxite, Part::Converter, 2, RecipeKind::Bauxite, std::nullopt},
+	{RecipeKind::CopperBauxite, Part::Converter, 2, RecipeKind::Bauxite, std::nullopt},
+	{RecipeKind::UraniumOre, Part::Converter, 2, RecipeKind::UraniumOre, std::nullopt},
+	{RecipeKind::PortableMiner, Part::Assembler, 2, RecipeKind::PortableMiner, std::nullopt},
+	{RecipeKind::Ficsonium, Part::ParticleAccelerator, 3, RecipeKind::Ficsonium, std::nullopt, 1},
+	{RecipeKind::LiquidFuel, Part::OilRefinery, 1, RecipeKind::LiquidFuel, std::nullopt, 1, true, true},
+	{RecipeKind::ResidualFuel, Part::OilRefinery, 1, RecipeKind::LiquidFuel, std::nullopt, 1, false, true},
+	{RecipeKind::DilutedFuel, Part::Blender, 2, RecipeKind::LiquidFuel, std::nullopt, 2, false, true},
+	{RecipeKind::HeavyOilResidue, Part::OilRefinery, 1, RecipeKind::HeavyOilResidue, std::nullopt, 1, true, true},
+	{RecipeKind::AluminaSolution, Part::OilRefinery, 2, RecipeKind::AluminaSolution, std::nullopt, 1, true, true},
+	{RecipeKind::SloppyAlumina, Part::OilRefinery, 2, RecipeKind::AluminaSolution, std::nullopt, 1, false, true},
+	{RecipeKind::SulfuricAcid, Part::OilRefinery, 2, RecipeKind::SulfuricAcid, std::nullopt, 1, false, true},
+	{RecipeKind::NitricAcid, Part::Blender, 3, RecipeKind::NitricAcid, std::nullopt, 2, false, true},
+	{RecipeKind::LiquidBiofuel, Part::OilRefinery, 2, RecipeKind::LiquidBiofuel, std::nullopt, 1, false, true},
+	{RecipeKind::TurboFuel, Part::OilRefinery, 2, RecipeKind::TurboFuel, std::nullopt, 1, false, true},
+	{RecipeKind::TurboHeavyFuel, Part::OilRefinery, 2, RecipeKind::TurboFuel, std::nullopt, 1, false, true},
+	{RecipeKind::TurboBlendFuel, Part::Blender, 4, RecipeKind::TurboFuel, std::nullopt, 2, false, true},
+	{RecipeKind::RocketFuel, Part::Blender, 2, RecipeKind::RocketFuel, std::nullopt, 2, true, true},
+	{RecipeKind::NitroRocketFuel, Part::Blender, 4, RecipeKind::RocketFuel, std::nullopt, 2, true, true},
+	{RecipeKind::IonizedFuel, Part::OilRefinery, 2, RecipeKind::IonizedFuel, std::nullopt, 1, true, true},
+	{RecipeKind::DarkIonFuel, Part::Converter, 2, RecipeKind::IonizedFuel, std::nullopt, 0, true, true},
+	{RecipeKind::DarkMatterResidue, Part::Converter, 1, RecipeKind::DarkMatterResidue, std::nullopt, 0, false, true},
+	{RecipeKind::PhotonicMatter, Part::Converter, 0, RecipeKind::PhotonicMatter, std::nullopt, 0, false, true},
+	{RecipeKind::NitrogenGas, Part::Converter, 2, RecipeKind::NitrogenGas, std::nullopt, 0, false, true},
+	{RecipeKind::CateriumNitrogenGas, Part::Converter, 2, RecipeKind::NitrogenGas, std::nullopt, 0, false, true},
+	{RecipeKind::PackagedWater, Part::Packager, 2, RecipeKind::PackagedWater, std::nullopt, 1},
+	{RecipeKind::PackagedOil, Part::Packager, 2, RecipeKind::PackagedOil, std::nullopt, 1},
+	{RecipeKind::PackagedResidue, Part::Packager, 2, RecipeKind::PackagedResidue, std::nullopt, 1},
+	{RecipeKind::PackagedFuel, Part::Packager, 2, RecipeKind::PackagedFuel, std::nullopt, 1},
+	{RecipeKind::DilutedPackagedFuel, Part::OilRefinery, 2, RecipeKind::PackagedFuel, std::nullopt, 1},
+	{RecipeKind::PackagedBiofuel, Part::Packager, 2, RecipeKind::PackagedBiofuel, std::nullopt, 1},
+	{RecipeKind::PackagedTurboFuel, Part::Packager, 2, RecipeKind::PackagedTurboFuel, std::nullopt, 1},
+	{RecipeKind::PackagedAlumina, Part::Packager, 2, RecipeKind::PackagedAlumina, std::nullopt, 1},
+	{RecipeKind::PackagedSulfuricAcid, Part::Packager, 2, RecipeKind::PackagedSulfuricAcid, std::nullopt, 1},
+	{RecipeKind::PackagedNitricAcid, Part::Packager, 2, RecipeKind::PackagedNitricAcid, std::nullopt, 1},
+	{RecipeKind::PackagedNitrogen, Part::Packager, 2, RecipeKind::PackagedNitrogen, std::nullopt, 1},
+	{RecipeKind::PackagedRocketFuel, Part::Packager, 2, RecipeKind::PackagedRocketFuel, std::nullopt, 1},
+	{RecipeKind::PackagedIonizedFuel, Part::Packager, 2, RecipeKind::PackagedIonizedFuel, std::nullopt, 1},
+	{RecipeKind::Water, Part::Packager, 1, RecipeKind::Water, std::nullopt, 0, true, true},
+	{RecipeKind::CrudeOil, Part::Packager, 1, RecipeKind::CrudeOil, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedResidue, Part::Packager, 1, RecipeKind::HeavyOilResidue, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedFuel, Part::Packager, 1, RecipeKind::LiquidFuel, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedBiofuel, Part::Packager, 1, RecipeKind::LiquidBiofuel, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedTurboFuel, Part::Packager, 1, RecipeKind::TurboFuel, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedAlumina, Part::Packager, 1, RecipeKind::AluminaSolution, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedSulfuricAcid, Part::Packager, 1, RecipeKind::SulfuricAcid, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedNitricAcid, Part::Packager, 1, RecipeKind::NitricAcid, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedNitrogen, Part::Packager, 1, RecipeKind::NitrogenGas, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedRocketFuel, Part::Packager, 1, RecipeKind::RocketFuel, std::nullopt, 0, true, true},
+	{RecipeKind::UnpackedIonizedFuel, Part::Packager, 1, RecipeKind::IonizedFuel, std::nullopt, 0, true, true},
+	{RecipeKind::PackagedTurboAmmo, Part::Manufacturer, 3, RecipeKind::TurboAmmo, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -322,6 +387,47 @@ RecipeKind BaseOf(Product product)
 	case Product::IronRebar: return RecipeKind::IronRebar;
 	case Product::TimeCrystal: return RecipeKind::TimeCrystal;
 	case Product::FicsiteIngot: return RecipeKind::FicsiteIngot;
+	case Product::IronIngot: return RecipeKind::IronIngot;
+	case Product::CopperIngot: return RecipeKind::CopperIngot;
+	case Product::SteelIngot: return RecipeKind::SteelIngot;
+	case Product::CateriumIngot: return RecipeKind::CateriumIngot;
+	case Product::IronOre: return RecipeKind::IronOre;
+	case Product::CopperOre: return RecipeKind::CopperOre;
+	case Product::CateriumOre: return RecipeKind::CateriumOre;
+	case Product::Coal: return RecipeKind::Coal;
+	case Product::Limestone: return RecipeKind::Limestone;
+	case Product::RawQuartz: return RecipeKind::RawQuartz;
+	case Product::Sulfur: return RecipeKind::Sulfur;
+	case Product::Bauxite: return RecipeKind::Bauxite;
+	case Product::UraniumOre: return RecipeKind::UraniumOre;
+	case Product::PortableMiner: return RecipeKind::PortableMiner;
+	case Product::Ficsonium: return RecipeKind::Ficsonium;
+	case Product::LiquidFuel: return RecipeKind::LiquidFuel;
+	case Product::HeavyOilResidue: return RecipeKind::HeavyOilResidue;
+	case Product::AluminaSolution: return RecipeKind::AluminaSolution;
+	case Product::SulfuricAcid: return RecipeKind::SulfuricAcid;
+	case Product::NitricAcid: return RecipeKind::NitricAcid;
+	case Product::LiquidBiofuel: return RecipeKind::LiquidBiofuel;
+	case Product::TurboFuel: return RecipeKind::TurboFuel;
+	case Product::RocketFuel: return RecipeKind::RocketFuel;
+	case Product::IonizedFuel: return RecipeKind::IonizedFuel;
+	case Product::DarkMatterResidue: return RecipeKind::DarkMatterResidue;
+	case Product::PhotonicMatter: return RecipeKind::PhotonicMatter;
+	case Product::NitrogenGas: return RecipeKind::NitrogenGas;
+	case Product::PackagedWater: return RecipeKind::PackagedWater;
+	case Product::PackagedOil: return RecipeKind::PackagedOil;
+	case Product::PackagedResidue: return RecipeKind::PackagedResidue;
+	case Product::PackagedFuel: return RecipeKind::PackagedFuel;
+	case Product::PackagedBiofuel: return RecipeKind::PackagedBiofuel;
+	case Product::PackagedTurboFuel: return RecipeKind::PackagedTurboFuel;
+	case Product::PackagedAlumina: return RecipeKind::PackagedAlumina;
+	case Product::PackagedSulfuricAcid: return RecipeKind::PackagedSulfuricAcid;
+	case Product::PackagedNitricAcid: return RecipeKind::PackagedNitricAcid;
+	case Product::PackagedNitrogen: return RecipeKind::PackagedNitrogen;
+	case Product::PackagedRocketFuel: return RecipeKind::PackagedRocketFuel;
+	case Product::PackagedIonizedFuel: return RecipeKind::PackagedIonizedFuel;
+	case Product::Water: return RecipeKind::Water;
+	case Product::CrudeOil: return RecipeKind::CrudeOil;
 	default: return RecipeKind::Concrete;
 	}
 }
@@ -367,6 +473,8 @@ bool Contains(const std::vector<RecipeKind>& recipes, RecipeKind recipe) { retur
 }
 
 const RecipeFacts& FactsOf(RecipeKind recipe) { return RecipeTable[static_cast<std::size_t>(recipe)]; }
+
+bool MakesFluid(Product product) { return FactsOf(RecipeOf({product})).MakesFluid; }
 
 bool Generates(Part machine) { return machine == Part::CoalGenerator || machine == Part::FuelGenerator || machine == Part::NuclearGenerator; }
 

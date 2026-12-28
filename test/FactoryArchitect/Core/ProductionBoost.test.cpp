@@ -93,13 +93,8 @@ bool SamePlan(const Plan& a, const Plan& b)
 TEST_CASE("TC#275 켠 단계의 기계에만 소머슬룹이 들어가고 원료당 제품이 두 배가 된다")
 {
 	const Catalog catalog = BoostCatalog();
-	for (std::size_t item = 0; item < ProductCount; ++item)
+	for (const Product product : AllFactoryProducts())
 	{
-		const Product product = static_cast<Product>(item);
-		if (MakesPower(product))
-		{
-			continue;
-		}
 		const Request plain{product, 0.001};
 		const Production production = ProductionOf(plain);
 		const Plan before = Planned(plain, catalog);

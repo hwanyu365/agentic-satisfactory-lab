@@ -90,7 +90,8 @@ void CheckBalance(const SupplyPlan& plan, const SupplyRequest& wanted, const Cat
 		const ItemId item = catalog.Items[Index(RecipeOf(factory.Wanted))].Out;
 		supplied[item] += factory.MaxPerMinute + factory.StockPerMinute - AmountOf(wanted.Goals, factory.Wanted.Item);
 		const bool loops = std::any_of(plan.Outside.begin(), plan.Outside.end(), [&](const OutsideNeed& need) { return need.Item == item && need.Why == OutsideReason::Loop; });
-		CHECK(loops || !lastUser.contains(item) || lastUser[item] < index);
+		const bool isRaw = item < catalog.Sources.size() && catalog.Sources[item] != ItemSource::Crafted;
+		CHECK(loops || isRaw || !lastUser.contains(item) || lastUser[item] < index);
 	}
 	std::map<ItemId, double> outside;
 	for (const OutsideNeed& need : plan.Outside)
@@ -173,7 +174,7 @@ TEST_CASE("TC#398 every product balances down to what comes from outside")
 				wanted.SavesRaw = saves;
 				const SupplyPlan plan = PlanSupply(wanted, rate < 1.0 ? built : Bare(), catalog);
 				CHECK(!plan.Factories.empty() && plan.Factories.front().Wanted.Item == item && plan.Factories.front().Factories > 0);
-				CHECK(!plan.Cost.empty() && !plan.Outside.empty());
+				CHECK(!plan.Cost.empty() && (!plan.Outside.empty() || item == Product::PhotonicMatter));
 				CheckBalance(plan, wanted, catalog);
 			}
 		}
@@ -230,7 +231,7 @@ TEST_CASE("TC#401 what cannot be made is told apart, and loops end")
 	CHECK(OutsideOf(board, "LiquidOil", OutsideReason::Fluid) > 0.0);
 	CHECK(!board.Byproducts.empty() && board.Byproducts.front().Item == IdOf("HeavyOilResidue") && board.Byproducts.front().PerMinute > 0.0);
 	const SupplyPlan wet = PlanSupply(Goals({{Product::AluminumScrap, 60.0}}), Bare(), catalog);
-	CHECK(OutsideOf(wet, "AluminaSolution", OutsideReason::Fluid) > 0.0);
+	CHECK(Find(wet, Product::AluminaSolution) && OutsideOf(wet, "Water", OutsideReason::Water) > 0.0);
 
 	SupplyRequest loop = Goals({{Product::Plastic, 20.0}});
 	PinRecipe(loop, Product::Plastic, RecipeKind::RecycledPlastic);
@@ -238,7 +239,7 @@ TEST_CASE("TC#401 what cannot be made is told apart, and loops end")
 	const SupplyPlan round = PlanSupply(loop, Bare(), catalog);
 	CheckBalance(round, loop, catalog);
 	CHECK(OutsideOf(round, "Plastic", OutsideReason::Loop) > 0.0);
-	CHECK(round.Factories.size() == 2);
+	CHECK(round.Factories.size() == 3 && Find(round, Product::LiquidFuel));
 
 	catalog.Recipes[Index(RecipeKind::Stator)].reset();
 	const SupplyPlan locked = PlanSupply(Goals({{Product::Motor, 5.0}}), Bare(), catalog);
@@ -324,6 +325,38 @@ TEST_CASE("TC#402 saving raws never asks for something new, and picks stay")
 	without.Recipes[Index(RecipeKind::PureIronIngot)].reset();
 	const SupplyPlan relocked = PlanSupply(wanted, Bare(), without);
 	CHECK(!relocked.Factories.empty() && relocked.Factories.front().Factories > 0);
+}
+
+TEST_CASE("TC#411 made fluids and ingots get factories, and raws stay outside unless they are goals")
+{
+	const Catalog catalog = GameCatalog();
+	const SupplyRequest frame = Goals({{Product::FusedFrame, 1.5}});
+	const SupplyPlan plan = PlanSupply(frame, Bare(), catalog);
+	CheckBalance(plan, frame, catalog);
+	CHECK(OutsideOf(plan, "NitrogenGas", OutsideReason::Fluid) > 0.0 && !Find(plan, Product::NitrogenGas));
+
+	const SupplyRequest fuel = Goals({{Product::PackagedRocketFuel, 60.0}, {Product::SteelBeam, 15.0}});
+	const SupplyPlan chain = PlanSupply(fuel, Bare(), catalog);
+	CheckBalance(chain, fuel, catalog);
+	for (const Product item : {Product::RocketFuel, Product::TurboFuel, Product::LiquidFuel, Product::NitricAcid, Product::EmptyTank})
+	{
+		CHECK(Find(chain, item));
+	}
+	CHECK(OutsideOf(chain, "LiquidOil", OutsideReason::Fluid) > 0.0 && OutsideOf(chain, "Water", OutsideReason::Water) > 0.0);
+	CHECK(OutsideOf(chain, "PolymerResin") == 0.0 && std::any_of(chain.Byproducts.begin(), chain.Byproducts.end(), [](const ByproductAmount& one) { return one.Item == IdOf("PolymerResin") && one.PerMinute > 0.0; }));
+
+	const SupplyPlan ore = PlanSupply(Goals({{Product::IronOre, 120.0}, {Product::IronIngot, 30.0}}), Bare(), catalog);
+	CHECK(Find(ore, Product::IronOre) && Find(ore, Product::IronIngot) && !Find(ore, Product::Limestone));
+	CHECK(OutsideOf(ore, "Stone", OutsideReason::Mined) > 0.0 && Near(OutsideOf(ore, "OreIron", OutsideReason::Mined), 30.0));
+
+	const SupplyPlan light = PlanSupply(Goals({{Product::PhotonicMatter, 200.0}}), Bare(), catalog);
+	CHECK(light.Factories.size() == 1 && light.Outside.empty() && Near(light.Megawatts, 400.0));
+
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		const SupplyPlan usual = PlanSupply(Goals({{static_cast<Product>(index), 1.0}}), Bare(), catalog);
+		CHECK(std::none_of(usual.Outside.begin(), usual.Outside.end(), [](const OutsideNeed& need) { return need.Why == OutsideReason::Loop; }));
+	}
 }
 
 TEST_CASE("TC#403 a plan survives being written, and broken values drop out")

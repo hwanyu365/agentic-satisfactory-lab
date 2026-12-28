@@ -131,7 +131,9 @@ FString Duration(int32 Minutes)
 	return Hours == 0 ? FString::Printf(TEXT("%d분"), Rest) : Rest == 0 ? FString::Printf(TEXT("%d시간"), Hours) : FString::Printf(TEXT("%d시간 %d분"), Hours, Rest);
 }
 
-FString AmountText(Product Item, double PerMinute) { return MakesPower(Item) ? Tidy(PerMinute) + TEXT(" MW") : FString::Printf(TEXT("분당 %s개"), *Tidy(PerMinute)); }
+const TCHAR* UnitOf(bool bFluid) { return bFluid ? TEXT(" m³") : TEXT("개"); }
+
+FString AmountText(Product Item, double PerMinute) { return MakesPower(Item) ? Tidy(PerMinute) + TEXT(" MW") : FString::Printf(TEXT("분당 %s%s"), *Tidy(PerMinute), UnitOf(MakesFluid(Item))); }
 
 struct FRawNeed
 {
@@ -177,10 +179,11 @@ TArray<FRawNeed> RawNeeds(const FGameParts& Game, const Request& Wanted, const P
 	return Needs;
 }
 
-// 광맥에서 캐거나 유체이거나 만들 수 없으면 비어 있다.
+// 광맥이나 유정에서 얻거나 만들 수 없으면 비어 있다.
 std::optional<Product> MakerOf(const FGameParts& Game, const FRawNeed& Raw)
 {
-	if (Raw.bFluid || Raw.PerMinute <= 0.0 || FGameParts::IsMined(Raw.Item))
+	const int32 Id = Game.Items.IndexOfByKey(Raw.Item);
+	if (Raw.PerMinute <= 0.0 || Id == INDEX_NONE || Game.Catalog.Sources[static_cast<std::size_t>(Id)] != ItemSource::Crafted)
 	{
 		return std::nullopt;
 	}
@@ -220,7 +223,7 @@ double TotalOf(const TArray<FRawNeed>& Raws)
 
 TArray<FRawNeed> OnlyOf(const TArray<FRawNeed>& Raws, bool bFluid) { return Raws.FilterByPredicate([&](const FRawNeed& Raw) { return Raw.bFluid == bFluid; }); }
 
-FString AmountOf(const FRawNeed& Raw) { return Tidy(Raw.PerMinute) + (Raw.bFluid ? TEXT(" m³") : TEXT("개")); }
+FString AmountOf(const FRawNeed& Raw) { return Tidy(Raw.PerMinute) + UnitOf(Raw.bFluid); }
 
 FString NamesOf(const TArray<FRawNeed>& Raws)
 {
@@ -241,11 +244,16 @@ FString PipedOrder(const TArray<FRawNeed>& Inlets)
 	return FString::Printf(TEXT("%s%s파이프: %s."), Order, *Belts, *NamesOf(Fluids));
 }
 
-// 함께 나오는 유체가 없으면 비어 있다.
-FString FluidOutAdvice(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
+// 함께 나오는 것이 없으면 비어 있다.
+FString ByproductAdvice(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
 {
-	const int32 Pipes = OutsideBeltsOf(Chosen).FluidOut;
-	return Pipes > 0 ? FString::Printf(TEXT("뒤쪽 파이프 %d개로 %s(분당 %s m³)도 나옵니다. 빼내지 않으면 기계가 멈춥니다."), Pipes, *UFGItemDescriptor::GetItemName(Game.FluidOutOf(Wanted)).ToString(), *Tidy(Chosen.FluidOutPerMinute)) : FString();
+	if (!FactsOf(RecipeOf(Wanted)).GivesByproduct)
+	{
+		return FString();
+	}
+	const bool bSolid = MakesFluid(Wanted.Item);
+	const OutsideBelts Belts = OutsideBeltsOf(Chosen);
+	return FString::Printf(TEXT("뒤쪽 %s %d개로 %s(분당 %s%s)도 나옵니다. 빼내지 않으면 기계가 멈춥니다."), bSolid ? TEXT("벨트") : TEXT("파이프"), bSolid ? Belts.Product : Belts.FluidOut, *UFGItemDescriptor::GetItemName(Game.ByproductOf(Wanted)).ToString(), *Tidy(Chosen.ByproductPerMinute), UnitOf(!bSolid));
 }
 
 FString NuclearAdvice(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
@@ -1117,15 +1125,20 @@ void AArchitectActor::BuildHere()
 		return;
 	}
 	const FString Unboosted = WhyNotBoosted(Chosen);
-	const FString ProductBelts = (Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString()) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString()) + (Unboosted.IsEmpty() ? FString() : TEXT(" ") + Unboosted);
+	const FString Byproduct = ByproductAdvice(Game, Request, Chosen);
+	const FString ProductBelts = (MakesFluid(Request.Item) ? FString::Printf(TEXT(" 제품은 뒤쪽 파이프 %d개로 나옵니다."), Belts.FluidOut) : Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString()) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString()) + (Unboosted.IsEmpty() ? FString() : TEXT(" ") + Unboosted) + (Byproduct.IsEmpty() ? FString() : TEXT(" ") + Byproduct);
 	const TArray<FRawNeed> Raws = RawNeeds(Game, Request, Chosen);
 	const TArray<FRawNeed> Inlets = InletNeeds(Game, Request, Chosen);
+	if (Raws.IsEmpty())
+	{
+		Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("전력(%s MW)만 연결하면 재료 없이 만듭니다.%s"), *Tidy(Chosen.MaxMegawatts), *ProductBelts));
+		return;
+	}
 	if (Belts.Water > 0)
 	{
 		const int32 SolidBelts = OnlyOf(Raws, false).Num() * Belts.Ore;
 		const FString Solids = SolidBelts > 0 ? FString::Printf(TEXT("재료 %s의 벨트 %d개,"), *CountWord(Raws.Num()), SolidBelts) : Raws[0].Name;
-		const FString FluidOut = FluidOutAdvice(Game, Request, Chosen);
-		Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("%s 파이프 %d개와 전력(%s MW)을 연결해 주세요. %s%s%s"), *Solids, Belts.Water, *Tidy(Chosen.MaxMegawatts), *PipedOrder(Inlets), *ProductBelts, FluidOut.IsEmpty() ? TEXT("") : *(TEXT(" ") + FluidOut)));
+		Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("%s 파이프 %d개와 전력(%s MW)을 연결해 주세요. %s%s"), *Solids, Belts.Water, *Tidy(Chosen.MaxMegawatts), *PipedOrder(Inlets), *ProductBelts));
 		return;
 	}
 	if (Inlets.Num() > 2)
@@ -1311,13 +1324,13 @@ FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice,
 	FRecipeCard Card{Choice, Name};
 	if (const Plan* Single = std::get_if<Plan>(&Line))
 	{
-		Card.Rate = FText::FromString(MakesPower(One.Item) ? FString::Printf(TEXT("한 대에 %s MW"), *Tidy(Single->MaxPerMinute)) : FString::Printf(TEXT("한 줄에 분당 %s개"), *Tidy(Single->MaxPerMinute)));
+		Card.Rate = FText::FromString(MakesPower(One.Item) ? FString::Printf(TEXT("한 대에 %s MW"), *Tidy(Single->MaxPerMinute)) : TEXT("한 줄에 ") + AmountText(One.Item, Single->MaxPerMinute));
 		TArray<FString> Raws;
 		for (const FRawNeed& Raw : RawNeeds(Game, One, *Single))
 		{
 			Raws.Add(FString::Printf(TEXT("%s %s"), *Raw.Name, *AmountOf(Raw)));
 		}
-		Card.Raw = FText::FromString(FString::Join(Raws, TEXT(", ")));
+		Card.Raw = FText::FromString(Raws.IsEmpty() ? FString(TEXT("재료 없음")) : FString::Join(Raws, TEXT(", ")));
 	}
 	else if (const Locked* Missing = std::get_if<Locked>(&Line))
 	{
@@ -1405,7 +1418,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.TopMeters = TopMetersOf(Request);
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
-	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || (State.bPower && !State.bFuelPower) || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder || FactsOf(RecipeOf(Request)).Machine == Part::Converter))); };
+	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || (State.bPower && !State.bFuelPower) || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder || FactsOf(RecipeOf(Request)).Machine == Part::Converter || FactsOf(RecipeOf(Request)).Machine == Part::Packager))); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		const std::vector<StylePart>& Parts = Styles()[Style].Parts;
@@ -1445,19 +1458,20 @@ FMenuState AArchitectActor::MenuState() const
 		State.Refineries += Item.Kind == Part::OilRefinery ? 1 : 0;
 		State.Encoders += Item.Kind == Part::QuantumEncoder ? 1 : 0;
 		State.Converters += Item.Kind == Part::Converter ? 1 : 0;
+		State.Packagers += Item.Kind == Part::Packager ? 1 : 0;
 	}
 	State.Lines = Chosen->Lines;
 	State.MaxPerMinute = Chosen->MaxPerMinute;
 	const TArray<FRawNeed> Raws = RawNeeds(Game, Request, *Chosen);
 	const TArray<FRawNeed> Inlets = InletNeeds(Game, Request, *Chosen);
-	State.OrePerMinute = Raws[0].PerMinute;
+	State.OrePerMinute = Raws.IsEmpty() ? 0.0 : Raws[0].PerMinute;
 	State.SecondOrePerMinute = Raws.Num() > 1 ? Raws[1].PerMinute : 0.0;
 	State.RawKinds = Raws.Num();
 	State.FluidKinds = OnlyOf(Raws, true).Num();
 	State.RawsPerMinute = TotalOf(OnlyOf(Raws, false));
 	State.FluidsPerMinute = TotalOf(OnlyOf(Raws, true));
 	State.Belts = OutsideBeltsOf(*Chosen);
-	State.Belts.Ore = Raws[0].bFluid ? 0 : Raws[0].Belts;
+	State.Belts.Ore = Raws.IsEmpty() || Raws[0].bFluid ? 0 : Raws[0].Belts;
 	State.UnevenBelts = UnevenBeltsOf(OnlyOf(Raws, false));
 	State.Megawatts = Chosen->MaxMegawatts;
 	State.WidthTiles = Chosen->WidthTiles;
@@ -1492,14 +1506,14 @@ FMenuState AArchitectActor::MenuState() const
 	else if (State.Belts.Water > 0)
 	{
 		Note(PipedOrder(Inlets));
-		if (const FString Text = FluidOutAdvice(Game, Request, *Chosen); !Text.IsEmpty())
-		{
-			Note(Text);
-		}
 	}
 	else if (Inlets.Num() > 1)
 	{
 		Note(InletOrder(Inlets, Chosen->Storeys));
+	}
+	if (const FString Text = ByproductAdvice(Game, Request, *Chosen); !Text.IsEmpty())
+	{
+		Note(Text);
 	}
 	FillFeeders(State, *Chosen);
 	FillSupplies(State, *Chosen);
