@@ -89,6 +89,7 @@ struct FGameParts
 	std::vector<FactoryArchitect::ItemAmount> Owned(const AFGCharacterPlayer& Player) const;
 	void Consume(const AFGCharacterPlayer& Player, const std::vector<FactoryArchitect::ItemAmount>& Cost) const;
 	FText NameOf(const FactoryArchitect::Locked& Locked) const;
+	FText NameOf(FactoryArchitect::RecipeKind Recipe) const;
 	// 이름 뒤에 해제하는 곳을 붙인다.
 	FString LockedText(const FactoryArchitect::Locked& Locked) const;
 	// SlotOf 의 값마다 이름을 한 번씩 적고, 해제하는 곳은 끝에 모아 붙인다.
@@ -116,6 +117,7 @@ private:
 	void LoadPurities(UWorld& World);
 	void LoadPipe();
 	void LoadPower();
+	void LoadFuelPower();
 	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);
 	void LoadGuide(UWorld& World);

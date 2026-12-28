@@ -122,6 +122,7 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::NeuralProcessor)] = ProductionRecipe{20.0, 5.0, 1.0, 1.0, {15.0, 25.0}, false, 25.0, 2000.0};
 	catalog.Recipes[Index(RecipeKind::AiExpansionServer)] = ProductionRecipe{15.0, 1.0, 1.0, 1.0, {1.0, 25.0}, false, 25.0, 2000.0};
 	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
+	catalog.Recipes[Index(RecipeKind::FuelPower)] = ProductionRecipe{3.0, 1.0, 250.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
@@ -261,7 +262,7 @@ inline std::vector<Product> AllFactoryProducts()
 	std::vector<Product> products;
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
-		if (static_cast<Product>(index) != Product::CoalPower)
+		if (!MakesPower(static_cast<Product>(index)))
 		{
 			products.push_back(static_cast<Product>(index));
 		}

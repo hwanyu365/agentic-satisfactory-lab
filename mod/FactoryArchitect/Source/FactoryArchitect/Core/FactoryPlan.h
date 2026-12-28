@@ -83,6 +83,7 @@ enum class Product
 	Diamond,
 	DarkMatterCrystal,
 	PlutoniumPellet,
+	FuelPower,
 	Count
 };
 
@@ -262,6 +263,11 @@ enum class RecipeKind
 	LeachedIronIngot,
 	LeachedCopperIngot,
 	LeachedCateriumIngot,
+	FuelPower,
+	BiofuelPower,
+	TurboFuelPower,
+	RocketFuelPower,
+	IonizedFuelPower,
 	Count
 };
 
