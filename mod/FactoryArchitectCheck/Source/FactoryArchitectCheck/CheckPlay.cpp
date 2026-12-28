@@ -1088,6 +1088,20 @@ void ACheckActor::CheckPlanning()
 		Expect(Play->MenuState().Plan.bSavesRaw == bSaves, FString::Printf(TEXT("saving raws %d takes %.1f ms"), bSaves ? 1 : 0, (FPlatformTime::Seconds() - Start) * 1000.0));
 	}
 
+	Do.SetGoal(static_cast<int32>(Product::AluminumScrap), 360.0);
+	const FMenuState Reusing = Play->MenuState();
+	Do.SetReuses(false);
+	const FMenuState Apart = Play->MenuState();
+	const auto WaterOf = [this](const TArray<FPlanFlow>& Flows) {
+		const FPlanFlow* Found = Flows.FindByPredicate([this](const FPlanFlow& One) { return One.Name.EqualTo(Play->Game.NameOf(Product::Water)); });
+		return Found != nullptr ? Found->Amount.ToString() + TEXT(" ") + Found->Detail.ToString() : FString();
+	};
+	const FString Kept = WaterOf(Reusing.Plan.Byproducts);
+	const FString Drained = WaterOf(Apart.Plan.Byproducts);
+	Expect(Reusing.Plan.bReuses && !Apart.Plan.bReuses && Kept.Contains(TEXT("재료로 다시 씀 120")) && Drained.EndsWith(TEXT("빼내기")) && !Drained.Contains(TEXT("다시 씀")) && WaterOf(Reusing.Plan.Outside) != WaterOf(Apart.Plan.Outside), FString::Printf(TEXT("water from scrap: %s, apart %s, outside %s -> %s"), *Kept, *Drained, *WaterOf(Apart.Plan.Outside), *WaterOf(Reusing.Plan.Outside)));
+	Do.SetReuses(true);
+	Do.SetGoal(static_cast<int32>(Product::AluminumScrap), 0.0);
+
 	Do.PickPlanned(static_cast<int32>(Product::Rotor));
 	const FMenuState Picked = Play->MenuState();
 	Expect(Picked.Plan.Rows[Picked.Plan.Picked].Product == static_cast<int32>(Product::Rotor) && !Picked.Plan.bPinned && !Picked.Plan.Recipes.IsEmpty(), TEXT("the rotor factory: ") + Picked.Plan.PickedFacts.ToString());

@@ -99,7 +99,6 @@ public:
 			if (!MakesPower(goal.Item) && goal.PerMinute > 0.0)
 			{
 				Visit(goal.Item);
-				mNeeds[goal.Item] += goal.PerMinute;
 			}
 		}
 		std::reverse(mOrder.begin(), mOrder.end());
@@ -107,9 +106,10 @@ public:
 		{
 			mPlaces[mOrder[place]] = place;
 		}
-		for (const Product item : mOrder)
+		BuildAll({});
+		if (mWanted.ReusesByproducts)
 		{
-			Build(item);
+			Reuse();
 		}
 		for (const auto& [item, amount] : mCost)
 		{
@@ -119,6 +119,79 @@ public:
 	}
 
 private:
+	using Amounts = std::map<ItemId, double>;
+
+	void BuildAll(const Amounts& offered)
+	{
+		mPlan = {};
+		mNeeds.clear();
+		mFlows.clear();
+		mGiven.clear();
+		mReused.clear();
+		mCost.clear();
+		mOffered = offered;
+		for (const SupplyAmount& goal : mWanted.Goals)
+		{
+			if (!MakesPower(goal.Item) && goal.PerMinute > 0.0)
+			{
+				mNeeds[goal.Item] += goal.PerMinute;
+				mFlows[goal.Item] += goal.PerMinute;
+			}
+		}
+		for (const Product item : mOrder)
+		{
+			Build(item);
+		}
+		for (OutsideNeed& need : mPlan.Outside)
+		{
+			need.PerMinute -= TakeOffered(need.Item, need.PerMinute);
+		}
+		std::erase_if(mPlan.Outside, [](const OutsideNeed& need) { return need.PerMinute <= Trace; });
+		for (ByproductAmount& byproduct : mPlan.Byproducts)
+		{
+			byproduct.ReusedPerMinute = mReused[byproduct.Item];
+		}
+	}
+
+	// 부산물을 재료로 쓰면 공장이 줄어 부산물도 준다 → 쓰는 양이 나오는 양을 넘지 않을 때까지 줄인다.
+	void Reuse()
+	{
+		constexpr int mostRounds = 32;
+		constexpr double slack = 1e-7;
+		Amounts offered = mGiven;
+		for (int round = 0; round < mostRounds; ++round)
+		{
+			BuildAll(offered);
+			bool settled = true;
+			for (auto& [item, amount] : offered)
+			{
+				if (mReused[item] > mGiven[item] * (1.0 + slack))
+				{
+					amount = mGiven[item];
+					settled = false;
+				}
+			}
+			if (settled)
+			{
+				return;
+			}
+		}
+		BuildAll({});
+	}
+
+	double TakeOffered(ItemId item, double most)
+	{
+		const auto found = mOffered.find(item);
+		if (found == mOffered.end())
+		{
+			return 0.0;
+		}
+		const double taken = std::min(most, found->second);
+		found->second -= taken;
+		mReused[item] += taken;
+		return taken;
+	}
+
 	ItemId OutOf(Product item) const { return mCatalog.Items[static_cast<std::size_t>(RecipeOf({item}))].Out; }
 
 	ItemSource SourceOf(ItemId item) const { return item < mCatalog.Sources.size() ? mCatalog.Sources[item] : ItemSource::Crafted; }
@@ -366,7 +439,7 @@ private:
 		mPlan.Outside.push_back({item, why, perMinute, maker});
 	}
 
-	void Demand(ItemId item, double perMinute, Product user)
+	void Demand(ItemId item, double perMinute, double flow, Product user)
 	{
 		if (const std::optional<Product> maker = MakerOf(item))
 		{
@@ -376,6 +449,7 @@ private:
 				return;
 			}
 			mNeeds[*maker] += perMinute;
+			mFlows[*maker] += flow;
 			return;
 		}
 		const ItemSource source = SourceOf(item);
@@ -402,8 +476,9 @@ private:
 		{
 			return;
 		}
-		const double stocked = std::min(need, AmountOf(mWanted.Stock, item));
-		const double rest = need - stocked;
+		const double reused = TakeOffered(OutOf(item), need);
+		const double stocked = std::min(need - reused, AmountOf(mWanted.Stock, item));
+		const double rest = need - reused - stocked;
 		if (!RawsFor(ChosenFor(item)))
 		{
 			if (rest > need * Trace)
@@ -412,7 +487,7 @@ private:
 			}
 			return;
 		}
-		SupplyFactory row{ChosenFor(item), 0, need, stocked};
+		SupplyFactory row{ChosenFor(item), 0, need, stocked, reused};
 		if (rest > need * Trace)
 		{
 			auto [feeder, result] = SizeFor(ChosenFor(item), rest);
@@ -429,18 +504,19 @@ private:
 				row.Factories = feeder.Factories;
 				row.MaxPerMinute = one->MaxPerMinute * feeder.Factories;
 				row.Megawatts = one->MaxMegawatts * feeder.Factories;
-				AddFactory(item, *one, feeder.Factories);
+				AddFactory(item, *one, feeder.Factories, std::max(0.0, mFlows[item] - reused - stocked));
 			}
 		}
 		mPlan.Megawatts += row.Megawatts;
 		mPlan.Factories.push_back(std::move(row));
 	}
 
-	void AddFactory(Product item, const Plan& one, std::int32_t factories)
+	void AddFactory(Product item, const Plan& one, std::int32_t factories, double flow)
 	{
+		const double share = flow / one.MaxPerMinute;
 		for (const RawFlow& raw : one.Raws)
 		{
-			Demand(mCatalog.Items[static_cast<std::size_t>(raw.Recipe)].In[raw.Input], raw.PerMinute * factories, item);
+			Demand(mCatalog.Items[static_cast<std::size_t>(raw.Recipe)].In[raw.Input], raw.PerMinute * factories, raw.PerMinute * share, item);
 		}
 		for (const ItemAmount& cost : TotalCost(one, mCatalog, 0))
 		{
@@ -451,8 +527,9 @@ private:
 		{
 			return;
 		}
+		mGiven[byproduct] += one.ByproductPerMinute * share;
 		const auto found = std::find_if(mPlan.Byproducts.begin(), mPlan.Byproducts.end(), [&](const ByproductAmount& each) { return each.Item == byproduct; });
-		(found != mPlan.Byproducts.end() ? *found : mPlan.Byproducts.emplace_back(ByproductAmount{byproduct, 0.0})).PerMinute += one.ByproductPerMinute * factories;
+		(found != mPlan.Byproducts.end() ? *found : mPlan.Byproducts.emplace_back(ByproductAmount{byproduct})).PerMinute += one.ByproductPerMinute * factories;
 	}
 
 	const SupplyRequest& mWanted;
@@ -468,6 +545,11 @@ private:
 	std::vector<Product> mOrder;
 	std::map<Product, std::size_t> mPlaces;
 	std::map<Product, double> mNeeds;
+	// 목표만큼만 만들 때 드는 양. 부산물은 이만큼 돌 때 나오는 양만 믿는다.
+	std::map<Product, double> mFlows;
+	Amounts mGiven;
+	Amounts mOffered;
+	Amounts mReused;
 	std::map<ItemId, std::int64_t> mCost;
 	SupplyPlan mPlan;
 };
@@ -583,6 +665,7 @@ void AddGoal(SupplyRequest& wanted, const Request& factory)
 std::string WriteSupply(const SupplyRequest& wanted)
 {
 	std::string text = wanted.SavesRaw ? "saves=1\n" : "saves=0\n";
+	text.append(wanted.ReusesByproducts ? "reuses=1\n" : "reuses=0\n");
 	AddAmounts(text, "goal", wanted.Goals);
 	AddAmounts(text, "stock", wanted.Stock);
 	AddAmounts(text, "built", wanted.Built);
@@ -612,6 +695,10 @@ SupplyRequest ReadSupply(std::string_view text)
 		if (name == "saves")
 		{
 			wanted.SavesRaw = value == "1";
+		}
+		else if (name == "reuses")
+		{
+			wanted.ReusesByproducts = value != "0";
 		}
 		else if (name == "goal")
 		{

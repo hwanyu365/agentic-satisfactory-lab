@@ -468,7 +468,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Needed); ++Index)
 	{
 		const double Need = 12.5 * (Index + 1) * (Index + 1);
-		Planned.Plan.Rows.Add({Index, Told(Needed[Index]), Sample.Products[Index].Icon, Index == 7 ? 0 : 1 + Index * 2, Need, Need * 1.1, Index == 7 ? Need : 0.0, Index == 3 ? Need * 1.1 : Index == 4 ? 60.0 : 0.0});
+		Planned.Plan.Rows.Add({Index, Told(Needed[Index]), Sample.Products[Index].Icon, Index == 7 ? 0 : 1 + Index * 2, Need, Need * 1.1, Index == 7 ? Need : 0.0, Index == 3 ? Need * 1.1 : Index == 4 ? 60.0 : 0.0, Index == 11 ? 1250.0 : 0.0});
 	}
 	Planned.Plan.Picked = 3;
 	Planned.Plan.PickedFacts = Told(TEXT("한 채에 분당 5개 · 2층 · 330 MW"));
@@ -479,7 +479,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		{Told(TEXT("원유")), LoadIcon(TEXT("RawResources/CrudeOil/Desc_LiquidOil")), Told(TEXT("분당 1350 m³")), Told(TEXT("파이프"))},
 		{Told(TEXT("물")), LoadIcon(TEXT("RawResources/CrudeOil/Desc_LiquidOil")), Told(TEXT("분당 600 m³")), Told(TEXT("물 추출기"))},
 		{Told(TEXT("알루미늄 케이스")), LoadIcon(TEXT("Parts/SteelPlate/Desc_SteelPlate")), Told(TEXT("분당 30개")), Told(TEXT("해제 필요 · 7단계 보크사이트 정제")), true}};
-	Planned.Plan.Byproducts = {{Told(TEXT("중유 잔여물")), LoadIcon(TEXT("RawResources/CrudeOil/Desc_LiquidOil")), Told(TEXT("분당 450 m³")), Told(TEXT("빼내야 할 유체"))}};
+	Planned.Plan.Byproducts = {{Told(TEXT("중유 잔여물")), LoadIcon(TEXT("RawResources/CrudeOil/Desc_LiquidOil")), Told(TEXT("분당 450 m³")), Told(TEXT("재료로 다시 씀 1250.5 · 남으면 빼내기"))}, {Told(TEXT("폴리머 수지")), LoadIcon(TEXT("RawResources/CrudeOil/Desc_LiquidOil")), Told(TEXT("분당 60개")), Told(TEXT("빼내기"))}};
 	Planned.Plan.Materials = Sample.Materials;
 	Planned.Plan.Blocked = FText::GetEmpty();
 	Save(TEXT("menu_plan_720"), Menu(Planned), FIntPoint(1280, 720));

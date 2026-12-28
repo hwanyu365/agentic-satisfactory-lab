@@ -120,15 +120,17 @@ struct FPlanRow
 	int32 Product = 0;
 	FText Name;
 	UTexture2D* Icon = nullptr;
-	// 이미 만드는 양으로 모두 채웠으면 0 이다.
+	// 이미 만드는 양과 부산물로 모두 채웠으면 0 이다.
 	int32 Factories = 0;
 	double Need = 0.0;
 	double Made = 0.0;
 	double Stock = 0.0;
 	double Built = 0.0;
+	// 다른 공장의 부산물로 채우는 양.
+	double Reused = 0.0;
 };
 
-// 밖에서 구할 것이나 함께 나오는 유체.
+// 밖에서 구할 것이나 함께 나오는 것.
 struct FPlanFlow
 {
 	FText Name;
@@ -142,6 +144,7 @@ struct FPlanMenu
 {
 	TArray<FPlanGoal> Goals;
 	bool bSavesRaw = false;
+	bool bReuses = true;
 	TArray<FPlanRow> Rows;
 	// Rows 의 자리. 고른 것이 없으면 INDEX_NONE 이다.
 	int32 Picked = INDEX_NONE;
@@ -289,6 +292,7 @@ struct FMenuActions
 	TFunction<void(int32, double)> SetStock;
 	TFunction<void(int32)> ForgetBuilt;
 	TFunction<void(bool)> SetSavesRaw;
+	TFunction<void(bool)> SetReuses;
 	TFunction<void(int32)> PickPlanned;
 	TFunction<void(int32)> PickPlanRecipe;
 	TFunction<void(bool)> SetPlanParts;
