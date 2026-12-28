@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('looks', 'machines', 'rates', 'slow', 'costs', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'ways', 'reload', 'nomod', 'mine', 'drive', 'yard', 'crossing', 'power')]
+    [ValidateSet('looks', 'machines', 'rates', 'slow', 'costs', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'first', 'ways', 'reload', 'nomod', 'mine', 'drive', 'yard', 'crossing', 'power')]
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,
@@ -69,7 +69,9 @@ try {
     $display = if ($NoGpu) { '-nullrhi' } else { '-windowed' }
     $heartbeat = Join-Path $results 'heartbeat.txt'
     # 메뉴를 건너뛰고 새 세션을 연다. 세션 이름이 자동 저장의 파일 이름이 된다.
-    $runs = @(, @($Scenario, "?skipOnboarding?sessionName=$session"))
+    # first 는 새로 시작한 플레이어와 같게 허브의 첫 단계도 끝내지 않는다.
+    $onboarding = if ($Scenario -eq 'first') { '' } else { '?skipOnboarding' }
+    $runs = @(, @($Scenario, "$onboarding`?sessionName=$session"))
     if ($Scenario -eq 'nomod') { $runs += @('', "?loadgame=${session}_reload"), @('nomod-reloaded', '') }
     if ($Scenario -eq 'mine') { $runs += , @('mine-reloaded', "?loadgame=${session}_reload") }
     if ($Scenario -eq 'reload') { $runs += , @('reloaded', "?loadgame=${session}_reload") }

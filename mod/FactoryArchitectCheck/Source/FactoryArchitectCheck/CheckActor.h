@@ -174,6 +174,8 @@ private:
 	void CheckMenu();
 	void CheckClicks();
 	void CheckGuide();
+	void StartFirst();
+	void UnlockWhatIsAsked();
 	void CheckBelts();
 	void CheckRecipes();
 	void CheckBoosts();

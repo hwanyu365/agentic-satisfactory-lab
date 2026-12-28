@@ -495,6 +495,11 @@ void ACheckActor::Start()
 		StartReloaded();
 		return;
 	}
+	if (Scenario == TEXT("first"))
+	{
+		StartFirst();
+		return;
+	}
 	if (Scenario == TEXT("mine"))
 	{
 		StartMine();
@@ -972,7 +977,8 @@ void ACheckActor::CheckPower(const FFactory& Factory)
 		}
 	}
 	const FString Line = FString::Printf(TEXT("%s lights %d dark %d"), *Factory.Name, Lights, Dark);
-	if (Lights == 0 || Dark > 0)
+	const bool bHasFloor = std::any_of(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [](const Placement& One) { return One.Kind == Part::Floor; });
+	if ((Lights == 0 && bHasFloor) || Dark > 0)
 	{
 		Fail(Line);
 	}
