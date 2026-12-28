@@ -3,6 +3,7 @@
 #include "MineFinder.h"
 
 #include "AbstractInstanceManager.h"
+#include "Algo/AnyOf.h"
 #include "Buildables/FGBuildableAttachmentMerger.h"
 #include "Buildables/FGBuildableAttachmentSplitter.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
@@ -1365,7 +1366,7 @@ void FGameParts::LoadNuclearPower()
 		}
 		Step(FString::Printf(TEXT("rod %s %.1fMW every %.1fs water %.1f waste %.0f"), *Rod->GetName(), Megawatts, Production[Index].DurationSeconds, Production[Index].SecondInputPerCycle, Production[Index].WastePerCycle));
 	}
-	if (Production[static_cast<std::size_t>(RecipeKind::NuclearPower)].DurationSeconds <= 0.0)
+	if (!Algo::AnyOf(RodSources, [this](const FRodSource& Source) { return Production[static_cast<std::size_t>(Source.Kind)].DurationSeconds > 0.0; }))
 	{
 		Generator = FPart();
 	}
