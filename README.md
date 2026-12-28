@@ -6,7 +6,7 @@
 - 재료는 소지품과 차원 저장소에서 정상적으로 소모되고, 해제한 건물과 레시피만 씁니다.
 - 청사진을 해제하기 전에도 쓸 수 있습니다.
 
-> 개발 중(alpha)입니다. 일부 기능은 아직 게임 안에서 확인하지 않았습니다 → [남은 확인 항목](https://github.com/hwanyu365/agentic-satisfactory-lab/issues/6)
+> 개발 중(alpha)입니다. 남은 일과 확인할 항목은 [열린 이슈](https://github.com/hwanyu365/agentic-satisfactory-lab/issues)에 있습니다.
 > 쓰기 전에 세이브를 백업해 주세요.
 
 ## 지금 되는 것
