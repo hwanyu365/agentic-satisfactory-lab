@@ -169,6 +169,8 @@ private:
 	bool AreJoined(int32 Wanted) const;
 	void CheckBurner();
 	void CheckSlots();
+	void CheckCrossing();
+	void ReportPlanning();
 	void PutBarrier(const FVector& Center);
 	void GiveShards(int32 Count);
 	void CheckHeights();

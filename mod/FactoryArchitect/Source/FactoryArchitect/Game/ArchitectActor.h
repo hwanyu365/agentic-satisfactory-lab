@@ -118,6 +118,18 @@ private:
 		std::optional<double> Need;
 	};
 
+	// 여러 프레임에 나누어 보는 배선 후보.
+	struct FMineSearch
+	{
+		TWeakObjectPtr<AFGResourceNode> Node;
+		TWeakObjectPtr<UFGFactoryConnectionComponent> Inlet;
+		int32 Inlets = 0;
+		// 다음에 볼 후보. 0 이면 이어서 볼 것이 없다.
+		int32 Next = 0;
+		FMineCheck Shown;
+		FString First;
+	};
+
 	struct FSharedInlet
 	{
 		ArchitectGame::FMineInlet Inlet;
@@ -134,7 +146,8 @@ private:
 	bool OnDock() const;
 	bool OnYard() const;
 	bool OnMine() const;
-	void PlanMine();
+	// Seconds 를 넘기면 멈추고 다음 부름에서 이어 본다.
+	void PlanMine(double Seconds = MAX_dbl);
 	// 첫째가 바라본 입구다.
 	TArray<FSharedInlet> SharedInlets(const ArchitectGame::FMineInlet& Aimed, const ArchitectGame::FInletUse& Use) const;
 	// MineCheck.Link.Share 까지 길을 놓는다. 놓을 수 없으면 이유를 낸다.
@@ -242,6 +255,7 @@ private:
 	FRoadCheck RoadCheck;
 	TWeakObjectPtr<AFGResourceNode> MineNode;
 	FMineCheck MineCheck;
+	FMineSearch MineSearch;
 	bool bRoadOtherWay = false;
 	std::vector<FactoryArchitect::FloorTile> Floors;
 	FVector FloorsAt = FVector::ZeroVector;

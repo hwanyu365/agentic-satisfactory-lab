@@ -43,9 +43,15 @@ const TCHAR* Why(LinkProblem Problem)
 
 bool AArchitectActor::OnMine() const { return Page == EMenuPage::Mine; }
 
-void AArchitectActor::PlanMine()
+void AArchitectActor::PlanMine(double Seconds)
 {
 	using namespace ArchitectMine;
+	const double Until = FPlatformTime::Seconds() + Seconds;
+	const FRoadCheck HeldRoad = MoveTemp(RoadCheck);
+	const FMineCheck HeldMine = MoveTemp(MineCheck);
+	const FString HeldShortage = MoveTemp(ShortageText);
+	FMineSearch Search = MoveTemp(MineSearch);
+	MineSearch = FMineSearch();
 	RoadCheck = FRoadCheck();
 	RoadCheck.bPlanned = true;
 	MineCheck = FMineCheck();
@@ -102,57 +108,82 @@ void AArchitectActor::PlanMine()
 	}
 	const FVector NodeAway = Node->GetActorLocation() - Inlet->Port->GetConnectorLocation();
 	const double Nearer = NodeAway.Y * Inlet->Target.IntoX - NodeAway.X * Inlet->Target.IntoY >= 0.0 ? 1.0 : -1.0;
-	const bool bLifts = Game.Catalog.Unlocked[SlotOf(0, Part::Lift)];
-	const FMineCheck Blank = MineCheck;
+	struct FCandidate
+	{
+		int32 Count;
+		double Rise;
+		double Side;
+	};
+	TArray<FCandidate> Candidates;
 	for (int32 Count = Chosen.Num(); Count > 0; --Count)
 	{
-		MineCheck = Blank;
-		MineCheck.Need = Use.PerMinute;
-		Targets.resize(static_cast<std::size_t>(Count));
-		if (Count > 1)
-		{
-			MineCheck.Need = std::accumulate(Targets.begin(), Targets.end(), 0.0, [](double Sum, const ShareTarget& One) { return Sum + One.PerMinute; });
-		}
-		MineCheck.Link.Grades = *GradesFor(MineCheck.Need, MineCheck.Purity.Speed, Game.Catalog);
-		for (int32 Index = 0; Index < Count; ++Index)
-		{
-			MineCheck.Link.Inlets.Add(Chosen[Index].Port);
-		}
-		const FMineCheck Plain = MineCheck;
-		FMineCheck Shown;
-		FString First;
 		for (const double Rise : {0.0, ShareRise})
 		{
 			for (const double Side : {Nearer, -Nearer})
 			{
-				if ((Rise > 0.0 && !bLifts) || (Count == 1 && Side != Nearer))
+				if ((Rise == 0.0 || Game.Catalog.Unlocked[SlotOf(0, Part::Lift)]) && (Count > 1 || Side == Nearer))
 				{
-					continue;
-				}
-				MineCheck = Plain;
-				MineCheck.Link.Share = ShareInlets(Targets, Side, Rise, Game.Catalog);
-				RoadCheck.Problem = FitMine(*Node);
-				if (RoadCheck.Problem.IsEmpty())
-				{
-					if (Game.bBeltPole)
-					{
-						PlaceBeltPoles();
-					}
-					RoadCheck.Cost = LinkCost(MineCheck.Link.Route, MineCheck.Link.Grades, MineCheck.Link.Poles.Num(), Game.Catalog);
-					AddCost(RoadCheck.Cost, ShareCost(MineCheck.Link.Share, Game.Catalog), 1);
-					CheckShortage();
-					return;
-				}
-				if (First.IsEmpty())
-				{
-					First = RoadCheck.Problem;
-					Shown = MineCheck;
+					Candidates.Add({Count, Rise, Side});
 				}
 			}
 		}
-		RoadCheck.Problem = First;
-		MineCheck = Shown;
 	}
+	if (Search.Node != Node || Search.Inlet != Inlet->Port || Search.Inlets != Chosen.Num())
+	{
+		Search = FMineSearch{Node, Inlet->Port, Chosen.Num()};
+	}
+	const FMineCheck Blank = MineCheck;
+	for (int32 Index = Search.Next; Index < Candidates.Num(); ++Index)
+	{
+		if (Index > Search.Next && FPlatformTime::Seconds() >= Until)
+		{
+			Search.Next = Index;
+			MineSearch = MoveTemp(Search);
+			MineCheck = Blank;
+			MineCheck.Inlet.Reset();
+			RoadCheck.Problem.Empty();
+			if (HeldMine.Inlet == Inlet->Port && HeldMine.Link.Node == Node)
+			{
+				RoadCheck = HeldRoad;
+				MineCheck = HeldMine;
+				ShortageText = HeldShortage;
+			}
+			return;
+		}
+		const FCandidate& One = Candidates[Index];
+		const std::vector<ShareTarget> Fed(Targets.begin(), Targets.begin() + One.Count);
+		MineCheck = Blank;
+		MineCheck.Need = Use.PerMinute;
+		if (One.Count > 1)
+		{
+			MineCheck.Need = std::accumulate(Fed.begin(), Fed.end(), 0.0, [](double Sum, const ShareTarget& Each) { return Sum + Each.PerMinute; });
+		}
+		MineCheck.Link.Grades = *GradesFor(MineCheck.Need, MineCheck.Purity.Speed, Game.Catalog);
+		for (int32 Each = 0; Each < One.Count; ++Each)
+		{
+			MineCheck.Link.Inlets.Add(Chosen[Each].Port);
+		}
+		MineCheck.Link.Share = ShareInlets(Fed, One.Side, One.Rise, Game.Catalog);
+		RoadCheck.Problem = FitMine(*Node);
+		if (RoadCheck.Problem.IsEmpty())
+		{
+			if (Game.bBeltPole)
+			{
+				PlaceBeltPoles();
+			}
+			RoadCheck.Cost = LinkCost(MineCheck.Link.Route, MineCheck.Link.Grades, MineCheck.Link.Poles.Num(), Game.Catalog);
+			AddCost(RoadCheck.Cost, ShareCost(MineCheck.Link.Share, Game.Catalog), 1);
+			CheckShortage();
+			return;
+		}
+		if (One.Rise == 0.0 && One.Side == Nearer)
+		{
+			Search.First = RoadCheck.Problem;
+			Search.Shown = MineCheck;
+		}
+	}
+	RoadCheck.Problem = Search.First;
+	MineCheck = Search.Shown;
 }
 
 TArray<AArchitectActor::FSharedInlet> AArchitectActor::SharedInlets(const FMineInlet& Aimed, const FInletUse& Use) const
@@ -191,6 +222,10 @@ FString AArchitectActor::FitMine(const AFGResourceNode& Node)
 	}
 	LinkRoute& Route = MineCheck.Link.Route;
 	Route = std::get<LinkRoute>(Routed);
+	if (OverlapsBuilding(*GetWorld(), MinerTransform(Node, Route), MinerBox()))
+	{
+		return TEXT("채굴기가 놓일 자리에 다른 건물이 있습니다.");
+	}
 	const auto IsTaken = [&](const TArray<FBeltBox>& Boxes) {
 		return Boxes.ContainsByPredicate([&](const FBeltBox& One) { return OverlapsBuilding(*GetWorld(), One.Site, One.Local, true, One.Joined); });
 	};
@@ -230,10 +265,6 @@ FString AArchitectActor::FitMine(const AFGResourceNode& Node)
 	if (CrossesRock(Belts))
 	{
 		return TEXT("벨트가 지나는 자리를 바위나 절벽이 막고 있습니다. 다른 입구나 광맥을 골라 주세요.");
-	}
-	if (OverlapsBuilding(*GetWorld(), MinerTransform(Node, Route), MinerBox()))
-	{
-		return TEXT("채굴기가 놓일 자리에 다른 건물이 있습니다.");
 	}
 	return IsTaken(TrunkBoxes(MineCheck.Link)) ? Taken : TEXT("");
 }
@@ -405,6 +436,7 @@ void AArchitectActor::ClickMine()
 		return;
 	}
 	Game.UpdateUnlocks(*GetWorld());
+	MineSearch = FMineSearch();
 	PlanMine();
 	const AFGCharacterPlayer* Character = GetCharacter();
 	if (Character == nullptr || !MineCheck.Inlet.IsValid() || !RoadCheck.Problem.IsEmpty() || !ShortageText.IsEmpty())
