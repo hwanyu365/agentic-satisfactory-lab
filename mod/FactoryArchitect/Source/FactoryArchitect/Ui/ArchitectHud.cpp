@@ -63,7 +63,7 @@ TSharedRef<SWidget> SArchitectHud::MakeStatus() const
 	const auto Headline = [this] {
 		switch (State.Placing)
 		{
-		case EPlacing::Ready: return State.bMine ? Say(State.bHasStart ? (State.bOutlet ? TEXT("클릭하면 벨트를 짓습니다") : TEXT("클릭하면 채굴기와 벨트를 짓습니다")) : State.bOutlet ? TEXT("클릭해서 출구를 고릅니다") : TEXT("클릭해서 광맥을 고릅니다")) : !State.bRoad ? Say(TEXT("여기에 지을 수 있습니다")) : State.bDock ? Say(State.bLoop ? TEXT("클릭하면 고리를 짓습니다") : State.bYard ? TEXT("클릭하면 정류장을 짓습니다") : TEXT("클릭하면 역을 짓습니다")) : State.bHasStart ? Say(State.bRail ? TEXT("끝점을 클릭하면 철도를 짓습니다") : TEXT("끝점을 클릭하면 도로를 짓습니다")) : Say(State.bRail ? TEXT("철도를 시작할 곳을 클릭하세요") : TEXT("도로를 시작할 곳을 클릭하세요"));
+		case EPlacing::Ready: return State.bMine ? Say(State.bHasStart ? (State.bPipe ? TEXT("클릭하면 파이프를 짓습니다") : State.bOutlet ? TEXT("클릭하면 벨트를 짓습니다") : TEXT("클릭하면 채굴기와 벨트를 짓습니다")) : State.bOutlet ? TEXT("클릭해서 출구를 고릅니다") : TEXT("클릭해서 광맥을 고릅니다")) : !State.bRoad ? Say(TEXT("여기에 지을 수 있습니다")) : State.bDock ? Say(State.bLoop ? TEXT("클릭하면 고리를 짓습니다") : State.bYard ? TEXT("클릭하면 정류장을 짓습니다") : TEXT("클릭하면 역을 짓습니다")) : State.bHasStart ? Say(State.bRail ? TEXT("끝점을 클릭하면 철도를 짓습니다") : TEXT("끝점을 클릭하면 도로를 짓습니다")) : Say(State.bRail ? TEXT("철도를 시작할 곳을 클릭하세요") : TEXT("도로를 시작할 곳을 클릭하세요"));
 		case EPlacing::Short: return Say(TEXT("재료가 부족합니다"));
 		case EPlacing::Blocked: return Say(TEXT("여기에는 지을 수 없습니다"));
 		default: return Say(!State.bMine ? TEXT("땅을 바라봐 주세요") : State.bHasStart ? TEXT("비어 있는 입구를 바라봐 주세요") : TEXT("광맥이나 출구를 바라봐 주세요"));

@@ -25,6 +25,8 @@ constexpr double GroundDown = 6000.0;
 // 이보다 땅에 박히면 받침대의 머리만 보인다.
 constexpr double LeastPole = 20.0;
 constexpr double SampleMeters = 50.0;
+constexpr float LineLife = 0.5f;
+constexpr float LineThick = 12.0f;
 
 Vector Meters(const FVector& At) { return {At.X / 100.0, At.Y / 100.0, At.Z / 100.0}; }
 
@@ -64,11 +66,18 @@ void AArchitectActor::PlanMine(double Seconds)
 	RoadCheck = FRoadCheck();
 	RoadCheck.bPlanned = true;
 	MineCheck = FMineCheck();
+	PipeCheck = FPipeCheck();
 	ShortageText.Empty();
 	FVector Eye;
 	FRotator Look;
 	GetController()->GetPlayerViewPoint(Eye, Look);
 	const TOptional<FLinkOutlet> Near = RoadStart ? TOptional<FLinkOutlet>() : OutletNear(*GetWorld(), Eye, RoadAim, InletReach);
+	const TOptional<FPipeNear> Pipe = RoadStart || !Game.bPipeLinks ? TOptional<FPipeNear>() : PipeOutletNear(*GetWorld(), Eye, RoadAim, InletReach);
+	if (UFGPipeConnectionComponent* Mouth = RoadStart ? PipeOutlet.Get() : Pipe && (!Near || Pipe->Away < Near->Away) ? Pipe->Port.Get() : nullptr)
+	{
+		PlanPipe(Eye, *Mouth);
+		return;
+	}
 	UFGFactoryConnectionComponent* Outlet = Near ? Near->Port.Get() : RoadStart ? MineOutlet.Get() : nullptr;
 	AFGResourceNode* Node = Outlet != nullptr ? nullptr : RoadStart ? MineNode.Get() : NodeNear(*GetWorld(), RoadAim, NodeReach);
 	if (Outlet == nullptr && Node == nullptr)
@@ -253,7 +262,6 @@ TArray<AArchitectActor::FSharedInlet> AArchitectActor::SharedInlets(const FMineI
 FString AArchitectActor::FitMine()
 {
 	using namespace ArchitectMine;
-	const TCHAR* const Steep = TEXT("땅이 가팔라 벨트를 놓을 수 없습니다. 다른 입구를 골라 주세요.");
 	const TCHAR* const Taken = TEXT("벨트가 지나는 자리에 다른 건물이 있습니다.");
 	UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
 	const AFGResourceNode* Node = MineCheck.Link.Node.Get();
@@ -269,9 +277,6 @@ FString AArchitectActor::FitMine()
 	{
 		return TEXT("채굴기가 놓일 자리에 다른 건물이 있습니다.");
 	}
-	const auto IsTaken = [&](const TArray<FBeltBox>& Boxes) {
-		return Boxes.ContainsByPredicate([&](const FBeltBox& One) { return OverlapsBuilding(*GetWorld(), One.Site, One.Local, true, One.Joined); });
-	};
 	if (IsTaken(ShareBoxes(MineCheck.Link)))
 	{
 		return Taken;
@@ -283,8 +288,29 @@ FString AArchitectActor::FitMine()
 	}
 	if (!IsAboveGround(Belts))
 	{
-		return Steep;
+		return TEXT("땅이 가팔라 벨트를 놓을 수 없습니다. 다른 입구를 골라 주세요.");
 	}
+	if (const FString Problem = RaiseOverGround(Route, TEXT("벨트")); !Problem.IsEmpty())
+	{
+		return Problem;
+	}
+	const std::vector<LinkBelt> Trunk = BeltsOf(Route);
+	Belts.insert(Belts.end(), Trunk.begin(), Trunk.end());
+	if (CrossesRock(Belts))
+	{
+		return TEXT("벨트가 지나는 자리를 바위나 절벽이 막고 있습니다. 다른 입구를 골라 주세요.");
+	}
+	return IsTaken(TrunkBoxes(MineCheck.Link)) ? Taken : TEXT("");
+}
+
+bool AArchitectActor::IsTaken(const TArray<FBeltBox>& Boxes) const
+{
+	return Boxes.ContainsByPredicate([&](const FBeltBox& One) { return OverlapsBuilding(*GetWorld(), One.Site, One.Local, true, One.Joined); });
+}
+
+FString AArchitectActor::RaiseOverGround(LinkRoute& Route, const TCHAR* What) const
+{
+	using namespace ArchitectMine;
 	std::vector<double> Heights;
 	double Near = Route.Joints.front().Z * 100.0;
 	for (const LinkSpot& Sample : SpotsOf(Route))
@@ -294,22 +320,12 @@ FString AArchitectActor::FitMine()
 		ESurface Surface = ESurface::Ground;
 		if (!TraceSurface(Point + FVector(0, 0, GroundUp), Point - FVector(0, 0, GroundDown), Hit, Surface, true))
 		{
-			return TEXT("벨트가 지날 곳의 땅을 찾을 수 없습니다. 더 가까이에서 골라 주세요.");
+			return FString::Printf(TEXT("%s가 지날 곳의 땅을 찾을 수 없습니다. 더 가까이에서 골라 주세요."), What);
 		}
 		Near = Hit.Z;
 		Heights.push_back(Hit.Z / 100.0);
 	}
-	if (!RaiseLink(Route, Heights))
-	{
-		return Steep;
-	}
-	const std::vector<LinkBelt> Trunk = BeltsOf(Route);
-	Belts.insert(Belts.end(), Trunk.begin(), Trunk.end());
-	if (CrossesRock(Belts))
-	{
-		return TEXT("벨트가 지나는 자리를 바위나 절벽이 막고 있습니다. 다른 입구를 골라 주세요.");
-	}
-	return IsTaken(TrunkBoxes(MineCheck.Link)) ? Taken : TEXT("");
+	return RaiseLink(Route, Heights) ? FString() : FString::Printf(TEXT("땅이 가팔라 %s를 놓을 수 없습니다. 다른 입구를 골라 주세요."), What);
 }
 
 bool AArchitectActor::IsAboveGround(const std::vector<LinkBelt>& Belts) const
@@ -363,14 +379,14 @@ bool AArchitectActor::CrossesRock(const std::vector<LinkBelt>& Belts) const
 
 void AArchitectActor::PlaceBeltPoles()
 {
-	PlaceBeltPoles(MineCheck.Link.Route);
+	PlacePoles(MineCheck.Link.Route, Game.BeltPoleHeights, MineCheck.Link.Poles);
 	for (const ShareBranch& Branch : MineCheck.Link.Share.Branches)
 	{
-		PlaceBeltPoles(Branch.Route);
+		PlacePoles(Branch.Route, Game.BeltPoleHeights, MineCheck.Link.Poles);
 	}
 }
 
-void AArchitectActor::PlaceBeltPoles(const LinkRoute& Route)
+void AArchitectActor::PlacePoles(const LinkRoute& Route, const TArray<double>& Heights, TArray<FBeltPole>& Poles) const
 {
 	constexpr double Around = 80.0;
 	const std::vector<Vector>& Joints = Route.Joints;
@@ -386,35 +402,64 @@ void AArchitectActor::PlaceBeltPoles(const LinkRoute& Route)
 		}
 		// 남는 길이는 땅에 묻는다.
 		const double Tall = Top.Z - Hit.Z;
-		const double* Height = Game.BeltPoleHeights.FindByPredicate([&](double One) { return One >= Tall - 1.0; });
+		const double* Height = Heights.FindByPredicate([&](double One) { return One >= Tall - 1.0; });
 		if (Height != nullptr && !OverlapsBuilding(*GetWorld(), FTransform(Top), FBox(FVector(-Around, -Around, -Tall), FVector(Around, Around, 0.0))))
 		{
-			MineCheck.Link.Poles.Add({FTransform(Ahead.Rotation(), Top - FVector(0, 0, *Height)), *Height});
+			Poles.Add({FTransform(Ahead.Rotation(), Top - FVector(0, 0, *Height)), *Height});
 		}
+	}
+}
+
+void AArchitectActor::DrawRing(const FVector& Center, double Radius, const FLinearColor& Tint)
+{
+	constexpr int32 Sides = 24;
+	const auto Rim = [&](int32 Side) { return Center + FRotator(0.0, 360.0 * Side / Sides, 0.0).Vector() * Radius; };
+	for (int32 Side = 0; Side < Sides; ++Side)
+	{
+		Lines->DrawLine(Rim(Side), Rim(Side + 1), Tint, SDPG_World, ArchitectMine::LineThick, ArchitectMine::LineLife);
+	}
+}
+
+void AArchitectActor::DrawBelts(const std::vector<LinkBelt>& Belts, const FLinearColor& Tint)
+{
+	constexpr int32 Pieces = 6;
+	for (const LinkBelt& Belt : Belts)
+	{
+		for (int32 Piece = 0; Piece < Pieces; ++Piece)
+		{
+			Lines->DrawLine(PointOn(Belt, static_cast<double>(Piece) / Pieces), PointOn(Belt, static_cast<double>(Piece + 1) / Pieces), Tint, SDPG_World, ArchitectMine::LineThick, ArchitectMine::LineLife);
+		}
+	}
+}
+
+void AArchitectActor::DrawPoles(const TArray<FBeltPole>& Poles, const FLinearColor& Tint)
+{
+	for (const FBeltPole& Pole : Poles)
+	{
+		const FVector Foot = Pole.Transform.GetLocation();
+		Lines->DrawLine(Foot, Foot + FVector(0, 0, Pole.Height), Tint, SDPG_World, ArchitectMine::LineThick, ArchitectMine::LineLife);
 	}
 }
 
 void AArchitectActor::DrawMine()
 {
+	if (OnPipe())
+	{
+		DrawPipe();
+		return;
+	}
 	const AFGResourceNode* Node = MineCheck.Link.Node.Get();
 	const UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
 	if (Node == nullptr && Outlet == nullptr)
 	{
 		return;
 	}
-	constexpr float Life = 0.5f;
-	constexpr float Thick = 12.0f;
 	const double Ring = Outlet != nullptr ? 130.0 : 400.0;
-	constexpr int32 Sides = 24;
 	const bool bGood = RoadCheck.Problem.IsEmpty() && ShortageText.IsEmpty();
 	const FLinearColor Ink = bGood ? FLinearColor(0.1f, 0.6f, 1.0f) : FLinearColor(1.0f, 0.05f, 0.05f);
-	const auto Draw = [&](const FVector& From, const FVector& To, const FLinearColor& Tint) { Lines->DrawLine(From, To, Tint, SDPG_World, Thick, Life); };
+	const auto Draw = [&](const FVector& From, const FVector& To, const FLinearColor& Tint) { Lines->DrawLine(From, To, Tint, SDPG_World, ArchitectMine::LineThick, ArchitectMine::LineLife); };
 	const FVector Center = (Outlet != nullptr ? Outlet->GetConnectorLocation() : Node->GetPlacementLocation(Node->GetActorLocation())) + FVector(0, 0, 60.0);
-	const auto Rim = [&](int32 Side) { return Center + FRotator(0.0, 360.0 * Side / Sides, 0.0).Vector() * Ring; };
-	for (int32 Side = 0; Side < Sides; ++Side)
-	{
-		Draw(Rim(Side), Rim(Side + 1), bGood && !RoadStart ? FLinearColor::White : Ink);
-	}
+	DrawRing(Center, Ring, bGood && !RoadStart ? FLinearColor::White : Ink);
 	const LinkRoute& Route = MineCheck.Link.Route;
 	if (Route.Joints.empty())
 	{
@@ -453,22 +498,17 @@ void AArchitectActor::DrawMine()
 			Draw(Top, Top - FVector(0, 0, MineCheck.Link.Share.Rise * 100.0), Ink);
 		}
 	}
-	for (const LinkBelt& Belt : Belts)
-	{
-		constexpr int32 Pieces = 6;
-		for (int32 Piece = 0; Piece < Pieces; ++Piece)
-		{
-			Draw(PointOn(Belt, static_cast<double>(Piece) / Pieces), PointOn(Belt, static_cast<double>(Piece + 1) / Pieces), bGood ? FLinearColor::White : Ink);
-		}
-	}
-	for (const FBeltPole& Pole : MineCheck.Link.Poles)
-	{
-		Draw(Pole.Transform.GetLocation(), Pole.Transform.GetLocation() + FVector(0, 0, Pole.Height), Ink);
-	}
+	DrawBelts(Belts, bGood ? FLinearColor::White : Ink);
+	DrawPoles(MineCheck.Link.Poles, Ink);
 }
 
 void AArchitectActor::ClickMine()
 {
+	if (OnPipe())
+	{
+		ClickPipe();
+		return;
+	}
 	if (!RoadStart)
 	{
 		const UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
@@ -476,6 +516,7 @@ void AArchitectActor::ClickMine()
 		{
 			MineNode = MineCheck.Link.Node;
 			MineOutlet = MineCheck.Link.Outlet;
+			PipeOutlet.Reset();
 			RoadStart = Outlet != nullptr ? Outlet->GetConnectorLocation() : MineNode->GetActorLocation();
 			RoadCheck.bPlanned = false;
 		}
@@ -518,6 +559,10 @@ double AArchitectActor::MinerMegawatts(std::size_t Grade) const
 
 FHudState AArchitectActor::MineHudState() const
 {
+	if (OnPipe())
+	{
+		return PipeHudState();
+	}
 	using namespace ArchitectMine;
 	FHudState State;
 	State.bPlacing = true;

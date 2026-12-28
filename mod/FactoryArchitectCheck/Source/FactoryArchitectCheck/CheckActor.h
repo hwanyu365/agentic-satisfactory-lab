@@ -188,6 +188,10 @@ private:
 	void CheckDigging();
 	void StartMine();
 	void StartMineReloaded();
+	void StartPipe();
+	void BuildByPipe();
+	void CheckPiping();
+	class UFGPipeConnectionComponent* PumpBelow(const UFGPipeConnectionComponent& Inlet, double Below, double Side);
 	void BuildAtMine();
 	void CheckLinking();
 	bool AreJoined(int32 Wanted) const;
@@ -237,6 +241,9 @@ private:
 	// 바라보는 입구와, 광맥을 나눠 받을 모든 입구.
 	TWeakObjectPtr<UFGFactoryConnectionComponent> MineInlet;
 	TArray<TWeakObjectPtr<UFGFactoryConnectionComponent>> MineInlets;
+	TWeakObjectPtr<UFGPipeConnectionComponent> PipeInlet;
+	// 물을 쓰지 않는 기계의 입구.
+	TWeakObjectPtr<UFGPipeConnectionComponent> WrongPipe;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FedPort;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FreePortOfFed;
 	std::vector<FactoryArchitect::ItemAmount> MineCost;

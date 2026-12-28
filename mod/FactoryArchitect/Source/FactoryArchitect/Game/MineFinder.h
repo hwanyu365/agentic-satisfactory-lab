@@ -18,6 +18,8 @@ struct FLinkOutlet
 {
 	TWeakObjectPtr<UFGFactoryConnectionComponent> Port;
 	FactoryArchitect::LinkOutlet From;
+	// 시선에서 떨어진 거리.
+	double Away = 0.0;
 };
 
 // 출구 하나에서 나오는 고체.
@@ -90,6 +92,8 @@ struct FBeltBox
 
 FTransform MinerTransform(const AFGResourceNode& Node, const FactoryArchitect::LinkRoute& Route);
 FBox MinerBox();
+// 길을 따라 놓는 것. Source 와 Target 은 양 끝에 닿는 건물이고 없으면 비운다.
+TArray<FBeltBox> RouteBoxes(const FactoryArchitect::LinkRoute& Route, const AActor* Source, const AActor* Target);
 // 광맥이나 출구에서 오는 벨트. 채굴기는 뺀다.
 TArray<FBeltBox> TrunkBoxes(const FMineLink& Link);
 TArray<FBeltBox> ShareBoxes(const FMineLink& Link);

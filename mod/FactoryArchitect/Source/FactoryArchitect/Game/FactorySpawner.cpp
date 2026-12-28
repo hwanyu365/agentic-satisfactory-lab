@@ -1,6 +1,7 @@
 #include "FactorySpawner.h"
 
 #include "MineFinder.h"
+#include "PipeFinder.h"
 
 #include "AbstractInstanceManager.h"
 #include "Algo/AnyOf.h"
@@ -14,6 +15,7 @@
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildablePipeline.h"
+#include "Buildables/FGBuildablePipelinePump.h"
 #include "Buildables/FGBuildablePole.h"
 #include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
@@ -36,6 +38,7 @@
 #include "FGInventoryComponent.h"
 #include "FGInventoryLibrary.h"
 #include "FGLightweightBuildableSubsystem.h"
+#include "FGFactorySettings.h"
 #include "FGPipeConnectionComponent.h"
 #include "FGPlayerState.h"
 #include "FGPowerConnectionComponent.h"
@@ -660,6 +663,17 @@ public:
 		{
 			return nullptr;
 		}
+		// 연결구가 모두 부지의 축을 보므로, 옆으로 비껴 가는 파이프도 양 끝은 그 축으로 들고 난다.
+		const FVector Span = End - Start;
+		const FVector Local = Site.InverseTransformVectorNoScale(Span);
+		const FVector Axis = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? FVector(FMath::Sign(Local.X), 0.0, 0.0) : FVector(0.0, FMath::Sign(Local.Y), 0.0);
+		const FVector Way = Site.TransformVectorNoScale(Axis) * Span.Size();
+		return LayPipe(Start, Span, Way, Way, Out, In, Into);
+	}
+
+	// Leave 와 Arrive 는 양 끝에서 곡선이 나아가는 방향이다.
+	AFGBuildablePipeline* LayPipe(const FVector& Start, const FVector& Span, const FVector& Leave, const FVector& Arrive, UFGPipeConnectionComponent* Out, UFGPipeConnectionComponent* In, TArray<FBuiltPart>& Into)
+	{
 		const FPart& What = Game.PartOf(Part::Pipe);
 		const FTransform Transform(Start);
 		AFGBuildablePipeline* Line = Cast<AFGBuildablePipeline>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
@@ -670,15 +684,10 @@ public:
 		}
 		Line->SetBuiltWithRecipe(What.Recipe);
 		Into.Add({Line, What.Class, What.Recipe, Transform});
-		// 연결구가 모두 부지의 축을 보므로, 옆으로 비껴 가는 파이프도 양 끝은 그 축으로 들고 난다.
-		const FVector Span = End - Start;
-		const FVector Local = Site.InverseTransformVectorNoScale(Span);
-		const FVector Axis = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? FVector(FMath::Sign(Local.X), 0.0, 0.0) : FVector(0.0, FMath::Sign(Local.Y), 0.0);
-		const FVector Way = Site.TransformVectorNoScale(Axis) * Span.Size();
 		TArray<FSplinePointData>& Points = *Line->GetMutableSplinePointData();
 		Points.Reset();
-		Points.Add(FSplinePointData(FVector::ZeroVector, Way));
-		Points.Add(FSplinePointData(Span, Way));
+		Points.Add(FSplinePointData(FVector::ZeroVector, Leave));
+		Points.Add(FSplinePointData(Span, Arrive));
 		Line->FinishSpawning(Transform);
 		if ((Out != nullptr && !JoinPipes(*Line->GetPipeConnection0(), *Out)) || (In != nullptr && !JoinPipes(*Line->GetPipeConnection1(), *In)))
 		{
@@ -1232,6 +1241,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.BeltMetersPerCost = Belt->GetMeshLength() / Meter;
 	LoadFasterBelts(World);
 	LoadMiners(World);
+	LoadPoles(World);
 	LoadPurities(World);
 	LoadGuide(World);
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
@@ -1271,7 +1281,10 @@ void FGameParts::LoadPipe()
 		Pipe = FPart();
 		return;
 	}
-	Step(FString::Printf(TEXT("pipe %.1f/min unit %.1fm"), Catalog.PipePerMinute, Catalog.PipeMetersPerCost));
+	const UFGFactorySettings* Settings = SizeMatches<UFGFactorySettings>() ? UFGFactorySettings::Get() : nullptr;
+	PipeLift = Settings != nullptr ? Settings->mAddedPipeProductionPressure : 0.0;
+	bPipeLinks = SizeMatches<AFGBuildablePipelinePump>() && SizeMatches<AFGBuildableResourceExtractor>();
+	Step(FString::Printf(TEXT("pipe %.1f/min unit %.1fm lift %.1fm"), Catalog.PipePerMinute, Catalog.PipeMetersPerCost, PipeLift));
 }
 
 void FGameParts::LoadPower()
@@ -1450,8 +1463,6 @@ void FGameParts::LoadFasterBelts(UWorld& World)
 void FGameParts::LoadMiners(UWorld& World)
 {
 	Miners.Reset();
-	BeltPole = FPart();
-	BeltPoleHeights.Reset();
 	Catalog.Miners.clear();
 	if (!SizeMatches<AFGBuildableResourceExtractor>())
 	{
@@ -1473,20 +1484,30 @@ void FGameParts::LoadMiners(UWorld& World)
 		Catalog.Miners.push_back({false, PerMinute, CostOf(World, One)});
 		Miners.Add(MoveTemp(One));
 	}
-	FPart Stand = SizeMatches<AFGBuildablePole>() ? LoadPart(TEXT("Recipes/Buildings/Recipe_ConveyorPole")) : FPart();
-	const AFGBuildablePole* Pole = Stand.IsValid() ? Cast<AFGBuildablePole>(Stand.Class.GetDefaultObject()) : nullptr;
-	if (Pole == nullptr)
-	{
-		Step(TEXT("belt pole is unknown"));
-		return;
-	}
-	for (const FPoleVariation& Each : Pole->GetPoleVariations())
-	{
-		BeltPoleHeights.Add(Each.Height);
-	}
-	BeltPoleHeights.Sort();
-	Catalog.BeltPoleCost = CostOf(World, Stand);
-	BeltPole = MoveTemp(Stand);
+}
+
+void FGameParts::LoadPoles(UWorld& World)
+{
+	const auto Load = [&](const TCHAR* Recipe, FPart& Pole, TArray<double>& Heights, std::vector<ItemAmount>& Cost) {
+		Pole = SizeMatches<AFGBuildablePole>() ? LoadPart(Recipe) : FPart();
+		Heights.Reset();
+		const AFGBuildablePole* Stand = Pole.IsValid() ? Cast<AFGBuildablePole>(Pole.Class.GetDefaultObject()) : nullptr;
+		if (Stand == nullptr)
+		{
+			Step(FString::Printf(TEXT("%s is unknown"), Recipe));
+			Pole = FPart();
+			return;
+		}
+		for (const FPoleVariation& Each : Stand->GetPoleVariations())
+		{
+			Heights.Add(Each.Height);
+		}
+		Heights.Sort();
+		Cost = CostOf(World, Pole);
+		Step(FString::Printf(TEXT("%s has %d heights up to %.0f"), Recipe, Heights.Num(), Heights.IsEmpty() ? 0.0 : Heights.Last()));
+	};
+	Load(TEXT("Recipes/Buildings/Recipe_ConveyorPole"), BeltPole, BeltPoleHeights, Catalog.BeltPoleCost);
+	Load(TEXT("Recipes/Buildings/Recipe_PipeSupport"), PipePole, PipePoleHeights, Catalog.PipePoleCost);
 }
 
 FNodePurity PurityOf(const AFGResourceNode& Node)
@@ -1538,6 +1559,7 @@ void FGameParts::UpdateUnlocks(UWorld& World)
 	}
 	Guide.Update(World);
 	bBeltPole = BeltPole.IsValid() && Manager != nullptr && Manager->IsRecipeAvailable(BeltPole.Recipe);
+	bPipePole = PipePole.IsValid() && Manager != nullptr && Manager->IsRecipeAvailable(PipePole.Recipe);
 	for (int32 Slot = 0; Slot < Parts.Num(); ++Slot)
 	{
 		Catalog.Unlocked[static_cast<std::size_t>(Slot)] = Manager != nullptr && Parts[Slot].IsValid() && Manager->IsRecipeAvailable(Parts[Slot].Recipe);
@@ -2281,6 +2303,42 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 	return Outcome;
 }
 
+FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& Link)
+{
+	FBuildOutcome Outcome;
+	FSpawner Spawner(World, Game, FTransform::Identity, Outcome);
+	const auto Lay = [&] {
+		UFGPipeConnectionComponent* Out = Link.Outlet.Get();
+		UFGPipeConnectionComponent* In = Link.Inlet.Get();
+		if (Out == nullptr || In == nullptr || Out->IsConnected() || In->IsConnected() || Link.Route.Joints.empty())
+		{
+			return Spawner.Fail(TEXT("pipe ends"));
+		}
+		for (const FBeltPole& Pole : Link.Poles)
+		{
+			if (Spawner.Spawn(Game.PipePole, Pole.Transform, Outcome.Built, [&](AFGBuildable& One) { CastChecked<AFGBuildablePole>(&One)->SetPoleHeight(static_cast<float>(Pole.Height)); }) == nullptr)
+			{
+				return false;
+			}
+		}
+		const std::vector<LinkBelt> Pipes = BeltsOf(Link.Route);
+		for (std::size_t Index = 0; Index < Pipes.size(); ++Index)
+		{
+			const LinkBelt& One = Pipes[Index];
+			const AFGBuildablePipeline* Line = Spawner.LayPipe(ToLocal(One.From), ToLocal(One.To) - ToLocal(One.From), ToLocal(One.Leave), ToLocal(One.Arrive), Out, Index + 1 == Pipes.size() ? In : nullptr, Outcome.Built);
+			if (Line == nullptr)
+			{
+				return false;
+			}
+			Out = Line->GetPipeConnection1();
+		}
+		return true;
+	};
+	Outcome.bSucceeded = Lay();
+	Step(FString::Printf(TEXT("pipe link pipes=%d poles=%d success=%d built=%d"), static_cast<int32>(Link.Route.Joints.size()) - 1, Link.Poles.Num(), Outcome.bSucceeded, Outcome.Built.Num()));
+	return Outcome;
+}
+
 void RenewSignalBlocks(UWorld& World, int32 Tries)
 {
 	constexpr double LookSeconds = 0.5;
@@ -2342,7 +2400,14 @@ void Remove(UWorld& World, const TArray<FBuiltPart>& Built)
 		}
 		else if (IsLiveActor(Item))
 		{
+			// 파이프가 저절로 세운 흐름 표시기는 파이프를 해체해도 남을 수 있다.
+			const FObjectProperty* Shows = Item.Class->IsChildOf<AFGBuildablePipeline>() ? FindFProperty<FObjectProperty>(Item.Class, TEXT("mFlowIndicator")) : nullptr;
+			const TWeakObjectPtr<AActor> Indicator = Shows != nullptr ? Cast<AActor>(Shows->GetObjectPropertyValue_InContainer(Item.Actor.Get())) : nullptr;
 			IFGDismantleInterface::Execute_Dismantle(Item.Actor.Get());
+			if (Indicator.IsValid() && !Indicator->IsActorBeingDestroyed())
+			{
+				Indicator->Destroy();
+			}
 			++Actors;
 		}
 		else

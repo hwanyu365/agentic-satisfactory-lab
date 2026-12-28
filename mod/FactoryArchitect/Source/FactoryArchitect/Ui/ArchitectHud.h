@@ -34,6 +34,8 @@ struct FHudState
 	bool bMine = false;
 	// 광맥 대신 출구에서 잇는다.
 	bool bOutlet = false;
+	// 벨트 대신 파이프로 잇는다.
+	bool bPipe = false;
 	bool bHasStart = false;
 };
 

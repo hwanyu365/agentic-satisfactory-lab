@@ -8,6 +8,7 @@
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
 #include "MineFinder.h"
+#include "PipeFinder.h"
 #include "GameFramework/Actor.h"
 #include "ArchitectActor.generated.h"
 
@@ -119,6 +120,18 @@ private:
 		std::optional<double> Need;
 	};
 
+	struct FPipeCheck
+	{
+		ArchitectGame::FPipeLink Link;
+		TSubclassOf<UFGItemDescriptor> Item;
+		// 출구에서 나오는 양(m³).
+		double Given = 0.0;
+		std::optional<double> Need;
+		FactoryArchitect::PipeFlow Flow;
+		double LiftShort = 0.0;
+		bool bFeedsGenerator = false;
+	};
+
 	// 여러 프레임에 나누어 보는 배선 후보.
 	struct FMineSearch
 	{
@@ -160,7 +173,21 @@ private:
 	bool IsAboveGround(const std::vector<FactoryArchitect::LinkBelt>& Belts) const;
 	bool CrossesRock(const std::vector<FactoryArchitect::LinkBelt>& Belts) const;
 	void PlaceBeltPoles();
-	void PlaceBeltPoles(const FactoryArchitect::LinkRoute& Route);
+	void PlacePoles(const FactoryArchitect::LinkRoute& Route, const TArray<double>& Heights, TArray<ArchitectGame::FBeltPole>& Poles) const;
+	bool IsTaken(const TArray<ArchitectGame::FBeltBox>& Boxes) const;
+	// 땅을 넘을 수 없으면 이유를 낸다. What 은 놓는 것의 이름이다.
+	FString RaiseOverGround(FactoryArchitect::LinkRoute& Route, const TCHAR* What) const;
+	void DrawRing(const FVector& Center, double Radius, const FLinearColor& Tint);
+	void DrawBelts(const std::vector<FactoryArchitect::LinkBelt>& Belts, const FLinearColor& Tint);
+	void DrawPoles(const TArray<ArchitectGame::FBeltPole>& Poles, const FLinearColor& Tint);
+	bool OnPipe() const;
+	void PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& Outlet);
+	FString AimAtPipe(const UFGPipeConnectionComponent& Outlet, const ArchitectGame::FPipeSide& From);
+	FString FitPipe();
+	void DrawPipe();
+	void ClickPipe();
+	ArchitectUi::FHudState PipeHudState() const;
+	static FString PumpText(double Short);
 	void DrawMine();
 	void ClickMine();
 	double MinerMegawatts(std::size_t Grade) const;
@@ -269,7 +296,9 @@ private:
 	// 먼저 고른 광맥이나 출구.
 	TWeakObjectPtr<AFGResourceNode> MineNode;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> MineOutlet;
+	TWeakObjectPtr<UFGPipeConnectionComponent> PipeOutlet;
 	FMineCheck MineCheck;
+	FPipeCheck PipeCheck;
 	FMineSearch MineSearch;
 	bool bRoadOtherWay = false;
 	std::vector<FactoryArchitect::FloorTile> Floors;

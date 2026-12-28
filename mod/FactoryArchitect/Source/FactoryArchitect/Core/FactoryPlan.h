@@ -422,6 +422,7 @@ struct Catalog
 	// 느린 것부터.
 	std::vector<MinerGrade> Miners;
 	std::vector<ItemAmount> BeltPoleCost;
+	std::vector<ItemAmount> PipePoleCost;
 	bool BoostUnlocked = false;
 	ItemId BoostItem = 0;
 	std::array<MachineBoost, PartCount> Boosts;

@@ -62,6 +62,13 @@ struct FGameParts
 	// 낮은 것부터(cm).
 	TArray<double> BeltPoleHeights;
 	bool bBeltPole = false;
+	FPart PipePole;
+	// 낮은 것부터(cm).
+	TArray<double> PipePoleHeights;
+	bool bPipePole = false;
+	// 유체를 내보내는 기계가 액체를 밀어 올리는 높이(m). 모르면 0 이다.
+	double PipeLift = 0.0;
+	bool bPipeLinks = false;
 	TStaticArray<TSubclassOf<UFGRecipe>, FactoryArchitect::RecipeCount> Recipes;
 	TStaticArray<FactoryArchitect::ProductionRecipe, FactoryArchitect::RecipeCount> Production;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;
@@ -118,6 +125,7 @@ struct FGameParts
 private:
 	void LoadFasterBelts(UWorld& World);
 	void LoadMiners(UWorld& World);
+	void LoadPoles(UWorld& World);
 	std::vector<FactoryArchitect::ItemAmount> CostOf(UWorld& World, const FPart& One);
 	void LoadPurities(UWorld& World);
 	void LoadPipe();
