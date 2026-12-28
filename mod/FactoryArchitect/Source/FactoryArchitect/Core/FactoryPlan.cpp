@@ -112,13 +112,14 @@ struct GeneratorLayout
 	// 굴뚝이 지나는 칸.
 	std::int32_t ChimneyTileX;
 	std::int32_t ChimneyTileY;
+	double ChimneySide;
 	double ChimneyTop;
 };
 
 const GeneratorLayout& GeneratorOf(Part machine)
 {
-	static const GeneratorLayout Coal{21.0, 2, 11.42, -2.0, {13.12, -2.67, 9.38}, 1, 0, 32.0};
-	static const GeneratorLayout Fuel{20.0, 3, 8.6, 0.0, {5.38, 0.0, 9.2}, 2, 1, 26.6};
+	static const GeneratorLayout Coal{21.0, 2, 11.42, -2.0, {13.12, -2.67, 9.38}, 1, 0, -2.79, 32.0};
+	static const GeneratorLayout Fuel{20.0, 3, 8.6, 0.0, {5.38, 0.0, 9.2}, 2, 1, 0.0, 26.6};
 	return machine == Part::FuelGenerator ? Fuel : Coal;
 }
 
@@ -383,7 +384,7 @@ public:
 		{
 			const double y = (line + 0.5) * layout.Tiles * TileMeters;
 			generators.push_back({Place(MachineOf(recipe), {layout.X, y, 0.0}, Direction::Back, recipe)});
-			mPlan.Openings.push_back({layout.ChimneyTileX, line * layout.Tiles + layout.ChimneyTileY});
+			mPlan.Openings.push_back({layout.ChimneyTileX, line * layout.Tiles + layout.ChimneyTileY, y + layout.ChimneySide});
 		}
 		if (MachineOf(recipe) == Part::CoalGenerator)
 		{
@@ -523,7 +524,7 @@ private:
 			}
 			if (MachineOf(recipe) == Part::OilRefinery)
 			{
-				mPlan.Openings.push_back({RefineryChimneyTileX, line * layout.Tiles + RefineryChimneyTileY});
+				mPlan.Openings.push_back({RefineryChimneyTileX, line * layout.Tiles + RefineryChimneyTileY, y});
 			}
 		}
 		// 나가는 파이프가 모으는 벨트를 건너지 않게 한다.
