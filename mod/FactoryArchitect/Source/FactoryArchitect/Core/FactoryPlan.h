@@ -531,6 +531,8 @@ struct RoofOpening
 {
 	std::int32_t X = 0;
 	std::int32_t Y = 0;
+	// 굴뚝의 가운데.
+	double Chimney = 0.0;
 };
 
 // 두 점 사이에 곧게 놓이는 부품.

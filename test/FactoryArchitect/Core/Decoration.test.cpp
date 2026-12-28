@@ -176,7 +176,7 @@ std::optional<Box> DecorBox(const Placement& p)
 	case Part::CeilingLight:
 	{
 		Box box = Around(p, 5.5, 6.5, 0.85, 0.0);
-		box.MaxY = p.Position.Y + 5.5;
+		(p.Facing == Direction::Front ? box.MinY : box.MaxY) = p.Position.Y + (p.Facing == Direction::Front ? -5.5 : 5.5);
 		return box;
 	}
 	default: return std::nullopt;
@@ -972,6 +972,70 @@ TEST_CASE("TC#366 변환기가 지붕과 조명에 닿지 않고 전선이 몸�
 {
 	CheckPipedBuilding({Product::TimeCrystal});
 	CheckPipedBuilding({Product::FicsiteIngot});
+}
+
+TEST_CASE("TC#373 굴뚝의 앞쪽 천장에도 조명이 있고 굴뚝과 기둥에 닿지 않는다")
+{
+	// 굴뚝의 자리를 기계의 기준점에서 잰다.
+	struct Stack
+	{
+		Product Item;
+		Part Machine;
+		Box Around;
+		std::int32_t FreeTiles;
+	};
+	const Stack stacks[] = {{Product::Rubber, Part::OilRefinery, {-10.4, -8.7, -1.0, 1.0, 0.0, 60.0}, 1}, {Product::CoalPower, Part::CoalGenerator, {-10.0, -7.5, -4.09, -1.49, 0.0, 60.0}, 1}, {Product::FuelPower, Part::FuelGenerator, {-4.0, 4.0, -4.0, 4.0, 9.0, 60.0}, 2}};
+	Catalog catalog = FullCatalog();
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::FuelPower)] = ProductionRecipe{3.0, 1.0, 250.0};
+	for (const Stack& stack : stacks)
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			for (int lines = 1; lines <= MaxLinesOf({stack.Item}); ++lines)
+			{
+				Request request{stack.Item};
+				request.PerMinute = *LineRateOf(request, catalog) * lines;
+				request.WithBuilding = true;
+				request.Shape = shape;
+				const Plan plan = Make(request, catalog);
+				std::vector<Box> busy;
+				for (const Placement& machine : Of(plan, stack.Machine))
+				{
+					const Vector& at = machine.Position;
+					busy.push_back({at.X + stack.Around.MinX, at.X + stack.Around.MaxX, at.Y + stack.Around.MinY, at.Y + stack.Around.MaxY, stack.Around.MinZ, stack.Around.MaxZ});
+				}
+				CHECK(static_cast<int>(busy.size()) == lines);
+				const std::vector<Box> chimneys = busy;
+				for (const Placement& pier : Of(plan, Part::Pier))
+				{
+					busy.push_back(*DecorBox(pier));
+				}
+				int ahead = 0;
+				for (const Placement& light : Of(plan, Part::CeilingLight))
+				{
+					const Box box = *DecorBox(light);
+					CHECK(box.MinX >= 0.25 && box.MaxX <= plan.DepthTiles * TileMeters - 0.25 && box.MinY >= 0.0 && box.MaxY <= plan.WidthTiles * TileMeters);
+					CHECK(Near(light.Position.Z, LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25));
+					CHECK(std::none_of(busy.begin(), busy.end(), [&](const Box& other) { return Overlap(box, other); }));
+					busy.push_back(box);
+					ahead += light.Position.X < stack.FreeTiles * TileMeters ? 1 : 0;
+				}
+				CHECK(ahead == (stack.FreeTiles > 1 ? plan.WidthTiles / 2 : lines));
+				CheckLightWires(plan);
+				for (const Connection& wire : plan.LightWires)
+				{
+					for (int step = 0; step <= 100; ++step)
+					{
+						const Vector& a = wire.From.Position;
+						const Vector& b = wire.To.Position;
+						const Vector at{a.X + (b.X - a.X) * step / 100.0, a.Y + (b.Y - a.Y) * step / 100.0, a.Z + (b.Z - a.Z) * step / 100.0};
+						CHECK(std::none_of(chimneys.begin(), chimneys.end(), [&](const Box& p) { return at.X > p.MinX && at.X < p.MaxX && at.Y > p.MinY && at.Y < p.MaxY && at.Z > p.MinZ && at.Z < p.MaxZ; }));
+					}
+				}
+			}
+		}
+	}
 }
 
 TEST_CASE("TC#352 정제소 뒤에 제작기가 이어지는 공장의 기계와 전선이 서로 닿지 않는다")

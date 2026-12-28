@@ -23,6 +23,10 @@ constexpr double LightRowMeters = 16.0;
 constexpr double LightLeft = 6.5;
 constexpr double LightRight = 5.5;
 constexpr double LightPortY = -6.0;
+// 앞벽의 기둥에 닿지 않는 첫 조명의 자리와, 굴뚝에서 옆으로 떨어진 거리.
+constexpr double FrontLightX = 6.75;
+constexpr double ChimneyAside = 7.5;
+constexpr double FrontPoleX = 3.5;
 constexpr double LightPortZ = -0.6;
 constexpr double RelayAside = 1.25;
 constexpr std::int32_t SpireLevels = 4;
@@ -147,20 +151,46 @@ public:
 			// 여러 층이면 앞뒤 승강기 칸과 계단 칸을 비운다.
 			const bool isStacked = plan.Storeys > 1;
 			const std::int32_t across = (plan.WidthTiles - (isStacked ? 1 : 0)) / 2;
-			// 지붕이 뚫린 칸 뒤쪽에만 단다.
-			std::int32_t front = 0;
-			for (const RoofOpening& opening : plan.Openings)
-			{
-				front = std::max(front, opening.X + 1);
-			}
+			// 지붕이 뚫린 칸의 앞과 뒤에 따로 단다.
+			const std::int32_t ahead = plan.Openings.empty() ? 0 : plan.Openings.front().X;
+			const std::int32_t front = plan.Openings.empty() ? 0 : ahead + 1;
 			const std::int32_t rows = (plan.DepthTiles - (isStacked ? 2 : 0) - front) / 2;
 			const double width = mWidth - (isStacked ? TileMeters : 0.0);
+			std::vector<Vector> spots;
+			for (std::int32_t index = across * (ahead / 2) - 1; index >= 0; --index)
+			{
+				spots.push_back({(index % (ahead / 2) + 0.5) * LightRowMeters, width * (index / (ahead / 2) + 0.5) / across, 0.0});
+			}
+			for (std::size_t index = ahead == 1 ? plan.Openings.size() : 0; index > 0; --index)
+			{
+				spots.push_back({FrontLightX, plan.Openings[index - 1].Chimney + ChimneyAside, 0.0});
+			}
 			for (std::int32_t storey = 0; storey < plan.Storeys; ++storey)
 			{
 				const std::size_t first = plan.LightPoles[static_cast<std::size_t>(storey)];
 				const Vector pole = plan.Placements[first].Position;
 				Endpoint previous{first, {pole.X, pole.Y, pole.Z + PoleTop}};
 				bool isFromBack = true;
+				const bool isTop = storey + 1 == plan.Storeys;
+				const auto roofAt = [&](double y, bool isTurned) { return LowestRoof(mColumns, y - (isTurned ? LightRight : LightLeft), y + (isTurned ? LightLeft : LightRight), EavesOf(plan)) - RoofHalf; };
+				const auto relayTo = [&](const Vector& port, bool isAhead) {
+					const std::optional<Vector> spot = !isTop || IsUnderRoof(previous.Position, port) ? std::nullopt : isAhead ? FrontSpot(plan, previous.Position, port) : RelaySpot(plan, pole, previous.Position, port);
+					if (spot)
+					{
+						plan.Placements.push_back({Part::PowerPole, *spot});
+						const Endpoint relay{plan.Placements.size() - 1, {spot->X, spot->Y, spot->Z + PoleTop}};
+						plan.LightWires.push_back({Part::PowerLine, previous, relay});
+						previous = relay;
+					}
+					return spot;
+				};
+				const auto hang = [&](const Vector& at, bool isTurned) {
+					plan.Placements.push_back({Part::CeilingLight, at, isTurned ? Direction::Front : Direction::Back, std::nullopt, style});
+					const Endpoint light{plan.Placements.size() - 1, {at.X, at.Y + (isTurned ? -LightPortY : LightPortY), at.Z + LightPortZ}};
+					plan.LightWires.push_back({Part::PowerLine, previous, light});
+					plan.MaxMegawatts += mCatalog.LightMegawatts;
+					previous = light;
+				};
 				for (std::int32_t index = 0; index < rows * across; ++index)
 				{
 					const std::int32_t column = index / rows;
@@ -169,31 +199,26 @@ public:
 					const auto xOf = [&](std::int32_t row) { return (mDepth + front * TileMeters) / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters; };
 					double x = xOf(isFromBack ? rows - 1 - step : step);
 					const double y = width * (column + 0.5) / across;
-					const bool isTop = storey + 1 == plan.Storeys;
-					const double z = isTop ? LowestRoof(mColumns, y - LightLeft, y + LightRight, EavesOf(plan)) - RoofHalf : (storey + 1) * plan.StoreyMeters - CeilingThickness;
-					const Vector port{x, y + LightPortY, z + LightPortZ};
-					if (isTop && !IsUnderRoof(previous.Position, port))
+					const double z = isTop ? roofAt(y, false) : (storey + 1) * plan.StoreyMeters - CeilingThickness;
+					if (const std::optional<Vector> spot = relayTo({x, y + LightPortY, z + LightPortZ}, false))
 					{
-						if (const std::optional<Vector> spot = RelaySpot(plan, pole, previous.Position, port))
+						// 먼 끝부터 이으면 전선이 기계 위를 비스듬히 지난다.
+						const double other = xOf(isFromBack ? 0 : rows - 1);
+						if (std::abs(other - spot->X) < std::abs(x - spot->X))
 						{
-							plan.Placements.push_back({Part::PowerPole, *spot});
-							const Endpoint relay{plan.Placements.size() - 1, {spot->X, spot->Y, spot->Z + PoleTop}};
-							plan.LightWires.push_back({Part::PowerLine, previous, relay});
-							previous = relay;
-							// 먼 끝부터 이으면 전선이 기계 위를 비스듬히 지난다.
-							const double other = xOf(isFromBack ? 0 : rows - 1);
-							if (std::abs(other - spot->X) < std::abs(x - spot->X))
-							{
-								isFromBack = !isFromBack;
-								x = other;
-							}
+							isFromBack = !isFromBack;
+							x = other;
 						}
 					}
-					plan.Placements.push_back({Part::CeilingLight, {x, y, z}, Direction::Back, std::nullopt, style});
-					const Endpoint light{plan.Placements.size() - 1, {x, y + LightPortY, z + LightPortZ}};
-					plan.LightWires.push_back({Part::PowerLine, previous, light});
-					plan.MaxMegawatts += mCatalog.LightMegawatts;
-					previous = light;
+					hang({x, y, z}, false);
+				}
+				for (const Vector& spot : spots)
+				{
+					// 연결구가 굴뚝의 반대쪽을 보게 돌려야 전선이 굴뚝을 비켜 간다.
+					const bool isTurned = ahead == 1;
+					const double z = roofAt(spot.Y, isTurned);
+					relayTo({spot.X, spot.Y + (isTurned ? -LightPortY : LightPortY), z + LightPortZ}, true);
+					hang({spot.X, spot.Y, z}, isTurned);
 				}
 			}
 		});
@@ -219,6 +244,33 @@ private:
 			}
 		}
 		return true;
+	}
+
+	// 굴뚝 앞쪽의 바닥에서 벨트와 파이프를 피한 자리.
+	std::optional<Vector> FrontSpot(const Plan& plan, const Vector& from, const Vector& to) const
+	{
+		constexpr double Step = 0.5;
+		constexpr double Clear = 1.5;
+		std::optional<Vector> best;
+		double shortest = std::numeric_limits<double>::max();
+		for (double y = Clear; y < mWidth - TileMeters; y += Step)
+		{
+			const Vector top{FrontPoleX, y, PoleTop};
+			const auto isNear = [&](const Connection& link) {
+				const Vector& a = link.From.Position;
+				const Vector& b = link.To.Position;
+				const double length = std::hypot(b.X - a.X, b.Y - a.Y);
+				const double share = length > 0.0 ? std::clamp(((top.X - a.X) * (b.X - a.X) + (y - a.Y) * (b.Y - a.Y)) / (length * length), 0.0, 1.0) : 0.0;
+				return link.Kind != Part::PowerLine && std::hypot(a.X + (b.X - a.X) * share - top.X, a.Y + (b.Y - a.Y) * share - y) < Clear;
+			};
+			const double length = std::hypot(from.X - top.X, from.Y - y, from.Z - top.Z) + std::hypot(to.X - top.X, to.Y - y, to.Z - top.Z);
+			if (length < shortest && IsUnderRoof(from, top) && IsUnderRoof(top, to) && std::none_of(plan.Connections.begin(), plan.Connections.end(), isNear))
+			{
+				best = Vector{top.X, y, 0.0};
+				shortest = length;
+			}
+		}
+		return best;
 	}
 
 	std::optional<Vector> RelaySpot(const Plan& plan, const Vector& firstPole, const Vector& from, const Vector& to) const

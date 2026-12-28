@@ -317,6 +317,7 @@ void ACheckActor::Start()
 		Ask(Product::IronPlate, 3, 0, 0, 1, {RecipeKind::PureIronIngot});
 		Ask(Product::Cable, 2, 1, 0, 1, {RecipeKind::LeachedCopperIngot});
 		Ask(Product::FuelPower, 2, 0, 0, 1);
+		Ask(Product::CoalPower, 2, 1, 0, 1);
 		ShowAll();
 		return;
 	}
