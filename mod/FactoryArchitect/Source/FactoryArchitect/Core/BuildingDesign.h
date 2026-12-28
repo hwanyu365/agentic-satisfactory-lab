@@ -13,6 +13,7 @@ enum class Part
 	Assembler,
 	Foundry,
 	Manufacturer,
+	ParticleAccelerator,
 	Splitter,
 	Merger,
 	Belt,

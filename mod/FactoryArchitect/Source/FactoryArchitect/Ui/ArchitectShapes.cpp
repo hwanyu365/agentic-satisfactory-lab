@@ -147,9 +147,17 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 		const float LeftTop = EavesHeight + Column.Left + Rows * static_cast<float>(PierMeters) + Parapet;
 		const float RightTop = EavesHeight + Column.Right + Rows * static_cast<float>(PierMeters) + Parapet;
 		Quad(Out, Layer + 1, Geometry, {At(Left, LeftTop), At(Right, RightTop), At(Right, 0.0f), At(Left, 0.0f)}, Tint(Colors.Wall));
-		for (int32 Storey = 1; Storey <= Now.Storeys; ++Storey)
+		TArray<float> Ceilings;
+		for (int32 Storey = 1; Storey < Now.Storeys; ++Storey)
 		{
-			const float Ceiling = Storey == Now.Storeys ? EavesHeight : static_cast<float>(Storey * Now.StoreyMeters);
+			Ceilings.Add(static_cast<float>(Storey * Now.StoreyMeters));
+		}
+		for (float Ceiling = EavesHeight; Ceiling > TopStorey; Ceiling -= static_cast<float>(FactoryArchitect::WindowStepMeters(Now.TopMeters)))
+		{
+			Ceilings.Add(Ceiling);
+		}
+		for (const float Ceiling : Ceilings)
+		{
 			Quad(Out, Layer + 2, Geometry, {At(Left + 0.7f, Ceiling - 0.7f), At(Right - 0.7f, Ceiling - 0.7f), At(Right - 0.7f, Ceiling - 3.3f), At(Left + 0.7f, Ceiling - 3.3f)}, Tint(Colors.Window));
 			if (bDetailed)
 			{

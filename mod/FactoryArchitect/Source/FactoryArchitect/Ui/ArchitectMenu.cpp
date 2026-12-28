@@ -633,7 +633,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 		}
 		return Say(State.Foundries + State.Smelters + State.Constructors == 0 ? FString(TEXT("쓰지 않음")) : FString::Printf(TEXT("%d대 · %d대"), State.Foundries > 0 ? State.Foundries : State.Smelters, State.Constructors));
 	})];
-	Facts->AddSlot(1, 1)[MakeFact(Title([this] { return FString(State.bPower ? TEXT("따로 놓을 물 추출기") : State.Manufacturers > 0 ? TEXT("제조기") : TEXT("조립기")); }), [this] { return Say(FString::Printf(TEXT("%d대"), State.bPower ? State.Extractors : State.Manufacturers > 0 ? State.Manufacturers : State.Assemblers)); })];
+	Facts->AddSlot(1, 1)[MakeFact(Title([this] { return FString(State.bPower ? TEXT("따로 놓을 물 추출기") : State.Accelerators > 0 ? TEXT("입자 가속기") : State.Manufacturers > 0 ? TEXT("제조기") : TEXT("조립기")); }), [this] { return Say(FString::Printf(TEXT("%d대"), State.bPower ? State.Extractors : State.Accelerators > 0 ? State.Accelerators : State.Manufacturers > 0 ? State.Manufacturers : State.Assemblers)); })];
 	Facts->AddSlot(2, 1)[MakeFact(Title([this] { return FString(State.HeightMeters > 0.0 ? TEXT("폭 × 깊이 × 높이") : TEXT("폭 × 깊이")); }), [this] {
 		const FString Ground = FString::Printf(TEXT("%.0f × %.0f"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters);
 		return Say(State.HeightMeters > 0.0 ? FString::Printf(TEXT("%s × %.0f m"), *Ground, State.HeightMeters) : Ground + TEXT(" m"));

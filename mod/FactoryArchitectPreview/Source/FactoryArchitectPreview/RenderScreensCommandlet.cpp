@@ -125,6 +125,7 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("우라늄 연료봉")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("포장된 플루토늄 전지")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("플루토늄 연료봉")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("핵 파스타")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -467,6 +468,27 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Control.Recipes = {{FText::FromString(TEXT("고중량 모듈식 골조")), LoadIcon(TEXT("Parts/ModularFrameHeavy/Desc_ModularFrameHeavy")), 1, {Card(0, TEXT("고중량 모듈식 골조"), TEXT("한 줄에 분당 0.5개"), TEXT("모듈식 골조 2.5개, 강철 파이프 10개, 포장된 산업용 빔 2.5개, 나사 60개")), Card(1, TEXT("대체: 포장된 고중량 골조"), TEXT("한 줄에 분당 2.8개"), TEXT("모듈식 골조 7.5개, 포장된 산업용 빔 9.4개, 강철 파이프 33.8개, 콘크리트 20.6개"))}}};
 	Save(TEXT("menu_manufactured"), Menu(Control), Full);
 	Save(TEXT("menu_manufactured_720"), Menu(Control), FIntPoint(1280, 720));
+	FMenuState Pasta = Control;
+	Pasta.Product = static_cast<int32>(Product::NuclearPasta);
+	Pasta.Raw = FText::FromString(TEXT("구리 분말"));
+	Pasta.SecondRaw = FText::FromString(TEXT("압력 변환 큐브"));
+	Pasta.RawKinds = 2;
+	Pasta.PerLine = Pasta.PerMinute = Pasta.MaxPerMinute = 0.5;
+	Pasta.OrePerMinute = 100;
+	Pasta.SecondOrePerMinute = 0.5;
+	Pasta.Lines = Pasta.MaxLines = Pasta.Storeys = Pasta.MaxStoreys = 1;
+	Pasta.TopMeters = Pasta.StoreyMeters = 36;
+	Pasta.HeightMeters = 40;
+	Pasta.Belts = {1, 1, 1};
+	Pasta.Manufacturers = 0;
+	Pasta.Accelerators = 1;
+	Pasta.Megawatts = 1500;
+	Pasta.WidthTiles = 6;
+	Pasta.DepthTiles = 5;
+	Pasta.Recipes.Reset();
+	Pasta.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 구리 분말, 압력 변환 큐브 순서로 이어 주세요."))};
+	Save(TEXT("menu_accelerated"), Menu(Pasta), Full);
+	Save(TEXT("menu_accelerated_720"), Menu(Pasta), FIntPoint(1280, 720));
 	{
 		FMenuState Early = Control;
 		for (int32 Index = 12; Index < Early.Products.Num(); ++Index)

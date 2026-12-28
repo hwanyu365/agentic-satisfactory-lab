@@ -77,6 +77,7 @@ const FPartSource EquipmentSources[] = {
 	// 게임은 주조소의 레시피를 이 이름으로 둔다.
 	{Part::Foundry, TEXT("Recipes/Buildings/Recipe_SmelterMk1")},
 	{Part::Manufacturer, TEXT("Recipes/Buildings/Recipe_ManufacturerMk1")},
+	{Part::ParticleAccelerator, TEXT("Recipes/Buildings/Recipe_HadronCollider")},
 	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
 	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
@@ -222,6 +223,7 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::CrystalComputer, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Computer_2")},
 	{RecipeKind::UraniumUnit, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_NuclearFuelRod_1")},
 	{RecipeKind::PlutoniumUnit, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_PlutoniumFuelUnit")},
+	{RecipeKind::NuclearPasta, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_9")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
@@ -309,6 +311,7 @@ double AssetYaw(Part Kind)
 	case Part::Assembler:
 	case Part::Foundry:
 	case Part::Manufacturer:
+	case Part::ParticleAccelerator:
 	case Part::Sign:
 	case Part::StreetLight: return -90.0;
 	case Part::GentleRoof:
@@ -1007,6 +1010,8 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.AssemblerMegawatts = MegawattsOf(Part::Assembler);
 	Catalog.FoundryMegawatts = MegawattsOf(Part::Foundry);
 	Catalog.ManufacturerMegawatts = MegawattsOf(Part::Manufacturer);
+	const UFGRecipe* Pasta = Recipes[static_cast<std::size_t>(RecipeKind::NuclearPasta)].GetDefaultObject();
+	Catalog.AcceleratorMegawatts = Pasta->GetPowerConsumptionConstant() + Pasta->GetPowerConsumptionFactor();
 	LoadBoosts(World);
 	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
@@ -1152,7 +1157,7 @@ void FGameParts::LoadBoosts(UWorld& World)
 		return;
 	}
 	Catalog.BoostItem = static_cast<ItemId>(Items.AddUnique(Shard));
-	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer})
+	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator})
 	{
 		const AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(PartOf(Kind).Class.GetDefaultObject());
 		if (Machine == nullptr || !Machine->CanChangeProductionBoost())

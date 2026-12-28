@@ -130,6 +130,7 @@ struct FMenuState
 	int32 Assemblers = 0;
 	int32 Foundries = 0;
 	int32 Manufacturers = 0;
+	int32 Accelerators = 0;
 	int32 Generators = 0;
 	int32 Extractors = 0;
 	double MaxPerMinute = 0.0;

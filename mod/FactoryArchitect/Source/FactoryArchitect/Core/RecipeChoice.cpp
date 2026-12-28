@@ -135,6 +135,7 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::CrystalComputer, Part::Assembler, 2, RecipeKind::Computer, std::nullopt},
 	{RecipeKind::UraniumUnit, Part::Manufacturer, 4, RecipeKind::UraniumRod, std::nullopt},
 	{RecipeKind::PlutoniumUnit, Part::Assembler, 2, RecipeKind::PlutoniumRod, std::nullopt},
+	{RecipeKind::NuclearPasta, Part::ParticleAccelerator, 2, RecipeKind::NuclearPasta, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -195,6 +196,7 @@ RecipeKind BaseOf(Product product)
 	case Product::UraniumRod: return RecipeKind::UraniumRod;
 	case Product::PlutoniumCell: return RecipeKind::PlutoniumCell;
 	case Product::PlutoniumRod: return RecipeKind::PlutoniumRod;
+	case Product::NuclearPasta: return RecipeKind::NuclearPasta;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	default: return RecipeKind::Concrete;
 	}

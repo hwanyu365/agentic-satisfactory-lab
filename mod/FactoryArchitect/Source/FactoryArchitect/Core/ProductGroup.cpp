@@ -13,7 +13,7 @@ const std::vector<ProductGroup>& ProductGroups()
 		{L"전자", {Product::Wire, Product::Cable, Product::Quickwire, Product::CircuitBoard, Product::AiLimiter, Product::HighSpeedConnector, Product::Computer, Product::Supercomputer}},
 		{L"기계", {Product::Rotor, Product::Stator, Product::Motor, Product::TurboMotor, Product::ElectromagneticControlRod, Product::RadioControlUnit, Product::CrystalOscillator}},
 		{L"엘리베이터", {Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket}},
-		{L"5단계", {Product::BallisticWarpDrive, Product::SingularityCell, Product::PressureCube, Product::CopperPowder, Product::ReanimatedSam, Product::SamFluctuator, Product::FicsiteTrigon}},
+		{L"5단계", {Product::BallisticWarpDrive, Product::NuclearPasta, Product::SingularityCell, Product::PressureCube, Product::CopperPowder, Product::ReanimatedSam, Product::SamFluctuator, Product::FicsiteTrigon}},
 		{L"발전", {Product::CoalPower, Product::UraniumRod, Product::PlutoniumCell, Product::PlutoniumRod}},
 	};
 	return groups;
