@@ -257,6 +257,21 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::CloudyDiamond, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_Diamond_Cloudy")},
 	{RecipeKind::DarkMatterTrap, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_DarkMatter_Trap")},
 	{RecipeKind::DarkMatterCrystallization, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_DarkMatter_Crystallization")},
+	{RecipeKind::WetConcrete, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_WetConcrete")},
+	{RecipeKind::SteamedCopperSheet, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_SteamedCopperSheet")},
+	{RecipeKind::PureQuartzCrystal, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_PureQuartzCrystal")},
+	{RecipeKind::PurifiedQuartz, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_Quartz_Purified")},
+	{RecipeKind::CoatedCable, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_CoatedCable")},
+	{RecipeKind::DistilledSilica, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_Silica_Distilled")},
+	{RecipeKind::InstantPlutoniumCell, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_InstantPlutoniumCell")},
+	{RecipeKind::ClassicBattery, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_ClassicBattery")},
+	{RecipeKind::InfusedUraniumCell, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_UraniumCell_1")},
+	{RecipeKind::PureIronIngot, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_PureIronIngot")},
+	{RecipeKind::PureCopperIngot, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_PureCopperIngot")},
+	{RecipeKind::PureCateriumIngot, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_PureCateriumIngot")},
+	{RecipeKind::LeachedIronIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_IronIngot_Leached")},
+	{RecipeKind::LeachedCopperIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_CopperIngot_Leached")},
+	{RecipeKind::LeachedCateriumIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_CateriumIngot_Leached")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);

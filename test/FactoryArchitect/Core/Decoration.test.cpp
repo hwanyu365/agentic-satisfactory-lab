@@ -349,7 +349,7 @@ void ForEveryStorey(const std::function<void(const Plan& bare, const Plan& decor
 		{
 			for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 			{
-				for (int storeys = 2; storeys <= MaxStoreysOf(product); ++storeys)
+				for (int storeys = 2; storeys <= MaxStoreysOf({product}); ++storeys)
 				{
 					Request request = Ask(product, lines * storeys, 0, shape);
 					request.Storeys = storeys;
@@ -861,15 +861,20 @@ TEST_CASE("TC#331 입자 가속기가 지붕과 조명에 닿지 않고 전선�
 
 namespace
 {
-void CheckPipedBuilding(Product product)
+void CheckPipedBuilding(const Request& asked, const Catalog& catalog = FullCatalog())
 {
-	const Part kind = FactsOf(RecipeOf({product})).Machine;
+	const Part kind = FactsOf(ProductionOf(asked).Lanes.front().front()).Machine;
+	const std::size_t makers = RecipesIn(ProductionOf(asked)).size() - 1;
 	const bool isRefinery = kind == Part::OilRefinery;
 	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 	{
-		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
+		for (int lines = 1; lines <= MaxLinesOf(asked); ++lines)
 		{
-			const Plan plan = Make(Ask(product, lines, 0, shape));
+			Request request = asked;
+			request.PerMinute = *LineRateOf(asked, catalog) * lines;
+			request.WithBuilding = true;
+			request.Shape = shape;
+			const Plan plan = Make(request, catalog);
 			const std::vector<Placement> machines = Of(plan, kind);
 			CHECK(static_cast<int>(machines.size()) == lines && Count(plan, Part::CeilingLight) > 0);
 			std::vector<Box> bodies;
@@ -896,6 +901,13 @@ void CheckPipedBuilding(Product product)
 				}
 				CHECK(box.MinX > 0.25 && box.MaxX < plan.DepthTiles * TileMeters - 0.25 && box.MinY > 0.25 && box.MaxY < plan.WidthTiles * TileMeters - 0.25);
 				CHECK(LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25 > box.MaxZ);
+			}
+			const std::vector<Placement> constructors = Of(plan, Part::Constructor);
+			CHECK(constructors.size() == makers * static_cast<std::size_t>(lines));
+			for (const Placement& constructor : constructors)
+			{
+				bodies.push_back(*EquipmentBox(constructor));
+				CHECK(bodies.back().MaxX < plan.DepthTiles * TileMeters - 0.25);
 			}
 			std::set<std::pair<int, int>> uncovered;
 			for (int x = 0; x < plan.DepthTiles; ++x)
@@ -924,7 +936,9 @@ void CheckPipedBuilding(Product product)
 						const Vector& a = wire.From.Position;
 						const Vector& b = wire.To.Position;
 						const Vector at{a.X + (b.X - a.X) * share, a.Y + (b.Y - a.Y) * share, a.Z + (b.Z - a.Z) * share};
-						const auto inside = [&](const Box& p) { return at.X > p.MinX && at.X < p.MaxX && at.Y > p.MinY && at.Y < p.MaxY && at.Z > p.MinZ && at.Z < p.MaxZ; };
+						const bool feedsMaker = wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::Constructor;
+						// 제작기의 전기 연결구는 몸체 가운데에 있다.
+						const auto inside = [&](const Box& p) { return at.X > p.MinX && at.X < p.MaxX && at.Y > p.MinY && at.Y < p.MaxY && at.Z > p.MinZ && at.Z < p.MaxZ && !(feedsMaker && b.X > p.MinX && b.X < p.MaxX && b.Y > p.MinY && b.Y < p.MaxY); };
 						// 혼합기의 전기 연결구는 몸체를 감싼 상자 안에 있다.
 						const bool isEnd = !isRefinery && step >= 88 && wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::Blender;
 						CHECK(isEnd || std::none_of(bodies.begin(), bodies.end(), inside));
@@ -938,15 +952,28 @@ void CheckPipedBuilding(Product product)
 
 TEST_CASE("TC#337 혼합기와 정제소가 지붕과 조명에 닿지 않고 굴뚝의 칸만 비며 전선이 몸체를 지나지 않는다")
 {
-	CheckPipedBuilding(Product::CoolingSystem);
-	CheckPipedBuilding(Product::Rubber);
+	CheckPipedBuilding({Product::CoolingSystem});
+	CheckPipedBuilding({Product::Rubber});
 }
 
 TEST_CASE("TC#342 유체가 함께 나오는 공장의 기계가 지붕과 조명에 닿지 않고 전선이 몸체를 지나지 않는다")
 {
-	CheckPipedBuilding(Product::AiExpansionServer);
-	CheckPipedBuilding(Product::Battery);
-	CheckPipedBuilding(Product::AluminumScrap);
+	CheckPipedBuilding({Product::AiExpansionServer});
+	CheckPipedBuilding({Product::Battery});
+	CheckPipedBuilding({Product::AluminumScrap});
+}
+
+TEST_CASE("TC#352 정제소 뒤에 제작기가 이어지는 공장의 기계와 전선이 서로 닿지 않는다")
+{
+	Catalog catalog = FullCatalog();
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::PureIronIngot)] = ProductionRecipe{12.0, 7.0, 13.0, 4.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::PureCopperIngot)] = ProductionRecipe{24.0, 6.0, 15.0, 4.0};
+	for (const auto& [product, recipe, depth] : {std::tuple(Product::IronPlate, RecipeKind::PureIronIngot, 7), std::tuple(Product::Cable, RecipeKind::PureCopperIngot, 9)})
+	{
+		const Request request = WithRecipe({product, 1.0}, recipe);
+		CHECK(Bare(request, catalog).DepthTiles == depth);
+		CheckPipedBuilding(request, catalog);
+	}
 }
 
 TEST_CASE("TC#303 제조기의 꼭대기가 지붕과 위층 바닥과 조명에 닿지 않는다")

@@ -1222,7 +1222,7 @@ FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice,
 	return Card;
 }
 
-int32 AArchitectActor::StoreysToBuild() const { return Request.WithBuilding ? FMath::Min(Request.Storeys, MaxStoreysOf(Request.Item)) : 1; }
+int32 AArchitectActor::StoreysToBuild() const { return Request.WithBuilding ? FMath::Min(Request.Storeys, MaxStoreysOf(Request)) : 1; }
 
 void AArchitectActor::LimitRate() { Request.PerMinute = LimitedRate(Request, Game.Catalog); }
 
@@ -1305,7 +1305,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.MaxLines = MaxLinesOf(Request);
 	State.bWithBuilding = Request.WithBuilding;
 	State.Storeys = StoreysToBuild();
-	State.MaxStoreys = MaxStoreysOf(Request.Item);
+	State.MaxStoreys = MaxStoreysOf(Request);
 	State.bPower = MakesPower(Request.Item);
 	State.StoreyMeters = StoreyMetersOf(Request);
 	State.TopMeters = TopMetersOf(Request);

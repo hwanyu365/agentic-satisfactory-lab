@@ -166,6 +166,21 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::CloudyDiamond, Part::ParticleAccelerator, 2, RecipeKind::Diamond, std::nullopt},
 	{RecipeKind::DarkMatterTrap, Part::ParticleAccelerator, 2, RecipeKind::DarkMatterCrystal, std::nullopt, 1},
 	{RecipeKind::DarkMatterCrystallization, Part::ParticleAccelerator, 1, RecipeKind::DarkMatterCrystal, std::nullopt, 1},
+	{RecipeKind::WetConcrete, Part::OilRefinery, 2, RecipeKind::Concrete, std::nullopt, 1},
+	{RecipeKind::SteamedCopperSheet, Part::OilRefinery, 2, RecipeKind::CopperSheet, std::nullopt, 1},
+	{RecipeKind::PureQuartzCrystal, Part::OilRefinery, 2, RecipeKind::QuartzCrystal, std::nullopt, 1},
+	{RecipeKind::PurifiedQuartz, Part::OilRefinery, 2, RecipeKind::QuartzCrystal, std::nullopt, 1, true},
+	{RecipeKind::CoatedCable, Part::OilRefinery, 2, RecipeKind::Cable, std::nullopt, 1},
+	{RecipeKind::DistilledSilica, Part::Blender, 3, RecipeKind::Silica, std::nullopt, 2, true},
+	{RecipeKind::InstantPlutoniumCell, Part::ParticleAccelerator, 2, RecipeKind::PlutoniumCell, std::nullopt},
+	{RecipeKind::ClassicBattery, Part::Manufacturer, 4, RecipeKind::Battery, std::nullopt},
+	{RecipeKind::InfusedUraniumCell, Part::Manufacturer, 4, RecipeKind::UraniumCell, std::nullopt},
+	{RecipeKind::PureIronIngot, Part::OilRefinery, 2, RecipeKind::IronIngot, std::nullopt, 1},
+	{RecipeKind::PureCopperIngot, Part::OilRefinery, 2, RecipeKind::CopperIngot, std::nullopt, 1},
+	{RecipeKind::PureCateriumIngot, Part::OilRefinery, 2, RecipeKind::CateriumIngot, std::nullopt, 1},
+	{RecipeKind::LeachedIronIngot, Part::OilRefinery, 2, RecipeKind::IronIngot, std::nullopt, 1},
+	{RecipeKind::LeachedCopperIngot, Part::OilRefinery, 2, RecipeKind::CopperIngot, std::nullopt, 1},
+	{RecipeKind::LeachedCateriumIngot, Part::OilRefinery, 2, RecipeKind::CateriumIngot, std::nullopt, 1},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -298,8 +313,11 @@ Production ProductionOf(const Request& request)
 	{
 		return {{ChainOf(last, request.Recipes)}, {}};
 	}
+	// 조립기로 모으는 레인에는 정제소와 혼합기의 자리가 없다.
+	std::vector<RecipeKind> dry = request.Recipes;
+	std::erase_if(dry, [](RecipeKind pick) { return FactsOf(pick).Fluids > 0; });
 	Production production;
-	AddAssembled(production, last, request.Recipes);
+	AddAssembled(production, last, dry);
 	return production;
 }
 

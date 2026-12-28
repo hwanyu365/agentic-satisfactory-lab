@@ -77,7 +77,7 @@ target_include_directories(decoration_tests PRIVATE test/support)
 target_link_libraries(decoration_tests PRIVATE factory_architect_core)
 
 add_test(NAME "decoration all" COMMAND decoration_tests)
-foreach(number 88 89 90 91 92 93 94 116 121 134 144 145 155 303 331 337 342)
+foreach(number 88 89 90 91 92 93 94 116 121 134 144 145 155 303 331 337 342 352)
   add_test(NAME "TC#${number}" COMMAND decoration_tests "TC#${number}")
 endforeach()
 
@@ -176,7 +176,7 @@ target_include_directories(recipe_tests PRIVATE test/support)
 target_link_libraries(recipe_tests PRIVATE factory_architect_core)
 
 add_test(NAME "recipe all" COMMAND recipe_tests)
-foreach(number 267 268 269 270 271 307 308 311 312 316)
+foreach(number 267 268 269 270 271 307 308 311 312 316 350 351)
   add_test(NAME "TC#${number}" COMMAND recipe_tests "TC#${number}")
 endforeach()
 

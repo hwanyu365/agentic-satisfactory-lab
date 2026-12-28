@@ -64,6 +64,9 @@ constexpr double PipeEntryZ = 3.0;
 constexpr double PipePortZ = 1.75;
 constexpr std::int32_t RefineryChimneyTileX = 1;
 constexpr std::int32_t RefineryChimneyTileY = 1;
+// 정제소 뒤에 잇는 첫 제작기와 전봇대. 전봇대끼리 잇는 전선이 제작기를 지나지 않게 옆으로 비켜 선다.
+constexpr double RefinedMakerX = 43.0;
+constexpr double RefinedPoleY = 7.0;
 constexpr std::int32_t AssemblyDepthTiles[] = {9, 12};
 // 화면은 생산량을 소수 한 자리까지 보여 준다.
 constexpr double ShownRateSlack = 0.05;
@@ -196,7 +199,7 @@ std::int32_t DepthTilesOf(const Production& production)
 	}
 	if (const PipedMachine* layout = PipedMachineOf(MachineOf(production.Lanes.front().front())))
 	{
-		return layout->DepthTiles;
+		return layout->DepthTiles + 2 * static_cast<std::int32_t>(production.Lanes.front().size() - 1);
 	}
 	return !production.Assemblies.empty() ? AssemblyDepthTiles[production.Assemblies.size() - 1] : Depths[production.Lanes.front().size() - 1];
 }
@@ -468,6 +471,13 @@ private:
 			const double y = line * TilesPerLine(mProduction) * TileMeters + layout.Y;
 			const std::size_t machine = Place(MachineOf(recipe), {layout.X, y, 0.0}, Direction::Back, recipe);
 			machines.push_back({machine});
+			const std::vector<RecipeKind>& stages = mProduction.Lanes.front();
+			for (std::size_t stage = 1; stage < stages.size(); ++stage)
+			{
+				const std::size_t maker = Place(MachineOf(stages[stage]), {RefinedMakerX + static_cast<double>(stage - 1) * StageMeters, y + layout.Made.Side, 0.0}, Direction::Back, stages[stage]);
+				Belt(OutOf(machines.back().back()), Into(maker));
+				machines.back().push_back(maker);
+			}
 			for (std::size_t input = 0; input < solids; ++input)
 			{
 				BringIn(y + layout.Belts[input].Side, At(machine, layout.Belts[input].Along, layout.Belts[input].Side, BeltZ));
@@ -486,7 +496,9 @@ private:
 			}
 		}
 		// 나가는 파이프가 모으는 벨트를 건너지 않게 한다.
-		AddOutlets(machines, FactsOf(recipe).GivesFluid ? 1 : LinesPerBelt(Part::Merger, productPerLine), layout.CollectorX);
+		const std::size_t makers = mProduction.Lanes.front().size() - 1;
+		const double collectorX = makers > 0 ? RefinedMakerX + static_cast<double>(makers - 1) * StageMeters + MergerGap : layout.CollectorX;
+		AddOutlets(machines, FactsOf(recipe).GivesFluid ? 1 : LinesPerBelt(Part::Merger, productPerLine), collectorX);
 		AddPower(machines);
 	}
 
@@ -952,12 +964,20 @@ private:
 		if (TakesFluid(mProduction))
 		{
 			const PipedMachine& layout = *PipedMachineOf(MachineOf(mProduction.Lanes.front().front()));
+			const bool isRefined = machines.front().size() > 1;
 			PoleRow row{layout.Pole.X, {}};
+			PoleRow last{layout.Pole.X + StageMeters, {}};
 			for (std::size_t line = 0; line < machines.size(); ++line)
 			{
-				row.Poles.push_back({static_cast<double>(line) * TilesPerLine(mProduction) * TileMeters + layout.Pole.Y, machines[line]});
+				const std::vector<std::size_t>& chain = machines[line];
+				const double y = static_cast<double>(line) * TilesPerLine(mProduction) * TileMeters + (isRefined ? RefinedPoleY : layout.Pole.Y);
+				row.Poles.push_back({y, {chain.begin(), chain.begin() + static_cast<std::ptrdiff_t>(std::min<std::size_t>(2, chain.size()))}});
+				if (chain.size() > 2)
+				{
+					last.Poles.push_back({y, {chain[2]}});
+				}
 			}
-			return {row};
+			return last.Poles.empty() ? std::vector<PoleRow>{row} : std::vector<PoleRow>{row, last};
 		}
 		std::vector<PoleRow> rows = {{PoleX, {}}};
 		PoleRow third{PoleX + StageMeters, {}};
@@ -1088,7 +1108,11 @@ private:
 bool MakesPower(Product product) { return product == Product::CoalPower; }
 
 // 위층으로 올리는 유체에는 펌프가 든다.
-std::int32_t MaxStoreysOf(Product product) { return MakesPower(product) || Accelerates(ProductionOf({product})) || TakesFluid(ProductionOf({product})) ? 1 : MaxStoreys; }
+std::int32_t MaxStoreysOf(const Request& request)
+{
+	const Production production = ProductionOf(request);
+	return MakesPower(production) || Accelerates(production) || TakesFluid(production) ? 1 : MaxStoreys;
+}
 
 std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor) { return static_cast<std::int32_t>(std::ceil(waterPerMinute / perExtractor - 1e-9)); }
 
@@ -1158,7 +1182,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	}
 	const Production production = ProductionOf(request);
 	const std::vector<RecipeKind> recipes = RecipesIn(production);
-	const std::int32_t storeys = request.WithBuilding ? std::clamp(request.Storeys, 1, MaxStoreysOf(request.Item)) : 1;
+	const std::int32_t storeys = request.WithBuilding ? std::clamp(request.Storeys, 1, MaxStoreysOf(request)) : 1;
 	const auto needs = [&](Part part) {
 		if (part == Part::Lift || part == Part::Floor)
 		{
@@ -1402,7 +1426,7 @@ std::optional<double> LineRateOf(const Request& request, const Catalog& catalog)
 double LimitedRate(const Request& request, const Catalog& catalog)
 {
 	const std::optional<double> line = LineRateOf(request, catalog);
-	const std::int32_t storeys = request.WithBuilding ? std::min(request.Storeys, MaxStoreysOf(request.Item)) : 1;
+	const std::int32_t storeys = request.WithBuilding ? std::min(request.Storeys, MaxStoreysOf(request)) : 1;
 	return line ? std::min(request.PerMinute, *line * MaxLinesOf(request) * storeys) : request.PerMinute;
 }
 

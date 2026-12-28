@@ -300,7 +300,7 @@ TEST_CASE("TC#185 네 대보다 크면 최대 발전량을 알리고 여러 층�
 	stacked.Storeys = 3;
 	const PlanResult result = MakePlan(stacked, PowerCatalog(), {});
 	CHECK(std::holds_alternative<Plan>(result) && std::get<Plan>(result).Storeys == 1 && std::get<Plan>(result).Lines == 4);
-	CHECK(MaxStoreysOf(Product::CoalPower) == 1 && MaxStoreysOf(Product::IronPlate) == MaxStoreys);
+	CHECK(MaxStoreysOf({Product::CoalPower}) == 1 && MaxStoreysOf({Product::IronPlate}) == MaxStoreys);
 	stacked.PerMinute = 900.0;
 	CHECK(Near(LimitedRate(stacked, PowerCatalog()), 300.0));
 }
