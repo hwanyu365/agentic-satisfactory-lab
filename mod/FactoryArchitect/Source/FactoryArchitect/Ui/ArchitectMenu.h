@@ -118,6 +118,7 @@ struct FMenuState
 	int32 DepthTiles = 0;
 	double HeightMeters = 0.0;
 	double StoreyMeters = 0.0;
+	double TopMeters = FactoryArchitect::EavesMeters;
 	bool bPiers = false;
 	bool bCanopy = false;
 	bool bSign = false;
@@ -126,11 +127,15 @@ struct FMenuState
 	int32 Constructors = 0;
 	int32 Assemblers = 0;
 	int32 Foundries = 0;
+	int32 Manufacturers = 0;
 	int32 Generators = 0;
 	int32 Extractors = 0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
 	double SecondOrePerMinute = 0.0;
+	int32 RawKinds = 1;
+	// 모든 재료의 합.
+	double RawsPerMinute = 0.0;
 	FactoryArchitect::OutsideBelts Belts;
 	FText Raw;
 	// 원료가 하나면 비어 있다.

@@ -34,6 +34,7 @@ inline Catalog FullCatalog()
 	cost(Part::Smelter, {{Rod, 5}, {WireItem, 8}});
 	cost(Part::Constructor, {{ReinforcedPlate, 2}, {Cable, 8}});
 	cost(Part::Assembler, {{ReinforcedPlate, 8}, {Cable, 10}});
+	cost(Part::Manufacturer, {{ReinforcedPlate, 20}, {Cable, 50}});
 	cost(Part::Splitter, {{Plate, 2}, {Cable, 2}});
 	cost(Part::Merger, {{Plate, 2}, {Rod, 2}});
 	cost(Part::PowerPole, {{WireItem, 3}, {Rod, 1}, {Cement, 1}});
@@ -74,11 +75,16 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::EncasedBeam)] = ProductionRecipe{10.0, 3.0, 1.0, 6.0};
 	catalog.Recipes[Index(RecipeKind::CircuitBoard)] = ProductionRecipe{8.0, 2.0, 1.0, 4.0};
 	catalog.Recipes[Index(RecipeKind::AiLimiter)] = ProductionRecipe{12.0, 5.0, 1.0, 20.0};
+	catalog.Recipes[Index(RecipeKind::HeavyFrame)] = ProductionRecipe{30.0, 5.0, 1.0, 20.0, {5.0, 120.0}};
+	catalog.Recipes[Index(RecipeKind::Computer)] = ProductionRecipe{24.0, 4.0, 1.0, 8.0, {16.0, 0.0}};
+	catalog.Recipes[Index(RecipeKind::ModularEngine)] = ProductionRecipe{60.0, 2.0, 1.0, 15.0, {2.0, 0.0}};
+	catalog.Recipes[Index(RecipeKind::AdaptiveControlUnit)] = ProductionRecipe{60.0, 5.0, 1.0, 5.0, {1.0, 2.0}};
 	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
 	catalog.FoundryMegawatts = 16.0;
+	catalog.ManufacturerMegawatts = 55.0;
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
 	catalog.PowerLineMetersPerCost = 25.0;
@@ -136,6 +142,7 @@ inline std::vector<PortSpec> PortsOf(const Placement& p)
 	case Part::Constructor: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
 	case Part::Assembler: return {facing(-6, 2, 1, false), facing(-6, -2, 1, false), facing(5, 0, 1, true)};
 	case Part::Foundry: return {facing(-3, 2, 1, false), facing(-3, -2, 1, false), facing(2, 2, 1, true)};
+	case Part::Manufacturer: return {facing(-8.75, -6, 1, false), facing(-8.75, -2, 1, false), facing(-8.75, 2, 1, false), facing(-8.75, 6, 1, false), facing(8, 0, 1, true)};
 	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
 	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
@@ -177,6 +184,8 @@ inline std::optional<Solid> SolidOf(const Placement& p)
 	case Part::Constructor: return around(5.0, 5.0, 4.0, 0.0, 8.0);
 	case Part::Assembler: return around(8.5, 7.5, 4.5, 0.0, 10.75);
 	case Part::Foundry: return around(5.5, 4.5, 5.0, 0.0, 9.0);
+	// 표시등이 몸체보다 높이 솟는다.
+	case Part::Manufacturer: return around(11.0, 9.0, 9.0, 0.0, 14.6);
 	case Part::Splitter:
 	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);
@@ -194,7 +203,7 @@ struct Groups
 	std::vector<std::size_t> Parent;
 };
 
-inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry; }
+inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer; }
 
 inline bool IsBuildingPart(Part part) { return part >= Part::Floor; }
 }

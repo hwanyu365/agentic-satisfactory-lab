@@ -21,13 +21,17 @@ constexpr ItemId Quick = 51;
 constexpr ItemId Faster = 52;
 constexpr ItemId Fastest = 53;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit};
 
 int LanesPerLine(Product product)
 {
 	switch (product)
 	{
 	case Product::ModularFrame: return 3;
+	case Product::HeavyFrame:
+	case Product::Computer:
+	case Product::ModularEngine:
+	case Product::AdaptiveControlUnit: return 4;
 	case Product::ReinforcedPlate:
 	case Product::Rotor:
 	case Product::SteelBeam:
@@ -46,11 +50,13 @@ int LanesPerLine(Product product)
 
 bool NeedsMerger(Product product) { return LanesPerLine(product) > 1; }
 
-bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || product >= Product::EncasedBeam; }
+bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter); }
+
+bool IsManufactured(Product product) { return product >= Product::HeavyFrame; }
 
 bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || JoinsTwoParts(product); }
 
-bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product); }
+bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product) && !IsManufactured(product); }
 
 bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica; }
 
@@ -78,6 +84,10 @@ double LineRate(Product product)
 	case Product::EncasedBeam: return 6.0;
 	case Product::CircuitBoard: return 7.5;
 	case Product::AiLimiter: return 3.0;
+	case Product::HeavyFrame: return 0.5;
+	case Product::Computer: return 2.5;
+	case Product::ModularEngine:
+	case Product::AdaptiveControlUnit: return 1.0;
 	default: return 15.0;
 	}
 }
@@ -181,7 +191,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 	}
 }
 
-double StoreyHeight(Product product) { return IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
+double StoreyHeight(Product product) { return IsManufactured(product) ? 20.0 : IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
 
 }
 
@@ -551,6 +561,108 @@ Catalog WithFasterBelts(std::initializer_list<std::size_t> unlocked)
 	return catalog;
 }
 
+TEST_CASE("TC#301 제조기 품목은 제조기 한 대가 한 줄이고 재료마다 양을 따로 센다")
+{
+	struct Expected
+	{
+		Product Item;
+		RecipeKind Recipe;
+		double Made;
+		std::vector<double> Raws;
+	};
+	const Expected expected[] = {{Product::HeavyFrame, RecipeKind::HeavyFrame, 0.5, {2.5, 10.0, 2.5, 60.0}}, {Product::Computer, RecipeKind::Computer, 2.5, {10.0, 20.0, 40.0}}, {Product::ModularEngine, RecipeKind::ModularEngine, 1.0, {2.0, 15.0, 2.0}}, {Product::AdaptiveControlUnit, RecipeKind::AdaptiveControlUnit, 1.0, {5.0, 5.0, 1.0, 2.0}}};
+	for (const auto& [product, recipe, made, raws] : expected)
+	{
+		CHECK(MaxLinesOf({product}) == 2);
+		for (int lines = 1; lines <= 2; ++lines)
+		{
+			const Plan plan = Make(product, made * lines);
+			CHECK(plan.Lines == lines);
+			CHECK(Near(plan.MaxPerMinute, made * lines));
+			const std::vector<double> planned = RawsPerMinute(plan);
+			CHECK(planned.size() == raws.size());
+			for (std::size_t raw = 0; raw < planned.size(); ++raw)
+			{
+				CHECK(Near(planned[raw], raws.at(raw) * lines));
+			}
+			CHECK(Near(plan.MaxMegawatts, 55.0 * lines));
+			CHECK(Count(plan, Part::Manufacturer) == lines);
+			CHECK(Count(plan, Part::Smelter) + Count(plan, Part::Constructor) + Count(plan, Part::Assembler) + Count(plan, Part::Foundry) + Count(plan, Part::Splitter) == 0);
+			CHECK(plan.WidthTiles == 4 * lines + 1);
+			CHECK(plan.DepthTiles == 5);
+		}
+		for (const Part part : {Part::Manufacturer, Part::Merger})
+		{
+			CHECK(std::get<Locked>(MakePlan({product, 0.1, true}, Without({part}), Plenty())).Missing == decltype(Locked::Missing){part});
+		}
+		CHECK(std::holds_alternative<Plan>(MakePlan({product, 0.1, true}, Without({Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry}), Plenty())));
+		Catalog catalog = FullCatalog();
+		catalog.Recipes[Index(recipe)].reset();
+		const PlanResult result = MakePlan({product, 0.1, true}, catalog, Plenty());
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){recipe});
+	}
+	CHECK(std::holds_alternative<Plan>(MakePlan({Product::Stator, 1.0, true}, Without({Part::Manufacturer}), Plenty())));
+
+	for (const std::size_t more : {std::size_t{0}, std::size_t{1}})
+	{
+		Catalog hungry = FullCatalog();
+		hungry.Recipes[Index(RecipeKind::AdaptiveControlUnit)]->MoreInputsPerCycle[more] = 120.0;
+		const Plan plan = Make(Product::AdaptiveControlUnit, 0.1, hungry);
+		CHECK(Near(plan.MaxPerMinute, 0.5) && Near(RawsPerMinute(plan)[2 + more], 60.0) && Near(plan.OrePerMinute, 2.5));
+	}
+	CHECK(RawsPerMinute(Make(Product::IronPlate, 20.0)) == std::vector<double>{30.0});
+	CHECK(RawsPerMinute(Make(Product::Motor, 5.0)).size() == 2);
+}
+
+TEST_CASE("TC#302 제조기마다 재료의 순서대로 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
+{
+	for (const Product product : {Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit})
+	{
+		const int raws = product == Product::HeavyFrame || product == Product::AdaptiveControlUnit ? 4 : 3;
+		for (int lines = 1; lines <= 2; ++lines)
+		{
+			for (int storeys = 1; storeys <= MaxStoreys; ++storeys)
+			{
+				const Plan plan = storeys == 1 ? Make(product, LineRate(product) * lines) : MakeStoreys(product, lines, storeys);
+				std::map<double, int> inlets;
+				std::map<std::size_t, std::set<int>> fed;
+				for (const Connection& belt : plan.Connections)
+				{
+					if (belt.Kind != Part::Belt || belt.From.Placement)
+					{
+						continue;
+					}
+					Endpoint end = belt.To;
+					for (int step = 0; step < 6 && plan.Placements[*end.Placement].Kind != Part::Manufacturer; ++step)
+					{
+						const auto next = std::find_if(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& c) { return c.Kind == Part::Belt && c.From.Placement == end.Placement; });
+						CHECK(next != plan.Connections.end() && next->To.Placement);
+						end = next->To;
+					}
+					const Placement& machine = plan.Placements[*end.Placement];
+					CHECK(machine.Kind == Part::Manufacturer);
+					const int port = static_cast<int>(std::lround((end.Position.Y - machine.Position.Y + 6.0) / 4.0));
+					const int raw = port - (4 - raws);
+					CHECK(raw >= 0 && raw < raws);
+					inlets[belt.From.Position.Y] = raw;
+					CHECK(fed[*end.Placement].insert(raw).second);
+				}
+				CHECK(inlets.size() == static_cast<std::size_t>(raws * lines * storeys));
+				CHECK(fed.size() == static_cast<std::size_t>(lines * storeys));
+				CHECK(std::all_of(fed.begin(), fed.end(), [&](const auto& each) { return each.second.size() == static_cast<std::size_t>(raws); }));
+				int index = 0;
+				for (const auto& [y, raw] : inlets)
+				{
+					CHECK(raw == index / storeys % raws);
+					++index;
+				}
+				CHECK(OutsideBeltsOf(plan).Ore == lines * storeys);
+				CHECK(OutsideBeltsOf(plan).Product == 1 * storeys);
+			}
+		}
+	}
+}
+
 TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴다")
 {
 	const auto limiter = [](std::initializer_list<std::size_t> unlocked) { return Make(Product::AiLimiter, 1.0, WithFasterBelts(unlocked)); };
@@ -568,10 +680,15 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	hungry.FasterBelts[2].Unlocked = false;
 	CHECK(Make(Product::AiLimiter, 1.0, hungry).BeltGrade == 2 && Near(Make(Product::AiLimiter, 1.0, hungry).MaxPerMinute, 4.5));
 
+	const auto frame = [](std::initializer_list<std::size_t> unlocked) { return Make(Product::HeavyFrame, 0.1, WithFasterBelts(unlocked)); };
+	CHECK(frame({}).BeltGrade == 0 && Near(frame({}).MaxPerMinute, 0.5));
+	CHECK(frame({1}).BeltGrade == 1 && Near(frame({1}).MaxPerMinute, 1.0));
+	CHECK(frame({1, 2, 3}).BeltGrade == 2 && Near(frame({1, 2, 3}).MaxPerMinute, 2.0));
+
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
 		const Product product = static_cast<Product>(index);
-		if (product == Product::AiLimiter)
+		if (product == Product::AiLimiter || product == Product::HeavyFrame)
 		{
 			continue;
 		}
@@ -706,6 +823,15 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 			}
 			return ore;
 		};
+		if (IsManufactured(product))
+		{
+			CHECK(Count(plan, Part::Splitter) == 0);
+			for (const double raw : RawsPerMinute(plan))
+			{
+				CHECK(raw / OutsideBeltsOf(plan).Ore <= 60.0 + 1e-6);
+			}
+			return;
+		}
 		std::size_t lanes = 0;
 		for (const std::size_t start : starts)
 		{
@@ -771,6 +897,7 @@ TEST_CASE("TC#110 공장이 차지하는 높이는 건물과 가장 높은 기�
 	CHECK(Near(height(Product::Concrete, false), 9.0));
 	CHECK(Near(height(Product::ReinforcedPlate, false), 11.0));
 	CHECK(Near(height(Product::SteelBeam, false), 9.0));
+	CHECK(Near(height(Product::ModularEngine, false), 15.0));
 
 	const Plan building = Make(Product::ReinforcedPlate, 1.0);
 	CHECK(building.HeightMeters > 11.0);
@@ -995,6 +1122,12 @@ TEST_CASE("TC#31 설비는 겹치지 않고 창고 안에 있다")
 				halfX = 8.5;
 				back = 7.5;
 				halfY = 4.5;
+			}
+			else if (p.Kind == Part::Manufacturer)
+			{
+				halfX = 11.0;
+				back = 9.0;
+				halfY = 9.0;
 			}
 			else if (p.Kind == Part::Foundry)
 			{
@@ -1367,7 +1500,8 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 {
 	const std::map<Product, double> oreOfLine = {{Product::IronPlate, 30.0}, {Product::IronRod, 15.0}, {Product::Screw, 10.0}, {Product::CopperSheet, 20.0}, {Product::Wire, 15.0}, {Product::Cable, 15.0}, {Product::Concrete, 45.0}, {Product::ReinforcedPlate, 40.0}, {Product::Rotor, 18.0},
 		{Product::Quickwire, 36.0}, {Product::QuartzCrystal, 37.5}, {Product::Silica, 22.5}, {Product::ModularFrame, 48.0}, {Product::SteelBeam, 90.0}, {Product::SteelPipe, 60.0},
-		{Product::Stator, 55.0}, {Product::Motor, 20.0}, {Product::SmartPlating, 4.0}, {Product::VersatileFramework, 32.5}, {Product::AutomatedWiring, 52.5}, {Product::EncasedBeam, 54.0}, {Product::CircuitBoard, 45.0}, {Product::AiLimiter, 75.0}};
+		{Product::Stator, 55.0}, {Product::Motor, 20.0}, {Product::SmartPlating, 4.0}, {Product::VersatileFramework, 32.5}, {Product::AutomatedWiring, 52.5}, {Product::EncasedBeam, 54.0}, {Product::CircuitBoard, 45.0}, {Product::AiLimiter, 75.0},
+		{Product::HeavyFrame, 75.0}, {Product::Computer, 70.0}, {Product::ModularEngine, 19.0}, {Product::AdaptiveControlUnit, 13.0}};
 	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
 		const std::size_t size = plan.Placements.size();
 		std::vector<std::vector<std::size_t>> next(size);
@@ -1449,7 +1583,7 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 			for (const std::size_t at : reach({start}, next))
 			{
 				const Placement& p = plan.Placements[at];
-				const bool isFirst = p.Kind == Part::Smelter || p.Kind == Part::Foundry || (StartsAtConstructor(product) && p.Kind == Part::Constructor) || (JoinsTwoParts(product) && p.Kind == Part::Assembler);
+				const bool isFirst = p.Kind == Part::Smelter || p.Kind == Part::Foundry || (StartsAtConstructor(product) && p.Kind == Part::Constructor) || (JoinsTwoParts(product) && p.Kind == Part::Assembler) || p.Kind == Part::Manufacturer;
 				ore += isFirst ? oreOfLine.at(product) / LanesPerLine(product) : 0.0;
 			}
 			CHECK(ore > 0.0 && ore <= 60.0 + 1e-6);
@@ -1583,11 +1717,11 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 		for (std::int32_t storeys = 1; storeys <= MaxStoreys; ++storeys)
 		{
 			CHECK(Near(LimitedRate({product, most * MaxStoreys * 2.0, true, 0, 0, storeys}, FullCatalog()), most * storeys));
-			CHECK(LimitedRate({product, 1.5, true, 0, 0, storeys}, FullCatalog()) == 1.5);
+			CHECK(LimitedRate({product, 0.5, true, 0, 0, storeys}, FullCatalog()) == 0.5);
 		}
 		CHECK(Near(LimitedRate({product, most * MaxStoreys, false, 0, 0, MaxStoreys}, FullCatalog()), most));
 
-		const Part machine = JoinsTwoParts(product) ? Part::Assembler : Part::Constructor;
+		const Part machine = IsManufactured(product) ? Part::Manufacturer : JoinsTwoParts(product) ? Part::Assembler : Part::Constructor;
 		CHECK(!LineRateOf({product}, Without({machine})).has_value());
 		CHECK(LimitedRate({product, most * MaxStoreys, true, 0, 0, 1}, Without({machine})) == most * MaxStoreys);
 	}

@@ -24,6 +24,7 @@ Catalog BoostCatalog()
 	catalog.Boosts[Index(Part::Constructor)] = {1, 2.0, 4.0};
 	catalog.Boosts[Index(Part::Assembler)] = {2, 2.0, 4.0};
 	catalog.Boosts[Index(Part::Foundry)] = {2, 2.0, 4.0};
+	catalog.Boosts[Index(Part::Manufacturer)] = {4, 2.0, 4.0};
 	return catalog;
 }
 
@@ -68,6 +69,7 @@ double PowerOf(Part machine, const Catalog& catalog)
 	case Part::Smelter: return catalog.SmelterMegawatts;
 	case Part::Constructor: return catalog.ConstructorMegawatts;
 	case Part::Foundry: return catalog.FoundryMegawatts;
+	case Part::Manufacturer: return catalog.ManufacturerMegawatts;
 	default: return catalog.AssemblerMegawatts;
 	}
 }

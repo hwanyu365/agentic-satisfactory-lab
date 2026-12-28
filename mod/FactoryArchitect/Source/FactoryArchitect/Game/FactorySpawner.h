@@ -66,6 +66,8 @@ struct FGameParts
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Made;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Used;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> UsedSecond;
+	// 셋째부터의 재료.
+	TStaticArray<TArray<TSubclassOf<UFGItemDescriptor>>, FactoryArchitect::RecipeCount> UsedMore;
 	TArray<TSubclassOf<UFGItemDescriptor>> Items;
 	// 플랫폼 안에 까는 선로. 재료가 들지 않는다.
 	FPart PlatformTrack;
@@ -90,7 +92,9 @@ struct FGameParts
 	// 원료가 하나면 비어 있다.
 	FText SecondRawNameOf(const FactoryArchitect::Request& Wanted) const;
 	// 광맥에서 채굴기로 캐는 원료인가.
-	bool IsMined(const FactoryArchitect::Request& Wanted, bool bSecond) const;
+	static bool IsMined(TSubclassOf<UFGItemDescriptor> Item);
+	// 밖에서 받는 재료. 순서는 입구의 순서와 같다.
+	TArray<TSubclassOf<UFGItemDescriptor>> RawsOf(const FactoryArchitect::Request& Wanted) const;
 	// 우주 엘리베이터의 지금 단계에 더 넣어야 하는 수. 드는 부품이 아니면 0 이다.
 	int32 ElevatorNeed(UWorld& World, FactoryArchitect::Product Item) const;
 

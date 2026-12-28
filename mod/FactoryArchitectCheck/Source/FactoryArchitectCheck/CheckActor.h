@@ -161,6 +161,7 @@ private:
 	void CheckRecipes();
 	void CheckBoosts();
 	void CheckSupplies();
+	void CheckManyRaws();
 	void CheckDigging();
 	void StartMine();
 	void StartMineReloaded();

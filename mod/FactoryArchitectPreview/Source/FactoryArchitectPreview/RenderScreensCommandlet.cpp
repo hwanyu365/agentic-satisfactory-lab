@@ -95,6 +95,10 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("강화 산업용 빔")), LoadIcon(TEXT("Parts/SteelPlateReinforced/Desc_SteelPlateReinforced"))},
 		{FText::FromString(TEXT("회로 기판")), LoadIcon(TEXT("Parts/CircuitBoard/Desc_CircuitBoard"))},
 		{FText::FromString(TEXT("AI 제한기")), LoadIcon(TEXT("Parts/CircuitBoardHighSpeed/Desc_CircuitBoardHighSpeed"))},
+		{FText::FromString(TEXT("고중량 모듈식 골조")), LoadIcon(TEXT("Parts/ModularFrameHeavy/Desc_ModularFrameHeavy"))},
+		{FText::FromString(TEXT("컴퓨터")), LoadIcon(TEXT("Parts/Computer/Desc_Computer"))},
+		{FText::FromString(TEXT("모듈 엔진")), LoadIcon(TEXT("Parts/SpaceElevatorParts/Desc_SpaceElevatorPart_4"))},
+		{FText::FromString(TEXT("적응형 제어 장치")), LoadIcon(TEXT("Parts/SpaceElevatorParts/Desc_SpaceElevatorPart_5"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -399,6 +403,32 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Elevator.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 보강된 철판, 회전자 순서로 번갈아 이어 주세요.")), FText::FromString(TEXT("우주 엘리베이터에 500개 더 필요합니다. 최대 생산으로 약 1시간 3분 걸립니다."))};
 	Save(TEXT("menu_elevator"), Menu(Elevator), Full);
 	Save(TEXT("menu_elevator_720"), Menu(Elevator), FIntPoint(1280, 720));
+
+	FMenuState Control = Elevator;
+	Control.Product = 27;
+	Control.Raw = FText::FromString(TEXT("자동 배선기"));
+	Control.SecondRaw = FText::FromString(TEXT("회로 기판"));
+	Control.RawKinds = 4;
+	Control.RawsPerMinute = 78;
+	Control.PerLine = 1;
+	Control.PerMinute = Control.MaxPerMinute = 6;
+	Control.Lines = 6;
+	Control.MaxLines = 2;
+	Control.Storeys = 3;
+	Control.StoreyMeters = 20;
+	Control.TopMeters = 16;
+	Control.HeightMeters = 60;
+	Control.Belts = {6, 3, 6};
+	Control.Assemblers = 0;
+	Control.Manufacturers = 6;
+	Control.Megawatts = 330;
+	Control.WidthTiles = 10;
+	Control.DepthTiles = 7;
+	Control.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 자동 배선기 3개(분당 30개), 회로 기판 3개(분당 30개), 고중량 모듈식 골조 3개(분당 6개), 컴퓨터 3개(분당 12개)씩 번갈아 이어 주세요.")), FText::FromString(TEXT("우주 엘리베이터에 100개 더 필요합니다. 최대 생산으로 약 17분 걸립니다."))};
+	Control.LockedRecipes = 0;
+	Control.Recipes = {{FText::FromString(TEXT("고중량 모듈식 골조")), LoadIcon(TEXT("Parts/ModularFrameHeavy/Desc_ModularFrameHeavy")), 1, {Card(0, TEXT("고중량 모듈식 골조"), TEXT("한 줄에 분당 0.5개"), TEXT("모듈식 골조 2.5개, 강철 파이프 10개, 포장된 산업용 빔 2.5개, 나사 60개")), Card(1, TEXT("대체: 포장된 고중량 골조"), TEXT("한 줄에 분당 2.8개"), TEXT("모듈식 골조 7.5개, 포장된 산업용 빔 9.4개, 강철 파이프 33.8개, 콘크리트 20.6개"))}}};
+	Save(TEXT("menu_manufactured"), Menu(Control), Full);
+	Save(TEXT("menu_manufactured_720"), Menu(Control), FIntPoint(1280, 720));
 
 	FMenuState Power = Assembled;
 	Power.bPower = true;

@@ -115,7 +115,7 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	constexpr float SpireHeight = 16.0f;
 	const float SpireTop = Now.bSpires && !Towers.Spires.empty() ? SpireHeight : 0.0f;
 	const float TopStorey = static_cast<float>((Now.Storeys - 1) * Now.StoreyMeters);
-	const float EavesHeight = TopStorey + static_cast<float>(EavesMeters);
+	const float EavesHeight = TopStorey + static_cast<float>(Now.TopMeters);
 	const float Parapet = Shape.Parapet ? 1.0f : 0.0f;
 	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
 	const float WidthMeters = Now.WidthTiles * TileMetersAcross;
