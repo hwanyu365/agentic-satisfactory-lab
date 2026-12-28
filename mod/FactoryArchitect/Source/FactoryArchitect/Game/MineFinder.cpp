@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGFactoryConnectionComponent.h"
+#include "PortSearch.h"
 #include "Resources/FGResourceNode.h"
 
 using namespace FactoryArchitect;
@@ -18,8 +19,6 @@ namespace
 {
 constexpr double Centimeters = 100.0;
 constexpr int32 MostVisited = 4000;
-// 건물의 위치에서 투입구까지의 거리보다 넉넉하다.
-constexpr double FarthestPort = 3000.0;
 
 using FPorts = TInlineComponentArray<UFGFactoryConnectionComponent*>;
 
@@ -142,48 +141,28 @@ AFGResourceNode* NodeNear(UWorld& World, const FVector& Near, double Radius)
 
 namespace
 {
-UFGFactoryConnectionComponent* PortNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, EFactoryConnectionDirection Direction)
+TNearPort<UFGFactoryConnectionComponent> BeltPortNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, EFactoryConnectionDirection Direction)
 {
-	// 연결구는 바라본 바닥보다 위에 있어 시선이 닿은 곳보다 조금 뒤일 수 있다.
-	constexpr double Past = 200.0;
-	// 거의 수평인 연결구만 벨트로 이을 수 있다.
-	constexpr double Level = 0.2;
-	const FVector Far = Aim + (Aim - Eye).GetSafeNormal() * Past;
-	UFGFactoryConnectionComponent* Best = nullptr;
-	double Closest = Radius;
-	for (TActorIterator<AFGBuildable> One(&World); One; ++One)
-	{
-		if (FMath::PointDistToSegment(One->GetActorLocation(), Eye, Far) > FarthestPort || One->IsActorBeingDestroyed())
-		{
-			continue;
-		}
-		for (UFGFactoryConnectionComponent* Port : FPorts(*One))
-		{
-			const FVector At = Port->GetConnectorLocation();
-			const FVector Into = -Port->GetConnectorNormal();
-			const double Away = FVector::Dist(At, Aim) > Radius * 2.0 ? MAX_dbl : FMath::PointDistToSegment(At, Eye, Far);
-			if (Away > Closest || Port->GetDirection() != Direction || Port->IsConnected() || FMath::Abs(Into.Z) > Level)
-			{
-				continue;
-			}
-			Closest = Away;
-			Best = Port;
-		}
-	}
-	return Best;
+	return PortNear<UFGFactoryConnectionComponent>(World, Eye, Aim, Radius, [Direction](const UFGFactoryConnectionComponent& Port) { return Port.GetDirection() == Direction; });
 }
 }
 
 TOptional<FMineInlet> InletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius)
 {
-	UFGFactoryConnectionComponent* Port = PortNear(World, Eye, Aim, Radius, EFactoryConnectionDirection::FCD_INPUT);
+	UFGFactoryConnectionComponent* Port = BeltPortNear(World, Eye, Aim, Radius, EFactoryConnectionDirection::FCD_INPUT).Port;
 	return Port != nullptr ? InletAt(*Port) : TOptional<FMineInlet>();
 }
 
 TOptional<FLinkOutlet> OutletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius)
 {
-	UFGFactoryConnectionComponent* Port = PortNear(World, Eye, Aim, Radius, EFactoryConnectionDirection::FCD_OUTPUT);
-	return Port != nullptr ? OutletAt(*Port) : TOptional<FLinkOutlet>();
+	const TNearPort<UFGFactoryConnectionComponent> Near = BeltPortNear(World, Eye, Aim, Radius, EFactoryConnectionDirection::FCD_OUTPUT);
+	if (Near.Port == nullptr)
+	{
+		return {};
+	}
+	FLinkOutlet Outlet = OutletAt(*Near.Port);
+	Outlet.Away = Near.Away;
+	return Outlet;
 }
 
 FLinkOutlet OutletAt(UFGFactoryConnectionComponent& Port)
@@ -338,18 +317,22 @@ const AActor* OwnerOf(const FMineLink& Link, std::size_t Inlet)
 }
 }
 
-TArray<FBeltBox> TrunkBoxes(const FMineLink& Link)
+TArray<FBeltBox> RouteBoxes(const LinkRoute& Route, const AActor* Source, const AActor* Target)
 {
 	TArray<FBeltBox> Boxes;
-	const ShareBranch& First = Link.Share.Branches.front();
-	const AActor* Joined = First.Splitter || First.Lift ? nullptr : OwnerOf(Link, First.Inlet);
-	const AActor* Source = Link.Outlet.IsValid() ? Link.Outlet->GetOwner() : nullptr;
-	const std::vector<LinkBelt> Belts = BeltsOf(Link.Route);
+	const std::vector<LinkBelt> Belts = BeltsOf(Route);
 	for (std::size_t Index = 0; Index < Belts.size(); ++Index)
 	{
-		AddBoxes(Boxes, Belts[Index], Link.Route.IsBend(Index), Index == 0, Index == 0 ? Source : Index + 1 == Belts.size() ? Joined : nullptr);
+		AddBoxes(Boxes, Belts[Index], Route.IsBend(Index), Index == 0, Index == 0 ? Source : Index + 1 == Belts.size() ? Target : nullptr);
 	}
 	return Boxes;
+}
+
+TArray<FBeltBox> TrunkBoxes(const FMineLink& Link)
+{
+	const ShareBranch& First = Link.Share.Branches.front();
+	const AActor* Joined = First.Splitter || First.Lift ? nullptr : OwnerOf(Link, First.Inlet);
+	return RouteBoxes(Link.Route, Link.Outlet.IsValid() ? Link.Outlet->GetOwner() : nullptr, Joined);
 }
 
 TArray<FBeltBox> ShareBoxes(const FMineLink& Link)

@@ -470,10 +470,13 @@ bool AArchitectActor::Prepare()
 			Keep(Miner.Recipe);
 			Keep(Miner.Class);
 		}
-		if (Game.BeltPole.IsValid())
+		for (const FPart& Pole : {Game.BeltPole, Game.PipePole})
 		{
-			Keep(Game.BeltPole.Recipe);
-			Keep(Game.BeltPole.Class);
+			if (Pole.IsValid())
+			{
+				Keep(Pole.Recipe);
+				Keep(Pole.Class);
+			}
 		}
 		if (Game.PlatformTrack.IsValid())
 		{

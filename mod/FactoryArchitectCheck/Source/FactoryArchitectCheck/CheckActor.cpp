@@ -506,6 +506,11 @@ void ACheckActor::Start()
 		StartMine();
 		return;
 	}
+	if (Scenario == TEXT("pipe"))
+	{
+		StartPipe();
+		return;
+	}
 	if (Scenario == TEXT("yard"))
 	{
 		StartYards();

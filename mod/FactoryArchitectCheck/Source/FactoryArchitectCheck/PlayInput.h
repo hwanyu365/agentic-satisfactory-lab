@@ -3,6 +3,7 @@
 #include "Buildables/FGBuildable.h"
 #include "Game/FactorySpawner.h"
 #include "Game/MineFinder.h"
+#include "Game/PipeFinder.h"
 #include "Game/RailFork.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "Ui/ArchitectMenu.h"
@@ -22,6 +23,7 @@ bool& BreakAfterJoin();
 bool& BreakShards();
 int32& PutBeforeBreak();
 ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FMineLink& Link);
+ArchitectGame::FBuildOutcome LinkPipe(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FPipeLink& Link);
 bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch);
 ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars);
 }

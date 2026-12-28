@@ -129,6 +129,16 @@ ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameP
 	return Outcome;
 }
 
+ArchitectGame::FBuildOutcome LinkPipe(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FPipeLink& Link)
+{
+	ArchitectGame::FBuildOutcome Outcome = ArchitectGame::LinkPipe(World, Game, Link);
+	// 양 끝을 모두 이은 뒤에 실패한 것으로 본다.
+	PutBeforeBreak() = BreakNext() && Outcome.bSucceeded ? Outcome.Built.Num() : 0;
+	Outcome.bSucceeded = Outcome.bSucceeded && !BreakNext();
+	BreakNext() = false;
+	return Outcome;
+}
+
 bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch)
 {
 	const bool bJoined = ArchitectGame::JoinFork(World, Plan, Branch);
