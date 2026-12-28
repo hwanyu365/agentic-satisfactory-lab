@@ -20,7 +20,7 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket, Product::ElectromagneticControlRod, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor};
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
 
 double LineRate(Product product)
@@ -50,6 +50,11 @@ double LineRate(Product product)
 	case Product::HeavyFrame: return 0.5;
 	case Product::Computer: return 2.5;
 	case Product::AssemblyDirector: return 0.75;
+	case Product::ElectromagneticControlRod: return 4.0;
+	case Product::HighSpeedConnector: return 60.0 / 56.0;
+	case Product::Supercomputer:
+	case Product::TurboMotor: return 1.875;
+	case Product::RadioControlUnit: return 2.5;
 	case Product::ModularEngine:
 	case Product::AdaptiveControlUnit:
 	case Product::MagneticFieldGenerator:
@@ -121,6 +126,11 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AssemblyDirector)] = ProductionRecipe{80.0, 2.0, 1.0, 1.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::MagneticFieldGenerator)] = ProductionRecipe{120.0, 5.0, 2.0, 2.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ThermalRocket)] = ProductionRecipe{120.0, 5.0, 2.0, 2.0, {6.0, 2.0}};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ElectromagneticControlRod)] = ProductionRecipe{30.0, 3.0, 2.0, 2.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::HighSpeedConnector)] = ProductionRecipe{16.0, 56.0, 1.0, 10.0, {1.0, 0.0}};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Supercomputer)] = ProductionRecipe{32.0, 4.0, 1.0, 2.0, {3.0, 28.0}};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::RadioControlUnit)] = ProductionRecipe{48.0, 32.0, 2.0, 1.0, {2.0, 0.0}};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::TurboMotor)] = ProductionRecipe{32.0, 4.0, 1.0, 2.0, {4.0, 24.0}};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;

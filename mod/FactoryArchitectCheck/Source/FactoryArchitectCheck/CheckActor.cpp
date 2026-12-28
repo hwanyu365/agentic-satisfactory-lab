@@ -396,7 +396,8 @@ void ACheckActor::Start()
 		AskRate(Product::HeavyFrame, 4, 0, 1, 2);
 		AskRate(Product::AdaptiveControlUnit, 3, 0, 0, 3);
 		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::Computer, RecipeKind::CateriumComputer}, {Product::HeavyFrame, RecipeKind::EncasedHeavyFrame}, {Product::HeavyFrame, RecipeKind::FlexibleHeavyFrame}, {Product::Motor, RecipeKind::RigorMotor},
-				 {Product::SmartPlating, RecipeKind::PlasticSmartPlating}, {Product::AutomatedWiring, RecipeKind::HighSpeedWiring}, {Product::VersatileFramework, RecipeKind::FlexibleFramework}})
+				 {Product::SmartPlating, RecipeKind::PlasticSmartPlating}, {Product::AutomatedWiring, RecipeKind::HighSpeedWiring}, {Product::VersatileFramework, RecipeKind::FlexibleFramework},
+				 {Product::ElectromagneticControlRod, RecipeKind::ElectromagneticConnectionRod}, {Product::HighSpeedConnector, RecipeKind::SiliconConnector}, {Product::Supercomputer, RecipeKind::SuperStateComputer}, {Product::Supercomputer, RecipeKind::OverclockedSupercomputer}, {Product::RadioControlUnit, RecipeKind::RadioConnectionUnit}, {Product::RadioControlUnit, RecipeKind::RadioControlSystem}, {Product::TurboMotor, RecipeKind::ElectricTurboMotor}, {Product::TurboMotor, RecipeKind::PressureTurboMotor}})
 		{
 			AskRate(Item, 1, 0, 0, 1, {Recipe});
 		}

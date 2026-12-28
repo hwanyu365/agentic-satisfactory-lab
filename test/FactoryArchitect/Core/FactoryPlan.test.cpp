@@ -21,7 +21,7 @@ constexpr ItemId Quick = 51;
 constexpr ItemId Faster = 52;
 constexpr ItemId Fastest = 53;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket, Product::ElectromagneticControlRod, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor};
 
 int LanesPerLine(Product product)
 {
@@ -32,7 +32,11 @@ int LanesPerLine(Product product)
 	case Product::Computer:
 	case Product::ModularEngine:
 	case Product::AdaptiveControlUnit:
-	case Product::ThermalRocket: return 4;
+	case Product::ThermalRocket:
+	case Product::HighSpeedConnector:
+	case Product::Supercomputer:
+	case Product::RadioControlUnit:
+	case Product::TurboMotor: return 4;
 	case Product::ReinforcedPlate:
 	case Product::Rotor:
 	case Product::SteelBeam:
@@ -46,16 +50,17 @@ int LanesPerLine(Product product)
 	case Product::CircuitBoard:
 	case Product::AiLimiter:
 	case Product::AssemblyDirector:
-	case Product::MagneticFieldGenerator: return 2;
+	case Product::MagneticFieldGenerator:
+	case Product::ElectromagneticControlRod: return 2;
 	default: return 1;
 	}
 }
 
 bool NeedsMerger(Product product) { return LanesPerLine(product) > 1; }
 
-bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator; }
+bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator || product == Product::ElectromagneticControlRod; }
 
-bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket; }
+bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket || (product >= Product::HighSpeedConnector && product <= Product::TurboMotor); }
 
 bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || JoinsTwoParts(product); }
 
@@ -90,6 +95,11 @@ double LineRate(Product product)
 	case Product::HeavyFrame: return 0.5;
 	case Product::Computer: return 2.5;
 	case Product::AssemblyDirector: return 0.75;
+	case Product::ElectromagneticControlRod: return 4.0;
+	case Product::HighSpeedConnector: return 60.0 / 56.0;
+	case Product::Supercomputer:
+	case Product::TurboMotor: return 1.875;
+	case Product::RadioControlUnit: return 2.5;
 	case Product::ModularEngine:
 	case Product::AdaptiveControlUnit:
 	case Product::MagneticFieldGenerator:
@@ -523,7 +533,8 @@ TEST_CASE("TC#175 부품 둘을 받는 품목은 조립기 한 대가 한 줄이
 	const std::tuple<Product, RecipeKind, double, double, double> expected[] = {{Product::Stator, RecipeKind::Stator, 5.0, 15.0, 40.0}, {Product::Motor, RecipeKind::Motor, 5.0, 10.0, 10.0}, {Product::SmartPlating, RecipeKind::SmartPlating, 2.0, 2.0, 2.0},
 		{Product::VersatileFramework, RecipeKind::VersatileFramework, 5.0, 2.5, 30.0}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring, 2.5, 2.5, 50.0},
 		{Product::EncasedBeam, RecipeKind::EncasedBeam, 6.0, 18.0, 36.0}, {Product::CircuitBoard, RecipeKind::CircuitBoard, 7.5, 15.0, 30.0}, {Product::AiLimiter, RecipeKind::AiLimiter, 3.0, 15.0, 60.0},
-		{Product::AssemblyDirector, RecipeKind::AssemblyDirector, 0.75, 1.5, 0.75}, {Product::MagneticFieldGenerator, RecipeKind::MagneticFieldGenerator, 1.0, 2.5, 1.0}};
+		{Product::AssemblyDirector, RecipeKind::AssemblyDirector, 0.75, 1.5, 0.75}, {Product::MagneticFieldGenerator, RecipeKind::MagneticFieldGenerator, 1.0, 2.5, 1.0},
+		{Product::ElectromagneticControlRod, RecipeKind::ElectromagneticControlRod, 4.0, 6.0, 4.0}};
 	for (const auto& [product, recipe, made, first, second] : expected)
 	{
 		CHECK(MaxLinesOf({product}) == 4);
@@ -578,7 +589,8 @@ TEST_CASE("TC#301 제조기 품목은 제조기 한 대가 한 줄이고 재료�
 		std::vector<double> Raws;
 	};
 	const Expected expected[] = {{Product::HeavyFrame, RecipeKind::HeavyFrame, 0.5, {2.5, 10.0, 2.5, 60.0}}, {Product::Computer, RecipeKind::Computer, 2.5, {10.0, 20.0, 40.0}}, {Product::ModularEngine, RecipeKind::ModularEngine, 1.0, {2.0, 15.0, 2.0}}, {Product::AdaptiveControlUnit, RecipeKind::AdaptiveControlUnit, 1.0, {5.0, 5.0, 1.0, 2.0}},
-		{Product::ThermalRocket, RecipeKind::ThermalRocket, 1.0, {2.5, 1.0, 3.0, 1.0}}};
+		{Product::ThermalRocket, RecipeKind::ThermalRocket, 1.0, {2.5, 1.0, 3.0, 1.0}}, {Product::HighSpeedConnector, RecipeKind::HighSpeedConnector, 60.0 / 56.0, {60.0, 600.0 / 56.0, 60.0 / 56.0}}, {Product::Supercomputer, RecipeKind::Supercomputer, 1.875, {7.5, 3.75, 5.625, 52.5}},
+		{Product::RadioControlUnit, RecipeKind::RadioControlUnit, 2.5, {40.0, 1.25, 2.5}}, {Product::TurboMotor, RecipeKind::TurboMotor, 1.875, {7.5, 3.75, 7.5, 45.0}}};
 	for (const auto& [product, recipe, made, raws] : expected)
 	{
 		CHECK(MaxLinesOf({product}) == 2);
@@ -633,11 +645,21 @@ TEST_CASE("TC#318 우주 엘리베이터 4단계 부품은 화면에 보이는 �
 	}
 }
 
+TEST_CASE("TC#320 우주 엘리베이터 4단계 부품의 재료는 화면에 보이는 한 줄의 생산량으로 한 줄을 짓고 빠른 벨트에서 기계의 속도까지 만든다")
+{
+	for (const auto& [product, shown, made, most] : std::initializer_list<std::tuple<Product, double, double, double>>{{Product::ElectromagneticControlRod, 4.0, 4.0, 4.0}, {Product::HighSpeedConnector, 1.1, 60.0 / 56.0, 3.75}, {Product::Supercomputer, 1.9, 1.875, 1.875}, {Product::RadioControlUnit, 2.5, 2.5, 2.5}, {Product::TurboMotor, 1.9, 1.875, 1.875}})
+	{
+		const Plan plan = Make(product, shown);
+		CHECK(plan.Lines == 1 && Near(plan.MaxPerMinute, made));
+		CHECK(Near(Make(product, 0.1, WithFasterBelts({1, 2, 3})).MaxPerMinute, most));
+	}
+}
+
 TEST_CASE("TC#302 제조기마다 재료의 순서대로 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
 {
-	for (const Product product : {Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::ThermalRocket})
+	for (const Product product : {Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::ThermalRocket, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor})
 	{
-		const int raws = product == Product::Computer || product == Product::ModularEngine ? 3 : 4;
+		const int raws = product == Product::Computer || product == Product::ModularEngine || product == Product::HighSpeedConnector || product == Product::RadioControlUnit ? 3 : 4;
 		for (int lines = 1; lines <= 2; ++lines)
 		{
 			for (int storeys = 1; storeys <= MaxStoreys; ++storeys)
@@ -703,11 +725,13 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	CHECK(frame({}).BeltGrade == 0 && Near(frame({}).MaxPerMinute, 0.5));
 	CHECK(frame({1}).BeltGrade == 1 && Near(frame({1}).MaxPerMinute, 1.0));
 	CHECK(frame({1, 2, 3}).BeltGrade == 2 && Near(frame({1, 2, 3}).MaxPerMinute, 2.0));
+	const Plan connector = Make(Product::HighSpeedConnector, 0.1, WithFasterBelts({1, 2, 3}));
+	CHECK(connector.BeltGrade == 2 && Near(connector.MaxPerMinute, 3.75));
 
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
 		const Product product = static_cast<Product>(index);
-		if (product == Product::AiLimiter || product == Product::HeavyFrame)
+		if (product == Product::AiLimiter || product == Product::HeavyFrame || product == Product::HighSpeedConnector)
 		{
 			continue;
 		}
@@ -753,7 +777,7 @@ TEST_CASE("TC#177 남은 납품 수량을 만드는 데 걸리는 분을 올림�
 
 TEST_CASE("TC#150 두 원료를 받는 기계마다 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
 {
-	for (const Product product : {Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::AssemblyDirector, Product::MagneticFieldGenerator})
+	for (const Product product : {Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ElectromagneticControlRod})
 	{
 		const Part machine = JoinsTwoParts(product) ? Part::Assembler : Part::Foundry;
 		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
@@ -819,7 +843,7 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 			}
 		}
 		const std::map<Product, std::pair<double, double>> pairs = {{Product::Stator, {15.0, 40.0}}, {Product::Motor, {10.0, 10.0}}, {Product::SmartPlating, {2.0, 2.0}}, {Product::VersatileFramework, {2.5, 30.0}}, {Product::AutomatedWiring, {2.5, 50.0}},
-			{Product::EncasedBeam, {18.0, 36.0}}, {Product::CircuitBoard, {15.0, 30.0}}, {Product::AiLimiter, {15.0, 60.0}}, {Product::AssemblyDirector, {1.5, 0.75}}, {Product::MagneticFieldGenerator, {2.5, 1.0}}};
+			{Product::EncasedBeam, {18.0, 36.0}}, {Product::CircuitBoard, {15.0, 30.0}}, {Product::AiLimiter, {15.0, 60.0}}, {Product::AssemblyDirector, {1.5, 0.75}}, {Product::MagneticFieldGenerator, {2.5, 1.0}}, {Product::ElectromagneticControlRod, {6.0, 4.0}}};
 		const auto lane = [&](std::size_t at) {
 			if (JoinsTwoParts(product))
 			{
@@ -1521,7 +1545,8 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 		{Product::Quickwire, 36.0}, {Product::QuartzCrystal, 37.5}, {Product::Silica, 22.5}, {Product::ModularFrame, 48.0}, {Product::SteelBeam, 90.0}, {Product::SteelPipe, 60.0},
 		{Product::Stator, 55.0}, {Product::Motor, 20.0}, {Product::SmartPlating, 4.0}, {Product::VersatileFramework, 32.5}, {Product::AutomatedWiring, 52.5}, {Product::EncasedBeam, 54.0}, {Product::CircuitBoard, 45.0}, {Product::AiLimiter, 75.0},
 		{Product::HeavyFrame, 75.0}, {Product::Computer, 70.0}, {Product::ModularEngine, 19.0}, {Product::AdaptiveControlUnit, 13.0},
-		{Product::AssemblyDirector, 2.25}, {Product::MagneticFieldGenerator, 3.5}, {Product::ThermalRocket, 7.5}};
+		{Product::AssemblyDirector, 2.25}, {Product::MagneticFieldGenerator, 3.5}, {Product::ThermalRocket, 7.5},
+		{Product::ElectromagneticControlRod, 10.0}, {Product::HighSpeedConnector, 60.0 * 67.0 / 56.0}, {Product::Supercomputer, 69.375}, {Product::RadioControlUnit, 43.75}, {Product::TurboMotor, 63.75}};
 	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
 		const std::size_t size = plan.Placements.size();
 		std::vector<std::vector<std::size_t>> next(size);

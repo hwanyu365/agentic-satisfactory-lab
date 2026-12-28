@@ -44,6 +44,11 @@ enum class Product
 	AssemblyDirector,
 	MagneticFieldGenerator,
 	ThermalRocket,
+	ElectromagneticControlRod,
+	HighSpeedConnector,
+	Supercomputer,
+	RadioControlUnit,
+	TurboMotor,
 	Count
 };
 
@@ -136,6 +141,19 @@ enum class RecipeKind
 	AssemblyDirector,
 	MagneticFieldGenerator,
 	ThermalRocket,
+	ElectromagneticControlRod,
+	HighSpeedConnector,
+	Supercomputer,
+	RadioControlUnit,
+	TurboMotor,
+	ElectromagneticConnectionRod,
+	SiliconConnector,
+	SuperStateComputer,
+	OverclockedSupercomputer,
+	RadioConnectionUnit,
+	RadioControlSystem,
+	ElectricTurboMotor,
+	PressureTurboMotor,
 	Count
 };
 

@@ -82,6 +82,11 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::AssemblyDirector)] = ProductionRecipe{80.0, 2.0, 1.0, 1.0};
 	catalog.Recipes[Index(RecipeKind::MagneticFieldGenerator)] = ProductionRecipe{120.0, 5.0, 2.0, 2.0};
 	catalog.Recipes[Index(RecipeKind::ThermalRocket)] = ProductionRecipe{120.0, 5.0, 2.0, 2.0, {6.0, 2.0}};
+	catalog.Recipes[Index(RecipeKind::ElectromagneticControlRod)] = ProductionRecipe{30.0, 3.0, 2.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::HighSpeedConnector)] = ProductionRecipe{16.0, 56.0, 1.0, 10.0, {1.0, 0.0}};
+	catalog.Recipes[Index(RecipeKind::Supercomputer)] = ProductionRecipe{32.0, 4.0, 1.0, 2.0, {3.0, 28.0}};
+	catalog.Recipes[Index(RecipeKind::RadioControlUnit)] = ProductionRecipe{48.0, 32.0, 2.0, 1.0, {2.0, 0.0}};
+	catalog.Recipes[Index(RecipeKind::TurboMotor)] = ProductionRecipe{32.0, 4.0, 1.0, 2.0, {4.0, 24.0}};
 	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;

@@ -181,6 +181,19 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::AssemblyDirector, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_7")},
 	{RecipeKind::MagneticFieldGenerator, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_6")},
 	{RecipeKind::ThermalRocket, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_8")},
+	{RecipeKind::ElectromagneticControlRod, TEXT("Assembler/"), TEXT("Recipe_ElectromagneticControlRod")},
+	{RecipeKind::HighSpeedConnector, TEXT("Manufacturer/"), TEXT("Recipe_HighSpeedConnector")},
+	{RecipeKind::Supercomputer, TEXT("Manufacturer/"), TEXT("Recipe_ComputerSuper")},
+	{RecipeKind::RadioControlUnit, TEXT("Manufacturer/"), TEXT("Recipe_RadioControlUnit")},
+	{RecipeKind::TurboMotor, TEXT("Manufacturer/"), TEXT("Recipe_MotorTurbo")},
+	{RecipeKind::ElectromagneticConnectionRod, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_ElectromagneticControlRod_1")},
+	{RecipeKind::SiliconConnector, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_HighSpeedConnector")},
+	{RecipeKind::SuperStateComputer, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_SuperStateComputer")},
+	{RecipeKind::OverclockedSupercomputer, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_OCSupercomputer")},
+	{RecipeKind::RadioConnectionUnit, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_RadioControlUnit_1")},
+	{RecipeKind::RadioControlSystem, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_RadioControlSystem")},
+	{RecipeKind::ElectricTurboMotor, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_TurboMotor_1")},
+	{RecipeKind::PressureTurboMotor, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_TurboPressureMotor")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
