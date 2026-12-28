@@ -105,12 +105,14 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::UraniumRod)] = ProductionRecipe{150.0, 50.0, 1.0, 3.0, {5.0, 0.0}};
 	catalog.Recipes[Index(RecipeKind::PlutoniumCell)] = ProductionRecipe{12.0, 2.0, 1.0, 4.0};
 	catalog.Recipes[Index(RecipeKind::PlutoniumRod)] = ProductionRecipe{240.0, 30.0, 1.0, 18.0, {6.0, 10.0}};
+	catalog.Recipes[Index(RecipeKind::NuclearPasta)] = ProductionRecipe{120.0, 200.0, 1.0, 1.0};
 	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
 	catalog.FoundryMegawatts = 16.0;
 	catalog.ManufacturerMegawatts = 55.0;
+	catalog.AcceleratorMegawatts = 1500.0;
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
 	catalog.PowerLineMetersPerCost = 25.0;
@@ -169,6 +171,7 @@ inline std::vector<PortSpec> PortsOf(const Placement& p)
 	case Part::Assembler: return {facing(-6, 2, 1, false), facing(-6, -2, 1, false), facing(5, 0, 1, true)};
 	case Part::Foundry: return {facing(-3, 2, 1, false), facing(-3, -2, 1, false), facing(2, 2, 1, true)};
 	case Part::Manufacturer: return {facing(-8.75, -6, 1, false), facing(-8.75, -2, 1, false), facing(-8.75, 2, 1, false), facing(-8.75, 6, 1, false), facing(8, 0, 1, true)};
+	case Part::ParticleAccelerator: return {facing(-11, -16, 1, false), facing(-11, -12, 1, false), facing(11.1, -14, 1, true)};
 	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
 	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
@@ -212,6 +215,7 @@ inline std::optional<Solid> SolidOf(const Placement& p)
 	case Part::Foundry: return around(5.5, 4.5, 5.0, 0.0, 9.0);
 	// 표시등이 몸체보다 높이 솟는다.
 	case Part::Manufacturer: return around(11.0, 9.0, 9.0, 0.0, 14.6);
+	case Part::ParticleAccelerator: return around(12.5, 12.0, 18.6, 0.0, 32.3);
 	case Part::Splitter:
 	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);
@@ -242,7 +246,7 @@ inline std::vector<Product> AllFactoryProducts()
 	return products;
 }
 
-inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer; }
+inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator; }
 
 inline bool IsBuildingPart(Part part) { return part >= Part::Floor; }
 }

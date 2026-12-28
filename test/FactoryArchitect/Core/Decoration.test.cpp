@@ -205,6 +205,12 @@ std::optional<Box> EquipmentBox(const Placement& p)
 		box.MaxX = p.Position.X + 9.0;
 		return box;
 	}
+	case Part::ParticleAccelerator:
+	{
+		Box box = Around(p, 12.5, 18.6, 0.0, 32.3);
+		box.MaxX = p.Position.X + 12.0;
+		return box;
+	}
 	case Part::Splitter:
 	case Part::Merger: return Around(p, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return Around(p, 0.4, 0.4, 0.0, 7.6);
@@ -331,7 +337,7 @@ void ForEveryStorey(const std::function<void(const Plan& bare, const Plan& decor
 		{
 			for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 			{
-				for (const int storeys : {2, 3})
+				for (int storeys = 2; storeys <= MaxStoreysOf(product); ++storeys)
 				{
 					Request request = Ask(product, lines * storeys, 0, shape);
 					request.Storeys = storeys;
@@ -732,7 +738,7 @@ TEST_CASE("TC#116 모든 층의 기계와 조명이 전력망 하나다")
 		for (std::size_t index = 0; index < plan.Placements.size(); ++index)
 		{
 			const Part kind = plan.Placements[index].Kind;
-			const bool isPowered = kind == Part::Smelter || kind == Part::Constructor || kind == Part::Assembler || kind == Part::Foundry || kind == Part::Manufacturer || kind == Part::PowerPole || kind == Part::CeilingLight;
+			const bool isPowered = kind == Part::Smelter || kind == Part::Constructor || kind == Part::Assembler || kind == Part::Foundry || kind == Part::Manufacturer || kind == Part::ParticleAccelerator || kind == Part::PowerPole || kind == Part::CeilingLight;
 			CHECK(!isPowered || seen.contains(index));
 		}
 		CHECK(Near(plan.Placements[plan.ExternalPowerPole].Position.Z, 0.0));
@@ -802,6 +808,38 @@ TEST_CASE("TC#121 여러 층에도 장식이 모두 놓이고 설비와 겹치�
 			CHECK(Near(*levels.begin(), 2.0) && Near(*levels.rbegin(), top - 2.0) && top <= roof + 1e-6 && top + 4.0 > roof);
 		}
 	});
+}
+
+TEST_CASE("TC#331 입자 가속기가 지붕과 조명에 닿지 않고 전선이 몸체를 지나지 않는다")
+{
+	// 몸체는 아래의 기계실과 탑, 비스듬히 선 고리들로 나뉘어 사이가 비어 있다.
+	const Box parts[] = {{-12.0, 3.0, -19.0, -6.0, 0.0, 5.2}, {3.0, 12.0, -18.0, -10.0, 0.0, 18.0}, {5.5, 8.5, -13.5, 18.2, 0.0, 32.3}, {-3.0, 6.5, -13.0, 2.0, 4.0, 23.0}, {-8.0, -2.2, 1.7, 10.7, 0.0, 10.0}};
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+	{
+		const Plan plan = Make(Ask(Product::NuclearPasta, 1, 0, shape));
+		const std::vector<Placement> machines = Of(plan, Part::ParticleAccelerator);
+		CHECK(machines.size() == 1);
+		const Placement& machine = machines.front();
+		const Box box = *EquipmentBox(machine);
+		CHECK(box.MinX > 0.25 && box.MaxX < plan.DepthTiles * TileMeters - 0.25 && box.MinY > 0.25 && box.MaxY < (plan.WidthTiles - 1) * TileMeters);
+		CHECK(LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25 > box.MaxZ);
+		CHECK(Count(plan, Part::CeilingLight) > 0);
+		CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::CeilingLight && Overlap(box, *DecorBox(p)); }));
+		for (const std::vector<Connection>* wires : {&plan.Connections, &plan.LightWires})
+		{
+			for (const Connection& wire : *wires)
+			{
+				for (int step = 0; wire.Kind == Part::PowerLine && step <= 100; ++step)
+				{
+					const double share = step / 100.0;
+					const Vector& a = wire.From.Position;
+					const Vector& b = wire.To.Position;
+					const Vector at{a.X + (b.X - a.X) * share - machine.Position.X, a.Y + (b.Y - a.Y) * share - machine.Position.Y, a.Z + (b.Z - a.Z) * share};
+					CHECK(std::none_of(std::begin(parts), std::end(parts), [&](const Box& p) { return at.X > p.MinX && at.X < p.MaxX && at.Y > p.MinY && at.Y < p.MaxY && at.Z > p.MinZ && at.Z < p.MaxZ; }));
+				}
+			}
+		}
+	}
 }
 
 TEST_CASE("TC#303 제조기의 꼭대기가 지붕과 위층 바닥과 조명에 닿지 않는다")

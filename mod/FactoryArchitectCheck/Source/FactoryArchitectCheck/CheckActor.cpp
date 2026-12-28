@@ -5,6 +5,7 @@
 #include "Buildables/FGBuildableGenerator.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildableManufacturerVariablePower.h"
 #include "Buildables/FGBuildablePipeline.h"
 #include "Buildables/FGBuildableStorage.h"
 #include "Buildables/FGBuildableWidgetSign.h"
@@ -59,7 +60,7 @@ constexpr float SpeedUp = 4.0f;
 constexpr float DearParts = 2.0f;
 constexpr double FrameSeconds = 1.0 / 60.0;
 constexpr double PictureSeconds = 1.0;
-constexpr double GeneratorMegawatts = 1000.0;
+constexpr double GeneratorMegawatts = 10000.0;
 constexpr float NoonSeconds = 12.0f * 3600.0f;
 
 FVector ToWorld(const FTransform& Site, const Vector& Meters) { return Site.TransformPosition(FVector(Meters.X, Meters.Y, Meters.Z) * 100.0); }
@@ -370,7 +371,7 @@ void ACheckActor::Start()
 			{
 				continue;
 			}
-			AskRate(static_cast<Product>(Item), 2, Item % Styles().size(), Item % Shapes().size(), 1);
+			AskRate(static_cast<Product>(Item), FMath::Min(2, MaxLinesOf({static_cast<Product>(Item)})), Item % Styles().size(), Item % Shapes().size(), 1);
 		}
 		AskRate(Product::IronPlate, 4, 0, 0, 2);
 		AskRate(Product::IronPlate, 6, 0, 0, 3);
@@ -402,6 +403,7 @@ void ACheckActor::Start()
 			AskRate(Item, 1, 0, 0, 1, {Recipe});
 		}
 		AskRate(Product::Computer, 2, 0, 0, 1, {}, {RecipeKind::Computer});
+		AskRate(Product::NuclearPasta, 1, 0, 0, 1, {}, {RecipeKind::NuclearPasta});
 		// 두 부품을 함께 만드는 레시피는 저마다 레인의 짝이 다르다.
 		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::ReinforcedPlate, RecipeKind::StitchedPlate}, {Product::ReinforcedPlate, RecipeKind::BoltedPlate}, {Product::Rotor, RecipeKind::CopperRotor}, {Product::Rotor, RecipeKind::SteelRotor}, {Product::ModularFrame, RecipeKind::BoltedFrame}, {Product::ModularFrame, RecipeKind::SteeledFrame},
 				 {Product::Stator, RecipeKind::Stator}, {Product::Stator, RecipeKind::QuickwireStator}, {Product::EncasedBeam, RecipeKind::EncasedBeam}, {Product::EncasedBeam, RecipeKind::EncasedPipe}, {Product::AiLimiter, RecipeKind::AiLimiter}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring}})
@@ -802,7 +804,8 @@ void ACheckActor::CheckBoost(const FFactory& Factory)
 		{
 			Shards += ShardsIn(*Machine, Game);
 			Boosted += Machine->GetCurrentProductionBoost() > 1.5f ? 1 : 0;
-			Megawatts += Machine->GetProducingPowerConsumption();
+			const AFGBuildableManufacturerVariablePower* Changing = Cast<AFGBuildableManufacturerVariablePower>(Machine);
+			Megawatts += Changing != nullptr ? Changing->GetMaxPowerConsumption() : Machine->GetProducingPowerConsumption();
 		}
 	}
 	double Wanted = Factory.Plan.MaxMegawatts;

@@ -1282,6 +1282,7 @@ FMenuState AArchitectActor::MenuState() const
 		State.Assemblers += Item.Kind == Part::Assembler ? 1 : 0;
 		State.Foundries += Item.Kind == Part::Foundry ? 1 : 0;
 		State.Manufacturers += Item.Kind == Part::Manufacturer ? 1 : 0;
+		State.Accelerators += Item.Kind == Part::ParticleAccelerator ? 1 : 0;
 	}
 	State.Lines = Chosen->Lines;
 	State.MaxPerMinute = Chosen->MaxPerMinute;

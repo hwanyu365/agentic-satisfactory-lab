@@ -28,6 +28,7 @@ int LanesPerLine(Product product)
 {
 	switch (product)
 	{
+	case Product::NuclearPasta: return 5;
 	case Product::ModularFrame: return 3;
 	case Product::HeavyFrame:
 	case Product::Computer:
@@ -74,9 +75,11 @@ bool NeedsMerger(Product product) { return LanesPerLine(product) > 1; }
 
 bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator || product == Product::ElectromagneticControlRod || product == Product::AlcladSheet || product == Product::HeatSink || product == Product::BlackPowder || product == Product::PressureCube || product == Product::PlutoniumCell; }
 
+bool IsAccelerated(Product product) { return product == Product::NuclearPasta; }
+
 bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket || (product >= Product::HighSpeedConnector && product <= Product::TurboMotor) || product == Product::CrystalOscillator || product == Product::SamFluctuator || product == Product::SingularityCell || product == Product::BallisticWarpDrive || product == Product::UraniumRod || product == Product::PlutoniumRod; }
 
-bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || product == Product::AluminumIngot || product == Product::AluminumCasing || JoinsTwoParts(product); }
+bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || product == Product::AluminumIngot || product == Product::AluminumCasing || IsAccelerated(product) || JoinsTwoParts(product); }
 
 bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product) && !IsManufactured(product); }
 
@@ -135,6 +138,7 @@ double LineRate(Product product)
 	case Product::SingularityCell: return 3.0;
 	case Product::UraniumRod: return 0.4;
 	case Product::PlutoniumRod: return 0.25;
+	case Product::NuclearPasta: return 0.3;
 	default: return 15.0;
 	}
 }
@@ -223,7 +227,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 	{
 		for (const Product product : Products)
 		{
-			if (NeedsMerger(product) && !catalog.Unlocked[Index(Part::Merger)])
+			if (IsAccelerated(product) || (NeedsMerger(product) && !catalog.Unlocked[Index(Part::Merger)]))
 			{
 				continue;
 			}
@@ -238,7 +242,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 	}
 }
 
-double StoreyHeight(Product product) { return IsManufactured(product) ? 20.0 : IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
+double StoreyHeight(Product product) { return IsAccelerated(product) ? 36.0 : IsManufactured(product) ? 20.0 : IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
 
 }
 
@@ -736,6 +740,56 @@ TEST_CASE("TC#328 우주 엘리베이터 5단계 부품과 고체 재료는 정�
 	}
 }
 
+TEST_CASE("TC#330 핵 파스타는 입자 가속기 한 대가 건물 하나를 쓴다")
+{
+	const Request request{Product::NuclearPasta, 0.3, true};
+	CHECK(MaxLinesOf(request) == 1 && MaxStoreysOf(Product::NuclearPasta) == 1);
+	const Plan plan = Make(Product::NuclearPasta, 0.3);
+	CHECK(plan.Lines == 1 && plan.Storeys == 1 && plan.BeltGrade == 0);
+	CHECK(Near(plan.MaxPerMinute, 0.3) && Near(plan.MaxMegawatts, 1500.0));
+	CHECK(plan.WidthTiles == 6 && plan.DepthTiles == 5 && Near(plan.TopMeters, 36.0));
+	CHECK(plan.Raws.size() == 2 && Near(plan.Raws[0].PerMinute, 60.0) && Near(plan.Raws[1].PerMinute, 0.3));
+	const Plan quick = Make(Product::NuclearPasta, 0.5, WithFasterBelts({1, 2, 3}));
+	CHECK(quick.BeltGrade == 1 && Near(quick.MaxPerMinute, 0.5) && Near(quick.Raws[0].PerMinute, 100.0));
+	Request tall = request;
+	tall.Storeys = 3;
+	CHECK(std::get<Plan>(MakePlan(tall, FullCatalog(), Plenty())).Storeys == 1);
+	CHECK(std::holds_alternative<TooLarge>(MakePlan({Product::NuclearPasta, 0.4, true}, FullCatalog(), Plenty())));
+	for (const Part part : {Part::ParticleAccelerator, Part::Merger})
+	{
+		CHECK(std::get<Locked>(MakePlan(request, Without({part}), Plenty())).Missing == decltype(Locked::Missing){part});
+	}
+
+	// 왼쪽 벨트가 첫 재료이고, 앞의 두 투입구로 하나씩 들어간다.
+	std::map<double, double> ports;
+	for (const Connection& belt : plan.Connections)
+	{
+		if (belt.Kind != Part::Belt || belt.From.Placement)
+		{
+			continue;
+		}
+		Endpoint end = belt.To;
+		for (int step = 0; step < 4 && plan.Placements[*end.Placement].Kind != Part::ParticleAccelerator; ++step)
+		{
+			end = std::find_if(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& c) { return c.Kind == Part::Belt && c.From.Placement == end.Placement; })->To;
+		}
+		ports[belt.From.Position.Y] = end.Position.Y;
+	}
+	const std::map<double, double> wantedPorts = {{4.0, 4.0}, {12.0, 8.0}};
+	CHECK(ports == wantedPorts);
+
+	std::set<double> windows;
+	for (const Placement& p : plan.Placements)
+	{
+		if (p.Kind == Part::WindowWall && p.Position.Z < plan.TopMeters)
+		{
+			windows.insert(p.Position.Z);
+		}
+	}
+	const std::set<double> wantedWindows = {8.0, 20.0, 32.0};
+	CHECK(windows == wantedWindows);
+}
+
 TEST_CASE("TC#302 제조기마다 재료의 순서대로 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
 {
 	for (const Product product : {Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::ThermalRocket, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor})
@@ -812,7 +866,7 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
 		const Product product = static_cast<Product>(index);
-		if (product == Product::AiLimiter || product == Product::HeavyFrame || product == Product::HighSpeedConnector || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::ReanimatedSam || product == Product::SingularityCell)
+		if (product == Product::AiLimiter || IsAccelerated(product) || product == Product::HeavyFrame || product == Product::HighSpeedConnector || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::ReanimatedSam || product == Product::SingularityCell)
 		{
 			continue;
 		}
@@ -949,7 +1003,7 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 			}
 			return ore;
 		};
-		if (IsManufactured(product))
+		if (IsManufactured(product) || IsAccelerated(product))
 		{
 			CHECK(Count(plan, Part::Splitter) == 0);
 			for (const double raw : RawsPerMinute(plan))
@@ -1583,7 +1637,7 @@ TEST_CASE("TC#113 층마다 설비가 한 층짜리 공장과 같다")
 		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 		{
 			const Plan single = Make(product, LineRate(product) * lines);
-			for (const int storeys : {2, 3})
+			for (int storeys = 2; storeys <= MaxStoreysOf(product); ++storeys)
 			{
 				const Plan plan = MakeStoreys(product, lines, storeys);
 				CHECK(plan.WidthTiles == single.WidthTiles + 1 && plan.DepthTiles == single.DepthTiles + 2);
@@ -1618,7 +1672,7 @@ TEST_CASE("TC#126 계획하지 않고도 층 높이를 안다")
 	{
 		const Product product = static_cast<Product>(index);
 		CHECK(Near(StoreyMetersOf({product}), StoreyHeight(product)));
-		CHECK(Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf({product})));
+		CHECK(IsAccelerated(product) || Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf({product})));
 	}
 }
 
@@ -1846,12 +1900,12 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 		CHECK(LineRateOf({product}, FullCatalog()).has_value() && Near(*LineRateOf({product}, FullCatalog()), LineRate(product)));
 		for (std::int32_t storeys = 1; storeys <= MaxStoreys; ++storeys)
 		{
-			CHECK(Near(LimitedRate({product, most * MaxStoreys * 2.0, true, 0, 0, storeys}, FullCatalog()), most * storeys));
-			CHECK(LimitedRate({product, 0.5, true, 0, 0, storeys}, FullCatalog()) == 0.5);
+			CHECK(Near(LimitedRate({product, most * MaxStoreys * 2.0, true, 0, 0, storeys}, FullCatalog()), most * std::min(storeys, MaxStoreysOf(product))));
+			CHECK(LimitedRate({product, 0.25, true, 0, 0, storeys}, FullCatalog()) == 0.25);
 		}
 		CHECK(Near(LimitedRate({product, most * MaxStoreys, false, 0, 0, MaxStoreys}, FullCatalog()), most));
 
-		const Part machine = IsManufactured(product) ? Part::Manufacturer : JoinsTwoParts(product) ? Part::Assembler : product == Product::AluminumIngot ? Part::Foundry : Part::Constructor;
+		const Part machine = IsAccelerated(product) ? Part::ParticleAccelerator : IsManufactured(product) ? Part::Manufacturer : JoinsTwoParts(product) ? Part::Assembler : product == Product::AluminumIngot ? Part::Foundry : Part::Constructor;
 		CHECK(!LineRateOf({product}, Without({machine})).has_value());
 		CHECK(LimitedRate({product, most * MaxStoreys, true, 0, 0, 1}, Without({machine})) == most * MaxStoreys);
 	}

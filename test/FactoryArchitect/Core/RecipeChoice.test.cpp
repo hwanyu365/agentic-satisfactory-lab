@@ -100,7 +100,7 @@ Request Picking(Product product, std::initializer_list<RecipeKind> recipes)
 
 std::string MachinesOf(const std::vector<RecipeKind>& recipes)
 {
-	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::Manufacturer, 'M'}};
+	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}};
 	std::string text;
 	for (const RecipeKind recipe : recipes)
 	{
@@ -360,7 +360,7 @@ TEST_CASE("TC#268 고를 수 있는 모든 조합의 설비가 겹치지 않고 
 				{
 					continue;
 				}
-				for (request.Storeys = 1; request.Storeys <= MaxStoreys; ++request.Storeys)
+				for (request.Storeys = 1; request.Storeys <= MaxStoreysOf(request.Item); ++request.Storeys)
 				{
 					for (int lines = 1; lines <= MaxLinesOf(request); ++lines)
 					{
@@ -547,7 +547,7 @@ TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 �
 		for (Request request : EveryChoice(product, catalog))
 		{
 			const double line = *LineRateOf(request, catalog);
-			for (request.Storeys = 1; request.Storeys <= MaxStoreys; ++request.Storeys)
+			for (request.Storeys = 1; request.Storeys <= MaxStoreysOf(request.Item); ++request.Storeys)
 			{
 				request.PerMinute = line * MaxLinesOf(request) * request.Storeys;
 				const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));

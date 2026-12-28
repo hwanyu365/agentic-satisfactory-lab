@@ -41,6 +41,22 @@ constexpr double ManufacturerPowerY = -8.4;
 constexpr double ManufacturerPowerZ = 10.15;
 constexpr std::int32_t ManufacturerTiles = 4;
 constexpr std::int32_t ManufacturerDepthTiles = 5;
+// 입자 가속기의 입구, 출구, 전기 연결구가 모두 왼쪽 끝에 몰려 있다. 거리는 기준점에서 잰다.
+constexpr double AcceleratorX = 19.0;
+constexpr double AcceleratorIn = 11.0;
+constexpr double AcceleratorFirstIn = 16.0;
+constexpr double AcceleratorSecondIn = 12.0;
+constexpr double AcceleratorOut = 11.1;
+constexpr double AcceleratorOutSide = 14.0;
+constexpr double AcceleratorCollectorX = 34.0;
+constexpr double AcceleratorPoleX = 4.0;
+constexpr double AcceleratorPoleY = 1.0;
+constexpr double AcceleratorPowerX = 8.75;
+constexpr double AcceleratorPowerY = 18.33;
+constexpr double AcceleratorPowerZ = 6.17;
+constexpr double AcceleratorTopMeters = 36.0;
+constexpr std::int32_t AcceleratorTiles = 5;
+constexpr std::int32_t AcceleratorDepthTiles = 5;
 constexpr std::int32_t AssemblyDepthTiles[] = {9, 12};
 // 화면은 생산량을 소수 한 자리까지 보여 준다.
 constexpr double ShownRateSlack = 0.05;
@@ -90,12 +106,18 @@ std::int32_t OutsideInputs(const std::vector<RecipeKind>& lane) { return FactsOf
 
 bool Manufactures(const Production& production) { return MachineOf(production.Lanes.front().front()) == Part::Manufacturer; }
 
+bool Accelerates(const Production& production) { return MachineOf(production.Lanes.front().front()) == Part::ParticleAccelerator; }
+
 // 재료마다 벽 한 칸을 쓴다.
 std::int32_t TilesOf(const std::vector<RecipeKind>& lane)
 {
 	if (MachineOf(lane.front()) == Part::Manufacturer)
 	{
 		return ManufacturerTiles;
+	}
+	if (MachineOf(lane.front()) == Part::ParticleAccelerator)
+	{
+		return AcceleratorTiles;
 	}
 	return OutsideInputs(lane) > 1 || lane.front() == RecipeKind::CoalPower ? 2 : 1;
 }
@@ -115,6 +137,10 @@ std::int32_t DepthTilesOf(const Production& production)
 	if (Manufactures(production))
 	{
 		return ManufacturerDepthTiles;
+	}
+	if (Accelerates(production))
+	{
+		return AcceleratorDepthTiles;
 	}
 	return !production.Assemblies.empty() ? AssemblyDepthTiles[production.Assemblies.size() - 1] : Depths[production.Lanes.front().size() - 1];
 }
@@ -221,6 +247,7 @@ double MegawattsOf(Part machine, const Catalog& catalog)
 	case Part::Constructor: return catalog.ConstructorMegawatts;
 	case Part::Foundry: return catalog.FoundryMegawatts;
 	case Part::Manufacturer: return catalog.ManufacturerMegawatts;
+	case Part::ParticleAccelerator: return catalog.AcceleratorMegawatts;
 	case Part::CoalGenerator: return 0.0;
 	default: return catalog.AssemblerMegawatts;
 	}
@@ -311,7 +338,7 @@ public:
 		}
 		mPlan.HeightMeters = EavesOf(mPlan);
 		AddFloors();
-		const std::int32_t rowsPerStorey = mPlan.Storeys > 1 ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : static_cast<std::int32_t>(mPlan.TopMeters / WallMeters);
+		const std::int32_t rowsPerStorey = mPlan.Storeys > 1 ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : static_cast<std::int32_t>(WindowStepMeters(mPlan.TopMeters) / WallMeters);
 		if (!mShell.AddWalls(withWindows, rowsPerStorey, [this](Direction facing, std::int32_t tile, std::int32_t row, Part usual) { return WallAt(facing, tile, row, usual); }))
 		{
 			return;
@@ -321,8 +348,41 @@ public:
 	}
 
 private:
+	void AddAccelerator()
+	{
+		const RecipeKind recipe = mProduction.Lanes.front().front();
+		const std::size_t machine = Place(Part::ParticleAccelerator, {AcceleratorX, AcceleratorTiles * TileMeters / 2.0, 0.0}, Direction::Back, recipe);
+		const double firstY = CenterY(0);
+		const double aside = CenterY(1);
+		BringIn(firstY, At(machine, -AcceleratorIn, -AcceleratorFirstIn, BeltZ));
+
+		const Endpoint second = At(machine, -AcceleratorIn, -AcceleratorSecondIn, BeltZ);
+		const std::size_t turn = Place(Part::Merger, {SplitterX, aside, BeltZ}, Direction::Left);
+		const std::size_t entry = Place(Part::Merger, {SplitterX, second.Position.Y, BeltZ}, Direction::Back);
+		BringIn(aside, At(turn, -JunctionPort, 0.0, 0.0));
+		Belt(At(turn, 0.0, -JunctionPort, 0.0), At(entry, 0.0, JunctionPort, 0.0));
+		Belt(At(entry, JunctionPort, 0.0, 0.0), second);
+
+		const Endpoint made = OutOf(machine);
+		const std::size_t collector = Place(Part::Merger, {AcceleratorCollectorX, made.Position.Y, BeltZ}, Direction::Right);
+		const std::size_t exit = Place(Part::Merger, {AcceleratorCollectorX, aside, BeltZ}, Direction::Back);
+		Belt(made, At(collector, -JunctionPort, 0.0, 0.0));
+		Belt(At(collector, 0.0, JunctionPort, 0.0), At(exit, 0.0, -JunctionPort, 0.0));
+		SendOut(At(exit, JunctionPort, 0.0, 0.0), aside);
+
+		const std::size_t pole = Place(Part::PowerPole, {AcceleratorPoleX, AcceleratorPoleY, 0.0});
+		Wire(Top(pole), At(machine, -AcceleratorPowerX, -AcceleratorPowerY, AcceleratorPowerZ));
+		mPlan.ExternalPowerPole = pole;
+		mPlan.LightPoles.push_back(pole);
+	}
+
 	void AddStorey(double orePerLine, double productPerLine)
 	{
+		if (Accelerates(mProduction))
+		{
+			AddAccelerator();
+			return;
+		}
 		const std::size_t branches = mProduction.Lanes.size();
 		std::vector<std::vector<std::size_t>> machines(static_cast<std::size_t>(mPlan.Lines / mPlan.Storeys) * branches);
 		for (std::size_t lane = 0; lane < machines.size(); ++lane)
@@ -508,6 +568,7 @@ private:
 		case Part::Foundry: return At(machine, SmelterOut, PairSide, BeltZ);
 		case Part::Assembler: return At(machine, AssemblerOut, 0.0, BeltZ);
 		case Part::Manufacturer: return At(machine, ManufacturerOut, 0.0, BeltZ);
+		case Part::ParticleAccelerator: return At(machine, AcceleratorOut, -AcceleratorOutSide, BeltZ);
 		default: return At(machine, ConstructorOut, 0.0, BeltZ);
 		}
 	}
@@ -884,7 +945,7 @@ private:
 
 bool MakesPower(Product product) { return product == Product::CoalPower; }
 
-std::int32_t MaxStoreysOf(Product product) { return MakesPower(product) ? 1 : MaxStoreys; }
+std::int32_t MaxStoreysOf(Product product) { return MakesPower(product) || Accelerates(ProductionOf({product})) ? 1 : MaxStoreys; }
 
 std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor) { return static_cast<std::int32_t>(std::ceil(waterPerMinute / perExtractor - 1e-9)); }
 
@@ -897,11 +958,19 @@ double StoreyMetersOf(const Request& request)
 	{
 		return ManufacturerStoreyMeters;
 	}
+	if (Accelerates(production))
+	{
+		return AcceleratorTopMeters;
+	}
 	const std::vector<RecipeKind> recipes = RecipesIn(production);
 	return std::any_of(recipes.begin(), recipes.end(), [](RecipeKind recipe) { return MachineOf(recipe) == Part::Assembler; }) ? AssemblyStoreyMeters : StoreyMeters;
 }
 
-double TopMetersOf(const Request& request) { return Manufactures(ProductionOf(request)) ? ManufacturerTopMeters : EavesMeters; }
+double TopMetersOf(const Request& request)
+{
+	const Production production = ProductionOf(request);
+	return Accelerates(production) ? AcceleratorTopMeters : Manufactures(production) ? ManufacturerTopMeters : EavesMeters;
+}
 
 std::vector<double> RawsPerMinute(const Plan& plan)
 {
@@ -948,10 +1017,10 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		{
 			return MakesPower(request.Item);
 		}
-		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::CoalGenerator;
+		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::CoalGenerator;
 		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || OutsideInputs(production.Lanes.front()) > 1;
 	};
-	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::CoalGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::CoalGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{
 		if (!catalog.Unlocked[Index(part)] && needs(part))
 		{
@@ -1196,6 +1265,7 @@ double OccupiedHeightMeters(const Plan& plan)
 		case Part::Constructor: height = std::max(height, 9.0); break;
 		case Part::Assembler: height = std::max(height, 11.0); break;
 		case Part::Manufacturer: height = std::max(height, 15.0); break;
+		case Part::ParticleAccelerator: height = std::max(height, 33.0); break;
 		case Part::CoalGenerator: height = std::max(height, ChimneyTop); break;
 		default: break;
 		}

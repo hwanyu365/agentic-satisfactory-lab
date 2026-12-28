@@ -67,6 +67,7 @@ enum class Product
 	UraniumRod,
 	PlutoniumCell,
 	PlutoniumRod,
+	NuclearPasta,
 	Count
 };
 
@@ -200,6 +201,7 @@ enum class RecipeKind
 	CrystalComputer,
 	UraniumUnit,
 	PlutoniumUnit,
+	NuclearPasta,
 	Count
 };
 
@@ -280,6 +282,8 @@ struct Catalog
 	double AssemblerMegawatts = 0.0;
 	double FoundryMegawatts = 0.0;
 	double ManufacturerMegawatts = 0.0;
+	// 쓰는 전력이 오르내리는 기계라 가장 클 때의 값을 둔다.
+	double AcceleratorMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	// 느린 것부터. 재료를 세는 길이는 기본 벨트와 같다.
@@ -513,6 +517,9 @@ std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor);
 
 // 한 층에 놓을 수 있는 줄 수.
 std::int32_t MaxLinesOf(const Request& request);
+
+// 벽이 아주 높으면 창문을 여러 단으로 나눈다.
+constexpr double WindowStepMeters(double topMeters) { return topMeters > 20.0 ? 12.0 : topMeters; }
 // 줄 하나의 생산량. 해제하지 않은 품목은 알 수 없다.
 std::optional<double> LineRateOf(const Request& request, const Catalog& catalog);
 // 고른 층수의 최대 생산량으로 줄인 값.
