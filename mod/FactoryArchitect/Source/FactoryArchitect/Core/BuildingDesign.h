@@ -26,6 +26,7 @@ enum class Part
 	Lift,
 	CoalGenerator,
 	FuelGenerator,
+	NuclearGenerator,
 	Pipe,
 	PipeJunction,
 	PipeWallHole,

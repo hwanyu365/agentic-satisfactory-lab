@@ -167,6 +167,7 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("철제 철근")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("시간 수정")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("픽사이트 주괴")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("원자력 발전")), nullptr},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -676,6 +677,23 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Fuel.WidthTiles = 7;
 	Fuel.Notes = {FText::FromString(TEXT("터보 연료 파이프를 건물 앞의 입구 하나에 이어 주세요. 물은 필요 없습니다."))};
 	Save(TEXT("menu_fuel_power_720"), Menu(Fuel), FIntPoint(1280, 720));
+
+	FMenuState Nuclear = Power;
+	Nuclear.bNuclearPower = true;
+	Nuclear.Product = static_cast<int32>(FactoryArchitect::Product::NuclearPower);
+	Nuclear.Supplies.Empty();
+	Nuclear.Raw = FText::FromString(TEXT("플루토늄 연료봉"));
+	Nuclear.PerLine = Nuclear.PerMinute = Nuclear.MaxPerMinute = 2500;
+	Nuclear.Lines = Nuclear.MaxLines = Nuclear.Generators = 1;
+	Nuclear.OrePerMinute = 0.1;
+	Nuclear.SecondOrePerMinute = 240;
+	Nuclear.WastePerMinute = 1;
+	Nuclear.Belts = {1, 1, 0, 1};
+	Nuclear.WidthTiles = 6;
+	Nuclear.DepthTiles = 8;
+	Nuclear.HeightMeters = Nuclear.TopMeters = 40;
+	Nuclear.Notes.Add(FText::FromString(TEXT("건물 앞의 오른쪽 벨트로 플루토늄 폐기물(분당 1개)이 나옵니다. 빼내지 않으면 발전이 멈춥니다. 방사능 주의: 플루토늄 연료봉, 플루토늄 폐기물.")));
+	Save(TEXT("menu_nuclear_power_720"), Menu(Nuclear), FIntPoint(1280, 720));
 
 	FMenuState Steel = Assembled;
 	Steel.Product = 13;

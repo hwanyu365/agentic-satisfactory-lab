@@ -57,6 +57,10 @@ void ACheckActor::StartPower()
 	{
 		Ask(Product::FuelPower, 1, Fuel);
 	}
+	for (const RecipeKind Rod : {RecipeKind::NuclearPower, RecipeKind::PlutoniumPower, RecipeKind::FicsoniumPower})
+	{
+		Ask(Product::NuclearPower, 1, Rod);
+	}
 	Then(0.0, [this] {
 		BuildAll();
 		for (FFactory& Factory : Factories)
@@ -89,6 +93,7 @@ void ACheckActor::StartPower()
 		for (FFactory& Factory : Factories)
 		{
 			Factory.WaterUsed = 0.0;
+			Factory.MadeBefore = MadeBy(Factory);
 			Factory.IdleSamples = 0;
 		}
 	});
@@ -180,6 +185,14 @@ void ACheckActor::MeasurePower(const FFactory& Factory)
 	const double Slack = Planned * 0.05 + (bFuel ? Burners.Num() * 60.0 / PowerCheck::MeasureSeconds : 0.0);
 	const bool bRight = Burners.Num() == Factory.Plan.Lines && FMath::IsNearlyEqual(Megawatts, Factory.Plan.MaxPerMinute, 0.1) && FMath::IsNearlyEqual(Need, bFuel ? 0.0 : Planned, 0.1) && Planned > 0.0 && FMath::Abs(Water - Planned) <= Slack;
 	bRight && Factory.IdleSamples == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
+	if (Factory.Request.Item == Product::NuclearPower)
+	{
+		const int32 Out = MadeBy(Factory) - Factory.MadeBefore;
+		const double Expected = Factory.Plan.WastePerMinute * PowerCheck::MeasureSeconds / 60.0;
+		const FString Waste = FString::Printf(TEXT("%s waste %d planned %.1f"), *Factory.Name, Out, Expected);
+		// 재는 구간의 양 끝에서 하나씩, 벨트 위에서 하나씩 어긋날 수 있다.
+		FMath::Abs(Out - Expected) <= 2.0 && (Expected > 0.0) == (Out > 0) ? Report(TEXT("ok ") + Waste) : Fail(Waste);
+	}
 	CheckPower(Factory);
 	CheckUnits(Factory);
 }

@@ -156,6 +156,8 @@ public:
 			const std::int32_t front = plan.Openings.empty() ? 0 : ahead + 1;
 			const std::int32_t rows = (plan.DepthTiles - (isStacked ? 2 : 0) - front) / 2;
 			const double width = mWidth - (isStacked ? TileMeters : 0.0);
+			// 처마 바로 밑까지 차는 기계는 조명에서 바닥으로 내린 전선이 지난다 → 줄마다 뒤쪽 바닥의 전봇대에서 올린다.
+			const bool isTall = std::any_of(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return p.Kind == Part::NuclearGenerator; });
 			std::vector<Vector> spots;
 			for (std::int32_t index = across * (ahead / 2) - 1; index >= 0; --index)
 			{
@@ -170,17 +172,18 @@ public:
 				const std::size_t first = plan.LightPoles[static_cast<std::size_t>(storey)];
 				const Vector pole = plan.Placements[first].Position;
 				Endpoint previous{first, {pole.X, pole.Y, pole.Z + PoleTop}};
+				Endpoint ground = previous;
 				bool isFromBack = true;
 				const bool isTop = storey + 1 == plan.Storeys;
 				const auto roofAt = [&](double y, bool isTurned) { return LowestRoof(mColumns, y - (isTurned ? LightRight : LightLeft), y + (isTurned ? LightLeft : LightRight), EavesOf(plan)) - RoofHalf; };
 				const auto relayTo = [&](const Vector& port, bool isAhead) {
-					const std::optional<Vector> spot = !isTop || IsUnderRoof(previous.Position, port) ? std::nullopt : isAhead ? FrontSpot(plan, previous.Position, port) : RelaySpot(plan, pole, previous.Position, port);
+					const std::optional<Vector> spot = !isTop || IsUnderRoof(previous.Position, port) ? std::nullopt : isTall ? std::optional<Vector>({pole.X, port.Y, pole.Z}) : isAhead ? FrontSpot(plan, previous.Position, port) : RelaySpot(plan, pole, previous.Position, port);
 					if (spot)
 					{
 						plan.Placements.push_back({Part::PowerPole, *spot});
 						const Endpoint relay{plan.Placements.size() - 1, {spot->X, spot->Y, spot->Z + PoleTop}};
-						plan.LightWires.push_back({Part::PowerLine, previous, relay});
-						previous = relay;
+						plan.LightWires.push_back({Part::PowerLine, isTall ? ground : previous, relay});
+						previous = ground = relay;
 					}
 					return spot;
 				};

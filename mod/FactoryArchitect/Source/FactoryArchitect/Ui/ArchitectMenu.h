@@ -110,6 +110,7 @@ struct FMenuState
 	bool bPower = false;
 	// 연료 발전은 물 없이 파이프 하나만 받는다.
 	bool bFuelPower = false;
+	bool bNuclearPower = false;
 	bool bWithBuilding = true;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
@@ -142,6 +143,7 @@ struct FMenuState
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
 	double SecondOrePerMinute = 0.0;
+	double WastePerMinute = 0.0;
 	int32 RawKinds = 1;
 	// RawKinds 가운데 파이프로 받는 재료의 수.
 	int32 FluidKinds = 0;

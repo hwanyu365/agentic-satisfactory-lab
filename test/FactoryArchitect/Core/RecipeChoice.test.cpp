@@ -119,6 +119,8 @@ Catalog RichCatalog()
 	add(RecipeKind::TurboFuelPower, {8.0, 1.0, 250.0});
 	add(RecipeKind::RocketFuelPower, {14.4, 1.0, 250.0});
 	add(RecipeKind::IonizedFuelPower, {20.0, 1.0, 250.0});
+	add(RecipeKind::PlutoniumPower, {600.0, 1.0, 2500.0, 2400.0});
+	add(RecipeKind::FicsoniumPower, {60.0, 1.0, 2500.0, 240.0});
 	add(RecipeKind::PolyesterFabric, {2.0, 1.0, 1.0, 1.0});
 	add(RecipeKind::AluminumFicsiteIngot, {2.0, 2.0, 1.0, 4.0, {}, false, 0.0, 400.0});
 	add(RecipeKind::CateriumFicsiteIngot, {4.0, 3.0, 1.0, 4.0, {}, false, 0.0, 400.0});
@@ -138,7 +140,7 @@ Request Picking(Product product, std::initializer_list<RecipeKind> recipes)
 
 std::string MachinesOf(const std::vector<RecipeKind>& recipes)
 {
-	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::FuelGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}, {Part::QuantumEncoder, 'Q'}, {Part::Converter, 'V'}};
+	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::FuelGenerator, 'G'}, {Part::NuclearGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}, {Part::QuantumEncoder, 'Q'}, {Part::Converter, 'V'}};
 	std::string text;
 	for (const RecipeKind recipe : recipes)
 	{
@@ -383,6 +385,8 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::TurboFuelPower, Product::FuelPower, "G"},
 		{RecipeKind::RocketFuelPower, Product::FuelPower, "G"},
 		{RecipeKind::IonizedFuelPower, Product::FuelPower, "G"},
+		{RecipeKind::PlutoniumPower, Product::NuclearPower, "G"},
+		{RecipeKind::FicsoniumPower, Product::NuclearPower, "G"},
 		{RecipeKind::PolyesterFabric, Product::Fabric, "R"},
 		{RecipeKind::AluminumFicsiteIngot, Product::FicsiteIngot, "V"},
 		{RecipeKind::CateriumFicsiteIngot, Product::FicsiteIngot, "V"},

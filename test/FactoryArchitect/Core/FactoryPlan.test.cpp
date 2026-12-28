@@ -329,7 +329,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 	}
 }
 
-double StoreyHeight(Product product) { return IsAccelerated(product) ? 36.0 : IsConverted(product) ? 20.0 : IsBlended(product) || IsEncoded(product) ? 16.0 : IsPiped(product) ? 24.0 : IsManufactured(product) ? 20.0 : IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
+double StoreyHeight(Product product) { return product == Product::NuclearPower ? 40.0 : IsAccelerated(product) ? 36.0 : IsConverted(product) ? 20.0 : IsBlended(product) || IsEncoded(product) ? 16.0 : IsPiped(product) ? 24.0 : IsManufactured(product) ? 20.0 : IsAssembled(product) || JoinsTwoParts(product) ? 16.0 : 12.0; }
 
 }
 
