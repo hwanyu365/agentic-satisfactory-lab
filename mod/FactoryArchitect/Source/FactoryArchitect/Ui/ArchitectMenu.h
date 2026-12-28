@@ -216,6 +216,7 @@ public:
 
 	void Construct(const FArguments& Args, const TSharedRef<FTheme>& InTheme, const FMenuState& InState, const FMenuActions& InActions);
 	void Show(const FMenuState& InState);
+	void OpenGroup(std::size_t Group);
 
 	virtual bool SupportsKeyboardFocus() const override { return true; }
 	virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent&) override { return FReply::Handled(); }
@@ -225,6 +226,7 @@ private:
 	TSharedRef<SWidget> Section(const TAttribute<FText>& Title, const TSharedRef<SWidget>& Aside, const TSharedRef<SWidget>& Body) const;
 	TSharedRef<SWidget> Card(TFunction<bool()> IsChosen, TAttribute<bool> IsEnabled, TFunction<void()> Pick, const TSharedRef<SWidget>& Body) const;
 	TSharedRef<SWidget> MakeProducts();
+	TSharedRef<SWidget> MakeProductCards(std::size_t Group);
 	TSharedRef<SWidget> MakeRate();
 	TSharedRef<SWidget> MakeRecipes();
 	TSharedRef<SWidget> MakeBoosts();
@@ -269,6 +271,7 @@ private:
 	TSharedPtr<FTheme> Theme;
 	FMenuState State;
 	FMenuActions Actions;
+	std::size_t OpenedGroup = 0;
 	TMap<UTexture2D*, TSharedPtr<FSlateBrush>> Icons;
 	TSharedPtr<SVerticalBox> Materials;
 	TSharedPtr<SVerticalBox> MineMaterials;

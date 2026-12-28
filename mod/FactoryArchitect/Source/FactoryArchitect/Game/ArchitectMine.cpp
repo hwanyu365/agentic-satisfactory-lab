@@ -476,7 +476,7 @@ FHudState AArchitectActor::MineHudState() const
 	const AFGResourceNode* Node = RoadStart ? MineNode.Get() : MineCheck.Link.Node.Get();
 	if (Node == nullptr || !RoadCheck.bPlanned)
 	{
-		State.Title = FText::FromString(TEXT("광맥 잇기"));
+		State.Title = FText::FromString(TEXT("채굴"));
 		return State;
 	}
 	const LinkGrades& Grades = MineCheck.Link.Grades;
