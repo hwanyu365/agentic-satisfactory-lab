@@ -203,6 +203,8 @@ private:
 	void CheckReturned(const TCHAR* Name);
 	void CheckOutlet();
 	void FeedEater();
+	// 이어진 출구를 Twin 에 나누고, Other 를 이미 이어진 입구에 모은다.
+	void CheckSplices(UFGFactoryConnectionComponent& Joined, UFGFactoryConnectionComponent& Other);
 	int32 PlatesEaten() const;
 	void CheckBurner();
 	void CheckSlots();
@@ -256,6 +258,8 @@ private:
 	TWeakObjectPtr<UFGPowerConnectionComponent> DeadPole;
 	// 이은 출구에서 철판을 받는 기계.
 	TWeakObjectPtr<class AFGBuildableManufacturer> Eater;
+	// Eater 의 벨트를 나누어 받는 기계.
+	TWeakObjectPtr<class AFGBuildableManufacturer> Twin;
 	int32 EatenBefore = 0;
 	TSet<AFGBuildable*> StoodParts;
 	// 조준하는 카메라가 바라보는 방위.

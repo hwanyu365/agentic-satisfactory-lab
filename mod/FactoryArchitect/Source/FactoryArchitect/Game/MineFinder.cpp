@@ -2,9 +2,11 @@
 
 #include "Buildables/FGBuildableConveyorAttachment.h"
 #include "Buildables/FGBuildableConveyorBase.h"
+#include "Buildables/FGBuildableConveyorBelt.h"
 #include "Buildables/FGBuildableGeneratorFuel.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildableResourceExtractor.h"
+#include "Buildables/FGBuildableSplitterSmart.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGFactoryConnectionComponent.h"
@@ -50,10 +52,9 @@ TArray<const AActor*> Neighbours(const AActor& From, bool bUp)
 }
 
 // 이어진 벨트의 끝까지 가며 지나온 것을 모두 낸다.
-TSet<const AActor*> Follow(const AActor& From, bool bUp)
+TSet<const AActor*> Follow(TArray<const AActor*> Open, bool bUp)
 {
-	TSet<const AActor*> Seen{&From};
-	TArray<const AActor*> Open{&From};
+	TSet<const AActor*> Seen(Open);
 	while (!Open.IsEmpty() && Seen.Num() < MostVisited)
 	{
 		for (const AActor* Next : Neighbours(*Open.Pop(), bUp))
@@ -66,6 +67,30 @@ TSet<const AActor*> Follow(const AActor& From, bool bUp)
 		}
 	}
 	return Seen;
+}
+
+TSet<const AActor*> Follow(const AActor& From, bool bUp) { return Follow(TArray<const AActor*>{&From}, bUp); }
+
+bool IsOnBelts(const AActor* One) { return One->IsA<AFGBuildableConveyorBase>() || One->IsA<AFGBuildableConveyorAttachment>(); }
+
+// 기계가 가득 돌 때 쓰는 양. 쓰지 않으면 0 이다.
+double EatenBy(const AActor& One, TSubclassOf<UFGItemDescriptor> Item)
+{
+	if (const AFGBuildableGeneratorFuel* Generator = Cast<AFGBuildableGeneratorFuel>(&One))
+	{
+		const double Energy = UFGItemDescriptor::GetEnergyValue(Item);
+		return Generator->IsValidFuel(Item) && Energy > 0.0 ? Generator->GetPowerProductionCapacity() * 60.0 / Energy : 0.0;
+	}
+	const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(&One);
+	const TSubclassOf<UFGRecipe> Recipe = Machine != nullptr ? Machine->GetCurrentRecipe() : nullptr;
+	if (!Recipe)
+	{
+		return 0.0;
+	}
+	const TArray<FItemAmount> Needed = UFGRecipe::GetIngredients(Machine->GetWorld(), Recipe);
+	const FItemAmount* Mine = Needed.FindByPredicate([&](const FItemAmount& Each) { return Each.ItemClass == Item; });
+	const double Seconds = Machine->GetProductionCycleTimeForRecipe(Recipe) / FMath::Max(0.01, static_cast<double>(Machine->GetPendingPotential()));
+	return Mine != nullptr && Seconds > 0.0 ? Mine->Amount * 60.0 / Seconds : 0.0;
 }
 
 FMineInlet InletAt(UFGFactoryConnectionComponent& Port)
@@ -98,11 +123,12 @@ bool Gives(const AActor& Source, TSubclassOf<UFGItemDescriptor> Raw)
 	return Machine != nullptr && Machine->GetCurrentRecipe() && UFGRecipe::GetProducts(Machine->GetCurrentRecipe()).ContainsByPredicate([&](const FItemAmount& One) { return One.ItemClass == Raw; });
 }
 
-bool IsFedElsewhere(const AActor& Machine, const TSet<const AActor*>& Ours, TSubclassOf<UFGItemDescriptor> Raw)
+// Aimed 로 들어오는 것은 세지 않는다.
+bool IsFedElsewhere(const AActor& Machine, const UFGFactoryConnectionComponent& Aimed, const TSet<const AActor*>& Ours, TSubclassOf<UFGItemDescriptor> Raw)
 {
 	for (const UFGFactoryConnectionComponent* Port : FPorts(&Machine))
 	{
-		const AActor* Before = Port->GetDirection() == EFactoryConnectionDirection::FCD_INPUT ? Beyond(Port) : nullptr;
+		const AActor* Before = Port != &Aimed && Port->GetDirection() == EFactoryConnectionDirection::FCD_INPUT ? Beyond(Port) : nullptr;
 		if (Before == nullptr || Ours.Contains(Before))
 		{
 			continue;
@@ -141,21 +167,21 @@ AFGResourceNode* NodeNear(UWorld& World, const FVector& Near, double Radius)
 
 namespace
 {
-TNearPort<UFGFactoryConnectionComponent> BeltPortNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, EFactoryConnectionDirection Direction)
+TNearPort<UFGFactoryConnectionComponent> BeltPortNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, EFactoryConnectionDirection Direction, bool bJoined)
 {
-	return PortNear<UFGFactoryConnectionComponent>(World, Eye, Aim, Radius, [Direction](const UFGFactoryConnectionComponent& Port) { return Port.GetDirection() == Direction; });
+	return PortNear<UFGFactoryConnectionComponent>(World, Eye, Aim, Radius, [Direction](const UFGFactoryConnectionComponent& Port) { return Port.GetDirection() == Direction; }, bJoined);
 }
 }
 
-TOptional<FMineInlet> InletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius)
+TOptional<FMineInlet> InletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, bool bJoined)
 {
-	UFGFactoryConnectionComponent* Port = BeltPortNear(World, Eye, Aim, Radius, EFactoryConnectionDirection::FCD_INPUT).Port;
+	UFGFactoryConnectionComponent* Port = BeltPortNear(World, Eye, Aim, Radius, EFactoryConnectionDirection::FCD_INPUT, bJoined).Port;
 	return Port != nullptr ? InletAt(*Port) : TOptional<FMineInlet>();
 }
 
-TOptional<FLinkOutlet> OutletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius)
+TOptional<FLinkOutlet> OutletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, bool bJoined)
 {
-	const TNearPort<UFGFactoryConnectionComponent> Near = BeltPortNear(World, Eye, Aim, Radius, EFactoryConnectionDirection::FCD_OUTPUT);
+	const TNearPort<UFGFactoryConnectionComponent> Near = BeltPortNear(World, Eye, Aim, Radius, EFactoryConnectionDirection::FCD_OUTPUT, bJoined);
 	if (Near.Port == nullptr)
 	{
 		return {};
@@ -184,7 +210,7 @@ FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet)
 	};
 	for (const AActor* One : Follow(*Outlet.GetOwner(), true))
 	{
-		if (One->IsA<AFGBuildableConveyorBase>() || One->IsA<AFGBuildableConveyorAttachment>())
+		if (IsOnBelts(One))
 		{
 			continue;
 		}
@@ -209,6 +235,134 @@ FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet)
 		}
 	}
 	return Flow;
+}
+
+double UsedFrom(const UFGFactoryConnectionComponent& Outlet, TSubclassOf<UFGItemDescriptor> Item)
+{
+	const TSet<const AActor*> Up = Follow(*Outlet.GetOwner(), true);
+	TArray<const AActor*> Carry;
+	for (const AActor* One : Up)
+	{
+		if (IsOnBelts(One))
+		{
+			Carry.Add(One);
+		}
+	}
+	if (const AActor* Next = Beyond(&Outlet))
+	{
+		Carry.AddUnique(Next);
+	}
+	double Used = 0.0;
+	for (const AActor* One : Follow(Carry, false))
+	{
+		Used += Up.Contains(One) ? 0.0 : EatenBy(*One, Item);
+	}
+	return Used;
+}
+
+LinkOutlet FSplice::Outlet() const { return Port.IsValid() ? Line : SideOutlet(Line, Side); }
+
+LinkTarget FSplice::Inlet() const { return Port.IsValid() ? LinkTarget{Line.At, -Line.OutX, -Line.OutY} : SideInlet(Line, Side); }
+
+const AActor* FSplice::Owner() const { return Port.IsValid() ? Port->GetOwner() : Belt.Get(); }
+
+FTransform FSplice::Site() const { return FTransform(FVector(Line.OutX, Line.OutY, 0.0).Rotation(), FVector(Line.At.X, Line.At.Y, Line.At.Z) * Centimeters); }
+
+FBeltLine LineAt(const UFGFactoryConnectionComponent& Port)
+{
+	constexpr double Level = 0.2;
+	constexpr double Straight = 0.9995;
+	constexpr double Reach = 200.0;
+	constexpr int32 MostSplices = 12;
+	FBeltLine Line;
+	TSet<const AActor*> Seen;
+	const auto AddBelt = [&](const AFGBuildableConveyorBelt& Belt) {
+		for (const double Offset : SpliceOffsets(Belt.GetLength() / Centimeters))
+		{
+			FVector At;
+			FVector Along;
+			FVector Side;
+			bool bStraight = true;
+			Belt.GetLocationAndDirectionAtOffset(Offset * Centimeters, At, Along);
+			for (const double Away : {-Reach, Reach})
+			{
+				FVector Unused;
+				Belt.GetLocationAndDirectionAtOffset(Offset * Centimeters + Away, Unused, Side);
+				bStraight = bStraight && (Side.GetSafeNormal() | Along.GetSafeNormal()) >= Straight;
+			}
+			const FVector Flat = Along.GetSafeNormal2D();
+			if (bStraight && FMath::Abs(Along.Z) <= MaxSpliceSlope * Along.Size2D())
+			{
+				Line.Splices.Add({const_cast<AFGBuildableConveyorBelt*>(&Belt), Offset, nullptr, {{At.X / Centimeters, At.Y / Centimeters, At.Z / Centimeters}, Flat.X, Flat.Y}});
+			}
+		}
+	};
+	const auto Walk = [&](const AActor* At, bool bUp) {
+		while (At != nullptr && !Seen.Contains(At))
+		{
+			Seen.Add(At);
+			const AFGBuildableConveyorBase* Conveyor = Cast<AFGBuildableConveyorBase>(At);
+			if (Conveyor == nullptr)
+			{
+				break;
+			}
+			Line.PerMinute = FMath::Min(Line.PerMinute, Conveyor->GetSpeed() / 2.0);
+			if (const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(Conveyor))
+			{
+				AddBelt(*Belt);
+			}
+			At = Beyond(bUp ? Conveyor->GetConnection0() : Conveyor->GetConnection1());
+		}
+		return At;
+	};
+	const bool bInlet = Port.GetDirection() == EFactoryConnectionDirection::FCD_INPUT;
+	const AActor* Far = Walk(Beyond(&Port), bInlet);
+	const AActor* Ends[] = {Far, Walk(Port.GetOwner(), !bInlet)};
+	// 분배기 뒤에 끼울 자리가 없으면 분배기 앞에서 모은다.
+	while (bInlet && Line.Splices.IsEmpty() && Far != nullptr && Far->IsA<AFGBuildableConveyorAttachment>() && !Far->IsA<AFGBuildableSplitterSmart>())
+	{
+		TArray<UFGFactoryConnectionComponent*, TInlineAllocator<4>> Entries;
+		for (UFGFactoryConnectionComponent* One : FPorts(Far))
+		{
+			if (One->GetDirection() == EFactoryConnectionDirection::FCD_INPUT)
+			{
+				Entries.Add(One);
+			}
+		}
+		Far = Entries.Num() == 1 ? Walk(Beyond(Entries[0]), true) : nullptr;
+	}
+	const int32 Found = Line.Splices.Num();
+	TArray<FSplice> Kept;
+	for (int32 Index = 0; Index < FMath::Min(Found, MostSplices); ++Index)
+	{
+		Kept.Add(Line.Splices[Found <= MostSplices ? Index : Index * (Found - 1) / (MostSplices - 1)]);
+	}
+	for (const AActor* End : Ends)
+	{
+		// 거르는 분배기의 빈 쪽으로는 아무것도 나오지 않을 수 있다.
+		if (End == nullptr || !End->IsA<AFGBuildableConveyorAttachment>() || End->IsA<AFGBuildableSplitterSmart>())
+		{
+			continue;
+		}
+		for (UFGFactoryConnectionComponent* Free : FPorts(End))
+		{
+			if (Free->GetDirection() == Port.GetDirection() && !Free->IsConnected() && FMath::Abs(Free->GetConnectorNormal().Z) <= Level)
+			{
+				Kept.Add({nullptr, 0.0, Free, OutletAt(*Free).From});
+			}
+		}
+	}
+	Line.Splices = MoveTemp(Kept);
+	return Line;
+}
+
+bool Feeds(const AActor& Belt, const UFGFactoryConnectionComponent& Outlet) { return Follow(*Outlet.GetOwner(), true).Contains(&Belt); }
+
+bool SharesLine(const UFGFactoryConnectionComponent& Outlet, const UFGFactoryConnectionComponent& Inlet)
+{
+	const AActor* Before = Beyond(&Inlet);
+	const AActor* Into = Inlet.GetOwner();
+	return (Before != nullptr && Follow(*Before, true).Contains(Outlet.GetOwner())) || (IsOnBelts(Into) && Follow(*Outlet.GetOwner(), true).Contains(Into));
 }
 
 TArray<FMineInlet> InletsBeside(UWorld& World, const FMineInlet& Chosen)
@@ -249,28 +403,16 @@ FInletUse UseOf(const UFGFactoryConnectionComponent& Inlet, TSubclassOf<UFGItemD
 	};
 	for (const AActor* One : Reached)
 	{
-		if (const AFGBuildableGeneratorFuel* Generator = Cast<AFGBuildableGeneratorFuel>(One))
-		{
-			Meet(*Generator);
-			const double Energy = UFGItemDescriptor::GetEnergyValue(Raw);
-			const bool bBurns = Generator->IsValidFuel(Raw) && Energy > 0.0;
-			Use.bRefuses |= !bBurns;
-			Use.PerMinute = Use.PerMinute.value_or(0.0) + (bBurns ? Generator->GetPowerProductionCapacity() * 60.0 / Energy : 0.0);
-			continue;
-		}
 		const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(One);
-		const TSubclassOf<UFGRecipe> Recipe = Machine != nullptr ? Machine->GetCurrentRecipe() : nullptr;
-		if (!Recipe)
+		if (!One->IsA<AFGBuildableGeneratorFuel>() && (Machine == nullptr || !Machine->GetCurrentRecipe()))
 		{
 			continue;
 		}
-		Meet(*Machine);
-		const TArray<FItemAmount> Needed = UFGRecipe::GetIngredients(Machine->GetWorld(), Recipe);
-		const FItemAmount* Mine = Needed.FindByPredicate([&](const FItemAmount& Each) { return Each.ItemClass == Raw; });
-		const double Seconds = Machine->GetProductionCycleTimeForRecipe(Recipe) / FMath::Max(0.01, static_cast<double>(Machine->GetPendingPotential()));
-		Use.bRefuses |= Mine == nullptr;
-		Use.bFed |= Mine != nullptr && IsFedElsewhere(*Machine, Reached, Raw);
-		Use.PerMinute = Use.PerMinute.value_or(0.0) + (Mine != nullptr && Seconds > 0.0 ? Mine->Amount * 60.0 / Seconds : 0.0);
+		Meet(*One);
+		const double Eaten = EatenBy(*One, Raw);
+		Use.bRefuses |= Eaten <= 0.0;
+		Use.bFed |= Machine != nullptr && Eaten > 0.0 && IsFedElsewhere(*Machine, Inlet, Reached, Raw);
+		Use.PerMinute = Use.PerMinute.value_or(0.0) + Eaten;
 	}
 	return Use;
 }
@@ -331,8 +473,22 @@ TArray<FBeltBox> RouteBoxes(const LinkRoute& Route, const AActor* Source, const 
 TArray<FBeltBox> TrunkBoxes(const FMineLink& Link)
 {
 	const ShareBranch& First = Link.Share.Branches.front();
-	const AActor* Joined = First.Splitter || First.Lift ? nullptr : OwnerOf(Link, First.Inlet);
-	return RouteBoxes(Link.Route, Link.Outlet.IsValid() ? Link.Outlet->GetOwner() : nullptr, Joined);
+	const AActor* Joined = Link.Join ? Link.Join->Owner() : First.Splitter || First.Lift ? nullptr : OwnerOf(Link, First.Inlet);
+	return RouteBoxes(Link.Route, Link.Fork ? Link.Fork->Owner() : Link.Outlet.IsValid() ? Link.Outlet->GetOwner() : nullptr, Joined);
+}
+
+TArray<FBeltBox> SpliceBoxes(const FMineLink& Link)
+{
+	const FBox Body(FVector(-190.0, -190.0, -90.0), FVector(190.0, 190.0, 90.0));
+	TArray<FBeltBox> Boxes;
+	for (const TOptional<FSplice>* One : {&Link.Fork, &Link.Join})
+	{
+		if (One->IsSet() && (*One)->Belt.IsValid())
+		{
+			Boxes.Add({(*One)->Site(), Body, (*One)->Belt.Get()});
+		}
+	}
+	return Boxes;
 }
 
 TArray<FBeltBox> ShareBoxes(const FMineLink& Link)

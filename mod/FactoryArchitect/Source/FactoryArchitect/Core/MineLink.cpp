@@ -205,12 +205,16 @@ std::variant<LinkRoute, LinkProblem> RouteLink(const LinkOutlet& outlet, const L
 	const double y = target.At.Y - outlet.At.Y - (target.IntoY + outlet.OutY) * (RunInMeters + BendMeters);
 	const double ahead = std::max(0.0, x * outlet.OutX + y * outlet.OutY);
 	const double behind = std::max(0.0, x * target.IntoX + y * target.IntoY);
-	for (const auto& [runOut, runIn] : {std::pair{ahead, 0.0}, std::pair{0.0, behind}})
+	// 다 늘이면 두 굽이가 너무 가까워지는 자리에서는 덜 늘인다.
+	for (const double part : {1.0, 0.75, 0.5, 0.25})
 	{
-		const std::variant<LinkRoute, LinkProblem> longer = CrossOver(outlet, target, RunInMeters + runOut, RunInMeters + runIn);
-		if (std::holds_alternative<LinkRoute>(longer))
+		for (const auto& [runOut, runIn] : {std::pair{ahead * part, 0.0}, std::pair{0.0, behind * part}})
 		{
-			return longer;
+			const std::variant<LinkRoute, LinkProblem> longer = CrossOver(outlet, target, RunInMeters + runOut, RunInMeters + runIn);
+			if (std::holds_alternative<LinkRoute>(longer))
+			{
+				return longer;
+			}
 		}
 	}
 	return shortest;

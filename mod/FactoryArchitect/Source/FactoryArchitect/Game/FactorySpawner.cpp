@@ -702,10 +702,8 @@ public:
 		const auto IsBelt = [](const UFGFactoryConnectionComponent* Port) { return Port != nullptr && Port->GetOwner()->IsA<AFGBuildableConveyorBase>(); };
 		if (IsBelt(Out) || IsBelt(In))
 		{
-			// 게임은 벨트가 들어올 때의 이음만 보고 한 줄로 묶는다. 갈라진 채 저장하면 불러올 때 게임이 멈춘다.
-			AFGBuildableSubsystem* Subsystem = AFGBuildableSubsystem::Get(&World);
-			Subsystem->RemoveConveyor(Line);
-			Subsystem->AddConveyor(Line);
+			// 게임은 벨트가 들어올 때의 이음만 보고 한 줄로 묶는다.
+			Rechain(*Line);
 		}
 		return Line;
 	}
@@ -936,6 +934,48 @@ public:
 		}
 		From.SetConnection(&To);
 		return From.IsConnected() && To.IsConnected() ? true : Fail(TEXT("belt connection did not hold"));
+	}
+
+	// 갈라진 채 저장하면 불러올 때 게임이 멈춘다.
+	void Rechain(AFGBuildableConveyorBase& Line)
+	{
+		AFGBuildableSubsystem* Subsystem = AFGBuildableSubsystem::Get(&World);
+		Subsystem->RemoveConveyor(&Line);
+		Subsystem->AddConveyor(&Line);
+	}
+
+	// 이어진 벨트의 가운데를 비우고 Device 를 끼운다.
+	bool Cut(const FSplice& Splice, AFGBuildable& Device)
+	{
+		AFGBuildableConveyorBelt* Belt = Splice.Belt.Get();
+		if (Belt == nullptr)
+		{
+			return Fail(TEXT("belt to cut is gone"));
+		}
+		const TArray<AFGBuildableConveyorBelt*> Halves = AFGBuildableConveyorBelt::Split(Belt, static_cast<float>((Splice.Offset - SpliceGap / 2.0) * Meter), false);
+		if (Halves.Num() != 2 || Halves[0] == nullptr || Halves[1] == nullptr)
+		{
+			return Fail(TEXT("belt does not split"));
+		}
+		const int32 Index = Outcome.Cuts.Add({Halves[0], Halves[1]});
+		const TArray<AFGBuildableConveyorBelt*> Rest = AFGBuildableConveyorBelt::Split(Halves[1], static_cast<float>(SpliceGap * Meter), false);
+		if (Rest.Num() != 2 || Rest[0] == nullptr || Rest[1] == nullptr)
+		{
+			return Fail(TEXT("belt does not split twice"));
+		}
+		Outcome.Cuts[Index].After = Rest[1];
+		IFGDismantleInterface::Execute_Dismantle(Rest[0]);
+		const FVector Ahead = Splice.Site().GetRotation().GetForwardVector() * SplitterPort * Meter;
+		const FVector Center = Splice.Site().GetLocation();
+		UFGFactoryConnectionComponent* In = FindPort(Device, Center - Ahead, EFactoryConnectionDirection::FCD_INPUT);
+		UFGFactoryConnectionComponent* Out = FindPort(Device, Center + Ahead, EFactoryConnectionDirection::FCD_OUTPUT);
+		if (In == nullptr || Out == nullptr || !Join(*Halves[0]->GetConnection1(), *In) || !Join(*Out, *Rest[1]->GetConnection0()))
+		{
+			return false;
+		}
+		Rechain(*Halves[0]);
+		Rechain(*Rest[1]);
+		return true;
 	}
 
 	bool Beam(const BeamLine& Item, TArray<FBuiltPart>& Into)
@@ -2326,10 +2366,29 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 	const auto Lay = [&] {
 		AFGResourceNode* Node = Link.Node.Get();
 		UFGFactoryConnectionComponent* Source = Link.Outlet.Get();
-		const bool bFree = Source != nullptr ? !Source->IsConnected() : Node != nullptr && !Node->IsOccupied();
+		const bool bFree = Link.Fork ? Link.Fork->Owner() != nullptr : Source != nullptr ? !Source->IsConnected() : Node != nullptr && !Node->IsOccupied();
 		if (!bFree || Link.Route.Joints.empty() || Link.Share.Branches.empty())
 		{
 			return Spawner.Fail(TEXT("link source"));
+		}
+		// 끼울 것을 먼저 놓고, 새 벨트를 모두 이은 뒤에 기존 벨트를 나눈다.
+		AFGBuildable* Devices[2] = {};
+		const auto SidePort = [&](const FSplice& Splice, int32 Index, Part Kind, EFactoryConnectionDirection Direction) -> UFGFactoryConnectionComponent* {
+			if (Splice.Port.IsValid())
+			{
+				return Splice.Port->IsConnected() ? nullptr : Splice.Port.Get();
+			}
+			Devices[Index] = Spawner.Spawn(Game.PartOf(Kind), Splice.Site(), Outcome.Built);
+			return Devices[Index] != nullptr ? Spawner.FindPort(*Devices[Index], ToLocal(Splice.Outlet().At), Direction) : nullptr;
+		};
+		if (Link.Fork)
+		{
+			Source = SidePort(*Link.Fork, 0, Part::Splitter, EFactoryConnectionDirection::FCD_OUTPUT);
+		}
+		UFGFactoryConnectionComponent* Side = Link.Join ? SidePort(*Link.Join, 1, Part::Merger, EFactoryConnectionDirection::FCD_INPUT) : nullptr;
+		if ((Link.Fork && Source == nullptr) || (Link.Join && Side == nullptr))
+		{
+			return Spawner.Fail(TEXT("no side port"));
 		}
 		if (Source == nullptr)
 		{
@@ -2377,7 +2436,7 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 			return Out != nullptr;
 		};
 		// 갈래가 끝나는 자리: 승강기가 있으면 그 위, 없으면 입구.
-		const auto Arrival = [&](int32 Index) { return Lifts[Index] != nullptr ? Lifts[Index]->GetConnection0() : Link.Inlets[static_cast<int32>(Branches[static_cast<std::size_t>(Index)].Inlet)].Get(); };
+		const auto Arrival = [&](int32 Index) { return Side != nullptr ? Side : Lifts[Index] != nullptr ? Lifts[Index]->GetConnection0() : Link.Inlets[static_cast<int32>(Branches[static_cast<std::size_t>(Index)].Inlet)].Get(); };
 		const auto IntoSplitter = [&](int32 Index) { return Spawner.FindPort(*Splitters[Index], ToLocal(*Branches[static_cast<std::size_t>(Index)].Splitter) - Ahead, EFactoryConnectionDirection::FCD_INPUT); };
 		const std::vector<LinkBelt> Trunk = BeltsOf(Link.Route);
 		if (!Follow(Trunk, Link.Grades.Belt, Source, Splitters[0] != nullptr ? IntoSplitter(0) : Arrival(0)))
@@ -2410,12 +2469,52 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 				return false;
 			}
 		}
-		return true;
+		return (Devices[0] == nullptr || Spawner.Cut(*Link.Fork, *Devices[0])) && (Devices[1] == nullptr || Spawner.Cut(*Link.Join, *Devices[1]));
 	};
 	Step(FString::Printf(TEXT("mine start belts=%d poles=%d inlets=%d rise=%.0f"), static_cast<int32>(Link.Route.Joints.size()) - 1, Link.Poles.Num(), static_cast<int32>(Link.Share.Branches.size()), Link.Share.Rise));
 	Outcome.bSucceeded = Lay();
 	Step(FString::Printf(TEXT("mine end success=%d built=%d"), Outcome.bSucceeded, Outcome.Built.Num()));
 	return Outcome;
+}
+
+void RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome)
+{
+	for (int32 Index = Outcome.Cuts.Num() - 1; Index >= 0; --Index)
+	{
+		AFGBuildableConveyorBelt* Before = Outcome.Cuts[Index].Before.Get();
+		AFGBuildableConveyorBelt* After = Outcome.Cuts[Index].After.Get();
+		if (Before == nullptr || After == nullptr)
+		{
+			Step(TEXT("FAIL a half of a cut belt is gone"));
+			continue;
+		}
+		Before->GetConnection1()->ClearConnection();
+		After->GetConnection0()->ClearConnection();
+		FBuildOutcome Mended;
+		FSpawner Spawner(World, Game, FTransform::Identity, Mended);
+		const FVector From = Before->GetConnection1()->GetConnectorLocation();
+		const FVector Span = After->GetConnection0()->GetConnectorLocation() - From;
+		TArray<AFGBuildableConveyorBelt*> Parts{Before, After};
+		if (Span.Size() > PortTolerance)
+		{
+			AFGBuildableConveyorBelt* Middle = Spawner.Lay({Before->GetBuiltWithRecipe(), Before->GetClass()}, From, Span, Span, Span, Before->GetConnection1(), After->GetConnection0(), Mended.Built);
+			if (Middle == nullptr)
+			{
+				continue;
+			}
+			Parts.Insert(Middle, 1);
+		}
+		else if (!Spawner.Join(*Before->GetConnection1(), *After->GetConnection0()))
+		{
+			continue;
+		}
+		AFGBuildableConveyorBelt* Whole = AFGBuildableConveyorBelt::Merge(Parts);
+		Step(FString::Printf(TEXT("rejoined a belt from %d parts, merged=%d"), Parts.Num(), Whole != nullptr));
+		if (Whole != nullptr)
+		{
+			Spawner.Rechain(*Whole);
+		}
+	}
 }
 
 FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& Link)

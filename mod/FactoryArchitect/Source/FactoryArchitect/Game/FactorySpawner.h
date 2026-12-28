@@ -12,6 +12,7 @@
 #include "UnlockGuide.h"
 
 class AFGBuildable;
+class AFGBuildableConveyorBelt;
 class AFGCharacterPlayer;
 class AFGResourceNode;
 class UFGRailroadTrackConnectionComponent;
@@ -150,6 +151,13 @@ struct FBuiltPart
 	FTransform Transform;
 };
 
+// 가운데를 비우고 둘로 나눈 기존 벨트.
+struct FCutBelt
+{
+	TWeakObjectPtr<AFGBuildableConveyorBelt> Before;
+	TWeakObjectPtr<AFGBuildableConveyorBelt> After;
+};
+
 struct FBuildOutcome
 {
 	bool bSucceeded = false;
@@ -157,6 +165,7 @@ struct FBuildOutcome
 	TArray<FBuiltPart> Built;
 	// 짓는 동안 둘로 나눈 기존 선로.
 	TArray<const AActor*> Divided;
+	TArray<FCutBelt> Cuts;
 };
 
 bool IsBuilding(const AActor* Actor);
