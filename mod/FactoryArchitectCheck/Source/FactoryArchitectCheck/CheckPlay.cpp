@@ -1063,6 +1063,7 @@ void ACheckActor::StartPlay()
 		if (Play->Mode == APlayActor::EMode::Menu)
 		{
 			CheckLocks();
+			CheckClicks();
 			CheckMenu();
 			CheckPlacing();
 			CheckHeights();
