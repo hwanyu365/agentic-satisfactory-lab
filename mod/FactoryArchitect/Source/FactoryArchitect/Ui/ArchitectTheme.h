@@ -38,6 +38,8 @@ enum class EWeight
 // 위젯이 붓과 버튼 모양을 포인터로 쓴다 → 위젯보다 오래 살아 있어야 한다.
 FString Grouped(int32 Value);
 FString Tidy(double Value);
+// 둘부터 여섯까지. 그 밖은 숫자로 쓴다.
+FString CountWord(int32 Count);
 
 struct FACTORYARCHITECT_API FTheme
 {

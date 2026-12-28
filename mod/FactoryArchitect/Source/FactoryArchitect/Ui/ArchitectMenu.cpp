@@ -567,7 +567,8 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 		// 두 이름을 모두 쓰면 칸을 넘친다. 이름과 순서는 안내에 나온다.
 		if (!State.SecondRaw.IsEmpty() && !State.bPower)
 		{
-			return CanPlace() ? FString::Printf(TEXT("재료 %s · 벨트 %d개씩"), State.RawKinds > 3 ? TEXT("넷") : State.RawKinds > 2 ? TEXT("셋") : TEXT("둘"), State.Belts.Ore) : FString(TEXT("필요한 재료"));
+			const FString Belts = State.UnevenBelts > 0 ? FString::Printf(TEXT("총 %d개"), State.UnevenBelts) : FString::Printf(TEXT("%d개씩"), State.Belts.Ore);
+			return CanPlace() ? FString::Printf(TEXT("재료 %s · 벨트 %s"), *CountWord(State.RawKinds), *Belts) : FString(TEXT("필요한 재료"));
 		}
 		const FString Raw = State.Raw.ToString();
 		return CanPlace() ? FString::Printf(TEXT("%s · 벨트 %d개"), *Raw, State.Belts.Ore) : FString::Printf(TEXT("필요한 %s"), *Raw);
@@ -577,10 +578,14 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 	Facts->AddSlot(1, 0)[MakeFact(Title(OreTitle), [this] { return Say(State.RawKinds > 2 ? FString::Printf(TEXT("합계 분당 %s개"), *Tidy(State.RawsPerMinute)) : State.SecondOrePerMinute > 0.0 && !State.bPower ? FString::Printf(TEXT("분당 %s, %s개"), *Tidy(State.OrePerMinute), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
 	Facts->AddSlot(2, 0)[MakeFact(Title([this] { return !State.bPower ? FString(TEXT("최대 전력")) : CanPlace() ? FString::Printf(TEXT("%s · 파이프 %d개"), *State.SecondRaw.ToString(), State.Belts.Water) : FString::Printf(TEXT("필요한 %s"), *State.SecondRaw.ToString()); }),
 		[this] { return Say(State.bPower ? FString::Printf(TEXT("분당 %s m³"), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
-	Facts->AddSlot(0, 1)[MakeFact(Title([this] { return FString(State.bPower ? TEXT("석탄 발전기") : State.Foundries > 0 ? TEXT("주조소 · 제작기") : TEXT("제련기 · 제작기")); }), [this] {
+	Facts->AddSlot(0, 1)[MakeFact(Title([this] { return FString(State.bPower ? TEXT("석탄 발전기") : State.Foundries > 0 && State.Smelters > 0 ? TEXT("제련 · 주조 · 제작") : State.Foundries > 0 ? TEXT("주조소 · 제작기") : TEXT("제련기 · 제작기")); }), [this] {
 		if (State.bPower)
 		{
 			return Say(FString::Printf(TEXT("%d대"), State.Generators));
+		}
+		if (State.Foundries > 0 && State.Smelters > 0)
+		{
+			return Say(FString::Printf(TEXT("%d · %d · %d대"), State.Smelters, State.Foundries, State.Constructors));
 		}
 		return Say(State.Foundries + State.Smelters + State.Constructors == 0 ? FString(TEXT("쓰지 않음")) : FString::Printf(TEXT("%d대 · %d대"), State.Foundries > 0 ? State.Foundries : State.Smelters, State.Constructors));
 	})];

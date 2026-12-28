@@ -93,7 +93,7 @@ struct FGameParts
 	FText SecondRawNameOf(const FactoryArchitect::Request& Wanted) const;
 	// 광맥에서 채굴기로 캐는 원료인가.
 	static bool IsMined(TSubclassOf<UFGItemDescriptor> Item);
-	// 밖에서 받는 재료. 순서는 입구의 순서와 같다.
+	// 한 줄의 입구마다 받는 재료. 왼쪽부터이고 같은 재료가 여러 번 나올 수 있다.
 	TArray<TSubclassOf<UFGItemDescriptor>> RawsOf(const FactoryArchitect::Request& Wanted) const;
 	// 우주 엘리베이터의 지금 단계에 더 넣어야 하는 수. 드는 부품이 아니면 0 이다.
 	int32 ElevatorNeed(UWorld& World, FactoryArchitect::Product Item) const;

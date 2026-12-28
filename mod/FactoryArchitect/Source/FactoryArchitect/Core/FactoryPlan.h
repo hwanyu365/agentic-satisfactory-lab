@@ -351,6 +351,14 @@ enum class BoostState
 	Short
 };
 
+struct RawFlow
+{
+	RecipeKind Recipe = RecipeKind::IronIngot;
+	// 그 레시피의 몇째 재료인가.
+	std::size_t Input = 0;
+	double PerMinute = 0.0;
+};
+
 struct Plan
 {
 	// 모든 층의 합.
@@ -366,10 +374,11 @@ struct Plan
 	// 맨 위층 바닥에서 지붕이 시작하는 곳까지.
 	double TopMeters = EavesMeters;
 	double MaxPerMinute = 0.0;
+	// 한 줄의 입구마다 하나씩 왼쪽부터. 레인마다 입구가 따로면 같은 원료가 여러 번 나온다.
+	std::vector<RawFlow> Raws;
 	double OrePerMinute = 0.0;
-	// 원료가 하나인 품목은 0 이다.
+	// 입구가 한 가지인 품목은 0 이다.
 	double SecondOrePerMinute = 0.0;
-	std::array<double, 2> MoreOrePerMinute{};
 	double MaxMegawatts = 0.0;
 	std::int32_t WidthTiles = 0;
 	std::int32_t DepthTiles = 0;
@@ -440,7 +449,6 @@ double EavesOf(const Plan& plan);
 double StoreyMetersOf(const Request& request);
 double TopMetersOf(const Request& request);
 
-// 밖에서 받는 재료마다의 양. 순서는 레시피의 재료 순서다.
 std::vector<double> RawsPerMinute(const Plan& plan);
 
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned);
@@ -455,7 +463,7 @@ std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style
 // 플레이어가 바깥에서 이을 벨트 수.
 struct OutsideBelts
 {
-	// 재료가 여럿이면 재료마다 이만큼이다.
+	// Plan 의 Raws 하나마다 이만큼이다.
 	std::int32_t Ore = 0;
 	std::int32_t Product = 0;
 	std::int32_t SecondOre = 0;

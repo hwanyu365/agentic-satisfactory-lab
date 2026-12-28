@@ -37,6 +37,8 @@ using namespace ArchitectGame;
 namespace ReloadCheck
 {
 const FVector WaysAt(-60000.0, -300000.0, 60000.0);
+// 벨트의 줄을 가르는 첫 공장의 둘레. 옆 공장은 들지 않는다.
+const FBox SplitArea(FVector(-102000.0, -202000.0, 59000.0), FVector(-90000.0, -196000.0, 64000.0));
 constexpr double WarmSeconds = 300.0;
 constexpr double MeasureSeconds = 240.0;
 constexpr double WalkSeconds = 75.0;
@@ -169,7 +171,7 @@ int32 ACheckActor::ItemsOnJoinedBelts(UWorld& World)
 	for (TActorIterator<AFGBuildableConveyorBase> One(&World); One; ++One)
 	{
 		const auto Joined = [](const UFGFactoryConnectionComponent* Port) { return Port != nullptr && Port->IsConnected() && Port->GetConnection()->GetOwner()->IsA<AFGBuildableConveyorBase>(); };
-		if (!Joined(One->GetConnection0()) && !Joined(One->GetConnection1()))
+		if (!ReloadCheck::SplitArea.IsInside(One->GetActorLocation()) || (!Joined(One->GetConnection0()) && !Joined(One->GetConnection1())))
 		{
 			continue;
 		}
@@ -262,6 +264,7 @@ void ACheckActor::AskReload()
 	Ask(TEXT("glass-terraced"), Product::IronPlate, 4, 2, 7, 1);
 	Ask(TEXT("concrete"), Product::IronPlate, 4, 3, 0, 1);
 	Ask(TEXT("alternate-recipe"), Product::Cable, 2, 0, 0, 1, RecipeKind::FusedWire);
+	Ask(TEXT("mixed-lanes"), Product::ReinforcedPlate, 4, 0, 0, 2, RecipeKind::IronAlloyIngot);
 	Ask(TEXT("boosted"), Product::Rotor, 2, 0, 0, 2, RecipeKind::IronIngot, RecipeKind::Rotor);
 	// 발전기의 물은 시험 모드가 붓는다 → 모드가 없으면 멈춘다.
 	if (!RanWithoutMods())
@@ -638,12 +641,14 @@ void ACheckActor::CheckStock()
 void ACheckActor::Reattach(FFactory& Factory)
 {
 	const FBox Inside = FBox(FVector(-300.0, -100.0, -300.0), FVector(Factory.Plan.DepthTiles * TileMeters + 3.0, Factory.Plan.WidthTiles * TileMeters + 1.0, Factory.Plan.HeightMeters + 10.0) * 100.0);
+	// 상자는 바깥 벨트마다 하나씩 12 m 간격으로 있다.
+	const auto Belts = static_cast<int32>(std::count_if(Factory.Plan.Connections.begin(), Factory.Plan.Connections.end(), [](const Connection& Link) { return Link.Kind == Part::Belt && (!Link.From.Placement || !Link.To.Placement); }));
 	for (TActorIterator<AFGBuildable> One(GetWorld()); One; ++One)
 	{
 		const FVector At = Factory.Site.InverseTransformPosition(One->GetActorLocation());
 		if (AFGBuildableStorage* Box = Cast<AFGBuildableStorage>(*One))
 		{
-			if (FMath::Abs(At.Y) > 1000.0 || At.X < 0.0 || At.X > 19000.0)
+			if (FMath::Abs(At.Y) > 1000.0 || At.X < 0.0 || At.X > (Belts + 0.5) * 1200.0)
 			{
 				continue;
 			}
@@ -680,5 +685,5 @@ void ACheckActor::Reattach(FFactory& Factory)
 			}
 		}
 	}
-	Report(FString::Printf(TEXT("found %s parts %d inlets %d outlets %d"), *Factory.Name, Factory.Built.Num(), Factory.Inlets.Num(), Factory.Outlets.Num()));
+	Expect(Factory.Inlets.Num() + Factory.Outlets.Num() == Belts, FString::Printf(TEXT("found %s parts %d inlets %d outlets %d of %d belts"), *Factory.Name, Factory.Built.Num(), Factory.Inlets.Num(), Factory.Outlets.Num(), Belts));
 }

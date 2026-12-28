@@ -162,6 +162,7 @@ private:
 	void CheckBoosts();
 	void CheckSupplies();
 	void CheckManyRaws();
+	void CheckMixedRaws();
 	void CheckDigging();
 	void StartMine();
 	void StartMineReloaded();
