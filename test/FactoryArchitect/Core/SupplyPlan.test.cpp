@@ -81,7 +81,7 @@ void CheckBalance(const SupplyPlan& plan, const SupplyRequest& wanted, const Cat
 		}
 		megawatts += one.MaxMegawatts * factory.Factories;
 		CHECK(Near(factory.MaxPerMinute, one.MaxPerMinute * factory.Factories));
-		CHECK(factory.MaxPerMinute + factory.StockPerMinute >= factory.NeedPerMinute * (1.0 - 1e-9));
+		CHECK(factory.MaxPerMinute + factory.StockPerMinute + factory.ReusedPerMinute >= factory.NeedPerMinute * (1.0 - 1e-9));
 	}
 	std::map<ItemId, double> supplied;
 	for (std::size_t index = 0; index < plan.Factories.size(); ++index)
@@ -92,6 +92,10 @@ void CheckBalance(const SupplyPlan& plan, const SupplyRequest& wanted, const Cat
 		const bool loops = std::any_of(plan.Outside.begin(), plan.Outside.end(), [&](const OutsideNeed& need) { return need.Item == item && need.Why == OutsideReason::Loop; });
 		const bool isRaw = item < catalog.Sources.size() && catalog.Sources[item] != ItemSource::Crafted;
 		CHECK(loops || isRaw || !lastUser.contains(item) || lastUser[item] < index);
+	}
+	for (const ByproductAmount& one : plan.Byproducts)
+	{
+		supplied[one.Item] += one.ReusedPerMinute;
 	}
 	std::map<ItemId, double> outside;
 	for (const OutsideNeed& need : plan.Outside)
@@ -108,6 +112,50 @@ void CheckBalance(const SupplyPlan& plan, const SupplyRequest& wanted, const Cat
 		CHECK(amount <= used[item] * (1.0 + 1e-6) + 1e-9);
 	}
 	CHECK(Near(plan.Megawatts, megawatts));
+}
+
+double ReusedOf(const SupplyPlan& plan, const char* name)
+{
+	const auto found = std::find_if(plan.Byproducts.begin(), plan.Byproducts.end(), [&](const ByproductAmount& one) { return one.Item == IdOf(name); });
+	return found != plan.Byproducts.end() ? found->ReusedPerMinute : 0.0;
+}
+
+// 목표만큼만 만들 때 나오는 부산물이 다시 쓰는 양보다 적지 않은지 본다.
+void CheckReuse(const SupplyPlan& plan, const SupplyRequest& wanted, const Catalog& catalog)
+{
+	std::map<ItemId, double> flows;
+	std::map<ItemId, double> given;
+	for (const SupplyAmount& goal : wanted.Goals)
+	{
+		flows[catalog.Items[Index(RecipeOf({goal.Item}))].Out] += goal.PerMinute;
+	}
+	for (const SupplyFactory& factory : plan.Factories)
+	{
+		const RecipeItems& items = catalog.Items[Index(RecipeOf(factory.Wanted))];
+		const double share = std::max(0.0, flows[items.Out] - factory.ReusedPerMinute - factory.StockPerMinute);
+		if (factory.Factories == 0)
+		{
+			CHECK(Near(share, 0.0));
+			continue;
+		}
+		const Plan one = PlanOf(factory, catalog);
+		for (const RawFlow& raw : one.Raws)
+		{
+			flows[catalog.Items[Index(raw.Recipe)].In[raw.Input]] += raw.PerMinute / one.MaxPerMinute * share;
+		}
+		given[items.Byproduct] += one.ByproductPerMinute / one.MaxPerMinute * share;
+	}
+	for (const ByproductAmount& one : plan.Byproducts)
+	{
+		CHECK(one.ReusedPerMinute >= 0.0 && one.ReusedPerMinute <= given[one.Item] * (1.0 + 1e-6) + 1e-9);
+		CHECK(one.ReusedPerMinute <= one.PerMinute * (1.0 + 1e-6));
+	}
+	for (const SupplyFactory& factory : plan.Factories)
+	{
+		const ItemId item = catalog.Items[Index(RecipeOf(factory.Wanted))].Out;
+		const auto found = std::find_if(plan.Byproducts.begin(), plan.Byproducts.end(), [&](const ByproductAmount& one) { return one.Item == item; });
+		CHECK(factory.ReusedPerMinute <= (found != plan.Byproducts.end() ? found->ReusedPerMinute : 0.0) * (1.0 + 1e-6));
+	}
 }
 
 TEST_CASE("TC#397 a motor plan lists every factory, and goals share their ingredients")
@@ -176,9 +224,60 @@ TEST_CASE("TC#398 every product balances down to what comes from outside")
 				CHECK(!plan.Factories.empty() && plan.Factories.front().Wanted.Item == item && plan.Factories.front().Factories > 0);
 				CHECK(!plan.Cost.empty() && (!plan.Outside.empty() || item == Product::PhotonicMatter));
 				CheckBalance(plan, wanted, catalog);
+				CheckReuse(plan, wanted, catalog);
 			}
 		}
 	}
+}
+
+TEST_CASE("TC#413 byproducts feed other factories first, and only what is really given counts")
+{
+	const Catalog catalog = GameCatalog();
+	SupplyRequest wanted = Goals({{Product::AluminumScrap, 360.0}});
+	const SupplyPlan reused = PlanSupply(wanted, Bare(), catalog);
+	wanted.ReusesByproducts = false;
+	const SupplyPlan apart = PlanSupply(wanted, Bare(), catalog);
+	// 알루미늄 조각 360개에서 물 120 m³ 가 나온다.
+	CHECK(Near(ReusedOf(reused, "Water"), 120.0) && Near(ReusedOf(apart, "Water"), 0.0));
+	CHECK(Near(OutsideOf(apart, "Water") - OutsideOf(reused, "Water"), 120.0));
+	CHECK(apart.Factories.size() == reused.Factories.size() && apart.Factories.front().ReusedPerMinute == 0.0);
+
+	// 플라스틱의 중유 잔여물이 석유 코크스 공장의 재료가 된다.
+	SupplyRequest coke = Goals({{Product::Plastic, 200.0}, {Product::PetroleumCoke, 480.0}});
+	PinRecipe(coke, Product::Plastic, RecipeKind::CrudePlastic);
+	const SupplyPlan fed = PlanSupply(coke, Bare(), catalog);
+	CheckBalance(fed, coke, catalog);
+	CheckReuse(fed, coke, catalog);
+	const SupplyFactory* residue = Find(fed, Product::HeavyOilResidue);
+	CHECK(residue && Near(residue->ReusedPerMinute, 100.0) && Near(ReusedOf(fed, "HeavyOilResidue"), 100.0));
+	coke.ReusesByproducts = false;
+	CHECK(OutsideOf(fed, "LiquidOil") < OutsideOf(PlanSupply(coke, Bare(), catalog), "LiquidOil"));
+
+	// 부산물만으로 넉넉하면 그 공장을 짓지 않는다.
+	SupplyRequest plenty = Goals({{Product::Plastic, 200.0}, {Product::PetroleumCoke, 30.0}});
+	PinRecipe(plenty, Product::Plastic, RecipeKind::CrudePlastic);
+	const SupplyPlan full = PlanSupply(plenty, Bare(), catalog);
+	CheckBalance(full, plenty, catalog);
+	CheckReuse(full, plenty, catalog);
+	const SupplyFactory* none = Find(full, Product::HeavyOilResidue);
+	CHECK(none && none->Factories == 0 && Near(none->ReusedPerMinute, none->NeedPerMinute));
+
+	// 부산물이 목표인 품목도 채운다.
+	const SupplyRequest resin = Goals({{Product::LiquidFuel, 80.0}, {Product::PolymerResin, 50.0}});
+	const SupplyPlan both = PlanSupply(resin, Bare(), catalog);
+	CheckBalance(both, resin, catalog);
+	CheckReuse(both, resin, catalog);
+	const SupplyFactory* made = Find(both, Product::PolymerResin);
+	CHECK(made && made->ReusedPerMinute > 0.0);
+
+	// 서로의 부산물과 재료가 맞물려도 끝난다.
+	SupplyRequest loop = Goals({{Product::Plastic, 40.0}, {Product::Rubber, 40.0}, {Product::PackagedRocketFuel, 60.0}, {Product::RocketFuel, 100.0}});
+	PinRecipe(loop, Product::Plastic, RecipeKind::RecycledPlastic);
+	PinRecipe(loop, Product::Rubber, RecipeKind::RecycledRubber);
+	PinRecipe(loop, Product::RocketFuel, RecipeKind::UnpackedRocketFuel);
+	const SupplyPlan round = PlanSupply(loop, Bare(), catalog);
+	CheckBalance(round, loop, catalog);
+	CHECK(!round.Factories.empty());
 }
 
 TEST_CASE("TC#399 what is already made is taken off")
@@ -277,10 +376,15 @@ TEST_CASE("TC#402 saving raws never asks for something new, and picks stay")
 		}
 		// 줄 수를 올림한 차이가 묻히도록 많이 만든다.
 		SupplyRequest wanted = Goals({{item, MaxSupplyPerMinute}});
+		wanted.ReusesByproducts = false;
 		const SupplyPlan plain = PlanSupply(wanted, Bare(), catalog);
 		wanted.SavesRaw = true;
 		const SupplyPlan least = PlanSupply(wanted, Bare(), catalog);
 		CHECK(RawTotal(least) <= RawTotal(plain) * 1.02);
+		SupplyRequest reusing = wanted;
+		reusing.ReusesByproducts = true;
+		const double reused = RawTotal(PlanSupply(reusing, Bare(), catalog));
+		CHECK(reused <= RawTotal(least) * 1.02);
 		saved += RawTotal(least) < RawTotal(plain) * 0.9 ? 1 : 0;
 		for (const OutsideNeed& need : least.Outside)
 		{
@@ -365,13 +469,14 @@ TEST_CASE("TC#403 a plan survives being written, and broken values drop out")
 	wanted.Stock = {{Product::Rotor, 4.25}};
 	wanted.Built = {{Product::Motor, 5.0}, {Product::Stator, 10.0}};
 	wanted.SavesRaw = true;
+	wanted.ReusesByproducts = false;
 	PinRecipe(wanted, Product::Cable, RecipeKind::IronWire);
 	PinRecipe(wanted, Product::Cable, RecipeKind::Cable);
 	PinParts(wanted, Product::Stator, true);
 	const std::string text = WriteSupply(wanted);
 	const SupplyRequest read = ReadSupply(text);
 	CHECK(WriteSupply(read) == text);
-	CHECK(read.SavesRaw && read.Goals.size() == 2 && read.Stock.size() == 1 && read.Built.size() == 2 && read.Pins.size() == 2);
+	CHECK(read.SavesRaw && !read.ReusesByproducts && read.Goals.size() == 2 && read.Stock.size() == 1 && read.Built.size() == 2 && read.Pins.size() == 2);
 	CHECK(Near(AmountOf(read.Goals, Product::Cable), 62.5) && Near(AmountOf(read.Stock, Product::Rotor), 4.25) && Near(AmountOf(read.Built, Product::Stator), 10.0));
 	if (read.Pins.size() == 2)
 	{
@@ -380,7 +485,7 @@ TEST_CASE("TC#403 a plan survives being written, and broken values drop out")
 	}
 	const SupplyRequest broken = ReadSupply("goal=99999,5\ngoal=1,-3\ngoal=1,nan\ngoal=x\ngoal=1\ngoal=\nstock=2,inf\npin=5,9,1\npin=99999,1,1\npin=3,,99999\nsaves=7\nother=1\n\ngoal=0,12.5\r\ngoal=0,20\ngoal=2,1e999");
 	CHECK(!broken.SavesRaw && broken.Stock.empty() && broken.Goals.size() == 1 && Near(AmountOf(broken.Goals, Product::IronPlate), 20.0));
-	CHECK(ReadSupply("").Goals.empty());
+	CHECK(ReadSupply("").Goals.empty() && ReadSupply("saves=1\n").ReusesByproducts && ReadSupply("reuses=7").ReusesByproducts && !ReadSupply("reuses=0").ReusesByproducts);
 
 	SetAmount(wanted.Stock, Product::Rotor, 1e9);
 	CHECK(Near(AmountOf(wanted.Stock, Product::Rotor), MaxSupplyPerMinute));

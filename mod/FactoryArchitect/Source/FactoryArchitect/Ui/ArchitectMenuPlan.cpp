@@ -17,12 +17,12 @@ constexpr int32 PerRow = 2;
 
 FText Text(const FString& From) { return FText::FromString(From); }
 
-bool IsDone(const FPlanRow& Row) { return Row.Built + Row.Stock >= Row.Need * (1.0 - 1e-6); }
+bool IsDone(const FPlanRow& Row) { return Row.Built + Row.Stock + Row.Reused >= Row.Need * (1.0 - 1e-6); }
 
 FString Progress(const FPlanRow& Row)
 {
 	const FString Need = FString::Printf(TEXT("필요 %s"), *Tidy(Row.Need));
-	return Row.Built > 0.0 ? FString::Printf(TEXT("%s · 지음 %s"), *Need, *Tidy(Row.Built)) : Row.Stock > 0.0 ? FString::Printf(TEXT("%s · 만드는 중 %s"), *Need, *Tidy(Row.Stock)) : Need;
+	return Row.Built > 0.0 ? FString::Printf(TEXT("%s · 지음 %s"), *Need, *Tidy(Row.Built)) : Row.Stock > 0.0 ? FString::Printf(TEXT("%s · 만드는 중 %s"), *Need, *Tidy(Row.Stock)) : Row.Reused > 0.0 ? FString::Printf(TEXT("%s · 부산물 %s"), *Need, *Tidy(Row.Reused)) : Need;
 }
 }
 
@@ -54,8 +54,14 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanChoices()
 {
 	using PlanMenu::Text;
 	const auto When = [this](bool bEmpty) { return TAttribute<EVisibility>::CreateLambda([this, bEmpty] { return State.Plan.Goals.IsEmpty() == bEmpty ? EVisibility::Visible : EVisibility::Collapsed; }); };
-	const TSharedRef<SWidget> Saves = Card([this] { return State.Plan.bSavesRaw; }, true, [this] { Actions.SetSavesRaw(!State.Plan.bSavesRaw); }, SNew(SBox).HAlign(HAlign_Center)[Label(Text(TEXT("원료 절약")), 12, Color::Ink)]);
-	Saves->SetToolTipText(Text(TEXT("해제한 대체 레시피 가운데 원료를 가장 적게 쓰는 것을 고릅니다.")));
+	const auto Toggle = [this](const TCHAR* Name, const TCHAR* Tip, TFunction<bool()> IsOn, TFunction<void()> Press) {
+		const TSharedRef<SWidget> One = Card(IsOn, true, Press, SNew(SBox).HAlign(HAlign_Center)[Label(Text(Name), 12, Color::Ink)]);
+		One->SetToolTipText(Text(Tip));
+		return One;
+	};
+	const TSharedRef<SWidget> Options = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Toggle(TEXT("부산물 재사용"), TEXT("함께 나오는 것을 계획 안의 다른 공장에 재료로 씁니다. 두 공장을 이어 주셔야 합니다."), [this] { return State.Plan.bReuses; }, [this] { Actions.SetReuses(!State.Plan.bReuses); })]
+		+ SHorizontalBox::Slot().AutoWidth()[Toggle(TEXT("원료 절약"), TEXT("해제한 대체 레시피 가운데 원료를 가장 적게 쓰는 것을 고릅니다."), [this] { return State.Plan.bSavesRaw; }, [this] { Actions.SetSavesRaw(!State.Plan.bSavesRaw); })];
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
@@ -74,7 +80,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanChoices()
 				+ SVerticalBox::Slot().AutoHeight()[Section(Text(TEXT("목표")), Label(Text(TEXT("분당")), 12, Color::Muted), SAssignNew(PlanGoals, SVerticalBox))]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
-					Section(TAttribute<FText>::CreateLambda([this] { return Text(FString::Printf(TEXT("공장 %d채 · 분당"), State.Plan.Factories)); }), Saves,
+					Section(TAttribute<FText>::CreateLambda([this] { return Text(FString::Printf(TEXT("공장 %d채 · 분당"), State.Plan.Factories)); }), Options,
 						SNew(SHorizontalBox) + SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, -8, -8)[SAssignNew(PlanRows, SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8))])
 				]
 			]

@@ -35,6 +35,7 @@ struct SupplyRequest
 	std::vector<SupplyAmount> Built;
 	std::vector<SupplyPin> Pins;
 	bool SavesRaw = false;
+	bool ReusesByproducts = true;
 };
 
 enum class OutsideReason
@@ -64,6 +65,8 @@ struct SupplyFactory
 	double NeedPerMinute = 0.0;
 	// 이미 만들고 있는 것으로 채운 양.
 	double StockPerMinute = 0.0;
+	// 다른 공장의 부산물로 채운 양.
+	double ReusedPerMinute = 0.0;
 	// 모두 지었을 때의 합.
 	double MaxPerMinute = 0.0;
 	double Megawatts = 0.0;
@@ -72,12 +75,15 @@ struct SupplyFactory
 struct ByproductAmount
 {
 	ItemId Item = NoItem;
+	// 모든 공장이 최대로 돌 때의 양.
 	double PerMinute = 0.0;
+	// 계획 안의 다른 공장이 재료로 쓰는 양.
+	double ReusedPerMinute = 0.0;
 };
 
 struct SupplyPlan
 {
-	// 쓰는 공장이 재료 공장보다 앞에 온다. 이미 만들고 있는 것으로 모두 채웠으면 채수가 0 이다.
+	// 쓰는 공장이 재료 공장보다 앞에 온다. 이미 만들고 있는 것과 부산물로 모두 채웠으면 채수가 0 이다.
 	std::vector<SupplyFactory> Factories;
 	std::vector<OutsideNeed> Outside;
 	std::vector<ByproductAmount> Byproducts;

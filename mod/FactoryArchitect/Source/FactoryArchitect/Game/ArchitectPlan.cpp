@@ -163,6 +163,7 @@ void AArchitectActor::FillPlanMenu(FMenuState& State) const
 		Menued.Goals.Add({static_cast<int32>(Goal.Item), Game.NameOf(Goal.Item), UFGItemDescriptor::GetSmallIcon(Game.ProductOf(Goal.Item)), Goal.PerMinute});
 	}
 	Menued.bSavesRaw = SupplyWanted.SavesRaw;
+	Menued.bReuses = SupplyWanted.ReusesByproducts;
 	for (const SupplyFactory& One : Supplied.Factories)
 	{
 		const Product Item = One.Wanted.Item;
@@ -170,7 +171,7 @@ void AArchitectActor::FillPlanMenu(FMenuState& State) const
 		{
 			Menued.Picked = Menued.Rows.Num();
 		}
-		Menued.Rows.Add({static_cast<int32>(Item), Game.NameOf(Item), UFGItemDescriptor::GetSmallIcon(Game.ProductOf(Item)), One.Factories, One.NeedPerMinute, One.MaxPerMinute, AmountOf(SupplyWanted.Stock, Item), AmountOf(SupplyWanted.Built, Item)});
+		Menued.Rows.Add({static_cast<int32>(Item), Game.NameOf(Item), UFGItemDescriptor::GetSmallIcon(Game.ProductOf(Item)), One.Factories, One.NeedPerMinute, One.MaxPerMinute, AmountOf(SupplyWanted.Stock, Item), AmountOf(SupplyWanted.Built, Item), One.ReusedPerMinute});
 		Menued.Factories += One.Factories;
 	}
 	Menued.Megawatts = Supplied.Megawatts;
@@ -179,9 +180,9 @@ void AArchitectActor::FillPlanMenu(FMenuState& State) const
 		const FString Where = Need.Why == OutsideReason::Locked && Need.Maker ? Game.Guide.Where({Game.Recipes[static_cast<std::size_t>(RecipeOf({*Need.Maker}))]}) : FString();
 		Menued.Outside.Add({NameAt(Need.Item), IconOf(Need.Item), AmountAt(Need.Item, Need.PerMinute), Say(Where.IsEmpty() ? FString(ArchitectSupply::Why(Need.Why)) : FString::Printf(TEXT("%s · %s"), ArchitectSupply::Why(Need.Why), *Where)), Need.Why == OutsideReason::Locked});
 	}
-	for (const ByproductAmount& Fluid : Supplied.Byproducts)
+	for (const ByproductAmount& One : Supplied.Byproducts)
 	{
-		Menued.Byproducts.Add({NameAt(Fluid.Item), IconOf(Fluid.Item), AmountAt(Fluid.Item, Fluid.PerMinute), Say(TEXT("빼내야 할 유체"))});
+		Menued.Byproducts.Add({NameAt(One.Item), IconOf(One.Item), AmountAt(One.Item, One.PerMinute), Say(One.ReusedPerMinute > 0.0 ? FString::Printf(TEXT("재료로 다시 씀 %s · 남으면 빼내기"), *Tidy(One.ReusedPerMinute)) : FString(TEXT("빼내기")))});
 	}
 	const AFGCharacterPlayer* Character = GetCharacter();
 	const std::vector<ItemAmount> Have = Character != nullptr ? Game.Owned(*Character) : std::vector<ItemAmount>();
@@ -200,8 +201,8 @@ void AArchitectActor::FillPlanMenu(FMenuState& State) const
 	AddRecipeRows(Picked->Wanted, Menued.Parts, Menued.Recipes);
 	if (Picked->Factories == 0)
 	{
-		Menued.PickedFacts = Say(TEXT("이미 만드는 양으로 충분합니다"));
-		Menued.Blocked = Say(TEXT("이미 만드는 양으로 충분합니다. 다른 공장을 골라 주세요."));
+		Menued.PickedFacts = Say(Picked->ReusedPerMinute > 0.0 ? TEXT("부산물과 이미 만드는 양으로 충분합니다") : TEXT("이미 만드는 양으로 충분합니다"));
+		Menued.Blocked = Say(FString::Printf(TEXT("%s. 다른 공장을 골라 주세요."), *Menued.PickedFacts.ToString()));
 		return;
 	}
 	const FString Storeys = Picked->Wanted.Storeys > 1 ? FString::Printf(TEXT(" · %d층"), Picked->Wanted.Storeys) : FString();
@@ -231,6 +232,7 @@ void AArchitectActor::BindPlan(FMenuActions& Actions)
 	Actions.SetStock = Change([](int32 Item, double PerMinute) { SetAmount(SupplyWanted.Stock, static_cast<Product>(Item), PerMinute); });
 	Actions.ForgetBuilt = Change([](int32 Item) { SetAmount(SupplyWanted.Built, static_cast<Product>(Item), 0.0); });
 	Actions.SetSavesRaw = Change([](bool bSaves) { SupplyWanted.SavesRaw = bSaves; });
+	Actions.SetReuses = Change([](bool bReuses) { SupplyWanted.ReusesByproducts = bReuses; });
 	Actions.PickPlanned = Change([](int32 Item) { SupplyPick = static_cast<Product>(Item); });
 	Actions.PickPlanRecipe = Change([](int32 Recipe) { PinRecipe(SupplyWanted, SupplyPick, static_cast<RecipeKind>(Recipe)); });
 	Actions.SetPlanParts = Change([](bool bMade) { PinParts(SupplyWanted, SupplyPick, bMade); });
