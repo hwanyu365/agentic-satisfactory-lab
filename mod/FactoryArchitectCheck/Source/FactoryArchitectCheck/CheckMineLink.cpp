@@ -1,5 +1,7 @@
+#include "Algo/AnyOf.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
 #include "Buildables/FGBuildableConveyorLift.h"
+#include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildablePole.h"
 #include "Buildables/FGBuildableResourceExtractor.h"
 #include "Buildables/FGBuildableStorage.h"
@@ -8,6 +10,7 @@
 #include "FGBuildableSubsystem.h"
 #include "FGCharacterPlayer.h"
 #include "FGFactoryConnectionComponent.h"
+#include "FGInventoryComponent.h"
 #include "FGPowerConnectionComponent.h"
 #include "FGRecipeManager.h"
 #include "FGSaveSession.h"
@@ -163,7 +166,9 @@ void ACheckActor::StartMine()
 		PlayInput::Actions().PickPage(EMenuPage::Mine);
 		if (!Play->Game.Catalog.Miners[0].Unlocked)
 		{
-			Expect(Play->MenuState().RoadBlocked.ToString().Contains(TEXT("채굴기를 해제")), TEXT("locked miner: ") + Play->MenuState().RoadBlocked.ToString());
+			const FMenuState Menu = Play->MenuState();
+			const FString Told = (Menu.RoadBlocked.IsEmpty() ? Menu.DesignNote : Menu.RoadBlocked).ToString();
+			Expect(Told.Contains(Menu.RoadBlocked.IsEmpty() ? TEXT("채굴기") : TEXT("벨트")), TEXT("locked miner: ") + Told);
 		}
 		AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
 		TArray<FPart> Wanted = Play->Game.Parts;
@@ -195,7 +200,7 @@ void ACheckActor::CheckLinking()
 	OpenWay(EMenuPage::Mine, 0.0, TEXT("mine"));
 	RefuseWay(TEXT("no node here"), IronAt + FVector(0.0, -2500.0, 0.0), TEXT(""));
 	ClickWay(TEXT("stone"), StoneAt, false);
-	RefuseWay(TEXT("stone into a smelter"), Inlet, TEXT("쓰지 않는 원료"));
+	RefuseWay(TEXT("stone into a smelter"), Inlet, TEXT("쓰지 않는 재료"));
 	Then(0.0, [this] {
 		Play->HandleMouse(EKeys::RightMouseButton);
 		Expect(!Play->RoadStart.IsSet() && Play->Mode == APlayActor::EMode::Road, TEXT("right click picks the node again"));
@@ -343,30 +348,12 @@ void ACheckActor::CheckLinking()
 	SnapFrom(TEXT("mine above"), Middle + Side * 300.0 + FVector(0.0, 0.0, 4500.0), Middle);
 	SnapFrom(TEXT("mine inlets"), Inlet + MineInlet->GetConnectorNormal() * 1500.0 + Side * 900.0 + FVector(0.0, 0.0, 500.0), Inlet);
 	Then(1.0, [this] {
-		TMap<UClass*, int32> Back;
+		CheckReturned(TEXT("mine"));
 		AFGBuildableResourceExtractor* Miner = nullptr;
 		for (AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
 		{
-			if (StoodParts.Contains(One))
-			{
-				continue;
-			}
-			Miner = Miner != nullptr ? Miner : Cast<AFGBuildableResourceExtractor>(One);
-			TArray<FInventoryStack> Stacks;
-			IFGDismantleInterface::Execute_GetDismantleRefund(One, Stacks, false);
-			for (const FInventoryStack& Stack : Stacks)
-			{
-				Back.FindOrAdd(Stack.Item.GetItemClass()) += Stack.NumItems;
-			}
+			Miner = Miner != nullptr || StoodParts.Contains(One) ? Miner : Cast<AFGBuildableResourceExtractor>(One);
 		}
-		int32 Off = 0;
-		for (const ItemAmount& One : MineCost)
-		{
-			const int32 Got = Back.FindRef(Play->Game.Items[static_cast<int32>(One.Item)]);
-			Off += Got == One.Amount ? 0 : 1;
-			Report(FString::Printf(TEXT("  %s paid %d returns %d"), *GetNameSafe(Play->Game.Items[static_cast<int32>(One.Item)]), One.Amount, Got));
-		}
-		Expect(Off == 0 && Back.Num() == static_cast<int32>(MineCost.size()), FString::Printf(TEXT("mine returns what it cost, %d kinds off"), Off));
 		Expect(NodeAt(*GetWorld(), IronAt)->IsOccupied() && AreJoined(2), TEXT("node is taken and both inlets are joined"));
 		CheckChains(TEXT("mined"));
 		UFGPowerConnectionComponent* Socket = Miner != nullptr ? Miner->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
@@ -438,6 +425,172 @@ void ACheckActor::CheckLinking()
 	});
 	Then(MeasureSeconds, [this] {
 		MeasureRates();
+		CheckOutlet();
+	});
+}
+
+// StoodParts 뒤에 지은 것을 모두 해체하면 돌려받을 재료가 MineCost 와 같은지 본다.
+void ACheckActor::CheckReturned(const TCHAR* Name)
+{
+	TMap<UClass*, int32> Back;
+	for (AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
+	{
+		if (StoodParts.Contains(One))
+		{
+			continue;
+		}
+		TArray<FInventoryStack> Stacks;
+		IFGDismantleInterface::Execute_GetDismantleRefund(One, Stacks, false);
+		for (const FInventoryStack& Stack : Stacks)
+		{
+			Back.FindOrAdd(Stack.Item.GetItemClass()) += Stack.NumItems;
+		}
+	}
+	int32 Off = 0;
+	for (const ItemAmount& One : MineCost)
+	{
+		const int32 Got = Back.FindRef(Play->Game.Items[static_cast<int32>(One.Item)]);
+		Off += Got == One.Amount ? 0 : 1;
+		Report(FString::Printf(TEXT("  %s paid %d returns %d"), *GetNameSafe(Play->Game.Items[static_cast<int32>(One.Item)]), One.Amount, Got));
+	}
+	Expect(Off == 0 && Back.Num() == static_cast<int32>(MineCost.size()), FString::Printf(TEXT("%s returns what it cost, %d kinds off"), Name, Off));
+}
+
+int32 ACheckActor::PlatesEaten() const
+{
+	if (!Eater.IsValid())
+	{
+		return 0;
+	}
+	constexpr int32 PlatesEach = 6;
+	const int32 Made = Eater->GetOutputInventory()->GetNumItems(Game.ProductOf(Product::ReinforcedPlate));
+	return PlatesEach * Made + Eater->GetInputInventory()->GetNumItems(Game.ProductOf(Product::IronPlate));
+}
+
+// 시험하는 재료가 아닌 나사는 손으로 채운다.
+void ACheckActor::FeedEater()
+{
+	UFGInventoryComponent* Input = Eater->GetInputInventory();
+	for (const FItemAmount& One : UFGRecipe::GetIngredients(GetWorld(), Eater->GetCurrentRecipe()))
+	{
+		if (One.ItemClass != Game.ProductOf(Product::IronPlate))
+		{
+			Input->AddStack(FInventoryStack(UFGItemDescriptor::GetStackSize(One.ItemClass) - Input->GetNumItems(One.ItemClass), One.ItemClass), true);
+		}
+	}
+}
+
+// 공장의 출구 하나를 철판을 쓰는 기계에 잇고, 이은 채로 저장한다.
+void ACheckActor::CheckOutlet()
+{
+	using namespace MineCheck;
+	UFGFactoryConnectionComponent* Port = nullptr;
+	for (const FBuiltPart& One : Factories[0].Built)
+	{
+		const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(One.Actor.Get());
+		UFGFactoryConnectionComponent* End = Belt != nullptr ? Belt->GetConnection1() : nullptr;
+		const bool bLeaves = End != nullptr && End->IsConnected() && End->GetConnection()->GetOwner()->IsA<AFGBuildableStorage>();
+		Port = bLeaves && (Port == nullptr || End->GetConnectorLocation().Z < Port->GetConnectorLocation().Z) ? End : Port;
+	}
+	if (Port == nullptr)
+	{
+		Fail(TEXT("factory has no outlet"));
+		return;
+	}
+	const FVector From = Port->GetConnectorLocation();
+	const FVector Out = Port->GetConnectorNormal().GetSafeNormal2D();
+	const FVector Beside = FVector::CrossProduct(FVector::UpVector, Out);
+	const auto Put = [&](Part Kind, RecipeKind Recipe, double Side) {
+		constexpr double Ahead = 4000.0;
+		// 공장 뒤의 땅은 절벽이라 출구와 같은 높이에 띄운다.
+		const FVector At = From + Out * Ahead + Beside * Side - FVector(0.0, 0.0, 100.0);
+		Plan One;
+		Placement Machine;
+		Machine.Kind = Kind;
+		Machine.Recipe = Recipe;
+		One.Placements.push_back(Machine);
+		const TArray<FBuiltPart> Built = Build(*GetWorld(), Game, One, FTransform(Out.Rotation(), At), {}).Built;
+		return Built.Num() == 1 ? Cast<AFGBuildableManufacturer>(Built[0].Actor.Get()) : nullptr;
+	};
+	Eater = Put(Part::Assembler, RecipeKind::ReinforcedPlate, 1200.0);
+	const AFGBuildableManufacturer* Other = Put(Part::Assembler, RecipeKind::Rotor, -1600.0);
+	UFGPowerConnectionComponent* Socket = Eater.IsValid() ? Eater->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
+	if (Other == nullptr || Socket == nullptr || !GivePower(*Socket))
+	{
+		Fail(TEXT("no consumers for the outlet"));
+		return;
+	}
+	FeedEater();
+	const TWeakObjectPtr<UFGFactoryConnectionComponent> Outlet = Port;
+	const TWeakObjectPtr<UFGFactoryConnectionComponent> Inlet = PortOf(*Eater, EFactoryConnectionDirection::FCD_INPUT);
+	const TWeakObjectPtr<AFGBuildable> Box = Cast<AFGBuildable>(Port->GetConnection()->GetOwner());
+	const FVector Into = Inlet->GetConnectorLocation();
+	const FVector Wrong = PortOf(*Other, EFactoryConnectionDirection::FCD_INPUT)->GetConnectorLocation();
+	Expect(FVector::DotProduct(-Inlet->GetConnectorNormal(), Out) > 0.99, TEXT("consumer faces the outlet"));
+	Port->ClearConnection();
+	const auto Face = [this](const FVector& Way) { Then(0.0, [this, Way] { AimYaw = Way.Rotation().Yaw; }); };
+	const auto Pick = [this, Face, From, Out] {
+		Face(-Out);
+		ClickWay(TEXT("outlet"), From, false);
+		Face(Out);
+	};
+
+	OpenWay(EMenuPage::Mine, 0.0, TEXT("outlet"));
+	Then(0.0, [this, Box, Out] {
+		const UFGFactoryConnectionComponent* Gives = PortOf(*Box, EFactoryConnectionDirection::FCD_OUTPUT);
+		const FOutletFlow Flow = FlowOf(*Gives);
+		Expect(Flow.bUnknown && Flow.Items.IsEmpty() && Play->AimAtOutlet(*PortOf(*Box, EFactoryConnectionDirection::FCD_OUTPUT)).Contains(TEXT("알 수 없는 출구")), TEXT("container gives something unknown"));
+	});
+	Pick();
+	Then(0.0, [this, Outlet] {
+		const double Half = Factories[0].Plan.MaxPerMinute / 2.0;
+		Expect(Play->MineOutlet == Outlet && FMath::IsNearlyEqual(FlowOf(*Outlet).PerMinute, Half, 0.01), FString::Printf(TEXT("outlet gives %.2f of %.2f"), FlowOf(*Outlet).PerMinute, Half));
+	});
+	RefuseWay(TEXT("plates into a rotor machine"), Wrong, TEXT("쓰지 않는 재료"));
+	Then(0.0, [this] { Give(0); });
+	RefuseWay(TEXT("outlet without materials"), Into, TEXT("개"));
+	Then(0.0, [this, From, Out] {
+		Give(FullBag);
+		// 낮은 길과 승강기로 내려오는 높은 길이 모두 지나는 출구 바로 앞.
+		PutBarrier(From + Out * 550.0 + FVector(0.0, 0.0, 50.0));
+	});
+	RefuseWay(TEXT("belt from the outlet in the way"), Into, TEXT("다른 건물"));
+	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
+	Then(4.0, [this, Into] { AimAt(Into); });
+	BreakBuild(TEXT("outlet"), false);
+	Then(0.0, [this, Outlet, Inlet] {
+		Expect(!Outlet->IsConnected() && !Inlet->IsConnected(), TEXT("outlet and inlet are free after a broken build"));
+		CheckChains(TEXT("undone outlet"));
+	});
+
+	OpenWay(EMenuPage::Mine, 0.0, TEXT("outlet again"));
+	Pick();
+	Then(0.0, [this, Into] { AimAt(Into); });
+	Then(1.0, [this] {
+		const FHudState Hud = Play->HudState();
+		const FString Shown = FString::Printf(TEXT("%s, %s, %s"), *Hud.Title.ToString(), *Hud.Snap.ToString(), *Hud.Advice.ToString());
+		const int32 Half = FMath::RoundToInt32(Factories[0].Plan.MaxPerMinute / 2.0);
+		Expect(Hud.Title.ToString().StartsWith(TEXT("철판 · ")) && Hud.Snap.ToString() == FString::Printf(TEXT("분당 %d개"), Half) && Hud.Advice.ToString().Contains(FString::Printf(TEXT("분당 30개가 들어 %d개가 모자랍니다"), 30 - Half)), TEXT("outlet shows ") + Shown);
+		MineCost = Play->RoadCheck.Cost;
+		StoodParts = TSet<AFGBuildable*>(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef());
+	});
+	// 철판이 벨트에 오르면 돌려받는 재료에 섞인다 → 지은 그 프레임에 센다.
+	Then(0.0, [this] {
+		const std::vector<ItemAmount> Before = Play->Game.Owned(*Play->GetCharacter());
+		Play->HandleMouse(EKeys::LeftMouseButton);
+		const std::vector<ItemAmount> After = Play->Game.Owned(*Play->GetCharacter());
+		const auto Off = std::count_if(MineCost.begin(), MineCost.end(), [&](const ItemAmount& One) { return Before[One.Item].Amount - After[One.Item].Amount != One.Amount; });
+		Expect(Off == 0 && !MineCost.empty(), TEXT("outlet spends what it shows"));
+		CheckReturned(TEXT("outlet"));
+	});
+	Then(1.0, [this, Outlet, Inlet] {
+		Expect(Outlet->IsConnected() && Inlet->IsConnected() && !Play->RoadStart.IsSet(), TEXT("outlet and inlet are joined"));
+		CheckChains(TEXT("outlet"));
+	});
+	CloseWay();
+	Until(200.0, [this] { return Eater->GetOutputInventory()->GetNumItems(Game.ProductOf(Product::ReinforcedPlate)) >= 3; }, [this] {
+		Expect(PlatesEaten() >= 18, FString::Printf(TEXT("%d plates went from the outlet into the machine"), PlatesEaten()));
+		FeedEater();
 		UFGSaveSession::Get(GetWorld())->SaveGame(TEXT("fa_autotest_reload"), FOnSaveGameComplete::CreateWeakLambda(this, [this](bool bSaved, const FText&, void*) { bWasSaved = bSaved; }), nullptr);
 	});
 	Then(10.0, [this] { Expect(bWasSaved, TEXT("game saved")); });
@@ -484,7 +637,7 @@ void ACheckActor::CheckSlots()
 		return;
 	}
 	AFGResourceNode* Node = MineCheck::NodeAt(*GetWorld(), MineCheck::OtherIronAt);
-	Play->MineCheck.Link.Node = Node;
+	Play->MineCheck.Item = Node->GetResourceClass();
 	Play->MineCheck.Most = 1000.0;
 	for (int32 Slot = 0; Slot < 2; ++Slot)
 	{
@@ -613,7 +766,7 @@ void ACheckActor::CheckCrossing()
 	}
 	FMineLink Low = LinkTo(Lower, 1.0, 0.0);
 	const FVector From = Node->GetPlacementLocation(Node->GetActorLocation()) / 100.0;
-	const auto Routed = RouteLink({From.X, From.Y, From.Z}, Low.Share.Entry);
+	const auto Routed = RouteLink(Vector{From.X, From.Y, From.Z}, Low.Share.Entry);
 	if (!std::holds_alternative<LinkRoute>(Routed))
 	{
 		Fail(TEXT("no route to the crossing factory"));
@@ -638,7 +791,6 @@ void ACheckActor::CheckCrossing()
 void ACheckActor::ReportPlanning()
 {
 	constexpr int32 Times = 20;
-	AFGResourceNode* Node = Play->MineCheck.Link.Node.Get();
 	const FMineInlet Aimed{Play->MineCheck.Inlet, Play->MineCheck.Link.Share.Entry};
 	double Meters = 0.0;
 	for (const LinkBelt& Belt : BeltsOf(Play->MineCheck.Link.Route))
@@ -653,9 +805,9 @@ void ACheckActor::ReportPlanning()
 		}
 		return (FPlatformTime::Seconds() - Start) * 1000.0 / Times;
 	};
-	const double Fit = Measure([&] { Play->FitMine(*Node); });
+	const double Fit = Measure([&] { Play->FitMine(); });
 	const double Beside = Measure([&] { InletsBeside(*GetWorld(), Aimed); });
-	const double Use = Measure([&] { UseOf(*Aimed.Port, Node->GetResourceClass()); });
+	const double Use = Measure([&] { UseOf(*Aimed.Port, Play->MineCheck.Item); });
 	const double Whole = Measure([&] { Play->PlanMine(); });
 	Report(FString::Printf(TEXT("planning: one wiring %.2f ms over %.0f m, inlets beside %.2f ms among %d buildings, use of one inlet %.2f ms, whole plan %.2f ms"), Fit, Meters, Beside, AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef().Num(), Use, Whole));
 }
@@ -675,18 +827,34 @@ void ACheckActor::StartMineReloaded()
 		Factories[0].Site = FTransform(FRotator(0.0, Heading, 0.0), Corner);
 		CheckChains(TEXT("reloaded"));
 		Reattach(Factories[0], false);
+		// 출구에 이은 벨트는 공장의 것이 아니다.
+		Factories[0].Built.RemoveAll([this](const FBuiltPart& One) {
+			return One.Actor.IsValid() && One.Actor->IsA<AFGBuildableConveyorBelt>() && Algo::AnyOf(Factories[0].Plan.Connections, [&](const Connection& Link) { return Link.Kind == Part::Belt && !Link.To.Placement && Factories[0].Site.InverseTransformPosition(One.Actor->GetActorLocation()).X > Link.To.Position.X * 100.0 - 10.0; });
+		});
 		for (TActorIterator<AFGBuildableStorage> Box(GetWorld()); Box; ++Box)
 		{
 			Factories[0].Outlets.AddUnique(*Box);
 		}
-		Expect(Factories[0].Outlets.Num() == 2, FString::Printf(TEXT("%d boxes take the plates"), Factories[0].Outlets.Num()));
+		for (TActorIterator<AFGBuildableManufacturer> One(GetWorld()); One; ++One)
+		{
+			Eater = One->GetCurrentRecipe() == Game.Recipes[static_cast<std::size_t>(RecipeKind::ReinforcedPlate)] ? *One : Eater.Get();
+		}
+		Expect(Factories[0].Outlets.Num() == 2 && Eater.IsValid() && PortOf(*Eater, EFactoryConnectionDirection::FCD_INPUT)->IsConnected(), FString::Printf(TEXT("%d boxes and a machine take the plates"), Factories[0].Outlets.Num()));
 	});
 	Then(20.0, [this] {
+		if (Eater.IsValid())
+		{
+			FeedEater();
+		}
+		EatenBefore = PlatesEaten();
 		Factories[0].MadeBefore = MadeBy(Factories[0]);
 		MeasuredFrom = GetWorld()->GetTimeSeconds();
 	});
 	Then(MeasureSeconds, [this] {
 		MeasureRates();
+		const int32 Eaten = PlatesEaten() - EatenBefore;
+		const double Half = Factories[0].Plan.MaxPerMinute / 2.0 * MeasureSeconds / 60.0;
+		Expect(FMath::Abs(Eaten - Half) <= Half * 0.1, FString::Printf(TEXT("machine got %d plates of %.0f after loading"), Eaten, Half));
 		AFGResourceNode* Node = NodeAt(*GetWorld(), IronAt);
 		Expect(Node->IsOccupied(), TEXT("node is still taken"));
 		int32 Miners = 0;

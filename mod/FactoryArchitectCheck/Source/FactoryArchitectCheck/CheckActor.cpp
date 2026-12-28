@@ -708,7 +708,7 @@ int32 ACheckActor::MadeBy(const FFactory& Factory) const
 	{
 		Made += Box.IsValid() ? Box->GetStorageInventory()->GetNumItems(Game.ProductOf(Factory.Request.Item)) : 0;
 	}
-	return Made;
+	return Made + PlatesEaten();
 }
 
 void ACheckActor::StartMeasuring(double Warm, double Measure)

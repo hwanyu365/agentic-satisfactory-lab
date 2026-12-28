@@ -186,6 +186,10 @@ private:
 	void BuildAtMine();
 	void CheckLinking();
 	bool AreJoined(int32 Wanted) const;
+	void CheckReturned(const TCHAR* Name);
+	void CheckOutlet();
+	void FeedEater();
+	int32 PlatesEaten() const;
 	void CheckBurner();
 	void CheckSlots();
 	void CheckCrossing();
@@ -231,6 +235,9 @@ private:
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FedPort;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FreePortOfFed;
 	std::vector<FactoryArchitect::ItemAmount> MineCost;
+	// 이은 출구에서 철판을 받는 기계.
+	TWeakObjectPtr<class AFGBuildableManufacturer> Eater;
+	int32 EatenBefore = 0;
 	TSet<AFGBuildable*> StoodParts;
 	// 조준하는 카메라가 바라보는 방위.
 	double AimYaw = 0.0;

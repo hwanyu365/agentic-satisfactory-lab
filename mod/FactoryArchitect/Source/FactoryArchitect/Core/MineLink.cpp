@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace FactoryArchitect
 {
@@ -16,6 +17,52 @@ constexpr double Settled = 1e-6;
 
 double Flat(const Vector& a, const Vector& b) { return std::hypot(b.X - a.X, b.Y - a.Y); }
 
+Vector Way(const Vector& from, const Vector& to)
+{
+	const double meters = Flat(from, to);
+	return {(to.X - from.X) / meters, (to.Y - from.Y) / meters, 0.0};
+}
+
+// 이음매 뒤로 곧은 벨트를 잇는다. 끝의 높이까지 고르게 오르내린다.
+void AddStraight(std::vector<Vector>& joints, const Vector& to)
+{
+	const Vector from = joints.back();
+	const std::size_t belts = static_cast<std::size_t>(std::ceil(Flat(from, to) / PoleSpacing - Settled));
+	for (std::size_t belt = 1; belt < belts; ++belt)
+	{
+		const double part = static_cast<double>(belt) / static_cast<double>(belts);
+		joints.push_back({from.X + (to.X - from.X) * part, from.Y + (to.Y - from.Y) * part, from.Z + (to.Z - from.Z) * part});
+	}
+	joints.push_back(to);
+}
+
+std::variant<LinkRoute, LinkProblem> CrossOver(const LinkOutlet& outlet, const LinkTarget& target, double runOut, double runIn)
+{
+	const auto along = [](const Vector& from, double x, double y, double meters) { return Vector{from.X + x * meters, from.Y + y * meters, from.Z}; };
+	const Vector near = along(outlet.At, outlet.OutX, outlet.OutY, runOut + BendMeters);
+	const Vector far = along(target.At, target.IntoX, target.IntoY, -(runIn + BendMeters));
+	const double across = Flat(near, far);
+	if (across < 2.0 * BendMeters + ShortestStraight)
+	{
+		return LinkProblem::TooClose;
+	}
+	const double x = (far.X - near.X) / across;
+	const double y = (far.Y - near.Y) / across;
+	if (outlet.OutX * x + outlet.OutY * y < LeastCosine || target.IntoX * x + target.IntoY * y < LeastCosine)
+	{
+		return LinkProblem::Behind;
+	}
+	LinkRoute route{outlet.OutX, outlet.OutY, target.IntoX, target.IntoY, {outlet.At}, 0, std::nullopt};
+	AddStraight(route.Joints, along(outlet.At, outlet.OutX, outlet.OutY, runOut));
+	route.FirstBend = route.Joints.size() - 1;
+	route.Joints.push_back(along(near, x, y, BendMeters));
+	AddStraight(route.Joints, along(far, x, y, -BendMeters));
+	route.Bend = route.Joints.size() - 1;
+	route.Joints.push_back(along(target.At, target.IntoX, target.IntoY, -runIn));
+	AddStraight(route.Joints, target.At);
+	return route;
+}
+
 // 양 끝을 빼면 앞뒤 이음매를 함께 움직여야 하는 것은 굽이뿐이다.
 struct Heights
 {
@@ -24,8 +71,7 @@ struct Heights
 	const std::vector<double>& Ground;
 
 	std::size_t Last() const { return Route.Joints.size() - 1; }
-	bool IsBend(std::size_t belt) const { return belt == Route.Bend; }
-	double Climb(std::size_t belt) const { return IsBend(belt) ? 0.0 : MaxBeltSlope * Flat(Route.Joints[belt], Route.Joints[belt + 1]); }
+	double Climb(std::size_t belt) const { return Route.IsBend(belt) ? 0.0 : MaxBeltSlope * Flat(Route.Joints[belt], Route.Joints[belt + 1]); }
 
 	bool IsClear(const std::vector<double>& heights) const
 	{
@@ -68,7 +114,7 @@ struct Heights
 	// 다른 이음매를 그대로 둘 때 이 이음매가 내려갈 수 있는 높이. 굽이의 앞이면 뒤와 함께 내려간다.
 	double Lowest(std::size_t joint, const std::vector<double>& heights) const
 	{
-		const std::size_t after = joint == Route.Bend ? joint + 1 : joint;
+		const std::size_t after = Route.IsBend(joint) ? joint + 1 : joint;
 		double least = std::max(heights[joint - 1] - Climb(joint - 1), heights[after + 1] - Climb(after));
 		for (std::size_t index = 0; index < Spots.size(); ++index)
 		{
@@ -143,6 +189,33 @@ std::variant<LinkRoute, LinkProblem> RouteLink(const Vector& node, const LinkTar
 	return BentRoute({node.X + outX * MinerPortMeters, node.Y + outY * MinerPortMeters, node.Z + MinerPortHeight}, outX, outY, corner, target);
 }
 
+std::variant<LinkRoute, LinkProblem> RouteLink(const LinkOutlet& outlet, const LinkTarget& target)
+{
+	if (Flat(outlet.At, target.At) > MaxLinkMeters)
+	{
+		return LinkProblem::TooFar;
+	}
+	const std::variant<LinkRoute, LinkProblem> shortest = CrossOver(outlet, target, RunInMeters, RunInMeters);
+	if (std::holds_alternative<LinkRoute>(shortest))
+	{
+		return shortest;
+	}
+	// 덜 나온 쪽의 곧은 벨트를 늘이면 나란한 두 건물 사이를 직각으로 건너간다.
+	const double x = target.At.X - outlet.At.X - (target.IntoX + outlet.OutX) * (RunInMeters + BendMeters);
+	const double y = target.At.Y - outlet.At.Y - (target.IntoY + outlet.OutY) * (RunInMeters + BendMeters);
+	const double ahead = std::max(0.0, x * outlet.OutX + y * outlet.OutY);
+	const double behind = std::max(0.0, x * target.IntoX + y * target.IntoY);
+	for (const auto& [runOut, runIn] : {std::pair{ahead, 0.0}, std::pair{0.0, behind}})
+	{
+		const std::variant<LinkRoute, LinkProblem> longer = CrossOver(outlet, target, RunInMeters + runOut, RunInMeters + runIn);
+		if (std::holds_alternative<LinkRoute>(longer))
+		{
+			return longer;
+		}
+	}
+	return shortest;
+}
+
 std::vector<LinkBelt> BeltsOf(const LinkRoute& route)
 {
 	std::vector<LinkBelt> belts;
@@ -151,15 +224,18 @@ std::vector<LinkBelt> BeltsOf(const LinkRoute& route)
 		const Vector& from = route.Joints[index];
 		const Vector& to = route.Joints[index + 1];
 		const Vector along{to.X - from.X, to.Y - from.Y, to.Z - from.Z};
-		if (index != route.Bend)
+		if (!route.IsBend(index))
 		{
 			belts.push_back({from, to, along, along, std::hypot(along.X, along.Y, along.Z)});
 			continue;
 		}
 		// 원호에 가장 가까운 3차 곡선.
-		const double angle = std::acos(std::clamp(route.OutX * route.IntoX + route.OutY * route.IntoY, -1.0, 1.0));
+		const bool leaves = index == route.FirstBend;
+		const Vector before = leaves || !route.FirstBend ? Vector{route.OutX, route.OutY, 0.0} : Way(route.Joints[index - 1], from);
+		const Vector after = leaves ? Way(to, route.Joints[index + 2]) : Vector{route.IntoX, route.IntoY, 0.0};
+		const double angle = std::acos(std::clamp(before.X * after.X + before.Y * after.Y, -1.0, 1.0));
 		const double pull = angle < 1e-4 ? 2.0 * BendMeters : 4.0 * std::tan(angle / 4.0) * BendMeters / std::tan(angle / 2.0);
-		LinkBelt belt{from, to, {route.OutX * pull, route.OutY * pull, along.Z}, {route.IntoX * pull, route.IntoY * pull, along.Z}, 0.0};
+		LinkBelt belt{from, to, {before.X * pull, before.Y * pull, along.Z}, {after.X * pull, after.Y * pull, along.Z}, 0.0};
 		constexpr int Steps = 64;
 		Vector last = from;
 		for (int step = 1; step <= Steps; ++step)
@@ -185,7 +261,7 @@ std::vector<LinkSpot> SpotsOf(const LinkRoute& route)
 		const Vector& from = route.Joints[belt];
 		const Vector& to = route.Joints[belt + 1];
 		const int parts = std::max(2, static_cast<int>(std::ceil(Flat(from, to) / SpotSpacing)));
-		// 채굴기의 출구와 입구는 움직일 수 없는 자리다.
+		// 출구와 입구는 움직일 수 없는 자리다.
 		const int end = belt + 2 < route.Joints.size() ? parts : parts - 1;
 		for (int part = 1; part <= end; ++part)
 		{
@@ -227,7 +303,7 @@ bool RaiseLink(LinkRoute& route, const std::vector<double>& ground)
 			moved = moved || lower;
 			const double height = lower ? least : heights[joint];
 			heights[joint] = height;
-			if (joint == route.Bend)
+			if (route.IsBend(joint))
 			{
 				heights[++joint] = height;
 			}
@@ -240,7 +316,7 @@ bool RaiseLink(LinkRoute& route, const std::vector<double>& ground)
 	return true;
 }
 
-std::vector<ItemAmount> LinkCost(const LinkRoute& route, const LinkGrades& grades, std::int32_t poles, const Catalog& catalog)
+std::vector<ItemAmount> BeltCost(const LinkRoute& route, std::size_t grade, std::int32_t poles, const Catalog& catalog)
 {
 	std::int32_t units = 0;
 	for (const LinkBelt& belt : BeltsOf(route))
@@ -248,9 +324,16 @@ std::vector<ItemAmount> LinkCost(const LinkRoute& route, const LinkGrades& grade
 		units += RoundedUnits(belt.Meters, catalog.BeltMetersPerCost);
 	}
 	std::vector<ItemAmount> total;
-	AddCost(total, catalog.Miners[grades.Miner].Cost, 1);
-	AddCost(total, grades.Belt > 0 ? catalog.FasterBelts[grades.Belt - 1].BeltCost : catalog.Cost[SlotOf(0, Part::Belt)], units);
+	AddCost(total, grade > 0 ? catalog.FasterBelts[grade - 1].BeltCost : catalog.Cost[SlotOf(0, Part::Belt)], units);
 	AddCost(total, catalog.BeltPoleCost, poles);
+	return total;
+}
+
+std::vector<ItemAmount> LinkCost(const LinkRoute& route, const LinkGrades& grades, std::int32_t poles, const Catalog& catalog)
+{
+	std::vector<ItemAmount> total;
+	AddCost(total, catalog.Miners[grades.Miner].Cost, 1);
+	AddCost(total, BeltCost(route, grades.Belt, poles, catalog), 1);
 	return total;
 }
 }

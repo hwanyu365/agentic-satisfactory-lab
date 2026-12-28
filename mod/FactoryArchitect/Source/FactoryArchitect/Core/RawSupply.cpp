@@ -85,4 +85,12 @@ std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, c
 	const double sent = std::min(RateOf(miners, miner), RateOf(belts, belt));
 	return LinkGrades{miner, belt, sent, std::max(0.0, need.value_or(0.0) - sent)};
 }
+
+LinkGrades GradesFrom(double made, std::optional<double> need, const Catalog& catalog)
+{
+	const std::vector<Grade> belts = BeltsIn(catalog);
+	const std::size_t belt = SlowestFor(belts, made);
+	const double sent = std::min(made, RateOf(belts, belt));
+	return {0, belt, sent, std::max(0.0, need.value_or(0.0) - sent)};
+}
 }

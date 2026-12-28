@@ -35,4 +35,7 @@ std::size_t SlowestBelt(double perMinute, const Catalog& catalog);
 
 // need 가 없으면 광맥에서 나오는 만큼 보낸다. 해제한 채굴기가 없으면 비어 있다.
 std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, const Catalog& catalog);
+
+// 분당 made 개가 나오는 출구에 잇는 벨트. 채굴기는 쓰지 않는다.
+LinkGrades GradesFrom(double made, std::optional<double> need, const Catalog& catalog);
 }

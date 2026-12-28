@@ -414,8 +414,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_mine"), Menu(Mine), Full);
 	Save(TEXT("menu_mine_720"), Menu(Mine), FIntPoint(1280, 720));
 	Mine.Miners[0].bLocked = Mine.Miners[1].bLocked = true;
-	Mine.RoadMaterials.Reset();
-	Mine.RoadBlocked = Told(TEXT("먼저 해제해야 합니다: 채굴기 (허브 업그레이드 5)"));
+	Mine.DesignNote = Told(TEXT("광맥을 이으려면 먼저 해제해야 합니다: 채굴기 (허브 업그레이드 5)"));
 	Save(TEXT("menu_mine_locked_720"), Menu(Mine), FIntPoint(1280, 720));
 
 	FMenuState Concrete = Sample;
@@ -870,7 +869,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("hud_yard_720"), Hud(Station, {}, 0), FIntPoint(1280, 720));
 	FHudState Mined;
 	Mined.bPlacing = Mined.bRoad = Mined.bMine = true;
-	Mined.Title = FText::FromString(TEXT("채굴"));
+	Mined.Title = FText::FromString(TEXT("연결"));
 	Save(TEXT("hud_mine_search_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
 	Mined.bHasStart = true;
 	Mined.Placing = EPlacing::Ready;
@@ -883,8 +882,15 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("hud_mine_shared_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
 	Mined.Placing = EPlacing::Blocked;
 	Mined.Snap = Mined.Advice = FText::GetEmpty();
-	Mined.Reason = FText::FromString(TEXT("이 입구의 기계에는 같은 원료(철광석)가 다른 벨트로 이미 들어옵니다. 다른 입구를 골라 주세요."));
+	Mined.Reason = FText::FromString(TEXT("이 입구의 기계에는 같은 재료(철광석)가 다른 벨트로 이미 들어옵니다. 다른 입구를 골라 주세요."));
 	Save(TEXT("hud_mine_blocked_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
+	Mined.Placing = EPlacing::Ready;
+	Mined.bOutlet = true;
+	Mined.Reason = FText::GetEmpty();
+	Mined.Title = FText::FromString(TEXT("강화 철판 · 컨베이어 벨트 Mk.1"));
+	Mined.Snap = FText::FromString(TEXT("분당 60개"));
+	Mined.Advice = FText::FromString(TEXT("출구에서는 분당 75개가 나오지만 해제한 벨트로는 60개까지 나릅니다. 입구에는 분당 20개가 들어 40개가 남습니다."));
+	Save(TEXT("hud_outlet_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
 	FlushRenderingCommands();
 	return Failures;
 }

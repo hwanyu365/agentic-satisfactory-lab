@@ -2108,15 +2108,21 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 	FSpawner Spawner(World, Game, FTransform::Identity, Outcome);
 	const auto Lay = [&] {
 		AFGResourceNode* Node = Link.Node.Get();
-		if (Node == nullptr || Node->IsOccupied() || Link.Route.Joints.empty() || Link.Share.Branches.empty())
+		UFGFactoryConnectionComponent* Source = Link.Outlet.Get();
+		const bool bFree = Source != nullptr ? !Source->IsConnected() : Node != nullptr && !Node->IsOccupied();
+		if (!bFree || Link.Route.Joints.empty() || Link.Share.Branches.empty())
 		{
-			return Spawner.Fail(TEXT("resource node"));
+			return Spawner.Fail(TEXT("link source"));
 		}
-		const FPart& Miner = Game.Miners[static_cast<int32>(Link.Grades.Miner)];
-		AFGBuildable* Digger = Spawner.Spawn(Miner, MinerTransform(*Node, Link.Route), Outcome.Built, [&](AFGBuildable& One) { CastChecked<AFGBuildableResourceExtractor>(&One)->SetExtractableResource(Node); });
-		if (Digger == nullptr)
+		if (Source == nullptr)
 		{
-			return false;
+			const FPart& Miner = Game.Miners[static_cast<int32>(Link.Grades.Miner)];
+			AFGBuildable* Digger = Spawner.Spawn(Miner, MinerTransform(*Node, Link.Route), Outcome.Built, [&](AFGBuildable& One) { CastChecked<AFGBuildableResourceExtractor>(&One)->SetExtractableResource(Node); });
+			Source = Digger != nullptr ? Spawner.FindPort(*Digger, ToLocal(Link.Route.Joints.front()), EFactoryConnectionDirection::FCD_OUTPUT) : nullptr;
+			if (Source == nullptr)
+			{
+				return false;
+			}
 		}
 		// 플레이어의 입구에 잇는 벨트보다 먼저 놓는다.
 		for (const FBeltPole& Pole : Link.Poles)
@@ -2157,7 +2163,7 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 		const auto Arrival = [&](int32 Index) { return Lifts[Index] != nullptr ? Lifts[Index]->GetConnection0() : Link.Inlets[static_cast<int32>(Branches[static_cast<std::size_t>(Index)].Inlet)].Get(); };
 		const auto IntoSplitter = [&](int32 Index) { return Spawner.FindPort(*Splitters[Index], ToLocal(*Branches[static_cast<std::size_t>(Index)].Splitter) - Ahead, EFactoryConnectionDirection::FCD_INPUT); };
 		const std::vector<LinkBelt> Trunk = BeltsOf(Link.Route);
-		if (!Follow(Trunk, Link.Grades.Belt, Spawner.FindPort(*Digger, ToLocal(Trunk.front().From), EFactoryConnectionDirection::FCD_OUTPUT), Splitters[0] != nullptr ? IntoSplitter(0) : Arrival(0)))
+		if (!Follow(Trunk, Link.Grades.Belt, Source, Splitters[0] != nullptr ? IntoSplitter(0) : Arrival(0)))
 		{
 			return false;
 		}
