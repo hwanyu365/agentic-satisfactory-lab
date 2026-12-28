@@ -203,7 +203,7 @@ void SArchitectMenu::FillMiners()
 	Miners->AddSlot().AutoHeight()
 	[
 		SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).AutoWrapText(true)
-		.Text(Text(TEXT("필요한 양을 채우는 가장 느린 채굴기와 벨트로 짓습니다. 광맥의 양이 남으면 같은 원료의 이웃한 입구에도 분배기로 나눕니다.")))
+		.Text(Text(TEXT("필요한 양을 채우는 가장 느린 채굴기와 벨트로 짓습니다. 광맥의 양이 남으면 같은 원료의 이웃한 입구에도 분배기로 나눕니다. 공장의 출구는 입구 하나에 잇습니다.")))
 	];
 }
 
@@ -236,7 +236,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 	const bool bDock = Page == EMenuPage::Dock;
 	const auto Yard = std::array{TEXT("이미 지은 도로의 바닥을 바라봅니다. 가까운 쪽 가장자리에 붙습니다."), TEXT("흰 화살표에 벨트를, 주황 화살표에 연료를 잇습니다. R 키로 도로 반대쪽에 놓습니다."), TEXT("클릭해서 짓습니다. 트럭은 초록 선으로 드나듭니다.")};
 	const bool bMine = Page == EMenuPage::Mine;
-	const auto Steps = bMine ? std::array{TEXT("비어 있는 광맥을 바라보고 클릭합니다. 순도와 분당 나오는 양이 보입니다."), TEXT("공장의 비어 있는 원료 입구를 바라보면 벨트가 그려집니다. 채굴기와 벨트의 등급은 필요한 양에 맞춰 정해집니다."), TEXT("클릭해서 짓습니다. 채굴기의 전력은 직접 이어 주세요.")}
+	const auto Steps = bMine ? std::array{TEXT("비어 있는 광맥이나 공장의 출구를 바라보고 클릭합니다. 분당 나오는 양이 보입니다."), TEXT("그것을 쓰는 비어 있는 입구를 바라보면 벨트가 그려집니다. 채굴기와 벨트의 등급은 양에 맞춰 정해집니다."), TEXT("클릭해서 짓습니다. 채굴기의 전력은 직접 이어 주세요.")}
 		: bDock ? std::array{TEXT("이어지지 않은 선로 끝을 바라봅니다. 역이 그 끝에 이어집니다."), TEXT("화살표가 벨트를 이을 쪽입니다. R 키로 반대쪽으로 바꿉니다."), TEXT("클릭해서 짓습니다. 맨 끝이 역이고 그 앞이 화물 플랫폼입니다.")}
 		: std::array{bRail ? TEXT("시작점을 클릭합니다. 기존 선로 끝이나 토대 가까이면 이어집니다.") : TEXT("시작점을 클릭합니다. 기존 토대 가까이면 이어집니다."), bRail ? TEXT("끝점을 바라보면 선로가 그려집니다. 한 번 둥글게 돌 수 있습니다.") : TEXT("끝점을 바라보면 길이 그려집니다. 한 번 꺾을 수 있습니다."), TEXT("클릭해서 짓습니다. 오르막과 기둥은 땅에 맞춰 놓입니다.")};
 	const auto Loop = std::array{TEXT("이어지지 않은 복선의 끝을 바라봅니다. 고리가 그 끝에 이어집니다."), TEXT("앞으로 48 m, 폭 40 m 의 평평한 자리가 있어야 합니다."), TEXT("클릭해서 짓습니다. 기차가 고리를 돌아 옆 선로로 돌아옵니다.")};

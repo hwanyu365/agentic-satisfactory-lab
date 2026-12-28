@@ -28,10 +28,19 @@ constexpr double SampleMeters = 50.0;
 
 Vector Meters(const FVector& At) { return {At.X / 100.0, At.Y / 100.0, At.Z / 100.0}; }
 
-FString RawOf(const AFGResourceNode& Node) { return UFGItemDescriptor::GetItemName(Node.GetResourceClass()).ToString(); }
+FString NameOf(TSubclassOf<UFGItemDescriptor> Item) { return UFGItemDescriptor::GetItemName(Item).ToString(); }
 
-const TCHAR* Why(LinkProblem Problem)
+const TCHAR* Why(LinkProblem Problem, bool bOutlet)
 {
+	if (bOutlet)
+	{
+		switch (Problem)
+		{
+		case LinkProblem::Behind: return TEXT("입구가 출구의 뒤쪽에 있거나 반대쪽을 보고 있어 벨트가 돌아가야 합니다. 다른 입구를 골라 주세요.");
+		case LinkProblem::TooClose: return TEXT("출구와 입구가 너무 가까워 벨트가 굽을 자리가 없습니다.");
+		default: return TEXT("출구가 너무 멉니다. 480 m 안의 입구를 골라 주세요.");
+		}
+	}
 	switch (Problem)
 	{
 	case LinkProblem::Behind: return TEXT("광맥이 입구의 뒤쪽에 있어 벨트가 돌아가야 합니다. 입구 앞쪽의 광맥을 골라 주세요.");
@@ -56,57 +65,46 @@ void AArchitectActor::PlanMine(double Seconds)
 	RoadCheck.bPlanned = true;
 	MineCheck = FMineCheck();
 	ShortageText.Empty();
-	AFGResourceNode* Node = RoadStart ? MineNode.Get() : NodeNear(*GetWorld(), RoadAim, NodeReach);
-	if (Node == nullptr)
+	FVector Eye;
+	FRotator Look;
+	GetController()->GetPlayerViewPoint(Eye, Look);
+	const TOptional<FLinkOutlet> Near = RoadStart ? TOptional<FLinkOutlet>() : OutletNear(*GetWorld(), Eye, RoadAim, InletReach);
+	UFGFactoryConnectionComponent* Outlet = Near ? Near->Port.Get() : RoadStart ? MineOutlet.Get() : nullptr;
+	AFGResourceNode* Node = Outlet != nullptr ? nullptr : RoadStart ? MineNode.Get() : NodeNear(*GetWorld(), RoadAim, NodeReach);
+	if (Outlet == nullptr && Node == nullptr)
 	{
-		RoadCheck.Problem = RoadStart ? TEXT("고른 광맥을 찾을 수 없습니다. 오른쪽 클릭으로 다시 골라 주세요.") : TEXT("");
+		RoadCheck.Problem = RoadStart ? TEXT("고른 광맥이나 출구를 찾을 수 없습니다. 오른쪽 클릭으로 다시 골라 주세요.") : TEXT("");
 		return;
 	}
-	MineCheck.Link.Node = Node;
-	MineCheck.Purity = PurityOf(*Node);
-	const std::optional<LinkGrades> Most = GradesFor(std::nullopt, MineCheck.Purity.Speed, Game.Catalog);
-	if (Node->IsOccupied())
-	{
-		RoadCheck.Problem = TEXT("이미 쓰고 있는 광맥입니다. 다른 광맥을 골라 주세요.");
-		return;
-	}
-	if (!Most)
-	{
-		RoadCheck.Problem = TEXT("먼저 해제해야 합니다: 채굴기") + Game.MinerHint();
-		return;
-	}
-	MineCheck.Link.Grades = *Most;
-	MineCheck.Most = Most->PerMinute;
-	if (!RoadStart)
+	RoadCheck.Problem = Outlet != nullptr ? AimAtOutlet(*Outlet) : AimAtNode(*Node);
+	if (!RoadCheck.Problem.IsEmpty() || !RoadStart)
 	{
 		return;
 	}
 
-	FVector Eye;
-	FRotator Look;
-	GetController()->GetPlayerViewPoint(Eye, Look);
 	const TOptional<FMineInlet> Inlet = InletNear(*GetWorld(), Eye, RoadAim, InletReach);
 	if (!Inlet)
 	{
 		return;
 	}
 	MineCheck.Inlet = Inlet->Port;
-	const FString Raw = RawOf(*Node);
-	const FInletUse Use = UseOf(*Inlet->Port, Node->GetResourceClass());
+	const FString Name = NameOf(MineCheck.Item);
+	const FInletUse Use = UseOf(*Inlet->Port, MineCheck.Item);
 	if (Use.bRefuses || Use.bFed)
 	{
-		RoadCheck.Problem = Use.bRefuses ? FString::Printf(TEXT("이 입구의 기계가 쓰지 않는 원료입니다 (%s). 다른 입구나 광맥을 골라 주세요."), *Raw)
-			: FString::Printf(TEXT("이 입구의 기계에는 같은 원료(%s)가 다른 벨트로 이미 들어옵니다. 다른 입구를 골라 주세요."), *Raw);
+		RoadCheck.Problem = Use.bRefuses ? FString::Printf(TEXT("이 입구의 기계가 쓰지 않는 재료입니다 (%s). 다른 입구를 골라 주세요."), *Name)
+			: FString::Printf(TEXT("이 입구의 기계에는 같은 재료(%s)가 다른 벨트로 이미 들어옵니다. 다른 입구를 골라 주세요."), *Name);
 		return;
 	}
 	TArray<FMineInlet> Chosen;
 	std::vector<ShareTarget> Targets;
-	for (const FSharedInlet& One : SharedInlets(*Inlet, Use))
+	// 출구 하나는 입구 하나에만 잇고, 나오는 양을 모두 나르게 한다.
+	for (const FSharedInlet& One : Outlet != nullptr ? TArray<FSharedInlet>{{*Inlet, MineCheck.Most}} : SharedInlets(*Inlet, Use))
 	{
 		Chosen.Add(One.Inlet);
 		Targets.push_back({One.Inlet.Target, FMath::Min(One.PerMinute, MineCheck.Most)});
 	}
-	const FVector NodeAway = Node->GetActorLocation() - Inlet->Port->GetConnectorLocation();
+	const FVector NodeAway = *RoadStart - Inlet->Port->GetConnectorLocation();
 	const double Nearer = NodeAway.Y * Inlet->Target.IntoX - NodeAway.X * Inlet->Target.IntoY >= 0.0 ? 1.0 : -1.0;
 	struct FCandidate
 	{
@@ -128,9 +126,9 @@ void AArchitectActor::PlanMine(double Seconds)
 			}
 		}
 	}
-	if (Search.Node != Node || Search.Inlet != Inlet->Port || Search.Inlets != Chosen.Num())
+	if (Search.Node != Node || Search.Outlet != Outlet || Search.Inlet != Inlet->Port || Search.Inlets != Chosen.Num())
 	{
-		Search = FMineSearch{Node, Inlet->Port, Chosen.Num()};
+		Search = FMineSearch{Node, Outlet, Inlet->Port, Chosen.Num()};
 	}
 	const FMineCheck Blank = MineCheck;
 	for (int32 Index = Search.Next; Index < Candidates.Num(); ++Index)
@@ -142,7 +140,7 @@ void AArchitectActor::PlanMine(double Seconds)
 			MineCheck = Blank;
 			MineCheck.Inlet.Reset();
 			RoadCheck.Problem.Empty();
-			if (HeldMine.Inlet == Inlet->Port && HeldMine.Link.Node == Node)
+			if (HeldMine.Inlet == Inlet->Port && HeldMine.Link.Node == Node && HeldMine.Link.Outlet == Outlet)
 			{
 				RoadCheck = HeldRoad;
 				MineCheck = HeldMine;
@@ -158,20 +156,21 @@ void AArchitectActor::PlanMine(double Seconds)
 		{
 			MineCheck.Need = std::accumulate(Fed.begin(), Fed.end(), 0.0, [](double Sum, const ShareTarget& Each) { return Sum + Each.PerMinute; });
 		}
-		MineCheck.Link.Grades = *GradesFor(MineCheck.Need, MineCheck.Purity.Speed, Game.Catalog);
+		MineCheck.Link.Grades = Outlet != nullptr ? GradesFrom(MineCheck.Most, MineCheck.Need, Game.Catalog) : *GradesFor(MineCheck.Need, MineCheck.Purity.Speed, Game.Catalog);
 		for (int32 Each = 0; Each < One.Count; ++Each)
 		{
 			MineCheck.Link.Inlets.Add(Chosen[Each].Port);
 		}
 		MineCheck.Link.Share = ShareInlets(Fed, One.Side, One.Rise, Game.Catalog);
-		RoadCheck.Problem = FitMine(*Node);
+		RoadCheck.Problem = FitMine();
 		if (RoadCheck.Problem.IsEmpty())
 		{
 			if (Game.bBeltPole)
 			{
 				PlaceBeltPoles();
 			}
-			RoadCheck.Cost = LinkCost(MineCheck.Link.Route, MineCheck.Link.Grades, MineCheck.Link.Poles.Num(), Game.Catalog);
+			const FMineLink& Link = MineCheck.Link;
+			RoadCheck.Cost = Outlet != nullptr ? BeltCost(Link.Route, Link.Grades.Belt, Link.Poles.Num(), Game.Catalog) : LinkCost(Link.Route, Link.Grades, Link.Poles.Num(), Game.Catalog);
 			AddCost(RoadCheck.Cost, ShareCost(MineCheck.Link.Share, Game.Catalog), 1);
 			CheckShortage();
 			return;
@@ -186,6 +185,47 @@ void AArchitectActor::PlanMine(double Seconds)
 	MineCheck = Search.Shown;
 }
 
+FString AArchitectActor::AimAtNode(AFGResourceNode& Node)
+{
+	MineCheck.Link.Node = &Node;
+	MineCheck.Purity = PurityOf(Node);
+	MineCheck.Item = Node.GetResourceClass();
+	const std::optional<LinkGrades> Most = GradesFor(std::nullopt, MineCheck.Purity.Speed, Game.Catalog);
+	if (Node.IsOccupied())
+	{
+		return TEXT("이미 쓰고 있는 광맥입니다. 다른 광맥을 골라 주세요.");
+	}
+	if (!Most)
+	{
+		return TEXT("먼저 해제해야 합니다: 채굴기") + Game.MinerHint();
+	}
+	MineCheck.Link.Grades = *Most;
+	MineCheck.Most = Most->PerMinute;
+	return FString();
+}
+
+FString AArchitectActor::AimAtOutlet(UFGFactoryConnectionComponent& Outlet)
+{
+	MineCheck.Link.Outlet = &Outlet;
+	if (Outlet.IsConnected())
+	{
+		return TEXT("이미 이어진 출구입니다. 오른쪽 클릭으로 다시 골라 주세요.");
+	}
+	const FOutletFlow Flow = FlowOf(Outlet);
+	if (Flow.bUnknown || Flow.Items.IsEmpty())
+	{
+		return TEXT("무엇이 나올지 알 수 없는 출구입니다. 제품이 정해진 기계의 출구를 골라 주세요.");
+	}
+	if (Flow.Items.Num() > 1)
+	{
+		return FString::Printf(TEXT("두 가지 이상이 섞여 나오는 출구입니다 (%s, %s). 다른 출구를 골라 주세요."), *ArchitectMine::NameOf(Flow.Items[0]), *ArchitectMine::NameOf(Flow.Items[1]));
+	}
+	MineCheck.Item = Flow.Items[0];
+	MineCheck.Most = Flow.PerMinute;
+	MineCheck.Link.Grades = GradesFrom(Flow.PerMinute, std::nullopt, Game.Catalog);
+	return FString();
+}
+
 TArray<AArchitectActor::FSharedInlet> AArchitectActor::SharedInlets(const FMineInlet& Aimed, const FInletUse& Use) const
 {
 	TArray<FSharedInlet> Beside{{Aimed, Use.PerMinute.value_or(MineCheck.Most)}};
@@ -194,7 +234,7 @@ TArray<AArchitectActor::FSharedInlet> AArchitectActor::SharedInlets(const FMineI
 	{
 		for (const FMineInlet& One : InletsBeside(*GetWorld(), Aimed))
 		{
-			const FInletUse Other = UseOf(*One.Port, MineCheck.Link.Node->GetResourceClass());
+			const FInletUse Other = UseOf(*One.Port, MineCheck.Item);
 			if (!Other.bRefuses && !Other.bFed && Other.Slot == Use.Slot)
 			{
 				Beside.Add({One, Other.PerMinute.value_or(0.0)});
@@ -210,19 +250,22 @@ TArray<AArchitectActor::FSharedInlet> AArchitectActor::SharedInlets(const FMineI
 	return Chosen;
 }
 
-FString AArchitectActor::FitMine(const AFGResourceNode& Node)
+FString AArchitectActor::FitMine()
 {
 	using namespace ArchitectMine;
-	const TCHAR* const Steep = TEXT("땅이 가팔라 벨트를 놓을 수 없습니다. 다른 입구나 광맥을 골라 주세요.");
+	const TCHAR* const Steep = TEXT("땅이 가팔라 벨트를 놓을 수 없습니다. 다른 입구를 골라 주세요.");
 	const TCHAR* const Taken = TEXT("벨트가 지나는 자리에 다른 건물이 있습니다.");
-	const auto Routed = RouteLink(Meters(Node.GetPlacementLocation(Node.GetActorLocation())), MineCheck.Link.Share.Entry);
+	UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
+	const AFGResourceNode* Node = MineCheck.Link.Node.Get();
+	const LinkTarget& Entry = MineCheck.Link.Share.Entry;
+	const auto Routed = Outlet != nullptr ? RouteLink(OutletAt(*Outlet).From, Entry) : RouteLink(Meters(Node->GetPlacementLocation(Node->GetActorLocation())), Entry);
 	if (const LinkProblem* Problem = std::get_if<LinkProblem>(&Routed))
 	{
-		return Why(*Problem);
+		return Why(*Problem, Outlet != nullptr);
 	}
 	LinkRoute& Route = MineCheck.Link.Route;
 	Route = std::get<LinkRoute>(Routed);
-	if (OverlapsBuilding(*GetWorld(), MinerTransform(Node, Route), MinerBox()))
+	if (Outlet == nullptr && OverlapsBuilding(*GetWorld(), MinerTransform(*Node, Route), MinerBox()))
 	{
 		return TEXT("채굴기가 놓일 자리에 다른 건물이 있습니다.");
 	}
@@ -243,7 +286,7 @@ FString AArchitectActor::FitMine(const AFGResourceNode& Node)
 		return Steep;
 	}
 	std::vector<double> Heights;
-	double Near = Node.GetActorLocation().Z;
+	double Near = Route.Joints.front().Z * 100.0;
 	for (const LinkSpot& Sample : SpotsOf(Route))
 	{
 		const FVector Point(Sample.X * 100.0, Sample.Y * 100.0, Near);
@@ -264,7 +307,7 @@ FString AArchitectActor::FitMine(const AFGResourceNode& Node)
 	Belts.insert(Belts.end(), Trunk.begin(), Trunk.end());
 	if (CrossesRock(Belts))
 	{
-		return TEXT("벨트가 지나는 자리를 바위나 절벽이 막고 있습니다. 다른 입구나 광맥을 골라 주세요.");
+		return TEXT("벨트가 지나는 자리를 바위나 절벽이 막고 있습니다. 다른 입구를 골라 주세요.");
 	}
 	return IsTaken(TrunkBoxes(MineCheck.Link)) ? Taken : TEXT("");
 }
@@ -354,18 +397,19 @@ void AArchitectActor::PlaceBeltPoles(const LinkRoute& Route)
 void AArchitectActor::DrawMine()
 {
 	const AFGResourceNode* Node = MineCheck.Link.Node.Get();
-	if (Node == nullptr)
+	const UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
+	if (Node == nullptr && Outlet == nullptr)
 	{
 		return;
 	}
 	constexpr float Life = 0.5f;
 	constexpr float Thick = 12.0f;
-	constexpr double Ring = 400.0;
+	const double Ring = Outlet != nullptr ? 130.0 : 400.0;
 	constexpr int32 Sides = 24;
 	const bool bGood = RoadCheck.Problem.IsEmpty() && ShortageText.IsEmpty();
 	const FLinearColor Ink = bGood ? FLinearColor(0.1f, 0.6f, 1.0f) : FLinearColor(1.0f, 0.05f, 0.05f);
 	const auto Draw = [&](const FVector& From, const FVector& To, const FLinearColor& Tint) { Lines->DrawLine(From, To, Tint, SDPG_World, Thick, Life); };
-	const FVector Center = Node->GetPlacementLocation(Node->GetActorLocation()) + FVector(0, 0, 60.0);
+	const FVector Center = (Outlet != nullptr ? Outlet->GetConnectorLocation() : Node->GetPlacementLocation(Node->GetActorLocation())) + FVector(0, 0, 60.0);
 	const auto Rim = [&](int32 Side) { return Center + FRotator(0.0, 360.0 * Side / Sides, 0.0).Vector() * Ring; };
 	for (int32 Side = 0; Side < Sides; ++Side)
 	{
@@ -376,10 +420,10 @@ void AArchitectActor::DrawMine()
 	{
 		return;
 	}
-	const FTransform Miner = MinerTransform(*Node, Route);
+	const FTransform Miner = Node != nullptr ? MinerTransform(*Node, Route) : FTransform::Identity;
 	const FBox Box = MinerBox();
 	const auto Corner = [&](int32 Index, double Z) { return Miner.TransformPosition(FVector(Index == 0 || Index == 3 ? Box.Min.X : Box.Max.X, Index < 2 ? Box.Min.Y : Box.Max.Y, Z)); };
-	for (int32 Index = 0; Index < 4; ++Index)
+	for (int32 Index = 0; Node != nullptr && Index < 4; ++Index)
 	{
 		Draw(Corner(Index, Box.Min.Z), Corner((Index + 1) % 4, Box.Min.Z), Ink);
 		Draw(Corner(Index, Box.Max.Z), Corner((Index + 1) % 4, Box.Max.Z), Ink);
@@ -427,10 +471,12 @@ void AArchitectActor::ClickMine()
 {
 	if (!RoadStart)
 	{
-		if (RoadCheck.Problem.IsEmpty() && MineCheck.Link.Node.IsValid())
+		const UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
+		if (RoadCheck.Problem.IsEmpty() && (Outlet != nullptr || MineCheck.Link.Node.IsValid()))
 		{
 			MineNode = MineCheck.Link.Node;
-			RoadStart = MineNode->GetActorLocation();
+			MineOutlet = MineCheck.Link.Outlet;
+			RoadStart = Outlet != nullptr ? Outlet->GetConnectorLocation() : MineNode->GetActorLocation();
 			RoadCheck.bPlanned = false;
 		}
 		return;
@@ -456,7 +502,12 @@ void AArchitectActor::ClickMine()
 	RoadStart.Reset();
 	RoadCheck = FRoadCheck();
 	MineCheck = FMineCheck();
-	Notify(NoticeKind::Success, TEXT("광맥을 이었습니다"), FString::Printf(TEXT("채굴기에 전력 %s MW 를 이으면 분당 %s개를 보냅니다. 이어서 다른 광맥을 고를 수 있습니다."), *Tidy(MinerMegawatts(Done.Link.Grades.Miner)), *Tidy(Done.Link.Grades.PerMinute)));
+	if (Done.Link.Outlet.IsValid())
+	{
+		Notify(NoticeKind::Success, TEXT("벨트를 이었습니다"), FString::Printf(TEXT("%s 분당 %s개를 보냅니다. 이어서 다른 출구나 광맥을 고를 수 있습니다."), *ArchitectMine::NameOf(Done.Item), *Tidy(Done.Link.Grades.PerMinute)));
+		return;
+	}
+	Notify(NoticeKind::Success, TEXT("광맥을 이었습니다"), FString::Printf(TEXT("채굴기에 전력 %s MW 를 이으면 분당 %s개를 보냅니다. 이어서 다른 광맥이나 출구를 고를 수 있습니다."), *Tidy(MinerMegawatts(Done.Link.Grades.Miner)), *Tidy(Done.Link.Grades.PerMinute)));
 }
 
 double AArchitectActor::MinerMegawatts(std::size_t Grade) const
@@ -474,18 +525,20 @@ FHudState AArchitectActor::MineHudState() const
 	State.bMine = true;
 	State.bHasStart = RoadStart.IsSet();
 	const AFGResourceNode* Node = RoadStart ? MineNode.Get() : MineCheck.Link.Node.Get();
-	if (Node == nullptr || !RoadCheck.bPlanned)
+	State.bOutlet = RoadStart ? MineOutlet.IsValid() : MineCheck.Link.Outlet.IsValid();
+	if ((Node == nullptr && !State.bOutlet) || !RoadCheck.bPlanned)
 	{
-		State.Title = FText::FromString(TEXT("채굴"));
+		State.Title = FText::FromString(TEXT("연결"));
 		return State;
 	}
 	const LinkGrades& Grades = MineCheck.Link.Grades;
-	const FString Raw = FString::Printf(TEXT("%s · %s"), *RawOf(*Node), *PurityOf(*Node).Name.ToString());
+	const FString Raw = !State.bOutlet ? FString::Printf(TEXT("%s · %s"), *NameOf(Node->GetResourceClass()), *PurityOf(*Node).Name.ToString()) : MineCheck.Item ? NameOf(MineCheck.Item) : FString(TEXT("출구"));
 	const bool bHasInlet = MineCheck.Inlet.IsValid();
 	State.Title = FText::FromString(Raw);
+	const FString Given = FString::Printf(TEXT("분당 %s개%s"), *Tidy(MineCheck.Most), State.bOutlet ? TEXT("") : TEXT("까지"));
 	if (!bAiming || (RoadStart && !bHasInlet && RoadCheck.Problem.IsEmpty()))
 	{
-		State.Snap = FText::FromString(MineCheck.Most > 0.0 ? FString::Printf(TEXT("분당 %s개까지"), *Tidy(MineCheck.Most)) : FString());
+		State.Snap = FText::FromString(MineCheck.Most > 0.0 ? Given : FString());
 		return State;
 	}
 	State.Placing = !RoadCheck.Problem.IsEmpty() ? EPlacing::Blocked : !ShortageText.IsEmpty() ? EPlacing::Short : EPlacing::Ready;
@@ -496,7 +549,24 @@ FHudState AArchitectActor::MineHudState() const
 	}
 	if (!RoadStart)
 	{
-		State.Snap = FText::FromString(FString::Printf(TEXT("분당 %s개까지"), *Tidy(MineCheck.Most)));
+		State.Snap = FText::FromString(Given);
+		return State;
+	}
+	if (State.bOutlet)
+	{
+		State.Title = FText::FromString(FString::Printf(TEXT("%s · %s"), *Raw, *Game.BeltOf(Grades.Belt).Name.ToString()));
+		State.Snap = FText::FromString(FString::Printf(TEXT("분당 %s개"), *Tidy(Grades.PerMinute)));
+		const double Spare = Grades.PerMinute - MineCheck.Need.value_or(Grades.PerMinute);
+		TArray<FString> Notes;
+		if (MineCheck.Most - Grades.PerMinute > 0.5)
+		{
+			Notes.Add(FString::Printf(TEXT("출구에서는 분당 %s개가 나오지만 해제한 벨트로는 %s개까지 나릅니다."), *Tidy(MineCheck.Most), *Tidy(Grades.PerMinute)));
+		}
+		if (Grades.Missing > 0.5 || Spare > 0.5)
+		{
+			Notes.Add(FString::Printf(TEXT("입구에는 분당 %s개가 들어 %s개가 %s."), *Tidy(*MineCheck.Need), *Tidy(FMath::Max(Grades.Missing, Spare)), Spare > 0.5 ? TEXT("남습니다") : TEXT("모자랍니다")));
+		}
+		State.Advice = FText::FromString(FString::Join(Notes, TEXT(" ")));
 		return State;
 	}
 	State.Title = FText::FromString(FString::Printf(TEXT("%s · %s · %s"), *Raw, *Game.Miners[static_cast<int32>(Grades.Miner)].Name.ToString(), *Game.BeltOf(Grades.Belt).Name.ToString()));
@@ -531,13 +601,18 @@ void AArchitectActor::FillMineMenu(FMenuState& State) const
 		}
 		State.Miners.Add(MoveTemp(Row));
 	}
+	if (!Game.Catalog.Unlocked[SlotOf(0, Part::Belt)])
+	{
+		State.RoadBlocked = FText::FromString(FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Part::Belt})));
+		return;
+	}
 	const std::optional<LinkGrades> Least = GradesFor(0.0, 1.0, Game.Catalog);
 	if (!Least)
 	{
-		State.RoadBlocked = FText::FromString(TEXT("먼저 해제해야 합니다: 채굴기") + Game.MinerHint());
-		return;
+		State.DesignNote = FText::FromString(TEXT("광맥을 이으려면 먼저 해제해야 합니다: 채굴기") + Game.MinerHint());
 	}
-	const auto Sample = RouteLink({}, {{ArchitectMine::SampleMeters, 0.0, MinerPortHeight}, 1.0, 0.0});
+	const auto Sample = RouteLink(Vector{}, {{ArchitectMine::SampleMeters, 0.0, MinerPortHeight}, 1.0, 0.0});
 	const LinkRoute& Route = std::get<LinkRoute>(Sample);
-	FillWayMaterials(State, LinkCost(Route, *Least, Game.bBeltPole ? static_cast<std::int32_t>(Route.Joints.size()) - 2 : 0, Game.Catalog));
+	const std::int32_t Poles = Game.bBeltPole ? static_cast<std::int32_t>(Route.Joints.size()) - 2 : 0;
+	FillWayMaterials(State, Least ? LinkCost(Route, *Least, Poles, Game.Catalog) : BeltCost(Route, 0, Poles, Game.Catalog));
 }

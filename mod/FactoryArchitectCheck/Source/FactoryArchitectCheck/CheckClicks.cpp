@@ -109,7 +109,7 @@ void ACheckActor::CheckClicks()
 	Expect(Wrong == 0, FString::Printf(TEXT("clicked %d products in %d categories, %d off"), static_cast<int32>(ProductCount), static_cast<int32>(ProductGroups().size()), Wrong));
 
 	Wrong = 0;
-	const TPair<const TCHAR*, EMenuPage> Pages[] = {{TEXT("도로"), EMenuPage::Road}, {TEXT("철도"), EMenuPage::Rail}, {TEXT("하역장"), EMenuPage::Dock}, {TEXT("채굴"), EMenuPage::Mine}, {TEXT("공장"), EMenuPage::Factory}};
+	const TPair<const TCHAR*, EMenuPage> Pages[] = {{TEXT("도로"), EMenuPage::Road}, {TEXT("철도"), EMenuPage::Rail}, {TEXT("하역장"), EMenuPage::Dock}, {TEXT("연결"), EMenuPage::Mine}, {TEXT("공장"), EMenuPage::Factory}};
 	for (const TPair<const TCHAR*, EMenuPage>& Page : Pages)
 	{
 		const bool bFound = Click(Window, Page.Key);

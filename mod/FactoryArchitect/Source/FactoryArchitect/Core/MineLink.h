@@ -28,6 +28,14 @@ struct LinkTarget
 	double IntoY = 0.0;
 };
 
+// 벨트가 나오는 자리. 방향은 수평이고 길이가 1 이다.
+struct LinkOutlet
+{
+	Vector At;
+	double OutX = 0.0;
+	double OutY = 0.0;
+};
+
 enum class LinkProblem
 {
 	Behind,
@@ -37,15 +45,19 @@ enum class LinkProblem
 
 struct LinkRoute
 {
-	// 채굴기의 출구가 보는 방향.
+	// 벨트가 나오는 방향.
 	double OutX = 0.0;
 	double OutY = 0.0;
 	double IntoX = 0.0;
 	double IntoY = 0.0;
-	// 벨트와 벨트가 만나는 자리. 첫째는 채굴기의 출구, 마지막은 입구다.
+	// 벨트와 벨트가 만나는 자리. 첫째는 출구, 마지막은 입구다.
 	std::vector<Vector> Joints;
 	// 이 이음매에서 다음 이음매까지가 굽이다.
 	std::size_t Bend = 0;
+	// 출구를 돌릴 수 없으면 출구 앞에서 한 번 더 굽는다.
+	std::optional<std::size_t> FirstBend;
+
+	bool IsBend(std::size_t belt) const { return belt == Bend || belt == FirstBend; }
 };
 
 // 땅의 높이를 잴 자리.
@@ -72,6 +84,8 @@ LinkRoute BentRoute(const Vector& start, double outX, double outY, const Vector&
 
 std::variant<LinkRoute, LinkProblem> RouteLink(const Vector& node, const LinkTarget& target);
 
+std::variant<LinkRoute, LinkProblem> RouteLink(const LinkOutlet& outlet, const LinkTarget& target);
+
 std::vector<LinkSpot> SpotsOf(const LinkRoute& route);
 
 // ground 는 SpotsOf 의 자리마다 땅의 높이다. 기울기 한도로 땅을 넘을 수 없으면 거짓이고 route 를 바꾸지 않는다.
@@ -79,5 +93,8 @@ bool RaiseLink(LinkRoute& route, const std::vector<double>& ground);
 
 std::vector<LinkBelt> BeltsOf(const LinkRoute& route);
 
+std::vector<ItemAmount> BeltCost(const LinkRoute& route, std::size_t grade, std::int32_t poles, const Catalog& catalog);
+
+// 채굴기까지 센다.
 std::vector<ItemAmount> LinkCost(const LinkRoute& route, const LinkGrades& grades, std::int32_t poles, const Catalog& catalog);
 }

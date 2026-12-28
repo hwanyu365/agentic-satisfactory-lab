@@ -83,13 +83,15 @@ std::vector<double> Measured(const LinkRoute& route, const Ground& ground)
 
 double SlopeOf(const Vector& a, const Vector& b) { return std::abs(b.Z - a.Z) / std::hypot(b.X - a.X, b.Y - a.Y); }
 
+bool IsBend(const LinkRoute& route, std::size_t belt) { return belt == route.Bend || belt == route.FirstBend; }
+
 bool IsClear(const LinkRoute& route, const Ground& ground)
 {
 	for (std::size_t belt = 0; belt + 1 < route.Joints.size(); ++belt)
 	{
 		const Vector& a = route.Joints[belt];
 		const Vector& b = route.Joints[belt + 1];
-		if (SlopeOf(a, b) > MaxBeltSlope + Tight || (belt == route.Bend && std::abs(a.Z - b.Z) > Tight))
+		if (SlopeOf(a, b) > MaxBeltSlope + Tight || (IsBend(route, belt) && std::abs(a.Z - b.Z) > Tight))
 		{
 			return false;
 		}
@@ -99,6 +101,58 @@ bool IsClear(const LinkRoute& route, const Ground& ground)
 		const double z = route.Joints[spot.Belt].Z * (1.0 - spot.Along) + route.Joints[spot.Belt + 1].Z * spot.Along;
 		return z >= ground(spot.X, spot.Y) + BeltClearance - Tight;
 	});
+}
+
+// 양 끝을 빼고 이음매 하나만 낮춰도 조건이 깨지는지. 굽이는 평평해 양 끝이 함께 움직인다.
+void CheckLowest(const LinkRoute& route, const Ground& land)
+{
+	for (std::size_t joint = 1; joint + 1 < route.Joints.size(); ++joint)
+	{
+		if (IsBend(route, joint - 1))
+		{
+			continue;
+		}
+		LinkRoute lower = route;
+		const std::size_t last = IsBend(route, joint) ? joint + 1 : joint;
+		bool low = false;
+		for (std::size_t each = joint; each <= last; ++each)
+		{
+			Vector& at = lower.Joints[each];
+			at.Z -= 0.01;
+			low = low || at.Z < land(at.X, at.Y) + MinerPortHeight - Tight;
+		}
+		CHECK(low || !IsClear(lower, land));
+	}
+}
+
+void CheckUnbroken(const LinkRoute& route, const Vector& start, const LinkTarget& inlet)
+{
+	const std::vector<LinkBelt> belts = BeltsOf(route);
+	CHECK(belts.size() >= 3 && belts.size() + 1 == route.Joints.size());
+	if (belts.empty())
+	{
+		return;
+	}
+	CHECK(Near(std::hypot(route.OutX, route.OutY), 1.0));
+	CHECK(Apart(belts.front().From, start) < Tight);
+	CHECK(Apart(belts.back().To, inlet.At) < Tight);
+	const Vector out = Unit(belts.front().Leave);
+	CHECK(Near(out.X, route.OutX) && Near(out.Y, route.OutY));
+	const Vector into = Unit(belts.back().Arrive);
+	CHECK(Near(into.X, inlet.IntoX) && Near(into.Y, inlet.IntoY));
+	for (std::size_t index = 0; index < belts.size(); ++index)
+	{
+		CHECK(std::abs(belts[index].Meters - MetersOf(belts[index])) < 0.01);
+		CHECK(belts[index].Meters <= MaxBeltMeters && belts[index].Meters >= (route.FirstBend ? 1.0 - Tight : 1.0));
+		CHECK(TightestBend(belts[index]) >= MinBendMeters);
+		if (index > 0)
+		{
+			CHECK(Apart(belts[index - 1].To, belts[index].From) < Tight);
+			const Vector before = Unit(belts[index - 1].Arrive);
+			const Vector after = Unit(belts[index].Leave);
+			CHECK(Near(before.X, after.X) && Near(before.Y, after.Y));
+		}
+	}
 }
 
 TEST_CASE("TC#287 the belts run unbroken from the miner to the inlet")
@@ -118,33 +172,8 @@ TEST_CASE("TC#287 the belts run unbroken from the miner to the inlet")
 					continue;
 				}
 				const LinkRoute& route = std::get<LinkRoute>(routed);
-				const std::vector<LinkBelt> belts = BeltsOf(route);
-				CHECK(belts.size() >= 3 && belts.size() + 1 == route.Joints.size());
-				if (belts.empty())
-				{
-					continue;
-				}
-				CHECK(Near(std::hypot(route.OutX, route.OutY), 1.0));
-				const Vector port{node.X + MinerPortMeters * route.OutX, node.Y + MinerPortMeters * route.OutY, node.Z + MinerPortHeight};
-				CHECK(Apart(belts.front().From, port) < Tight);
-				CHECK(Apart(belts.back().To, inlet.At) < Tight);
-				const Vector out = Unit(belts.front().Leave);
-				CHECK(Near(out.X, route.OutX) && Near(out.Y, route.OutY));
-				const Vector into = Unit(belts.back().Arrive);
-				CHECK(Near(into.X, inlet.IntoX) && Near(into.Y, inlet.IntoY));
-				for (std::size_t index = 0; index < belts.size(); ++index)
-				{
-					CHECK(std::abs(belts[index].Meters - MetersOf(belts[index])) < 0.01);
-					CHECK(belts[index].Meters <= MaxBeltMeters && belts[index].Meters >= 1.0);
-					CHECK(TightestBend(belts[index]) >= MinBendMeters);
-					if (index > 0)
-					{
-						CHECK(Apart(belts[index - 1].To, belts[index].From) < Tight);
-						const Vector before = Unit(belts[index - 1].Arrive);
-						const Vector after = Unit(belts[index].Leave);
-						CHECK(Near(before.X, after.X) && Near(before.Y, after.Y));
-					}
-				}
+				CHECK(!route.FirstBend);
+				CheckUnbroken(route, {node.X + MinerPortMeters * route.OutX, node.Y + MinerPortMeters * route.OutY, node.Z + MinerPortHeight}, inlet);
 			}
 		}
 	}
@@ -204,21 +233,8 @@ TEST_CASE("TC#289 belts stay above the ground and no higher than they must")
 			for (std::size_t joint = 1; joint + 1 < route.Joints.size(); ++joint)
 			{
 				CHECK(route.Joints[joint].Z <= std::max({highest + 3.0, first.Z, z}) + Tight);
-				// 굽이는 평평해 양 끝이 함께 움직인다.
-				if (joint == route.Bend + 1)
-				{
-					continue;
-				}
-				LinkRoute lower = route;
-				lower.Joints[joint].Z -= 0.01;
-				if (joint == route.Bend)
-				{
-					lower.Joints[joint + 1].Z -= 0.01;
-				}
-				const bool low = lower.Joints[joint].Z < land(lower.Joints[joint].X, lower.Joints[joint].Y) + MinerPortHeight - Tight
-					|| (joint == route.Bend && lower.Joints[joint + 1].Z < land(lower.Joints[joint + 1].X, lower.Joints[joint + 1].Y) + MinerPortHeight - Tight);
-				CHECK(low || !IsClear(lower, land));
 			}
+			CheckLowest(route, land);
 		}
 	}
 }
@@ -307,6 +323,140 @@ TEST_CASE("TC#292 the cost counts the miner, every belt and every pole")
 		const std::vector<ItemAmount> fast = LinkCost(route, {1, 2, 120.0, 0.0}, 0, catalog);
 		CHECK(fast.size() == 1 && fast.front().Item == Rod && fast.front().Amount == 7 + 5 * units);
 	}
+}
+
+LinkOutlet Outlet(double x, double y, double yaw, double z = 1.0) { return {{x, y, z}, std::cos(yaw), std::sin(yaw)}; }
+
+// 출구에서 본 자리와 방향의 입구.
+LinkTarget Seen(const LinkOutlet& from, double ahead, double left, double turn, double z = 1.0)
+{
+	const double yaw = std::atan2(from.OutY, from.OutX) + turn;
+	return {{from.At.X + ahead * from.OutX - left * from.OutY, from.At.Y + ahead * from.OutY + left * from.OutX, z}, std::cos(yaw), std::sin(yaw)};
+}
+
+double MetersOf(const LinkRoute& route)
+{
+	double sum = 0.0;
+	for (const LinkBelt& belt : BeltsOf(route))
+	{
+		sum += belt.Meters;
+	}
+	return sum;
+}
+
+TEST_CASE("TC#369 the belts run unbroken from an outlet to an inlet")
+{
+	constexpr double Half = std::numbers::pi;
+	const auto joins = [](const LinkOutlet& from, const LinkTarget& to) {
+		const auto routed = RouteLink(from, to);
+		const LinkRoute* route = std::get_if<LinkRoute>(&routed);
+		CHECK(route != nullptr);
+		if (route == nullptr)
+		{
+			return 0.0;
+		}
+		CHECK(route->FirstBend.has_value());
+		CHECK(Near(route->OutX, from.OutX) && Near(route->OutY, from.OutY));
+		CheckUnbroken(*route, from.At, to);
+		return MetersOf(*route);
+	};
+	for (const double yaw : {0.0, 0.7, 2.5, -1.9})
+	{
+		const LinkOutlet from = Outlet(30.0, -20.0, yaw);
+		for (const double ahead : {25.0, 60.0, 200.0})
+		{
+			for (const double left : {-40.0, -7.0, 0.0, 0.3, 15.0, 60.0})
+			{
+				joins(from, Seen(from, ahead, left, 0.0));
+			}
+		}
+		for (const double side : {1.0, -1.0})
+		{
+			// 옆으로 돌아 들어가는 입구.
+			joins(from, Seen(from, 40.0, side * 40.0, side * Half / 2.0));
+			// 같은 쪽을 보고 나란한 두 건물. 어느 쪽이 더 나와 있어도 옆으로만 건너간다.
+			for (const double ahead : {-30.0, -3.0, 0.0, 3.0, 30.0})
+			{
+				const double meters = joins(from, Seen(from, ahead, side * 40.0, Half));
+				CHECK(meters < 40.0 + std::abs(ahead) + 2.0 * (RunInMeters + BendMeters) + 1.0);
+			}
+		}
+		const auto why = [&](const LinkTarget& to) {
+			const auto routed = RouteLink(from, to);
+			const LinkProblem* problem = std::get_if<LinkProblem>(&routed);
+			return problem != nullptr ? std::optional<LinkProblem>(*problem) : std::nullopt;
+		};
+		CHECK(why(Seen(from, -60.0, 0.0, 0.0)) == LinkProblem::Behind);
+		CHECK(why(Seen(from, -60.0, 10.0, 0.0)) == LinkProblem::Behind);
+		CHECK(why(Seen(from, 60.0, 0.0, Half)) == LinkProblem::Behind);
+		CHECK(why(Seen(from, 10.0, 0.0, 0.0)) == LinkProblem::TooClose);
+		CHECK(why(Seen(from, 0.0, 8.0, Half)) == LinkProblem::TooClose);
+		CHECK(why(Seen(from, MaxLinkMeters + 1.0, 0.0, 0.0)) == LinkProblem::TooFar);
+		CHECK(why(Seen(from, MaxLinkMeters - 1.0, 0.0, 0.0)) == std::nullopt);
+	}
+}
+
+TEST_CASE("TC#370 belts with two bends stay above the ground and no higher than they must")
+{
+	const Ground flat = [](double, double) { return 0.0; };
+	const Ground hill = [](double x, double) { return 9.0 * std::exp(-std::pow((x - 75.0) / 18.0, 2.0)); };
+	const Ground valley = [](double x, double) { return -15.0 * std::exp(-std::pow((x - 75.0) / 20.0, 2.0)); };
+	const Ground bumps = [](double x, double y) { return 0.7 * std::sin(x / 3.0) * std::sin(y / 4.0) - 0.7; };
+	for (const Ground& ground : {flat, hill, valley, bumps})
+	{
+		for (const double end : {1.0, 6.0, -1.0})
+		{
+			for (const double begin : {1.0, 4.0})
+			{
+				const LinkOutlet from = Outlet(0.0, 0.0, 0.0, begin);
+				const LinkTarget to = Seen(from, 150.0, 40.0, 0.0, end);
+				const Ground land = [&](double x, double y) { return std::min(ground(x, y), x < 25.0 ? begin - 1.0 : x > 125.0 ? end - 1.0 : 1e9); };
+				LinkRoute route = std::get<LinkRoute>(RouteLink(from, to));
+				CHECK(RaiseLink(route, Measured(route, land)));
+				CHECK(IsClear(route, land));
+				CHECK(Apart(route.Joints.front(), from.At) < Tight && Apart(route.Joints.back(), to.At) < Tight);
+				CheckLowest(route, land);
+			}
+		}
+	}
+	const LinkOutlet from = Outlet(0.0, 0.0, 0.0);
+	const auto raised = [&](const LinkTarget& to, const Ground& ground) {
+		LinkRoute route = std::get<LinkRoute>(RouteLink(from, to));
+		return RaiseLink(route, Measured(route, ground));
+	};
+	CHECK(raised(Seen(from, 60.0, 0.0, 0.0), flat));
+	CHECK(!raised(Seen(from, 60.0, 0.0, 0.0), [](double x, double) { return x > 1.0 && x < 6.0 ? 6.0 : 0.0; }));
+	CHECK(!raised(Seen(from, 60.0, 0.0, 0.0), [](double x, double) { return x > 55.0 && x < 59.0 ? 6.0 : 0.0; }));
+	CHECK(!raised(Seen(from, 60.0, 0.0, 0.0, 60.0), flat));
+}
+
+TEST_CASE("TC#371 the belt carries what the outlet gives and costs no miner")
+{
+	const auto expect = [](const LinkGrades& grades, std::size_t belt, double perMinute, double missing) {
+		CHECK(grades.Belt == belt);
+		CHECK(Near(grades.PerMinute, perMinute) && Near(grades.Missing, missing));
+	};
+	expect(GradesFrom(40.0, 30.0, Mines(3, 3)), 0, 40.0, 0.0);
+	expect(GradesFrom(60.0, 90.0, Mines(3, 3)), 0, 60.0, 30.0);
+	expect(GradesFrom(100.0, 30.0, Mines(3, 3)), 1, 100.0, 0.0);
+	expect(GradesFrom(100.0, 90.0, Mines(3, 1)), 0, 60.0, 30.0);
+	expect(GradesFrom(400.0, std::nullopt, Mines(0, 3)), 2, 270.0, 0.0);
+
+	const Catalog catalog = Mines(3, 3);
+	const LinkOutlet from = Outlet(0.0, 0.0, 0.3);
+	const LinkRoute route = std::get<LinkRoute>(RouteLink(from, Seen(from, 70.0, 25.0, 0.0)));
+	std::int32_t units = 0;
+	for (const LinkBelt& belt : BeltsOf(route))
+	{
+		units += RoundedUnits(MetersOf(belt), catalog.BeltMetersPerCost);
+	}
+	const std::vector<ItemAmount> cost = BeltCost(route, 2, 3, catalog);
+	const auto amount = [&](ItemId item) {
+		const auto found = std::find_if(cost.begin(), cost.end(), [&](const ItemAmount& one) { return one.Item == item; });
+		return found != cost.end() ? found->Amount : 0;
+	};
+	CHECK(cost.size() == 2);
+	CHECK(amount(Rod) == 5 * units + 3 && amount(Cement) == 3);
 }
 }
 

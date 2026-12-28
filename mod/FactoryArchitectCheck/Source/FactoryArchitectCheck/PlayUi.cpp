@@ -109,6 +109,15 @@ ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGamePart
 ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FMineLink& Link)
 {
 	ArchitectGame::FMineLink Broken = Link;
+	if (BreakNext() && Link.Outlet.IsValid())
+	{
+		// 양 끝을 모두 이은 뒤에 실패한 것으로 본다.
+		BreakNext() = false;
+		ArchitectGame::FBuildOutcome Whole = ArchitectGame::LinkMine(World, Game, Link);
+		PutBeforeBreak() = Whole.bSucceeded ? Whole.Built.Num() : 0;
+		Whole.bSucceeded = false;
+		return Whole;
+	}
 	if (BreakNext())
 	{
 		// 앞의 입구를 이은 뒤 마지막 입구를 찾지 못한다.

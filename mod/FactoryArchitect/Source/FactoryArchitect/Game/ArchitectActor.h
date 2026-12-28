@@ -113,7 +113,8 @@ private:
 		// 바라본 입구.
 		TWeakObjectPtr<UFGFactoryConnectionComponent> Inlet;
 		ArchitectGame::FNodePurity Purity;
-		// 해제한 등급으로 이 광맥에서 캘 수 있는 가장 많은 양.
+		TSubclassOf<UFGItemDescriptor> Item;
+		// 해제한 등급으로 이 광맥에서 캘 수 있는 가장 많은 양이나, 출구에서 나오는 양.
 		double Most = 0.0;
 		std::optional<double> Need;
 	};
@@ -122,6 +123,7 @@ private:
 	struct FMineSearch
 	{
 		TWeakObjectPtr<AFGResourceNode> Node;
+		TWeakObjectPtr<UFGFactoryConnectionComponent> Outlet;
 		TWeakObjectPtr<UFGFactoryConnectionComponent> Inlet;
 		int32 Inlets = 0;
 		// 다음에 볼 후보. 0 이면 이어서 볼 것이 없다.
@@ -151,7 +153,10 @@ private:
 	// 첫째가 바라본 입구다.
 	TArray<FSharedInlet> SharedInlets(const ArchitectGame::FMineInlet& Aimed, const ArchitectGame::FInletUse& Use) const;
 	// MineCheck.Link.Share 까지 길을 놓는다. 놓을 수 없으면 이유를 낸다.
-	FString FitMine(const AFGResourceNode& Node);
+	FString FitMine();
+	// 이을 수 있는 광맥이나 출구를 MineCheck 에 채운다. 쓸 수 없으면 이유를 낸다.
+	FString AimAtNode(AFGResourceNode& Node);
+	FString AimAtOutlet(UFGFactoryConnectionComponent& Outlet);
 	bool IsAboveGround(const std::vector<FactoryArchitect::LinkBelt>& Belts) const;
 	bool CrossesRock(const std::vector<FactoryArchitect::LinkBelt>& Belts) const;
 	void PlaceBeltPoles();
@@ -258,7 +263,9 @@ private:
 	TOptional<ArchitectGame::FRailFork> RoadFork;
 	FVector RoadAim = FVector::ZeroVector;
 	FRoadCheck RoadCheck;
+	// 먼저 고른 광맥이나 출구.
 	TWeakObjectPtr<AFGResourceNode> MineNode;
+	TWeakObjectPtr<UFGFactoryConnectionComponent> MineOutlet;
 	FMineCheck MineCheck;
 	FMineSearch MineSearch;
 	bool bRoadOtherWay = false;

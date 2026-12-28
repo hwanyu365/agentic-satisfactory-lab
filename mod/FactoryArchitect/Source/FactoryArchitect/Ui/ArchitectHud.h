@@ -32,6 +32,8 @@ struct FHudState
 	bool bYard = false;
 	bool bLoop = false;
 	bool bMine = false;
+	// 광맥 대신 출구에서 잇는다.
+	bool bOutlet = false;
 	bool bHasStart = false;
 };
 

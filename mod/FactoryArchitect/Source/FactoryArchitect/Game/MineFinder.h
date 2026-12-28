@@ -14,6 +14,21 @@ struct FMineInlet
 	FactoryArchitect::LinkTarget Target;
 };
 
+struct FLinkOutlet
+{
+	TWeakObjectPtr<UFGFactoryConnectionComponent> Port;
+	FactoryArchitect::LinkOutlet From;
+};
+
+// 출구 하나에서 나오는 고체.
+struct FOutletFlow
+{
+	TArray<TSubclassOf<UFGItemDescriptor>> Items;
+	double PerMinute = 0.0;
+	// 무엇을 내보낼지 알 수 없는 건물이 닿는다.
+	bool bUnknown = false;
+};
+
 struct FInletUse
 {
 	// 닿는 기계 가운데 이 원료를 쓰지 않는 것이 있다.
@@ -35,7 +50,9 @@ struct FBeltPole
 
 struct FMineLink
 {
+	// 광맥이나 출구 가운데 하나만 있다.
 	TWeakObjectPtr<AFGResourceNode> Node;
+	TWeakObjectPtr<UFGFactoryConnectionComponent> Outlet;
 	// Share 의 입구 번호 순서다. 첫째가 바라본 입구다.
 	TArray<TWeakObjectPtr<UFGFactoryConnectionComponent>> Inlets;
 	FactoryArchitect::LinkRoute Route;
@@ -49,6 +66,13 @@ AFGResourceNode* NodeNear(UWorld& World, const FVector& Near, double Radius);
 
 // 벨트를 이을 수 있는 자리 가운데 시선에 가장 가까운 것.
 TOptional<FMineInlet> InletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius);
+
+// 이어지지 않은 출구 가운데 시선에 가장 가까운 것.
+TOptional<FLinkOutlet> OutletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius);
+
+FLinkOutlet OutletAt(UFGFactoryConnectionComponent& Port);
+
+FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet);
 
 // Chosen 과 한 벽에 나란히 있는 비어 있는 입구. Chosen 은 빼고 낸다.
 TArray<FMineInlet> InletsBeside(UWorld& World, const FMineInlet& Chosen);
@@ -66,7 +90,7 @@ struct FBeltBox
 
 FTransform MinerTransform(const AFGResourceNode& Node, const FactoryArchitect::LinkRoute& Route);
 FBox MinerBox();
-// 광맥에서 오는 벨트. 채굴기는 뺀다.
+// 광맥이나 출구에서 오는 벨트. 채굴기는 뺀다.
 TArray<FBeltBox> TrunkBoxes(const FMineLink& Link);
 TArray<FBeltBox> ShareBoxes(const FMineLink& Link);
 

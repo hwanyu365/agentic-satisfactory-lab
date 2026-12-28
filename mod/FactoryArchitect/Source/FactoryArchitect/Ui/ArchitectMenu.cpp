@@ -70,7 +70,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("도로"), EMenuPage::Road)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("철도"), EMenuPage::Rail)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("하역장"), EMenuPage::Dock)]
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("채굴"), EMenuPage::Mine)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("연결"), EMenuPage::Mine)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
@@ -839,7 +839,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 				}
 				if (State.Page == EMenuPage::Mine)
 				{
-					return Say(Short > 0 ? TEXT("재료가 부족합니다. 광맥과 입구는 미리 골라 볼 수 있습니다.") : TEXT("입구를 고를 때 거리에 맞춰 재료를 다시 계산합니다."));
+					return Say(Short > 0 ? TEXT("재료가 부족합니다. 이을 곳은 미리 골라 볼 수 있습니다.") : TEXT("입구를 고를 때 거리에 맞춰 재료를 다시 계산합니다."));
 				}
 				if (State.Page != EMenuPage::Factory)
 				{
