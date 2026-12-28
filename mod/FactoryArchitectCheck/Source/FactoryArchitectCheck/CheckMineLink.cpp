@@ -361,6 +361,19 @@ void ACheckActor::CheckLinking()
 		UFGPowerConnectionComponent* Socket = Miner != nullptr ? Miner->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
 		Expect(Socket != nullptr && GivePower(*Socket), TEXT("miner has power"));
 	});
+	ClickWay(TEXT("second node"), OtherIronAt, false);
+	Then(0.0, [this, Inlet] { AimAt(Inlet); });
+	Then(1.0, [this] {
+		ReportSplice(TEXT("node join"));
+		const TOptional<FSplice>& Join = Play->MineCheck.Link.Join;
+		Expect(Join && Play->HudState().Snap.ToString().Contains(TEXT("병합기")), TEXT("second node comes through a merger"));
+	});
+	BreakBuild(TEXT("node join"), false);
+	Then(0.0, [this] {
+		Expect(AreJoined(2) && !NodeAt(*GetWorld(), OtherIronAt)->IsOccupied(), TEXT("first node still feeds both inlets"));
+		CheckChains(TEXT("undone node join"));
+	});
+	OpenWay(EMenuPage::Mine, 0.0, TEXT("mine after a broken join"));
 	RefuseWay(TEXT("taken node"), IronAt + FVector(500.0, 0.0, 0.0), TEXT("이미 쓰고 있는"));
 
 	// 다른 광맥의 철이 한쪽으로 들어오는 주조소.
@@ -634,6 +647,21 @@ void ACheckActor::CheckOutlet()
 	Then(10.0, [this] { Expect(bWasSaved, TEXT("game saved")); });
 }
 
+void ACheckActor::ReportSplice(const TCHAR* Name)
+{
+	constexpr int32 Times = 20;
+	const FHudState Hud = Play->HudState();
+	const double Start = FPlatformTime::Seconds();
+	for (int32 Index = 0; Index < Times; ++Index)
+	{
+		Play->MineSearch = {};
+		Play->PlanMine(0.0);
+	}
+	const double Each = (FPlatformTime::Seconds() - Start) * 1000.0 / Times;
+	Play->PlanMine();
+	Report(FString::Printf(TEXT("%s: one frame %.2f ms among %d buildings, shows %s, %s, %s, %s"), Name, Each, AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef().Num(), *Hud.Title.ToString(), *Hud.Snap.ToString(), *Hud.Advice.ToString(), *Hud.Reason.ToString()));
+}
+
 void ACheckActor::CheckSplices(UFGFactoryConnectionComponent& Joined, UFGFactoryConnectionComponent& Other)
 {
 	using namespace MineCheck;
@@ -653,9 +681,9 @@ void ACheckActor::CheckSplices(UFGFactoryConnectionComponent& Joined, UFGFactory
 	const auto Splice = [this](const TCHAR* Name, const FVector& At, const TCHAR* Told) {
 		Then(0.0, [this, At] { AimAt(At); });
 		Then(1.0, [this, Name, Told] {
+			ReportSplice(Name);
 			const FHudState Hud = Play->HudState();
-			const FString Shown = FString::Printf(TEXT("%s, %s, %s, %s"), *Hud.Title.ToString(), *Hud.Snap.ToString(), *Hud.Advice.ToString(), *Hud.Reason.ToString());
-			Expect(Hud.Placing == EPlacing::Ready && Hud.Snap.ToString().Contains(Told), FString::Printf(TEXT("%s shows %s"), Name, *Shown));
+			Expect(Hud.Placing == EPlacing::Ready && Hud.Snap.ToString().Contains(Told), FString::Printf(TEXT("%s shows %s"), Name, *Hud.Snap.ToString()));
 			const std::vector<ItemAmount> Cost = Play->RoadCheck.Cost;
 			const std::vector<ItemAmount> Before = Play->Game.Owned(*Play->GetCharacter());
 			Play->HandleMouse(EKeys::LeftMouseButton);

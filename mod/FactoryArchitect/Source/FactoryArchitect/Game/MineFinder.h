@@ -52,6 +52,11 @@ struct FBeltPole
 	double Height = 0.0;
 };
 
+// 끼울 자리를 보는 순서. 고른 연결구의 바깥 벨트가 0 이다.
+constexpr int32 BeyondSplitter = 1;
+// 공장의 출구나 입구면 건물 안의 벨트다.
+constexpr int32 BehindPort = 2;
+
 // 이어진 벨트에서 갈라 내거나 모으는 자리. 분배기나 병합기를 끼울 벨트와, 이미 놓인 것의 빈 연결구 가운데 하나만 있다.
 struct FSplice
 {
@@ -62,6 +67,9 @@ struct FSplice
 	// 끼울 것의 가운데와 벨트가 나아가는 방향. Port 가 있으면 그 연결구의 자리와 바깥 방향이다.
 	FactoryArchitect::LinkOutlet Line;
 	double Side = 1.0;
+	int32 Turn = 0;
+	// 이 자리가 있는 벨트 줄이 나르는 양.
+	double PerMinute = MAX_dbl;
 
 	FactoryArchitect::LinkOutlet Outlet() const;
 	FactoryArchitect::LinkTarget Inlet() const;

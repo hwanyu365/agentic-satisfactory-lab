@@ -190,7 +190,20 @@ void AArchitectActor::PlanMine(double Seconds)
 		{
 			Entries.push_back(Inlet->Target);
 		}
-		Pairs = RankSplices(Sources, Entries, MostPairs);
+		const auto Ranked = RankSplices(Sources, Entries, Sources.size() * Entries.size());
+		for (int32 Turn = 0; Turn <= 2 * BehindPort; ++Turn)
+		{
+			std::size_t Left = MostPairs;
+			for (const auto& [Source, Entry] : Ranked)
+			{
+				const int32 Mine = (bForks ? Forks[static_cast<int32>(Source)].Turn : 0) + (bJoins ? Joins[static_cast<int32>(Entry)].Turn : 0);
+				if (Mine == Turn && Left > 0)
+				{
+					Pairs.push_back({Source, Entry});
+					--Left;
+				}
+			}
+		}
 		if (Pairs.empty())
 		{
 			RoadCheck.Problem = bJoins && Joins.IsEmpty() ? TEXT("이 입구로 오는 벨트에 병합기를 끼울 곧은 자리가 없습니다. 다른 입구를 골라 주세요.")
@@ -270,6 +283,12 @@ void AArchitectActor::PlanMine(double Seconds)
 			Fed[0].At = Entries[Entry];
 			MineCheck.Link.Fork = bForks ? Forks[static_cast<int32>(Source)] : TOptional<FSplice>();
 			MineCheck.Link.Join = bJoins ? Joins[static_cast<int32>(Entry)] : TOptional<FSplice>();
+			if (bJoins && MineCheck.Link.Join->Turn == BeyondSplitter)
+			{
+				SpliceLoad& Load = MineCheck.Load;
+				Load.IntoRate = FMath::Min(Load.IntoRate, Load.Had + FMath::Max(0.0, MineCheck.Link.Join->PerMinute - MineCheck.Passing));
+				MineCheck.Flow = FlowThrough(Load);
+			}
 		}
 		const std::optional<double> Carried = MineCheck.Flow ? MineCheck.Flow->PerMinute : MineCheck.Need;
 		MineCheck.Link.Grades = Outlet != nullptr ? GradesFrom(bForks ? *Carried : MineCheck.Most, Carried, Game.Catalog) : *GradesFor(Carried, MineCheck.Purity.Speed, Game.Catalog);
@@ -370,6 +389,7 @@ FString AArchitectActor::AimAtJoined(const UFGFactoryConnectionComponent& Inlet,
 		return FString::Printf(TEXT("다른 물건(%s)이 지나는 벨트입니다. 다른 입구를 골라 주세요."), *ArchitectMine::NameOf(Flow.Items[0]));
 	}
 	MineCheck.Load.IntoRate = LineAt(Inlet).PerMinute;
+	MineCheck.Passing = Flow.PerMinute;
 	const double Others = FMath::Max(0.0, UsedFrom(Feeder, MineCheck.Item) - Need.value_or(0.0));
 	MineCheck.Load.Had = FMath::Clamp(Flow.PerMinute - Others, 0.0, MineCheck.Load.IntoRate);
 	return FString();

@@ -15,7 +15,7 @@ namespace FactoryArchitect
 constexpr double SpliceMargin = 3.0;
 constexpr double SpliceSpacing = 2.0;
 // 연결구는 평평하다 → 기울면 벨트의 끝과 어긋나 보인다.
-constexpr double MaxSpliceSlope = 0.15;
+constexpr double MaxSpliceSlope = 0.1;
 // 끼우는 자리에서 비워 내는 벨트의 길이.
 constexpr double SpliceGap = 2.0;
 

@@ -204,6 +204,7 @@ private:
 	void CheckOutlet();
 	void FeedEater();
 	// 이어진 출구를 Twin 에 나누고, Other 를 이미 이어진 입구에 모은다.
+	void ReportSplice(const TCHAR* Name);
 	void CheckSplices(UFGFactoryConnectionComponent& Joined, UFGFactoryConnectionComponent& Other);
 	int32 PlatesEaten() const;
 	void CheckBurner();

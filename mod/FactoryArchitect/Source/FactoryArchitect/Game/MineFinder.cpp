@@ -276,28 +276,32 @@ FBeltLine LineAt(const UFGFactoryConnectionComponent& Port)
 	constexpr int32 MostSplices = 12;
 	FBeltLine Line;
 	TSet<const AActor*> Seen;
-	const auto AddBelt = [&](const AFGBuildableConveyorBelt& Belt) {
+	const bool bInlet = Port.GetDirection() == EFactoryConnectionDirection::FCD_INPUT;
+	const auto AddBelt = [&](const AFGBuildableConveyorBelt& Belt, TArray<FSplice>& Into) {
 		for (const double Offset : SpliceOffsets(Belt.GetLength() / Centimeters))
 		{
 			FVector At;
 			FVector Along;
-			FVector Side;
 			bool bStraight = true;
 			Belt.GetLocationAndDirectionAtOffset(Offset * Centimeters, At, Along);
 			for (const double Away : {-Reach, Reach})
 			{
 				FVector Unused;
-				Belt.GetLocationAndDirectionAtOffset(Offset * Centimeters + Away, Unused, Side);
-				bStraight = bStraight && (Side.GetSafeNormal() | Along.GetSafeNormal()) >= Straight;
+				FVector Beside;
+				Belt.GetLocationAndDirectionAtOffset(Offset * Centimeters + Away, Unused, Beside);
+				bStraight = bStraight && (Beside.GetSafeNormal() | Along.GetSafeNormal()) >= Straight;
 			}
 			const FVector Flat = Along.GetSafeNormal2D();
 			if (bStraight && FMath::Abs(Along.Z) <= MaxSpliceSlope * Along.Size2D())
 			{
-				Line.Splices.Add({const_cast<AFGBuildableConveyorBelt*>(&Belt), Offset, nullptr, {{At.X / Centimeters, At.Y / Centimeters, At.Z / Centimeters}, Flat.X, Flat.Y}});
+				Into.Add({const_cast<AFGBuildableConveyorBelt*>(&Belt), Offset, nullptr, {{At.X / Centimeters, At.Y / Centimeters, At.Z / Centimeters}, Flat.X, Flat.Y}});
 			}
 		}
 	};
-	const auto Walk = [&](const AActor* At, bool bUp) {
+	// 다음 갈림길이나 기계까지 따라가 그것을 낸다.
+	const auto Walk = [&](const AActor* At, bool bUp, int32 Turn) {
+		TArray<FSplice> Found;
+		double PerMinute = MAX_dbl;
 		while (At != nullptr && !Seen.Contains(At))
 		{
 			Seen.Add(At);
@@ -306,20 +310,38 @@ FBeltLine LineAt(const UFGFactoryConnectionComponent& Port)
 			{
 				break;
 			}
-			Line.PerMinute = FMath::Min(Line.PerMinute, Conveyor->GetSpeed() / 2.0);
+			PerMinute = FMath::Min(PerMinute, Conveyor->GetSpeed() / 2.0);
 			if (const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(Conveyor))
 			{
-				AddBelt(*Belt);
+				AddBelt(*Belt, Found);
 			}
 			At = Beyond(bUp ? Conveyor->GetConnection0() : Conveyor->GetConnection1());
 		}
+		const int32 Kept = FMath::Min(Found.Num(), MostSplices);
+		for (int32 Index = 0; Index < Kept; ++Index)
+		{
+			FSplice& One = Line.Splices.Add_GetRef(Found[Found.Num() <= MostSplices ? Index : Index * (Found.Num() - 1) / (MostSplices - 1)]);
+			One.Turn = Turn;
+			One.PerMinute = PerMinute;
+		}
+		// 거르는 분배기의 빈 쪽으로는 아무것도 나오지 않을 수 있다.
+		if (At != nullptr && At->IsA<AFGBuildableConveyorAttachment>() && !At->IsA<AFGBuildableSplitterSmart>())
+		{
+			for (UFGFactoryConnectionComponent* Free : FPorts(At))
+			{
+				if (Free->GetDirection() == Port.GetDirection() && !Free->IsConnected() && FMath::Abs(Free->GetConnectorNormal().Z) <= Level)
+				{
+					FSplice& One = Line.Splices.Add_GetRef({nullptr, 0.0, Free, OutletAt(*Free).From});
+					One.Turn = Turn;
+					One.PerMinute = PerMinute;
+				}
+			}
+		}
+		Line.PerMinute = Turn == BeyondSplitter ? Line.PerMinute : FMath::Min(Line.PerMinute, PerMinute);
 		return At;
 	};
-	const bool bInlet = Port.GetDirection() == EFactoryConnectionDirection::FCD_INPUT;
-	const AActor* Far = Walk(Beyond(&Port), bInlet);
-	const AActor* Ends[] = {Far, Walk(Port.GetOwner(), !bInlet)};
-	// 분배기 뒤에 끼울 자리가 없으면 분배기 앞에서 모은다.
-	while (bInlet && Line.Splices.IsEmpty() && Far != nullptr && Far->IsA<AFGBuildableConveyorAttachment>() && !Far->IsA<AFGBuildableSplitterSmart>())
+	const AActor* Far = Walk(Beyond(&Port), bInlet, 0);
+	while (bInlet && Far != nullptr && Far->IsA<AFGBuildableConveyorAttachment>() && !Far->IsA<AFGBuildableSplitterSmart>())
 	{
 		TArray<UFGFactoryConnectionComponent*, TInlineAllocator<4>> Entries;
 		for (UFGFactoryConnectionComponent* One : FPorts(Far))
@@ -329,30 +351,9 @@ FBeltLine LineAt(const UFGFactoryConnectionComponent& Port)
 				Entries.Add(One);
 			}
 		}
-		Far = Entries.Num() == 1 ? Walk(Beyond(Entries[0]), true) : nullptr;
+		Far = Entries.Num() == 1 ? Walk(Beyond(Entries[0]), true, BeyondSplitter) : nullptr;
 	}
-	const int32 Found = Line.Splices.Num();
-	TArray<FSplice> Kept;
-	for (int32 Index = 0; Index < FMath::Min(Found, MostSplices); ++Index)
-	{
-		Kept.Add(Line.Splices[Found <= MostSplices ? Index : Index * (Found - 1) / (MostSplices - 1)]);
-	}
-	for (const AActor* End : Ends)
-	{
-		// 거르는 분배기의 빈 쪽으로는 아무것도 나오지 않을 수 있다.
-		if (End == nullptr || !End->IsA<AFGBuildableConveyorAttachment>() || End->IsA<AFGBuildableSplitterSmart>())
-		{
-			continue;
-		}
-		for (UFGFactoryConnectionComponent* Free : FPorts(End))
-		{
-			if (Free->GetDirection() == Port.GetDirection() && !Free->IsConnected() && FMath::Abs(Free->GetConnectorNormal().Z) <= Level)
-			{
-				Kept.Add({nullptr, 0.0, Free, OutletAt(*Free).From});
-			}
-		}
-	}
-	Line.Splices = MoveTemp(Kept);
+	Walk(Port.GetOwner(), !bInlet, BehindPort);
 	return Line;
 }
 

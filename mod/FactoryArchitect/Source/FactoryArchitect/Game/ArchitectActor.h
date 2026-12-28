@@ -125,6 +125,8 @@ private:
 		// 이미 이어진 곳이 있을 때의 양. 그 벨트를 나누어 쓰거나 모을 때만 Flow 가 있다.
 		FactoryArchitect::SpliceLoad Load;
 		std::optional<FactoryArchitect::SpliceFlow> Flow;
+		// 고른 입구의 앞 벨트에 이미 지나는 양.
+		double Passing = 0.0;
 	};
 
 	struct FPipeCheck
