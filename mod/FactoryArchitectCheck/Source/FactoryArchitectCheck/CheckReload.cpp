@@ -268,10 +268,11 @@ void ACheckActor::AskReload()
 	Ask(TEXT("mixed-lanes"), Product::ReinforcedPlate, 4, 0, 0, 2, RecipeKind::IronAlloyIngot);
 	Ask(TEXT("boosted"), Product::Rotor, 2, 0, 0, 2, RecipeKind::IronIngot, RecipeKind::Rotor);
 	Ask(TEXT("own-parts"), Product::Stator, 2, 0, 0, 2, RecipeKind::IronIngot, std::nullopt, true);
-	// 발전기의 물은 시험 모드가 붓는다 → 모드가 없으면 멈춘다.
+	// 유체는 시험 모드가 붓고 빼낸다 → 모드가 없으면 멈춘다.
 	if (!RanWithoutMods())
 	{
 		Ask(TEXT("power"), Product::CoalPower, 2, 3, 4, 1);
+		Ask(TEXT("fluid-out"), Product::SuperpositionOscillator, 2, 0, 0, 1);
 	}
 }
 
@@ -551,6 +552,7 @@ void ACheckActor::StartReloaded()
 		{
 			Factory.MadeBefore = MadeBy(Factory);
 			Factory.WaterUsed = 0.0;
+			Factory.FluidTaken = 0.0;
 		}
 	});
 	Then(MeasureSeconds, [this] {
@@ -620,12 +622,17 @@ void ACheckActor::CheckRefunds(const FFactory& Factory)
 void ACheckActor::FindPipes(FFactory& Factory)
 {
 	Factory.Pipes.Reset();
+	Factory.Drains.Reset();
 	for (const FBuiltPart& One : Factory.Built)
 	{
 		const AFGBuildablePipeline* Pipe = Cast<AFGBuildablePipeline>(One.Actor.Get());
 		if (Pipe != nullptr && !Pipe->GetPipeConnection0()->IsConnected())
 		{
 			Factory.Pipes.Add({Pipe->GetPipeConnection0()});
+		}
+		if (Pipe != nullptr && !Pipe->GetPipeConnection1()->IsConnected())
+		{
+			Factory.Drains.Add({Pipe->GetPipeConnection1(), Game.FluidOutOf(Factory.Request), Factory.Plan.FluidOutPerMinute / FMath::Max(1, OutsideBeltsOf(Factory.Plan).FluidOut)});
 		}
 	}
 	Factory.Pipes.Sort([&](const FPipeInlet& A, const FPipeInlet& B) { return Factory.Site.InverseTransformPosition(A.Port->GetConnectorLocation()).Y < Factory.Site.InverseTransformPosition(B.Port->GetConnectorLocation()).Y; });
@@ -645,6 +652,7 @@ void ACheckActor::FindPipes(FFactory& Factory)
 		Factory.Pipes[Index].PerMinute = Factory.Plan.Raws[Raw].PerMinute * Fluids.Num() / Factory.Pipes.Num();
 	}
 	Expect(Factory.Pipes.Num() == OutsideBeltsOf(Factory.Plan).Water, FString::Printf(TEXT("%s has %d open pipes"), *Factory.Name, Factory.Pipes.Num()));
+	Expect(Factory.Drains.Num() == OutsideBeltsOf(Factory.Plan).FluidOut, FString::Printf(TEXT("%s has %d pipes going out"), *Factory.Name, Factory.Drains.Num()));
 }
 
 // 저장할 때보다 완제품이 늘었으면 그사이 게임이 혼자 만든 것이다.

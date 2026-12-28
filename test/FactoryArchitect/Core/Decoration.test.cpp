@@ -1,5 +1,6 @@
 #include "Decoration.h"
 #include "PlanChecks.h"
+#include "RecipeChoice.h"
 #include "SitePlacement.h"
 #include "TestRunner.h"
 
@@ -182,6 +183,13 @@ std::optional<Box> DecorBox(const Placement& p)
 	}
 }
 
+// 게임에서 잰 양자 인코더의 몸체는 가운데가 높고 앞뒤가 좁다.
+std::vector<Box> EncoderSections(const Placement& p)
+{
+	const Vector& at = p.Position;
+	return {Around(p, 10.0, 11.0, 0.0, 14.0), {at.X - 21.0, at.X - 10.0, at.Y - 8.0, at.Y + 8.0, 0.0, 4.5}, {at.X - 26.0, at.X - 21.0, at.Y - 4.5, at.Y + 4.5, 0.0, 5.0}, {at.X + 10.0, at.X + 22.4, at.Y - 6.0, at.Y + 6.0, 0.0, 5.0}};
+}
+
 std::optional<Box> EquipmentBox(const Placement& p)
 {
 	switch (p.Kind)
@@ -208,6 +216,7 @@ std::optional<Box> EquipmentBox(const Placement& p)
 	}
 	case Part::Blender: return Around(p, 8.0, 9.0, 0.0, 14.9);
 	case Part::OilRefinery: return Around(p, 11.0, 5.0, 0.0, 22.8);
+	case Part::QuantumEncoder: return Box{p.Position.X - 26.0, p.Position.X + 22.4, p.Position.Y - 11.0, p.Position.Y + 11.0, 0.0, 14.0};
 	case Part::ParticleAccelerator:
 	{
 		Box box = Around(p, 12.5, 18.6, 0.0, 32.3);
@@ -537,7 +546,12 @@ TEST_CASE("TC#134 조명 전선은 지붕 아래로만 지나간다")
 		std::vector<Box> busy;
 		for (const Placement& p : bare.Placements)
 		{
-			if (const std::optional<Box> box = EquipmentBox(p))
+			if (p.Kind == Part::QuantumEncoder)
+			{
+				const std::vector<Box> sections = EncoderSections(p);
+				busy.insert(busy.end(), sections.begin(), sections.end());
+			}
+			else if (const std::optional<Box> box = EquipmentBox(p))
 			{
 				busy.push_back(*box);
 			}
@@ -845,74 +859,94 @@ TEST_CASE("TC#331 입자 가속기가 지붕과 조명에 닿지 않고 전선�
 	}
 }
 
-TEST_CASE("TC#337 혼합기와 정제소가 지붕과 조명에 닿지 않고 굴뚝의 칸만 비며 전선이 몸체를 지나지 않는다")
+namespace
 {
-	for (const Product product : {Product::CoolingSystem, Product::Rubber})
+void CheckPipedBuilding(Product product)
+{
+	const Part kind = FactsOf(RecipeOf({product})).Machine;
+	const bool isRefinery = kind == Part::OilRefinery;
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 	{
-		const bool isRefinery = product == Product::Rubber;
-		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 		{
-			for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
+			const Plan plan = Make(Ask(product, lines, 0, shape));
+			const std::vector<Placement> machines = Of(plan, kind);
+			CHECK(static_cast<int>(machines.size()) == lines && Count(plan, Part::CeilingLight) > 0);
+			std::vector<Box> bodies;
+			std::set<std::pair<int, int>> open;
+			for (const Placement& machine : machines)
 			{
-				const Plan plan = Make(Ask(product, lines, 0, shape));
-				const std::vector<Placement> machines = Of(plan, isRefinery ? Part::OilRefinery : Part::Blender);
-				CHECK(static_cast<int>(machines.size()) == lines && Count(plan, Part::CeilingLight) > 0);
-				std::vector<Box> bodies;
-				std::set<std::pair<int, int>> open;
-				for (const Placement& machine : machines)
+				const Box box = *EquipmentBox(machine);
+				// 높이를 재면 혼합기의 몸체는 차지하는 자리보다 왼쪽에서 1 m 안쪽이다.
+				bodies.push_back({machine.Position.X - 7.0, machine.Position.X + 7.9, machine.Position.Y - 8.0, machine.Position.Y + 9.0, 0.0, 14.9});
+				if (kind == Part::QuantumEncoder)
 				{
-					const Box box = *EquipmentBox(machine);
-					// 높이를 재면 혼합기의 몸체는 차지하는 자리보다 왼쪽에서 1 m 안쪽이다.
-					bodies.push_back({machine.Position.X - 7.0, machine.Position.X + 7.9, machine.Position.Y - 8.0, machine.Position.Y + 9.0, 0.0, 14.9});
-					if (isRefinery)
-					{
-						const Box chimney{machine.Position.X - 10.4, machine.Position.X - 8.7, machine.Position.Y - 1.0, machine.Position.Y + 1.0, 0.0, 30.3};
-						bodies.back() = Around(machine, 10.4, 5.0, 0.0, 16.0);
-						bodies.push_back(chimney);
-						bodies.push_back({machine.Position.X + 4.5, machine.Position.X + 9.6, machine.Position.Y - 5.0, machine.Position.Y + 5.0, 0.0, 18.6});
-						open.insert({static_cast<int>(chimney.MinX / TileMeters), static_cast<int>(chimney.MinY / TileMeters)});
-						CHECK(static_cast<int>(chimney.MaxX / TileMeters) == static_cast<int>(chimney.MinX / TileMeters) && static_cast<int>(chimney.MaxY / TileMeters) == static_cast<int>(chimney.MinY / TileMeters));
-					}
-					CHECK(box.MinX > 0.25 && box.MaxX < plan.DepthTiles * TileMeters - 0.25 && box.MinY > 0.25 && box.MaxY < plan.WidthTiles * TileMeters - 0.25);
-					CHECK(LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25 > box.MaxZ);
+					const std::vector<Box> sections = EncoderSections(machine);
+					bodies.pop_back();
+					bodies.insert(bodies.end(), sections.begin(), sections.end());
 				}
-				std::set<std::pair<int, int>> uncovered;
-				for (int x = 0; x < plan.DepthTiles; ++x)
+				if (isRefinery)
 				{
-					for (int y = 0; y < plan.WidthTiles; ++y)
+					const Box chimney{machine.Position.X - 10.4, machine.Position.X - 8.7, machine.Position.Y - 1.0, machine.Position.Y + 1.0, 0.0, 30.3};
+					bodies.back() = Around(machine, 10.4, 5.0, 0.0, 16.0);
+					bodies.push_back(chimney);
+					bodies.push_back({machine.Position.X + 4.5, machine.Position.X + 9.6, machine.Position.Y - 5.0, machine.Position.Y + 5.0, 0.0, 18.6});
+					open.insert({static_cast<int>(chimney.MinX / TileMeters), static_cast<int>(chimney.MinY / TileMeters)});
+					CHECK(static_cast<int>(chimney.MaxX / TileMeters) == static_cast<int>(chimney.MinX / TileMeters) && static_cast<int>(chimney.MaxY / TileMeters) == static_cast<int>(chimney.MinY / TileMeters));
+				}
+				CHECK(box.MinX > 0.25 && box.MaxX < plan.DepthTiles * TileMeters - 0.25 && box.MinY > 0.25 && box.MaxY < plan.WidthTiles * TileMeters - 0.25);
+				CHECK(LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25 > box.MaxZ);
+			}
+			std::set<std::pair<int, int>> uncovered;
+			for (int x = 0; x < plan.DepthTiles; ++x)
+			{
+				for (int y = 0; y < plan.WidthTiles; ++y)
+				{
+					const auto covers = [&](const Placement& p) { return RiseOf(p.Kind) >= 0 && static_cast<int>(p.Position.X / TileMeters) == x && static_cast<int>(p.Position.Y / TileMeters) == y; };
+					if (std::none_of(plan.Placements.begin(), plan.Placements.end(), covers))
 					{
-						const auto covers = [&](const Placement& p) { return RiseOf(p.Kind) >= 0 && static_cast<int>(p.Position.X / TileMeters) == x && static_cast<int>(p.Position.Y / TileMeters) == y; };
-						if (std::none_of(plan.Placements.begin(), plan.Placements.end(), covers))
-						{
-							uncovered.insert({x, y});
-						}
+						uncovered.insert({x, y});
 					}
 				}
-				CHECK(uncovered == open);
-				for (const Box& body : bodies)
+			}
+			CHECK(uncovered == open);
+			for (const Box& body : bodies)
+			{
+				CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::CeilingLight && Overlap(body, *DecorBox(p)); }));
+			}
+			for (const std::vector<Connection>* wires : {&plan.Connections, &plan.LightWires})
+			{
+				for (const Connection& wire : *wires)
 				{
-					CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::CeilingLight && Overlap(body, *DecorBox(p)); }));
-				}
-				for (const std::vector<Connection>* wires : {&plan.Connections, &plan.LightWires})
-				{
-					for (const Connection& wire : *wires)
+					for (int step = 0; wire.Kind == Part::PowerLine && step <= 100; ++step)
 					{
-						for (int step = 0; wire.Kind == Part::PowerLine && step <= 100; ++step)
-						{
-							const double share = step / 100.0;
-							const Vector& a = wire.From.Position;
-							const Vector& b = wire.To.Position;
-							const Vector at{a.X + (b.X - a.X) * share, a.Y + (b.Y - a.Y) * share, a.Z + (b.Z - a.Z) * share};
-							const auto inside = [&](const Box& p) { return at.X > p.MinX && at.X < p.MaxX && at.Y > p.MinY && at.Y < p.MaxY && at.Z > p.MinZ && at.Z < p.MaxZ; };
-							// 혼합기의 전기 연결구는 몸체를 감싼 상자 안에 있다.
-							const bool isEnd = !isRefinery && step >= 88 && wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::Blender;
-							CHECK(isEnd || std::none_of(bodies.begin(), bodies.end(), inside));
-						}
+						const double share = step / 100.0;
+						const Vector& a = wire.From.Position;
+						const Vector& b = wire.To.Position;
+						const Vector at{a.X + (b.X - a.X) * share, a.Y + (b.Y - a.Y) * share, a.Z + (b.Z - a.Z) * share};
+						const auto inside = [&](const Box& p) { return at.X > p.MinX && at.X < p.MaxX && at.Y > p.MinY && at.Y < p.MaxY && at.Z > p.MinZ && at.Z < p.MaxZ; };
+						// 혼합기의 전기 연결구는 몸체를 감싼 상자 안에 있다.
+						const bool isEnd = !isRefinery && step >= 88 && wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::Blender;
+						CHECK(isEnd || std::none_of(bodies.begin(), bodies.end(), inside));
 					}
 				}
 			}
 		}
 	}
+}
+}
+
+TEST_CASE("TC#337 혼합기와 정제소가 지붕과 조명에 닿지 않고 굴뚝의 칸만 비며 전선이 몸체를 지나지 않는다")
+{
+	CheckPipedBuilding(Product::CoolingSystem);
+	CheckPipedBuilding(Product::Rubber);
+}
+
+TEST_CASE("TC#342 유체가 함께 나오는 공장의 기계가 지붕과 조명에 닿지 않고 전선이 몸체를 지나지 않는다")
+{
+	CheckPipedBuilding(Product::AiExpansionServer);
+	CheckPipedBuilding(Product::Battery);
+	CheckPipedBuilding(Product::AluminumScrap);
 }
 
 TEST_CASE("TC#303 제조기의 꼭대기가 지붕과 위층 바닥과 조명에 닿지 않는다")

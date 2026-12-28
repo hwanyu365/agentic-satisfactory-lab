@@ -16,6 +16,7 @@ enum class Part
 	ParticleAccelerator,
 	Blender,
 	OilRefinery,
+	QuantumEncoder,
 	Splitter,
 	Merger,
 	Belt,

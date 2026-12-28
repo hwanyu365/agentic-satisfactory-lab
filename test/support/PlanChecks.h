@@ -111,6 +111,13 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::CoolingSystem)] = ProductionRecipe{10.0, 2.0, 1.0, 2.0, {5.0, 25.0}};
 	catalog.Recipes[Index(RecipeKind::Rubber)] = ProductionRecipe{6.0, 4.0, 2.0, 4.0};
 	catalog.Recipes[Index(RecipeKind::Plastic)] = ProductionRecipe{6.0, 6.0, 2.0, 2.0};
+	catalog.Recipes[Index(RecipeKind::AluminumScrap)] = ProductionRecipe{1.0, 2.0, 6.0, 4.0, {}, false, 2.0};
+	catalog.Recipes[Index(RecipeKind::Battery)] = ProductionRecipe{3.0, 1.0, 1.0, 2.5, {2.0, 0.0}, false, 1.5};
+	catalog.Recipes[Index(RecipeKind::UraniumCell)] = ProductionRecipe{12.0, 10.0, 5.0, 3.0, {8.0, 0.0}, false, 2.0};
+	catalog.Recipes[Index(RecipeKind::NonFissileUranium)] = ProductionRecipe{24.0, 15.0, 20.0, 10.0, {6.0, 6.0}, false, 6.0};
+	catalog.Recipes[Index(RecipeKind::SuperpositionOscillator)] = ProductionRecipe{12.0, 6.0, 1.0, 1.0, {9.0, 25.0}, false, 25.0};
+	catalog.Recipes[Index(RecipeKind::NeuralProcessor)] = ProductionRecipe{20.0, 5.0, 1.0, 1.0, {15.0, 25.0}, false, 25.0};
+	catalog.Recipes[Index(RecipeKind::AiExpansionServer)] = ProductionRecipe{15.0, 1.0, 1.0, 1.0, {1.0, 25.0}, false, 25.0};
 	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
@@ -120,6 +127,7 @@ inline Catalog FullCatalog()
 	catalog.AcceleratorMegawatts = 1500.0;
 	catalog.BlenderMegawatts = 75.0;
 	catalog.RefineryMegawatts = 30.0;
+	catalog.EncoderMegawatts = 2000.0;
 	catalog.PipePerMinute = 300.0;
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
@@ -182,6 +190,7 @@ inline std::vector<PortSpec> PortsOf(const Placement& p)
 	case Part::ParticleAccelerator: return {facing(-11, -16, 1, false), facing(-11, -12, 1, false), facing(11.1, -14, 1, true)};
 	case Part::Blender: return {facing(-7, -6, 1, false), facing(-7, -2, 1, false), facing(7, 2, 1, true)};
 	case Part::OilRefinery: return {facing(-9, 2, 1, false), facing(9, 2, 1, true)};
+	case Part::QuantumEncoder: return {facing(-24.6, -2, 1, false), facing(-24.6, 2, 1, false), facing(-21, 6, 1, false), facing(21, 2, 1, true)};
 	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
 	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
@@ -228,6 +237,7 @@ inline std::optional<Solid> SolidOf(const Placement& p)
 	case Part::ParticleAccelerator: return around(12.5, 12.0, 18.6, 0.0, 32.3);
 	case Part::Blender: return around(8.0, 8.0, 9.0, 0.0, 14.9);
 	case Part::OilRefinery: return around(11.0, 11.0, 5.0, 0.0, 30.3);
+	case Part::QuantumEncoder: return around(26.0, 22.4, 11.0, 0.0, 14.0);
 	case Part::Splitter:
 	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);
@@ -258,7 +268,7 @@ inline std::vector<Product> AllFactoryProducts()
 	return products;
 }
 
-inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery; }
+inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder; }
 
 inline bool IsBuildingPart(Part part) { return part >= Part::Floor; }
 }
