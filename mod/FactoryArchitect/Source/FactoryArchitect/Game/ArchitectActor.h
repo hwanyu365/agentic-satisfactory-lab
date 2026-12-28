@@ -241,8 +241,8 @@ private:
 	bool OnPlan() const;
 	// 한 채로 만들 수 없는 양도 담는다.
 	bool CanPlan() const;
-	// 지금 세션의 계획을 읽는다.
-	void LoadSupply();
+	FString SessionName() const;
+	void LoadSupply(const FString& Session);
 	void SaveSupply();
 	// 바뀐 것이 없으면 다시 계산하지 않는다.
 	void RefreshSupply();

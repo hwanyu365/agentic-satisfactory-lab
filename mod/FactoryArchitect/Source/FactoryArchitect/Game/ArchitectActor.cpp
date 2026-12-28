@@ -550,7 +550,7 @@ void AArchitectActor::OpenMenu()
 	{
 		return;
 	}
-	LoadSupply();
+	LoadSupply(SessionName());
 	SuppliedFor.clear();
 	if (OnPlan())
 	{

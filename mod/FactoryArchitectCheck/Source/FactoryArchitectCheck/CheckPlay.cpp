@@ -1090,6 +1090,18 @@ void ACheckActor::CheckPlanning()
 	Do.UnpinPlanned();
 	Expect(!Play->MenuState().Plan.bPinned, TEXT("the picked recipe is forgotten"));
 
+	// 메뉴를 닫지 않아도 저장돼 있고, 파일 이름에 쓸 수 없는 글자만 다른 세션과도 섞이지 않는다.
+	Play->LoadSupply(TEXT("plan/one"));
+	SetAmount(APlayActor::SupplyWanted.Goals, Product::Computer, 3.0);
+	Play->SaveSupply();
+	Play->LoadSupply(TEXT("plan:one"));
+	const bool bOtherEmpty = APlayActor::SupplyWanted.Goals.empty();
+	Play->LoadSupply(TEXT("plan/one"));
+	const bool bFirstKept = AmountOf(APlayActor::SupplyWanted.Goals, Product::Computer) == 3.0;
+	Play->LoadSupply(Play->SessionName());
+	Expect(bOtherEmpty && bFirstKept && APlayActor::SupplyWanted.Goals.size() == 1 && AmountOf(APlayActor::SupplyWanted.Goals, Product::ModularEngine) == 8.0, TEXT("every session keeps its own plan in ") + APlayActor::SupplyPath);
+	Do.PickPlanned(static_cast<int32>(Product::Rotor));
+
 	Give(FullBag);
 	Ground(PlayCheck::PlannedPlate - FVector(0.0, 0.0, 100.0), FVector(30000.0, 30000.0, 200.0));
 	Do.Place();

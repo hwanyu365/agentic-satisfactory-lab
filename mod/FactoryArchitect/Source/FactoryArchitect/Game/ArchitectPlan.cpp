@@ -48,10 +48,14 @@ bool AArchitectActor::OnPlan() const { return Page == EMenuPage::Plan; }
 
 bool AArchitectActor::CanPlan() const { return !MakesPower(Request.Item) && (std::holds_alternative<Plan>(Result) || std::holds_alternative<TooLarge>(Result)); }
 
-void AArchitectActor::LoadSupply()
+FString AArchitectActor::SessionName() const
 {
 	const AFGGameState* State = GetWorld()->GetGameState<AFGGameState>();
-	const FString Session = State != nullptr ? State->GetSessionName() : FString();
+	return State != nullptr ? State->GetSessionName() : FString();
+}
+
+void AArchitectActor::LoadSupply(const FString& Session)
+{
 	// 파일 이름에 쓸 수 없는 글자를 바꾸면 다른 세션과 같아질 수 있다.
 	const FString Path = FPaths::ProjectSavedDir() / TEXT("FactoryArchitect/Plans") / FString::Printf(TEXT("%s-%08x.txt"), *FPaths::MakeValidFileName(Session, TEXT('_')), FCrc::StrCrc32(*Session));
 	if (Path == SupplyPath)
@@ -114,6 +118,7 @@ void AArchitectActor::AddToSupply()
 	AddGoal(SupplyWanted, Request);
 	SupplyPick = Request.Item;
 	Page = EMenuPage::Plan;
+	SaveSupply();
 	RefreshMenu();
 }
 
@@ -132,7 +137,7 @@ void AArchitectActor::PlaceFromSupply()
 
 void AArchitectActor::CountBuilt(const Plan& Chosen)
 {
-	LoadSupply();
+	LoadSupply(SessionName());
 	RefreshSupply();
 	const bool bPlanned = std::any_of(Supplied.Factories.begin(), Supplied.Factories.end(), [](const SupplyFactory& One) { return One.Wanted.Item == Request.Item; });
 	if (bPlanned && !MakesPower(Request.Item))
@@ -211,6 +216,7 @@ void AArchitectActor::BindPlan(FMenuActions& Actions)
 			if (Self.IsValid())
 			{
 				Apply(Values...);
+				Self->SaveSupply();
 				Self->RefreshMenu();
 			}
 		};
