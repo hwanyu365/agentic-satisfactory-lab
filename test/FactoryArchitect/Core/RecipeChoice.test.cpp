@@ -753,11 +753,6 @@ TEST_CASE("TC#271 한 단계에는 마지막에 고른 레시피만 남는다")
 	CHECK(RecipeOf({Product::ModularFrame}) == RecipeKind::ModularFrame);
 }
 
-int main(int argc, char** argv)
-{
-	return TestRunner::Main(argc, argv);
-}
-
 TEST_CASE("TC#350 유체가 들거나 층수 한도가 다른 대체 레시피를 한 줄로 계획한다")
 {
 	Catalog catalog = RichCatalog();
@@ -852,4 +847,9 @@ TEST_CASE("TC#351 조립기로 모으는 공장에서는 유체가 드는 레시
 		}
 	}
 	CHECK(assembled > 50);
+}
+
+int main(int argc, char** argv)
+{
+	return TestRunner::Main(argc, argv);
 }
