@@ -50,7 +50,7 @@ constexpr double MeasureSeconds = 240.0;
 constexpr double SlowPerMinute = 10.0;
 // 분배기 뒤쪽 줄은 앞 기계의 재고가 다 찬 뒤에야 제 속도가 난다.
 constexpr double SlowWarmSeconds = 2700.0;
-constexpr double SlowMeasureSeconds = 900.0;
+constexpr double SlowMeasureSeconds = 3600.0;
 // 재료가 두 배인 모듈식 프레임은 7분에 한 번 나온다.
 constexpr double DearWarmSeconds = 7200.0;
 constexpr double DearMeasureSeconds = 1800.0;
