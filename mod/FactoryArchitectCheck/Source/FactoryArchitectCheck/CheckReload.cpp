@@ -268,10 +268,11 @@ void ACheckActor::AskReload()
 	Ask(TEXT("mixed-lanes"), Product::ReinforcedPlate, 4, 0, 0, 2, RecipeKind::IronAlloyIngot);
 	Ask(TEXT("boosted"), Product::Rotor, 2, 0, 0, 2, RecipeKind::IronIngot, RecipeKind::Rotor);
 	Ask(TEXT("own-parts"), Product::Stator, 2, 0, 0, 2, RecipeKind::IronIngot, std::nullopt, true);
-	// 발전기의 물은 시험 모드가 붓는다 → 모드가 없으면 멈춘다.
+	// 유체는 시험 모드가 붓고 빼낸다 → 모드가 없으면 멈춘다.
 	if (!RanWithoutMods())
 	{
 		Ask(TEXT("power"), Product::CoalPower, 2, 3, 4, 1);
+		Ask(TEXT("fluid-out"), Product::SuperpositionOscillator, 2, 0, 0, 1);
 	}
 }
 

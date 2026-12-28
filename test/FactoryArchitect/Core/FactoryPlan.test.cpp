@@ -1202,6 +1202,11 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	CHECK(frame({1, 2, 3}).BeltGrade == 2 && Near(frame({1, 2, 3}).MaxPerMinute, 2.0));
 	const Plan connector = Make(Product::HighSpeedConnector, 0.1, WithFasterBelts({1, 2, 3}));
 	CHECK(connector.BeltGrade == 2 && Near(connector.MaxPerMinute, 3.75));
+	const auto scrap = [](std::initializer_list<std::size_t> unlocked) { return Make(Product::AluminumScrap, 1.0, WithFasterBelts(unlocked)); };
+	CHECK(scrap({}).BeltGrade == 0 && Near(scrap({}).MaxPerMinute, 60.0));
+	CHECK(scrap({1}).BeltGrade == 1 && Near(scrap({1}).MaxPerMinute, 120.0));
+	CHECK(scrap({1, 2}).BeltGrade == 2 && Near(scrap({1, 2}).MaxPerMinute, 270.0));
+	CHECK(scrap({1, 2, 3}).BeltGrade == 3 && Near(scrap({1, 2, 3}).MaxPerMinute, 360.0));
 
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
