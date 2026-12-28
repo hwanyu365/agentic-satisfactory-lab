@@ -173,7 +173,7 @@ void AArchitectActor::ClickPipe()
 	PipeCheck = FPipeCheck();
 	const FString Sent = FString::Printf(TEXT("%s 분당 %s m³를 보냅니다. "), *ArchitectPipe::NameOf(Done.Item), *Tidy(Done.Flow.PerMinute));
 	const TCHAR* const Next = Done.bFeedsGenerator ? TEXT("파이프가 다 차기 전에 발전기가 멈추면 발전기 화면에서 차단기를 올려 주세요.") : TEXT("이어서 다른 출구나 광맥을 고를 수 있습니다.");
-	Notify(NoticeKind::Success, TEXT("파이프를 이었습니다"), Done.LiftShort > 0.0 ? PumpText(Done.LiftShort) : Sent + Next);
+	Notify(NoticeKind::Success, TEXT("파이프를 이었습니다"), (Done.LiftShort > 0.0 ? PumpText(Done.LiftShort) + TEXT(" ") : Sent) + Next);
 }
 
 FString AArchitectActor::PumpText(double Short) { return FString::Printf(TEXT("여기까지 올리려면 펌프가 필요합니다. %s m 이상을 더 올려야 합니다."), *Tidy(FMath::CeilToDouble(Short * 10.0) / 10.0)); }
