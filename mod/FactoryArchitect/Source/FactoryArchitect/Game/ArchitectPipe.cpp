@@ -123,7 +123,7 @@ FString AArchitectActor::FitPipe()
 		return TEXT("파이프가 지나는 자리를 바위나 절벽이 막고 있습니다. 다른 입구를 골라 주세요.");
 	}
 	const auto Boxes = [&] { return PipeBoxes(Link); };
-	return IsTaken(Boxes()) && !RaiseOverBelts(PipeCheck.Link.Route, Boxes) ? TEXT("파이프가 지나는 자리에 다른 건물이 있습니다.") : TEXT("");
+	return IsTaken(Boxes()) && !RaiseOverBelts(PipeCheck.Link.Route, Boxes) ? TEXT("파이프가 지나는 자리에 다른 건물이나 벨트가 있습니다.") : TEXT("");
 }
 
 void AArchitectActor::DrawPipe()

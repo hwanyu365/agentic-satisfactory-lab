@@ -3,7 +3,9 @@
 #include "Buildables/FGBuildableStorage.h"
 #include "CheckActor.h"
 #include "Core/SupplyPlan.h"
+#include "EngineUtils.h"
 #include "FGFactoryConnectionComponent.h"
+#include "Game/MineFinder.h"
 #include "FGRecipeManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -229,6 +231,22 @@ void ACheckActor::JoinChain()
 			}
 			Expect(&Factory == &Factories[0] ? !Factory.Outlets.IsEmpty() : Factory.Outlets.IsEmpty(), FString::Printf(TEXT("%s has %d open outlets"), *Factory.Name, Factory.Outlets.Num()));
 		}
+		// 조준하는 동안 되풀이하는 일이라, 놓인 벨트가 많아도 한 프레임의 몫을 넘지 않아야 한다.
+		int32 Belts = 0;
+		for (TActorIterator<AFGBuildableConveyorBelt> One(GetWorld()); One; ++One)
+		{
+			++Belts;
+		}
+		constexpr int32 Tries = 50;
+		const TArray<FBeltBox> Long{{FTransform(SlabAt), FBox(FVector(-10000.0, -100.0, 300.0), FVector(10000.0, 100.0, 400.0))}};
+		const double Before = FPlatformTime::Seconds();
+		int32 Hits = 0;
+		for (int32 Try = 0; Try < Tries; ++Try)
+		{
+			Hits += HitsBelt(*GetWorld(), Long) ? 1 : 0;
+		}
+		const double Milliseconds = (FPlatformTime::Seconds() - Before) * 1000.0 / Tries;
+		Expect(Belts > 0 && Milliseconds < 1.0, FString::Printf(TEXT("looking for crossed belts among %d takes %.3f ms, %d hits"), Belts, Milliseconds, Hits));
 		SnapFrom(TEXT("chain"), SlabAt + FVector(6500.0, -6500.0, 2200.0), SlabAt + FVector(10300.0, -900.0, 200.0));
 		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
 		Then(WarmSeconds, [this] {

@@ -443,7 +443,7 @@ TArray<AArchitectActor::FSharedInlet> AArchitectActor::SharedInlets(const FMineI
 FString AArchitectActor::FitMine()
 {
 	using namespace ArchitectMine;
-	const TCHAR* const Taken = TEXT("벨트가 지나는 자리에 다른 건물이 있습니다.");
+	const TCHAR* const Taken = TEXT("벨트가 지나는 자리에 다른 건물이나 벨트가 있습니다.");
 	UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
 	const AFGResourceNode* Node = MineCheck.Link.Node.Get();
 	const LinkTarget& Entry = MineCheck.Link.Share.Entry;
