@@ -71,6 +71,7 @@ std::string WriteChoice(const Request& request)
 	AddLine(text, "style", request.Style);
 	AddLine(text, "shape", request.Shape);
 	AddLine(text, "storeys", request.Storeys);
+	AddLine(text, "parts", request.MakesParts ? 1 : 0);
 	AddRecipes(text, "recipes", request.Recipes);
 	AddRecipes(text, "boosted", request.Boosted);
 	return text;
@@ -109,6 +110,10 @@ Request ReadChoice(std::string_view text, const Request& fallback)
 		{
 			const std::optional<std::size_t> building = IndexIn(value, 2);
 			request.WithBuilding = building ? *building == 1 : fallback.WithBuilding;
+		}
+		else if (name == "parts")
+		{
+			request.MakesParts = IndexIn(value, 2) == std::size_t{1};
 		}
 		else if (name == "style")
 		{

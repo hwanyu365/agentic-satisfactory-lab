@@ -111,10 +111,16 @@ bool Uses(const Request& request, RecipeKind recipe)
 	return std::find(used.begin(), used.end(), recipe) != used.end();
 }
 
+Request MakingParts(Request request)
+{
+	request.MakesParts = true;
+	return request;
+}
+
 std::vector<Request> EveryChoice(Product product, const Catalog& catalog)
 {
-	std::vector<Request> all = {Request{product, 0.001}};
-	std::set<std::vector<RecipeKind>> seen = {Used(all.front())};
+	std::vector<Request> all = {Request{product, 0.001}, MakingParts(Request{product, 0.001})};
+	std::set<std::vector<RecipeKind>> seen = {Used(all.front()), Used(all.back())};
 	for (std::size_t next = 0; next < all.size(); ++next)
 	{
 		const Request from = all[next];
@@ -367,7 +373,6 @@ TEST_CASE("TC#269 레인이 여럿인 품목도 레인마다 다른 원료로 �
 	CHECK(MachinesOf(Used(Picking(Product::Rotor, {RecipeKind::AluminumRod, RecipeKind::CastScrew}))) == "CSCA");
 	CHECK(MachinesOf(Used(Picking(Product::ModularFrame, {RecipeKind::AluminumRod}))) == "SCCCCAA");
 	CHECK(!Uses(Picking(Product::ModularFrame, {RecipeKind::AdheredPlate}), RecipeKind::AdheredPlate));
-	CHECK(!offered(Picking(Product::ModularFrame, {})).contains(RecipeKind::StitchedPlate));
 }
 
 TEST_CASE("TC#307 레인마다 원료가 다르면 입구마다 원료와 양을 준다")
@@ -406,11 +411,101 @@ TEST_CASE("TC#307 레인마다 원료가 다르면 입구마다 원료와 양을
 	CHECK(gives(same, {{RecipeKind::AluminumRod, 0, same.OrePerMinute}}) && OutsideBeltsOf(same).Ore == 1);
 }
 
+TEST_CASE("TC#311 조립기 하나로 만드는 품목의 두 부품을 앞 레인에서 만든다")
+{
+	const Catalog catalog = RichCatalog();
+	const auto lanes = [](const Request& request) {
+		const Production made = ProductionOf(request);
+		std::vector<RecipeKind> ends;
+		for (const std::vector<RecipeKind>& lane : made.Lanes)
+		{
+			ends.push_back(lane.back());
+		}
+		ends.insert(ends.end(), made.Assemblies.begin(), made.Assemblies.end());
+		return ends;
+	};
+	using enum RecipeKind;
+	const std::vector<std::pair<Request, std::vector<RecipeKind>>> cases = {
+		{Picking(Product::ReinforcedPlate, {StitchedPlate}), {IronPlate, Wire, StitchedPlate}},
+		{Picking(Product::ReinforcedPlate, {BoltedPlate}), {IronPlate, Screw, BoltedPlate}},
+		{Picking(Product::Rotor, {CopperRotor}), {CopperSheet, Screw, CopperRotor}},
+		{Picking(Product::Rotor, {SteelRotor}), {SteelPipe, Wire, SteelRotor}},
+		{Picking(Product::ModularFrame, {BoltedFrame}), {IronPlate, Screw, Screw, ReinforcedPlate, BoltedFrame}},
+		{Picking(Product::ModularFrame, {SteeledFrame}), {IronPlate, Screw, SteelPipe, ReinforcedPlate, SteeledFrame}},
+		{Picking(Product::Stator, {}), {SteelPipe, Wire, Stator}},
+		{Picking(Product::Stator, {QuickwireStator}), {SteelPipe, Quickwire, QuickwireStator}},
+		{Picking(Product::EncasedBeam, {}), {SteelBeam, Concrete, EncasedBeam}},
+		{Picking(Product::EncasedBeam, {EncasedPipe}), {SteelPipe, Concrete, EncasedPipe}},
+		{Picking(Product::AiLimiter, {}), {CopperSheet, Quickwire, AiLimiter}},
+		{Picking(Product::AutomatedWiring, {}), {SteelPipe, Wire, Cable, Stator, AutomatedWiring}},
+	};
+	for (const auto& [request, inside] : cases)
+	{
+		CHECK(CanChooseParts(request) && CanChooseParts(MakingParts(request)));
+		CHECK(lanes(MakingParts(request)) == inside);
+		CHECK(Used(request) == std::vector({inside.back()}));
+	}
+	for (const Request& request : {Picking(Product::ReinforcedPlate, {}), Picking(Product::Rotor, {}), Picking(Product::ModularFrame, {}), Picking(Product::IronPlate, {}), Picking(Product::Motor, {}), Picking(Product::SmartPlating, {}), Picking(Product::VersatileFramework, {}), Picking(Product::CircuitBoard, {}), Picking(Product::HeavyFrame, {}), Picking(Product::CoalPower, {}),
+			 Picking(Product::ReinforcedPlate, {AdheredPlate}), Picking(Product::AiLimiter, {PlasticAiLimiter}), Picking(Product::AutomatedWiring, {HighSpeedWiring})})
+	{
+		CHECK(!CanChooseParts(request) && Used(MakingParts(request)) == Used(request));
+	}
+
+	CHECK(lanes(Picking(Product::ModularFrame, {StitchedPlate})) == std::vector({IronPlate, Wire, IronRod, StitchedPlate, ModularFrame}));
+	CHECK(lanes(Picking(Product::ModularFrame, {BoltedPlate})) == std::vector({IronPlate, Screw, IronRod, BoltedPlate, ModularFrame}));
+	CHECK(lanes(MakingParts(Picking(Product::ModularFrame, {SteeledFrame, StitchedPlate}))) == std::vector({IronPlate, Wire, SteelPipe, StitchedPlate, SteeledFrame}));
+	CHECK(lanes(MakingParts(Picking(Product::AutomatedWiring, {QuickwireStator}))) == std::vector({SteelPipe, Quickwire, Cable, QuickwireStator, AutomatedWiring}));
+
+	std::set<RecipeKind> inFrame;
+	for (const RecipeStep& step : RecipeStepsOf(Picking(Product::ModularFrame, {}), catalog))
+	{
+		inFrame.insert(step.Choices.begin(), step.Choices.end());
+	}
+	CHECK(inFrame.contains(StitchedPlate) && inFrame.contains(BoltedPlate) && !inFrame.contains(AdheredPlate));
+}
+
+TEST_CASE("TC#312 부품을 만들면 부품이 따라오는 만큼 생산하고 광석만 받는다")
+{
+	Catalog catalog = RichCatalog();
+	const auto one = [&](const Request& request) { return std::get<Plan>(MakePlan(request, catalog, Plenty())); };
+	const auto raws = [](const Plan& plan) {
+		std::vector<std::pair<RecipeKind, double>> all;
+		for (const RawFlow& raw : plan.Raws)
+		{
+			all.push_back({raw.Recipe, std::round(raw.PerMinute * 1000.0) / 1000.0});
+		}
+		return all;
+	};
+
+	// 전선 30개가 한계다 → 분당 1.5번 조립하고 철판 15개를 쓴다.
+	const Request stitched = Picking(Product::ReinforcedPlate, {RecipeKind::StitchedPlate});
+	const Plan plate = one(MakingParts(stitched));
+	const std::vector<std::pair<RecipeKind, double>> ores = {{RecipeKind::IronIngot, 22.5}, {RecipeKind::CopperIngot, 15.0}};
+	CHECK(Near(one(stitched).MaxPerMinute, 5.625));
+	CHECK(Near(plate.MaxPerMinute, 4.5) && raws(plate) == ores);
+
+	// 게임이 옆 레인의 부품을 첫째 재료로 적어도 양은 품목을 따라간다.
+	ProductionRecipe& listed = *catalog.Recipes[Index(RecipeKind::StitchedPlate)];
+	std::swap(listed.InputPerCycle, listed.SecondInputPerCycle);
+	listed.SidePartFirst = true;
+	const Plan turned = one(MakingParts(stitched));
+	CHECK(Near(turned.MaxPerMinute, plate.MaxPerMinute) && raws(turned) == raws(plate));
+	CHECK(Near(one(stitched).OrePerMinute, 37.5) && Near(one(stitched).SecondOrePerMinute, 18.75));
+
+	// 나사 40개가 한계다.
+	const Plan bolted = one(MakingParts(Picking(Product::ReinforcedPlate, {RecipeKind::BoltedPlate})));
+	CHECK(Near(bolted.MaxPerMinute, 40.0 / 50.0 * 3.0) && bolted.Raws.size() == 1 && Near(bolted.OrePerMinute, 40.0 / 50.0 * 18.0 * 1.5 + 10.0));
+
+	// 철판과 나사로 강화 철판을 만들고, 다른 나사 레인이 볼트 고정 프레임의 한계가 된다.
+	const Plan frame = one(MakingParts(Picking(Product::ModularFrame, {RecipeKind::BoltedFrame})));
+	CHECK(Near(frame.MaxPerMinute, 40.0 / 56.0 * 2.0));
+}
+
 TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 투입구에 닿는다")
 {
 	const Catalog catalog = RichCatalog();
 	std::size_t inlets = 0;
-	for (const Product product : {Product::ReinforcedPlate, Product::Rotor, Product::ModularFrame})
+	for (const Product product : {Product::ReinforcedPlate, Product::Rotor, Product::ModularFrame, Product::Stator, Product::EncasedBeam, Product::AiLimiter, Product::AutomatedWiring})
 	{
 		for (Request request : EveryChoice(product, catalog))
 		{
@@ -421,7 +516,8 @@ TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 �
 				const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
 				const std::vector<RawInlet> wanted = InletsOf(ProductionOf(request));
 				CHECK(std::equal(plan.Raws.begin(), plan.Raws.end(), wanted.begin(), wanted.end(), [](const RawFlow& raw, const RawInlet& inlet) { return raw.Recipe == inlet.Recipe && raw.Input == inlet.Input; }));
-				if (plan.Raws.size() < 2)
+				// 제조기의 투입구는 자리가 달라 따로 본다.
+				if (plan.Raws.size() < 2 || FactsOf(plan.Raws[0].Recipe).Machine == Part::Manufacturer)
 				{
 					continue;
 				}

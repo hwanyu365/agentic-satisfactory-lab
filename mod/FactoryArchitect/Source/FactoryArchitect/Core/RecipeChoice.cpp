@@ -94,45 +94,39 @@ constexpr RecipeFacts RecipeTable[] = {
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
-struct Goal
-{
-	std::vector<RecipeKind> Lanes;
-	std::vector<RecipeKind> Assemblies;
-};
-
-// 품목마다 레인의 마지막 단계와 조립. 모두 기본 레시피다.
-Goal GoalOf(Product product)
+// 품목을 만드는 기본 레시피.
+RecipeKind BaseOf(Product product)
 {
 	switch (product)
 	{
-	case Product::IronPlate: return {{RecipeKind::IronPlate}, {}};
-	case Product::IronRod: return {{RecipeKind::IronRod}, {}};
-	case Product::Screw: return {{RecipeKind::Screw}, {}};
-	case Product::CopperSheet: return {{RecipeKind::CopperSheet}, {}};
-	case Product::Wire: return {{RecipeKind::Wire}, {}};
-	case Product::Cable: return {{RecipeKind::Cable}, {}};
-	case Product::ReinforcedPlate: return {{RecipeKind::IronPlate, RecipeKind::Screw}, {RecipeKind::ReinforcedPlate}};
-	case Product::Rotor: return {{RecipeKind::IronRod, RecipeKind::Screw}, {RecipeKind::Rotor}};
-	case Product::Quickwire: return {{RecipeKind::Quickwire}, {}};
-	case Product::QuartzCrystal: return {{RecipeKind::QuartzCrystal}, {}};
-	case Product::Silica: return {{RecipeKind::Silica}, {}};
-	case Product::ModularFrame: return {{RecipeKind::IronPlate, RecipeKind::Screw, RecipeKind::IronRod}, {RecipeKind::ReinforcedPlate, RecipeKind::ModularFrame}};
-	case Product::SteelBeam: return {{RecipeKind::SteelBeam}, {}};
-	case Product::SteelPipe: return {{RecipeKind::SteelPipe}, {}};
-	case Product::Stator: return {{RecipeKind::Stator}, {}};
-	case Product::Motor: return {{RecipeKind::Motor}, {}};
-	case Product::SmartPlating: return {{RecipeKind::SmartPlating}, {}};
-	case Product::VersatileFramework: return {{RecipeKind::VersatileFramework}, {}};
-	case Product::AutomatedWiring: return {{RecipeKind::AutomatedWiring}, {}};
-	case Product::EncasedBeam: return {{RecipeKind::EncasedBeam}, {}};
-	case Product::CircuitBoard: return {{RecipeKind::CircuitBoard}, {}};
-	case Product::AiLimiter: return {{RecipeKind::AiLimiter}, {}};
-	case Product::HeavyFrame: return {{RecipeKind::HeavyFrame}, {}};
-	case Product::Computer: return {{RecipeKind::Computer}, {}};
-	case Product::ModularEngine: return {{RecipeKind::ModularEngine}, {}};
-	case Product::AdaptiveControlUnit: return {{RecipeKind::AdaptiveControlUnit}, {}};
-	case Product::CoalPower: return {{RecipeKind::CoalPower}, {}};
-	default: return {{RecipeKind::Concrete}, {}};
+	case Product::IronPlate: return RecipeKind::IronPlate;
+	case Product::IronRod: return RecipeKind::IronRod;
+	case Product::Screw: return RecipeKind::Screw;
+	case Product::CopperSheet: return RecipeKind::CopperSheet;
+	case Product::Wire: return RecipeKind::Wire;
+	case Product::Cable: return RecipeKind::Cable;
+	case Product::ReinforcedPlate: return RecipeKind::ReinforcedPlate;
+	case Product::Rotor: return RecipeKind::Rotor;
+	case Product::Quickwire: return RecipeKind::Quickwire;
+	case Product::QuartzCrystal: return RecipeKind::QuartzCrystal;
+	case Product::Silica: return RecipeKind::Silica;
+	case Product::ModularFrame: return RecipeKind::ModularFrame;
+	case Product::SteelBeam: return RecipeKind::SteelBeam;
+	case Product::SteelPipe: return RecipeKind::SteelPipe;
+	case Product::Stator: return RecipeKind::Stator;
+	case Product::Motor: return RecipeKind::Motor;
+	case Product::SmartPlating: return RecipeKind::SmartPlating;
+	case Product::VersatileFramework: return RecipeKind::VersatileFramework;
+	case Product::AutomatedWiring: return RecipeKind::AutomatedWiring;
+	case Product::EncasedBeam: return RecipeKind::EncasedBeam;
+	case Product::CircuitBoard: return RecipeKind::CircuitBoard;
+	case Product::AiLimiter: return RecipeKind::AiLimiter;
+	case Product::HeavyFrame: return RecipeKind::HeavyFrame;
+	case Product::Computer: return RecipeKind::Computer;
+	case Product::ModularEngine: return RecipeKind::ModularEngine;
+	case Product::AdaptiveControlUnit: return RecipeKind::AdaptiveControlUnit;
+	case Product::CoalPower: return RecipeKind::CoalPower;
+	default: return RecipeKind::Concrete;
 	}
 }
 
@@ -152,21 +146,25 @@ std::vector<RecipeKind> ChainOf(RecipeKind last, const std::vector<RecipeKind>& 
 	return chain;
 }
 
-Production Assemble(Product product, const std::vector<RecipeKind>& picks)
+// 기본 레시피의 부품은 늘 함께 만든다.
+bool AlwaysMakesParts(RecipeKind recipe) { return recipe == RecipeKind::ReinforcedPlate || recipe == RecipeKind::Rotor || recipe == RecipeKind::ModularFrame; }
+
+void AddAssembled(Production& production, RecipeKind recipe, const std::vector<RecipeKind>& picks)
 {
-	const Goal goal = GoalOf(product);
-	const RecipeKind base = goal.Assemblies.empty() ? goal.Lanes.front() : goal.Assemblies.back();
-	const RecipeKind last = Picked(base, picks);
-	if (goal.Assemblies.empty() || last != base)
+	const PartMakers parts = *PartsOf(recipe);
+	const bool isAssembled = PartsOf(parts.Front).has_value();
+	const RecipeKind front = Picked(parts.Front, picks);
+	if (isAssembled)
 	{
-		return {{ChainOf(last, picks)}, {}};
+		// 부품을 만들 수 없는 레시피는 앞 조립에 쓸 수 없다.
+		AddAssembled(production, PartsOf(front) ? front : parts.Front, picks);
 	}
-	Production production{{}, goal.Assemblies};
-	for (const RecipeKind lane : goal.Lanes)
+	else
 	{
-		production.Lanes.push_back(ChainOf(Picked(lane, picks), picks));
+		production.Lanes.push_back(ChainOf(front, picks));
 	}
-	return production;
+	production.Lanes.push_back(ChainOf(Picked(parts.Side, picks), picks));
+	production.Assemblies.push_back(recipe);
 }
 
 bool Contains(const std::vector<RecipeKind>& recipes, RecipeKind recipe) { return std::find(recipes.begin(), recipes.end(), recipe) != recipes.end(); }
@@ -176,7 +174,23 @@ const RecipeFacts& FactsOf(RecipeKind recipe) { return RecipeTable[static_cast<s
 
 bool IsAlternate(RecipeKind recipe) { return FactsOf(recipe).Base != recipe; }
 
-Production ProductionOf(const Request& request) { return Assemble(request.Item, request.Recipes); }
+Production ProductionOf(const Request& request)
+{
+	const RecipeKind last = Picked(BaseOf(request.Item), request.Recipes);
+	if (!AlwaysMakesParts(last) && !(request.MakesParts && PartsOf(last)))
+	{
+		return {{ChainOf(last, request.Recipes)}, {}};
+	}
+	Production production;
+	AddAssembled(production, last, request.Recipes);
+	return production;
+}
+
+bool CanChooseParts(const Request& request)
+{
+	const RecipeKind last = Picked(BaseOf(request.Item), request.Recipes);
+	return PartsOf(last) && !AlwaysMakesParts(last);
+}
 
 std::vector<RecipeKind> RecipesIn(const Production& production)
 {
@@ -187,6 +201,29 @@ std::vector<RecipeKind> RecipesIn(const Production& production)
 	}
 	recipes.insert(recipes.end(), production.Assemblies.begin(), production.Assemblies.end());
 	return recipes;
+}
+
+std::optional<PartMakers> PartsOf(RecipeKind recipe)
+{
+	switch (recipe)
+	{
+	case RecipeKind::ReinforcedPlate:
+	case RecipeKind::BoltedPlate: return PartMakers{RecipeKind::IronPlate, RecipeKind::Screw};
+	case RecipeKind::StitchedPlate: return PartMakers{RecipeKind::IronPlate, RecipeKind::Wire};
+	case RecipeKind::Rotor: return PartMakers{RecipeKind::IronRod, RecipeKind::Screw};
+	case RecipeKind::CopperRotor: return PartMakers{RecipeKind::CopperSheet, RecipeKind::Screw};
+	case RecipeKind::SteelRotor:
+	case RecipeKind::Stator: return PartMakers{RecipeKind::SteelPipe, RecipeKind::Wire};
+	case RecipeKind::QuickwireStator: return PartMakers{RecipeKind::SteelPipe, RecipeKind::Quickwire};
+	case RecipeKind::ModularFrame: return PartMakers{RecipeKind::ReinforcedPlate, RecipeKind::IronRod};
+	case RecipeKind::BoltedFrame: return PartMakers{RecipeKind::ReinforcedPlate, RecipeKind::Screw};
+	case RecipeKind::SteeledFrame: return PartMakers{RecipeKind::ReinforcedPlate, RecipeKind::SteelPipe};
+	case RecipeKind::EncasedBeam: return PartMakers{RecipeKind::SteelBeam, RecipeKind::Concrete};
+	case RecipeKind::EncasedPipe: return PartMakers{RecipeKind::SteelPipe, RecipeKind::Concrete};
+	case RecipeKind::AiLimiter: return PartMakers{RecipeKind::CopperSheet, RecipeKind::Quickwire};
+	case RecipeKind::AutomatedWiring: return PartMakers{RecipeKind::Stator, RecipeKind::Cable};
+	default: return std::nullopt;
+	}
 }
 
 bool SharesInlets(const Production& production)

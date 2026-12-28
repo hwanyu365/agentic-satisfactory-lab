@@ -151,7 +151,7 @@ target_include_directories(choice_tests PRIVATE test/support)
 target_link_libraries(choice_tests PRIVATE factory_architect_core)
 
 add_test(NAME "choice all" COMMAND choice_tests)
-foreach(number 139 140 141 272 280)
+foreach(number 139 140 141 272 280 313)
   add_test(NAME "TC#${number}" COMMAND choice_tests "TC#${number}")
 endforeach()
 
@@ -160,7 +160,7 @@ target_include_directories(recipe_tests PRIVATE test/support)
 target_link_libraries(recipe_tests PRIVATE factory_architect_core)
 
 add_test(NAME "recipe all" COMMAND recipe_tests)
-foreach(number 267 268 269 270 271 307 308)
+foreach(number 267 268 269 270 271 307 308 311 312)
   add_test(NAME "TC#${number}" COMMAND recipe_tests "TC#${number}")
 endforeach()
 

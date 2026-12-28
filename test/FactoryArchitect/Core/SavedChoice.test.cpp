@@ -113,6 +113,19 @@ TEST_CASE("TC#272 고른 대체 레시피를 저장하고, 읽을 수 없는 번
 	}
 }
 
+TEST_CASE("TC#313 부품을 만드는 선택을 저장하고, 읽을 수 없으면 처음 값으로 둔다")
+{
+	Request request = Chosen;
+	request.MakesParts = true;
+	const std::string saved = WriteChoice(request);
+	CHECK(ReadChoice(saved, Fallback).MakesParts && !ReadChoice(WriteChoice(Chosen), request).MakesParts);
+	CHECK(!ReadChoice("product=0\nrate=20\n", Fallback).MakesParts);
+	for (const char* broken : {"parts=", "parts=2", "parts=-1", "parts=true"})
+	{
+		CHECK(!ReadChoice(Replaced(saved, "parts=1", broken), Fallback).MakesParts);
+	}
+}
+
 TEST_CASE("TC#280 소머슬룹을 넣을 단계를 저장하고, 읽을 수 없는 번호만 버린다")
 {
 	Request request = Chosen;

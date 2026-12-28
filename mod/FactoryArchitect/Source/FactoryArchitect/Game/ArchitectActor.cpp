@@ -1065,16 +1065,26 @@ void AArchitectActor::SetProduct(Product Item)
 {
 	Request.Item = Item;
 	Request.Boosted.clear();
+	Request.MakesParts = false;
 	Replan();
 	Request.PerMinute = LineRate * 2.0 * StoreysToBuild();
 	RefreshMenu();
 }
 
-void AArchitectActor::PickRecipe(RecipeKind Recipe)
+void AArchitectActor::PickRecipe(RecipeKind Recipe) { Remake(WithRecipe(Request, Recipe)); }
+
+void AArchitectActor::SetParts(bool bMade)
+{
+	FactoryArchitect::Request One = Request;
+	One.MakesParts = bMade;
+	Remake(One);
+}
+
+void AArchitectActor::Remake(const FactoryArchitect::Request& Wanted)
 {
 	const Plan* Before = std::get_if<Plan>(&Result);
 	const int32 Kept = Before != nullptr ? Before->Lines : FMath::RoundToInt32(Request.PerMinute / LineRate);
-	Request = WithRecipe(Request, Recipe);
+	Request = Wanted;
 	Replan();
 	Request.PerMinute = LineRate * FMath::Clamp(Kept, 1, MaxLinesOf(Request) * StoreysToBuild());
 	RefreshMenu();
@@ -1117,13 +1127,14 @@ FString AArchitectActor::WhyNotBoosted(const Plan& Chosen) const
 	}
 }
 
-FRecipeCard AArchitectActor::RecipeCardOf(RecipeKind Recipe) const
+FRecipeCard AArchitectActor::RecipeCardOf(RecipeKind Recipe) const { return CardOf(WithRecipe(Request, Recipe), static_cast<int32>(Recipe), UFGRecipe::GetRecipeName(Game.Recipes[static_cast<std::size_t>(Recipe)])); }
+
+FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice, const FText& Name) const
 {
-	FactoryArchitect::Request One = WithRecipe(Request, Recipe);
 	One.WithBuilding = false;
 	One.PerMinute = SmallestRate;
 	const PlanResult Line = MakePlan(One, Game.Catalog, EnoughShards(Game.Catalog));
-	FRecipeCard Card{static_cast<int32>(Recipe), UFGRecipe::GetRecipeName(Game.Recipes[static_cast<std::size_t>(Recipe)])};
+	FRecipeCard Card{Choice, Name};
 	if (const Plan* Single = std::get_if<Plan>(&Line))
 	{
 		Card.Rate = FText::FromString(FString::Printf(TEXT("한 줄에 분당 %s개"), *Tidy(Single->MaxPerMinute)));
@@ -1179,12 +1190,23 @@ FMenuState AArchitectActor::MenuState() const
 		One.Item = Item;
 		One.PerMinute = SmallestRate;
 		One.Storeys = 1;
+		One.MakesParts = false;
 		const TSubclassOf<UFGItemDescriptor> Descriptor = Game.ProductOf(Item);
 		State.Products.Add({Game.NameOf(Item), Descriptor ? UFGItemDescriptor::GetSmallIcon(Descriptor) : nullptr, std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))});
 	}
 	State.Product = static_cast<int32>(Request.Item);
 	State.Raw = Game.RawNameOf(Request);
 	State.SecondRaw = Game.SecondRawNameOf(Request);
+	if (CanChooseParts(Request))
+	{
+		State.Parts = {FText::FromString(TEXT("부품")), nullptr, Request.MakesParts ? 1 : 0};
+		for (const bool bMade : {false, true})
+		{
+			FactoryArchitect::Request One = Request;
+			One.MakesParts = bMade;
+			State.Parts.Cards.Add(CardOf(One, bMade ? 1 : 0, FText::FromString(bMade ? TEXT("이 공장에서 만들기") : TEXT("밖에서 받기"))));
+		}
+	}
 	for (const RecipeStep& Step : RecipeStepsOf(Request, Game.Catalog))
 	{
 		State.LockedRecipes += static_cast<int32>(Step.Locked);
@@ -1423,6 +1445,12 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 		if (Self.IsValid())
 		{
 			Self->PickRecipe(static_cast<RecipeKind>(Recipe));
+		}
+	};
+	Actions.SetParts = [Self](bool bMade) {
+		if (Self.IsValid())
+		{
+			Self->SetParts(bMade);
 		}
 	};
 	Actions.ToggleBoost = [Self](int32 Recipe) {

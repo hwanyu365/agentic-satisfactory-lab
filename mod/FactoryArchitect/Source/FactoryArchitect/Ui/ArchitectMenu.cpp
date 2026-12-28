@@ -245,7 +245,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 
 TSharedRef<SWidget> SArchitectMenu::MakeRecipes()
 {
-	return SNew(SBox).Visibility_Lambda([this] { return State.Recipes.IsEmpty() && State.LockedRecipes == 0 ? EVisibility::Collapsed : EVisibility::Visible; })
+	return SNew(SBox).Visibility_Lambda([this] { return State.Parts.Cards.IsEmpty() && State.Recipes.IsEmpty() && State.LockedRecipes == 0 ? EVisibility::Collapsed : EVisibility::Visible; })
 	[
 		Section(Say(TEXT("레시피")),
 			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).Text_Lambda([this] { return State.Recipes.IsEmpty() || State.LockedRecipes == 0 ? FText::GetEmpty() : Say(FString::Printf(TEXT("해제하지 않은 대체 레시피 %d개"), State.LockedRecipes)); }),
@@ -255,45 +255,54 @@ TSharedRef<SWidget> SArchitectMenu::MakeRecipes()
 
 void SArchitectMenu::FillRecipes()
 {
-	constexpr int32 PerRow = 2;
 	Recipes->ClearChildren();
-	if (State.Recipes.IsEmpty())
+	const bool bHasHint = State.Recipes.IsEmpty() && State.LockedRecipes > 0;
+	if (!State.Parts.Cards.IsEmpty())
+	{
+		AddRecipeRow(State.Parts, [this](int32 Choice) { Actions.SetParts(Choice == 1); }, State.Recipes.IsEmpty() && !bHasHint);
+	}
+	if (bHasHint)
 	{
 		Recipes->AddSlot().AutoHeight()
 		[
 			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
 			.Text(Say(FString::Printf(TEXT("기본 레시피로 만듭니다. 추락 지점의 하드 드라이브를 MAM 에서 분석하면 이 공장에 쓸 대체 레시피 %d개를 해제할 수 있습니다."), State.LockedRecipes)))
 		];
-		return;
 	}
 	for (int32 Index = 0; Index < State.Recipes.Num(); ++Index)
 	{
-		const FRecipeRow& Row = State.Recipes[Index];
-		const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
-		for (int32 Slot = 0; Slot < Row.Cards.Num(); ++Slot)
-		{
-			const FRecipeCard& One = Row.Cards[Slot];
-			Grid->AddSlot(Slot % PerRow, Slot / PerRow)
-			[
-				Card([bChosen = One.Recipe == Row.Chosen] { return bChosen; }, true, [this, Recipe = One.Recipe] { Actions.PickRecipe(Recipe); },
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[Fit(One.Name, 13, Color::Ink)]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[Fit(One.Rate, 11, Color::Muted)]
-					+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(One.Raw).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted).AutoWrapText(true)])
-			];
-		}
-		Recipes->AddSlot().AutoHeight().Padding(0, 0, 0, Index + 1 < State.Recipes.Num() ? 8 : 0)
+		AddRecipeRow(State.Recipes[Index], Actions.PickRecipe, Index + 1 == State.Recipes.Num());
+	}
+}
+
+void SArchitectMenu::AddRecipeRow(const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast)
+{
+	constexpr int32 PerRow = 2;
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
+	for (int32 Slot = 0; Slot < Row.Cards.Num(); ++Slot)
+	{
+		const FRecipeCard& One = Row.Cards[Slot];
+		Grid->AddSlot(Slot % PerRow, Slot / PerRow)
 		[
-			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(24).HeightOverride(24)[SNew(SImage).Image(IconOf(Row.Icon))]]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[Label(Row.Name, 12, Color::Ink)]
-			]
-			+ SVerticalBox::Slot().AutoHeight()[FlushRight(Grid, 8.0f)]
+			Card([bChosen = One.Recipe == Row.Chosen] { return bChosen; }, true, [Pick, Recipe = One.Recipe] { Pick(Recipe); },
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[Fit(One.Name, 13, Color::Ink)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[Fit(One.Rate, 11, Color::Muted)]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(One.Raw).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted).AutoWrapText(true)])
 		];
 	}
+	const TSharedRef<SHorizontalBox> Head = SNew(SHorizontalBox);
+	if (Row.Icon != nullptr)
+	{
+		Head->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[SNew(SBox).WidthOverride(24).HeightOverride(24)[SNew(SImage).Image(IconOf(Row.Icon))]];
+	}
+	Head->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(Row.Name, 12, Color::Ink)];
+	Recipes->AddSlot().AutoHeight().Padding(0, 0, 0, bLast ? 0 : 8)
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[Head]
+		+ SVerticalBox::Slot().AutoHeight()[FlushRight(Grid, 8.0f)]
+	];
 }
 
 TSharedRef<SWidget> SArchitectMenu::Fit(const FText& Text, int32 Size, const FLinearColor& Tint) const

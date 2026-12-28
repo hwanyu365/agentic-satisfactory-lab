@@ -90,6 +90,8 @@ struct FMenuState
 {
 	TArray<FProductCard> Products;
 	int32 Product = 0;
+	// 두 부품을 밖에서 받거나(0) 만드는(1) 선택. 고를 수 없으면 카드가 없다.
+	FRecipeRow Parts;
 	TArray<FRecipeRow> Recipes;
 	// 이 공장에 쓸 수 있지만 해제하지 않은 대체 레시피의 수.
 	int32 LockedRecipes = 0;
@@ -176,6 +178,7 @@ struct FMenuActions
 {
 	TFunction<void(int32)> PickProduct;
 	TFunction<void(int32)> PickRecipe;
+	TFunction<void(bool)> SetParts;
 	TFunction<void(int32)> ToggleBoost;
 	TFunction<void(double)> SetRate;
 	TFunction<void(bool)> SetBuilding;
@@ -252,6 +255,7 @@ private:
 	void FillMaterials();
 	void FillSupplies();
 	void FillRecipes();
+	void AddRecipeRow(const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast);
 	void FillBoosts();
 	void FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& From);
 	const FSlateBrush* IconOf(UTexture2D* Texture);

@@ -245,9 +245,10 @@ void ACheckActor::CheckChains(const TCHAR* When, int32 Wanted)
 
 void ACheckActor::AskReload()
 {
-	const auto Ask = [this](const TCHAR* Name, Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, RecipeKind Recipe = RecipeKind::IronIngot, std::optional<RecipeKind> Boosted = std::nullopt) {
+	const auto Ask = [this](const TCHAR* Name, Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, RecipeKind Recipe = RecipeKind::IronIngot, std::optional<RecipeKind> Boosted = std::nullopt, bool bParts = false) {
 		Request One;
 		One.Item = Item;
+		One.MakesParts = bParts;
 		One = WithRecipe(One, Recipe);
 		One = Boosted ? WithBoost(One, *Boosted, true) : One;
 		One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount;
@@ -266,6 +267,7 @@ void ACheckActor::AskReload()
 	Ask(TEXT("alternate-recipe"), Product::Cable, 2, 0, 0, 1, RecipeKind::FusedWire);
 	Ask(TEXT("mixed-lanes"), Product::ReinforcedPlate, 4, 0, 0, 2, RecipeKind::IronAlloyIngot);
 	Ask(TEXT("boosted"), Product::Rotor, 2, 0, 0, 2, RecipeKind::IronIngot, RecipeKind::Rotor);
+	Ask(TEXT("own-parts"), Product::Stator, 2, 0, 0, 2, RecipeKind::IronIngot, std::nullopt, true);
 	// 발전기의 물은 시험 모드가 붓는다 → 모드가 없으면 멈춘다.
 	if (!RanWithoutMods())
 	{

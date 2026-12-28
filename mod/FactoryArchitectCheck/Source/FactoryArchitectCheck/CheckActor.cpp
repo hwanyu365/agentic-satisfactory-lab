@@ -238,9 +238,10 @@ void ACheckActor::Start()
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
 	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
 
-	const auto Ask = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}, std::initializer_list<RecipeKind> Boosted = {}) {
+	const auto Ask = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}, std::initializer_list<RecipeKind> Boosted = {}, bool bParts = false) {
 		Request One;
 		One.Item = Item;
+		One.MakesParts = bParts;
 		for (const RecipeKind Recipe : Recipes)
 		{
 			One = WithRecipe(One, Recipe);
@@ -262,6 +263,7 @@ void ACheckActor::Start()
 		{
 			Name += FString::Printf(TEXT("-boost%d"), static_cast<int32>(Step));
 		}
+		Name += bParts ? TEXT("-parts") : TEXT("");
 		Add(Name, One);
 	};
 	if (Scenario == TEXT("looks"))
@@ -309,8 +311,9 @@ void ACheckActor::Start()
 		{
 			CheckDigging();
 		}
-		const auto AskRate = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}, std::initializer_list<RecipeKind> Boosted = {}) {
+		const auto AskRate = [&](Product Item, int32 LineCount, std::size_t Style, std::size_t Shape, int32 Storeys, std::initializer_list<RecipeKind> Recipes = {}, std::initializer_list<RecipeKind> Boosted = {}, bool bParts = false) {
 			Request One{Item};
+			One.MakesParts = bParts;
 			for (const RecipeKind Recipe : Recipes)
 			{
 				One = WithRecipe(One, Recipe);
@@ -321,7 +324,7 @@ void ACheckActor::Start()
 			}
 			if ((LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount < SlowPerMinute) == bSlow)
 			{
-				Ask(Item, LineCount, Style, Shape, Storeys, Recipes, Boosted);
+				Ask(Item, LineCount, Style, Shape, Storeys, Recipes, Boosted, bParts);
 			}
 		};
 		for (std::size_t Item = 0; Item < ProductCount; ++Item)
@@ -361,6 +364,15 @@ void ACheckActor::Start()
 			AskRate(Item, 1, 0, 0, 1, {Recipe});
 		}
 		AskRate(Product::Computer, 2, 0, 0, 1, {}, {RecipeKind::Computer});
+		// 두 부품을 함께 만드는 레시피는 저마다 레인의 짝이 다르다.
+		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::ReinforcedPlate, RecipeKind::StitchedPlate}, {Product::ReinforcedPlate, RecipeKind::BoltedPlate}, {Product::Rotor, RecipeKind::CopperRotor}, {Product::Rotor, RecipeKind::SteelRotor}, {Product::ModularFrame, RecipeKind::BoltedFrame}, {Product::ModularFrame, RecipeKind::SteeledFrame},
+				 {Product::Stator, RecipeKind::Stator}, {Product::Stator, RecipeKind::QuickwireStator}, {Product::EncasedBeam, RecipeKind::EncasedBeam}, {Product::EncasedBeam, RecipeKind::EncasedPipe}, {Product::AiLimiter, RecipeKind::AiLimiter}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring}})
+		{
+			AskRate(Item, 1, 0, 0, 1, {Recipe}, {}, true);
+		}
+		AskRate(Product::Stator, 2, 0, 0, 2, {}, {}, true);
+		AskRate(Product::ModularFrame, 1, 0, 0, 1, {RecipeKind::StitchedPlate});
+		AskRate(Product::ModularFrame, 1, 0, 0, 1, {RecipeKind::SteeledFrame, RecipeKind::MoldedPipe}, {}, true);
 		// 증폭할 수 있는 기계마다 하나씩, 마지막과 앞 단계를 섞는다.
 		AskRate(Product::IronPlate, 2, 0, 0, 1, {}, {RecipeKind::IronPlate});
 		AskRate(Product::IronPlate, 4, 0, 0, 2, {}, {RecipeKind::IronPlate, RecipeKind::IronIngot});
@@ -667,10 +679,11 @@ void ACheckActor::MeasureRates()
 				Fail(FString::Printf(TEXT("%s recipe %s is off by %d machines"), *Factory.Name, *GetNameSafe(One.Key), One.Value));
 			}
 		}
-		// 재는 구간의 양 끝에서 줄마다 한 묶음씩 어긋날 수 있다.
+		// 재는 구간의 양 끝에서 줄마다 한 묶음씩 어긋날 수 있다. 구간은 정한 시간보다 한 프레임쯤 길어 딱 한 묶음이 한도를 조금 넘는다.
+		constexpr double FrameSlack = 0.01;
 		const RecipeKind Last = RecipeOf(Factory.Request);
 		const double Batch = Game.Production[static_cast<std::size_t>(Last)].OutputPerCycle * (IsBoosted(Factory.Request, Last) ? Game.Catalog.Boosts[static_cast<std::size_t>(FactsOf(Last).Machine)].Output : 1.0);
-		const double Slack = FMath::Max(Wanted * 0.03, Factory.Plan.Lines * Batch / Minutes);
+		const double Slack = FMath::Max(Wanted * 0.03, Factory.Plan.Lines * Batch * (1.0 + FrameSlack) / Minutes);
 		const FString Line = FString::Printf(TEXT("%s rate %.2f wanted %.2f idle machines %d"), *Factory.Name, Rate, Wanted, Idle);
 		if (FMath::Abs(Rate - Wanted) > Slack || Idle > 0)
 		{
