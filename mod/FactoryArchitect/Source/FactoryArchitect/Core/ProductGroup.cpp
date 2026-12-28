@@ -7,6 +7,8 @@ namespace FactoryArchitect
 const std::vector<ProductGroup>& ProductGroups()
 {
 	static const std::vector<ProductGroup> groups = {
+		{L"광석", {Product::IronOre, Product::CopperOre, Product::Limestone, Product::Coal, Product::CateriumOre, Product::RawQuartz, Product::Sulfur, Product::Bauxite}},
+		{L"주괴", {Product::IronIngot, Product::CopperIngot, Product::SteelIngot, Product::CateriumIngot}},
 		{L"소재", {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Concrete, Product::QuartzCrystal, Product::Silica, Product::CopperPowder}},
 		{L"화학", {Product::Rubber, Product::Plastic, Product::PolymerResin, Product::BlackPowder, Product::Battery}},
 		{L"골조", {Product::SteelBeam, Product::SteelPipe, Product::EncasedBeam, Product::ReinforcedPlate, Product::ModularFrame, Product::HeavyFrame, Product::FusedFrame}},
@@ -15,10 +17,14 @@ const std::vector<ProductGroup>& ProductGroups()
 		{L"기계", {Product::Rotor, Product::Stator, Product::Motor, Product::TurboMotor, Product::ElectromagneticControlRod, Product::RadioControlUnit, Product::CrystalOscillator, Product::CoolingSystem}},
 		{L"엘리베이터", {Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket}},
 		{L"5단계", {Product::BallisticWarpDrive, Product::NuclearPasta, Product::BiochemicalSculptor, Product::AiExpansionServer, Product::SingularityCell, Product::SuperpositionOscillator, Product::NeuralProcessor, Product::SamFluctuator}},
-		{L"변환", {Product::ReanimatedSam, Product::FicsiteIngot, Product::FicsiteTrigon, Product::Diamond, Product::TimeCrystal, Product::DarkMatterCrystal, Product::PressureCube}},
+		{L"변환", {Product::ReanimatedSam, Product::FicsiteIngot, Product::FicsiteTrigon, Product::Diamond, Product::TimeCrystal, Product::DarkMatterCrystal, Product::PressureCube, Product::Ficsonium}},
+		{L"유체", {Product::Water, Product::NitrogenGas, Product::AluminaSolution, Product::SulfuricAcid, Product::NitricAcid, Product::DarkMatterResidue, Product::PhotonicMatter}},
+		{L"유류", {Product::CrudeOil, Product::HeavyOilResidue, Product::LiquidFuel, Product::LiquidBiofuel, Product::TurboFuel, Product::RocketFuel, Product::IonizedFuel}},
+		{L"액체통", {Product::PackagedWater, Product::PackagedOil, Product::PackagedResidue, Product::PackagedFuel, Product::PackagedBiofuel, Product::PackagedTurboFuel, Product::PackagedAlumina, Product::PackagedSulfuricAcid}},
+		{L"가스통", {Product::PackagedNitrogen, Product::PackagedNitricAcid, Product::PackagedRocketFuel, Product::PackagedIonizedFuel}},
 		{L"발전", {Product::CoalPower, Product::FuelPower, Product::NuclearPower, Product::PetroleumCoke, Product::CompactedCoal, Product::SolidBiofuel, Product::PowerShard, Product::AlienPowerMatrix}},
-		{L"핵연료", {Product::UraniumCell, Product::UraniumRod, Product::NonFissileUranium, Product::PlutoniumPellet, Product::PlutoniumCell, Product::PlutoniumRod, Product::FicsoniumRod}},
-		{L"보급", {Product::GasFilter, Product::HazmatFilter, Product::Fabric}},
+		{L"핵연료", {Product::UraniumOre, Product::UraniumCell, Product::UraniumRod, Product::NonFissileUranium, Product::PlutoniumPellet, Product::PlutoniumCell, Product::PlutoniumRod, Product::FicsoniumRod}},
+		{L"보급", {Product::GasFilter, Product::HazmatFilter, Product::Fabric, Product::PortableMiner}},
 		{L"탄약", {Product::RifleAmmo, Product::HomingAmmo, Product::TurboAmmo, Product::IronRebar, Product::StunRebar, Product::ShatterRebar, Product::ExplosiveRebar}},
 		{L"폭약", {Product::SmokelessPowder, Product::Nobelisk, Product::GasNobelisk, Product::PulseNobelisk, Product::ClusterNobelisk, Product::NukeNobelisk}},
 	};

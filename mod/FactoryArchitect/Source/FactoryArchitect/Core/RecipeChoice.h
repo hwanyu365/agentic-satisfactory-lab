@@ -20,11 +20,14 @@ struct RecipeFacts
 	std::optional<RecipeKind> Before;
 	// 재료 가운데 뒤의 이만큼은 파이프로 받는다.
 	int Fluids = 0;
-	// 제품과 함께 유체 하나가 나온다.
-	bool GivesFluid = false;
+	// 제품과 함께 다른 것 하나가 나온다. 제품이 고체면 유체이고, 유체면 고체다.
+	bool GivesByproduct = false;
+	bool MakesFluid = false;
 };
 
 const RecipeFacts& FactsOf(RecipeKind recipe);
+// 파이프로 나오고 m³ 로 센다.
+bool MakesFluid(Product product);
 
 bool Generates(Part machine);
 bool IsAlternate(RecipeKind recipe);

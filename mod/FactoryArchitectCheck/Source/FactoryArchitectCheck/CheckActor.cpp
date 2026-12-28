@@ -318,6 +318,8 @@ void ACheckActor::Start()
 		Ask(Product::FuelPower, 2, 0, 0, 1);
 		Ask(Product::CoalPower, 2, 1, 0, 1);
 		Ask(Product::NuclearPower, 1, 2, 3, 1);
+		Ask(Product::PackagedWater, 4, 1, 0, 1);
+		Ask(Product::Ficsonium, 1, 0, 0, 1);
 		ShowAll();
 		return;
 	}
@@ -449,6 +451,13 @@ void ACheckActor::Start()
 			AskRate(Item, 1, 0, 0, 1, {Recipe}, {}, true);
 		}
 		AskRate(Product::Stator, 2, 0, 0, 2, {}, {}, true);
+		// 유체와 고체가 나가는 길의 짝마다 하나씩.
+		AskRate(Product::LiquidFuel, 2, 0, 0, 1, {RecipeKind::ResidualFuel});
+		AskRate(Product::LiquidFuel, 1, 0, 0, 1, {RecipeKind::UnpackedFuel});
+		AskRate(Product::TurboFuel, 1, 0, 0, 1, {RecipeKind::TurboBlendFuel}, {RecipeKind::TurboBlendFuel});
+		AskRate(Product::PackagedWater, 4, 0, 0, 1);
+		AskRate(Product::Water, 4, 0, 0, 1);
+		AskRate(Product::TurboAmmo, 1, 0, 0, 1, {RecipeKind::PackagedTurboAmmo});
 		AskRate(Product::ModularFrame, 1, 0, 0, 1, {RecipeKind::StitchedPlate});
 		AskRate(Product::ModularFrame, 1, 0, 0, 1, {RecipeKind::SteeledFrame, RecipeKind::MoldedPipe}, {}, true);
 		// 증폭할 수 있는 기계마다 하나씩, 마지막과 앞 단계를 섞는다.
@@ -717,7 +726,7 @@ void ACheckActor::Refill(const FFactory& Factory) const
 
 int32 ACheckActor::MadeBy(const FFactory& Factory) const
 {
-	const TSubclassOf<UFGItemDescriptor> Item = MakesPower(Factory.Request.Item) ? Game.WasteOf(Factory.Request) : Game.ProductOf(Factory.Request.Item);
+	const TSubclassOf<UFGItemDescriptor> Item = MakesPower(Factory.Request.Item) ? Game.WasteOf(Factory.Request) : MakesFluid(Factory.Request.Item) ? Game.ByproductOf(Factory.Request) : Game.ProductOf(Factory.Request.Item);
 	int32 Made = 0;
 	for (const TWeakObjectPtr<AFGBuildableStorage>& Box : Factory.Outlets)
 	{
@@ -759,7 +768,7 @@ void ACheckActor::CheckCosts()
 		++Seen;
 		const TArray<FItemAmount> In = Game.Recipes[Index].GetDefaultObject()->GetIngredients();
 		const FItemAmount* Solid = In.FindByPredicate([](const FItemAmount& One) { return UFGItemDescriptor::GetForm(One.ItemClass) == EResourceForm::RF_SOLID; });
-		const double Plain = Solid != nullptr ? Solid->Amount : In[0].Amount / 1000.0;
+		const double Plain = Solid != nullptr ? Solid->Amount : In.IsEmpty() ? 0.0 : In[0].Amount / 1000.0;
 		if (Game.Production[Index].InputPerCycle != Plain * DearParts)
 		{
 			++Wrong;
@@ -781,7 +790,10 @@ void ACheckActor::MeasureRates()
 			continue;
 		}
 		const double Wanted = Factory.Plan.MaxPerMinute;
-		const double Rate = (MadeBy(Factory) - Factory.MadeBefore) / Minutes;
+		const bool bFluid = MakesFluid(Factory.Request.Item);
+		const double Belted = (MadeBy(Factory) - Factory.MadeBefore) / Minutes;
+		const double Piped = Factory.FluidTaken / Minutes;
+		const double Rate = bFluid ? Piped : Belted;
 		int32 Idle = 0;
 		TMap<UClass*, int32> Recipes;
 		for (const Placement& One : Factory.Plan.Placements)
@@ -820,12 +832,12 @@ void ACheckActor::MeasureRates()
 		{
 			Report(TEXT("ok ") + Line);
 		}
-		if (!Factory.Drains.IsEmpty())
+		if (FactsOf(Last).GivesByproduct)
 		{
-			const double FluidBatch = Game.Production[static_cast<std::size_t>(Last)].FluidOutPerCycle * (IsBoosted(Factory.Request, Last) ? Game.Catalog.Boosts[static_cast<std::size_t>(FactsOf(Last).Machine)].Output : 1.0);
-			const double Taken = Factory.FluidTaken / Minutes;
-			const double Planned = Factory.Plan.FluidOutPerMinute;
-			Expect(FMath::Abs(Taken - Planned) <= FMath::Max(Planned * 0.03, Factory.Plan.Lines * FluidBatch * (1.0 + FrameSlack) / Minutes), FString::Printf(TEXT("%s gives %.2f m3 of fluid, wanted %.2f"), *Factory.Name, Taken, Planned));
+			const double SecondBatch = Game.Production[static_cast<std::size_t>(Last)].ByproductPerCycle * (IsBoosted(Factory.Request, Last) ? Game.Catalog.Boosts[static_cast<std::size_t>(FactsOf(Last).Machine)].Output : 1.0);
+			const double Taken = bFluid ? Belted : Piped;
+			const double Planned = Factory.Plan.ByproductPerMinute;
+			Expect(FMath::Abs(Taken - Planned) <= FMath::Max(Planned * 0.03, Factory.Plan.Lines * SecondBatch * (1.0 + FrameSlack) / Minutes), FString::Printf(TEXT("%s gives %.2f of the byproduct, wanted %.2f"), *Factory.Name, Taken, Planned));
 		}
 		CheckPower(Factory);
 		CheckUnits(Factory);

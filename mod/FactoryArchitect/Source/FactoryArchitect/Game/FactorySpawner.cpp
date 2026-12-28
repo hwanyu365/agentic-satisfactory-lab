@@ -88,6 +88,7 @@ const FPartSource EquipmentSources[] = {
 	{Part::OilRefinery, TEXT("Recipes/Buildings/Recipe_OilRefinery")},
 	{Part::QuantumEncoder, TEXT("Recipes/Buildings/Recipe_QuantumEncoder")},
 	{Part::Converter, TEXT("Recipes/Buildings/Recipe_Converter")},
+	{Part::Packager, TEXT("Recipes/Buildings/Recipe_Packager")},
 	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
 	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
@@ -310,6 +311,72 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::AluminumFicsiteIngot, TEXT("Converter/"), TEXT("Recipe_FicsiteIngot_AL")},
 	{RecipeKind::CateriumFicsiteIngot, TEXT("Converter/"), TEXT("Recipe_FicsiteIngot_CAT")},
 	{RecipeKind::PinkDiamond, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_Diamond_Pink")},
+	{RecipeKind::IronOre, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Iron_Limestone")},
+	{RecipeKind::CopperOre, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Copper_Quartz")},
+	{RecipeKind::SulfurCopperOre, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Copper_Sulfur")},
+	{RecipeKind::CateriumOre, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Caterium_Copper")},
+	{RecipeKind::QuartzCateriumOre, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Caterium_Quartz")},
+	{RecipeKind::Coal, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Coal_Iron")},
+	// 대체 레시피는 기본 레시피가 읽힌 뒤에야 같은 품목인지 안다.
+	{RecipeKind::Charcoal, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Coal_1")},
+	{RecipeKind::Biocoal, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Coal_2")},
+	{RecipeKind::LimestoneCoal, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Coal_Limestone")},
+	{RecipeKind::Limestone, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Limestone_Sulfur")},
+	{RecipeKind::RawQuartz, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Quartz_Coal")},
+	{RecipeKind::BauxiteRawQuartz, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Quartz_Bauxite")},
+	{RecipeKind::Sulfur, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Sulfur_Coal")},
+	{RecipeKind::IronSulfur, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Sulfur_Iron")},
+	{RecipeKind::Bauxite, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Bauxite_Caterium")},
+	{RecipeKind::CopperBauxite, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Bauxite_Copper")},
+	{RecipeKind::UraniumOre, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Uranium_Bauxite")},
+	{RecipeKind::PortableMiner, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_AutomatedMiner")},
+	{RecipeKind::Ficsonium, TEXT("Converter/"), TEXT("Recipe_Ficsonium")},
+	{RecipeKind::LiquidFuel, TEXT("OilRefinery/"), TEXT("Recipe_LiquidFuel")},
+	{RecipeKind::ResidualFuel, TEXT("OilRefinery/"), TEXT("Recipe_ResidualFuel")},
+	{RecipeKind::DilutedFuel, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_DilutedFuel")},
+	{RecipeKind::HeavyOilResidue, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_HeavyOilResidue")},
+	{RecipeKind::AluminaSolution, TEXT("OilRefinery/"), TEXT("Recipe_AluminaSolution")},
+	{RecipeKind::SloppyAlumina, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_SloppyAlumina")},
+	{RecipeKind::SulfuricAcid, TEXT("OilRefinery/"), TEXT("Recipe_SulfuricAcid")},
+	{RecipeKind::NitricAcid, TEXT("Blender/"), TEXT("Recipe_NitricAcid")},
+	{RecipeKind::LiquidBiofuel, TEXT("OilRefinery/"), TEXT("Recipe_LiquidBiofuel")},
+	{RecipeKind::TurboFuel, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Turbofuel")},
+	{RecipeKind::TurboHeavyFuel, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_TurboHeavyFuel")},
+	{RecipeKind::TurboBlendFuel, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_TurboBlendFuel")},
+	{RecipeKind::RocketFuel, TEXT("Blender/"), TEXT("Recipe_RocketFuel")},
+	{RecipeKind::NitroRocketFuel, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_RocketFuel_Nitro")},
+	{RecipeKind::IonizedFuel, TEXT("OilRefinery/"), TEXT("Recipe_IonizedFuel")},
+	{RecipeKind::DarkIonFuel, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_IonizedFuel_Dark")},
+	{RecipeKind::DarkMatterResidue, TEXT("Converter/"), TEXT("Recipe_DarkEnergy")},
+	{RecipeKind::PhotonicMatter, TEXT("Converter/"), TEXT("Recipe_QuantumEnergy")},
+	{RecipeKind::NitrogenGas, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Nitrogen_Bauxite")},
+	{RecipeKind::CateriumNitrogenGas, TEXT("Converter/ResourceConversion/"), TEXT("Recipe_Nitrogen_Caterium")},
+	{RecipeKind::PackagedWater, TEXT("OilRefinery/"), TEXT("Recipe_PackagedWater")},
+	{RecipeKind::PackagedOil, TEXT("OilRefinery/"), TEXT("Recipe_PackagedCrudeOil")},
+	{RecipeKind::PackagedResidue, TEXT("OilRefinery/"), TEXT("Recipe_PackagedOilResidue")},
+	{RecipeKind::PackagedFuel, TEXT("OilRefinery/"), TEXT("Recipe_Fuel")},
+	{RecipeKind::DilutedPackagedFuel, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_DilutedPackagedFuel")},
+	{RecipeKind::PackagedBiofuel, TEXT("OilRefinery/"), TEXT("Recipe_PackagedBiofuel")},
+	{RecipeKind::PackagedTurboFuel, TEXT("OilRefinery/"), TEXT("Recipe_PackagedTurboFuel")},
+	{RecipeKind::PackagedAlumina, TEXT("Packager/"), TEXT("Recipe_PackagedAlumina")},
+	{RecipeKind::PackagedSulfuricAcid, TEXT("Packager/"), TEXT("Recipe_PackagedSulfuricAcid")},
+	{RecipeKind::PackagedNitricAcid, TEXT("Packager/"), TEXT("Recipe_PackagedNitricAcid")},
+	{RecipeKind::PackagedNitrogen, TEXT("Packager/"), TEXT("Recipe_PackagedNitrogen")},
+	{RecipeKind::PackagedRocketFuel, TEXT("Packager/"), TEXT("Recipe_PackagedRocketFuel")},
+	{RecipeKind::PackagedIonizedFuel, TEXT("Packager/"), TEXT("Recipe_PackagedIonizedFuel")},
+	{RecipeKind::Water, TEXT("OilRefinery/"), TEXT("Recipe_UnpackageWater")},
+	{RecipeKind::CrudeOil, TEXT("OilRefinery/"), TEXT("Recipe_UnpackageOil")},
+	{RecipeKind::UnpackedResidue, TEXT("OilRefinery/"), TEXT("Recipe_UnpackageOilResidue")},
+	{RecipeKind::UnpackedFuel, TEXT("OilRefinery/"), TEXT("Recipe_UnpackageFuel")},
+	{RecipeKind::UnpackedBiofuel, TEXT("OilRefinery/"), TEXT("Recipe_UnpackageBioFuel")},
+	{RecipeKind::UnpackedTurboFuel, TEXT("OilRefinery/"), TEXT("Recipe_UnpackageTurboFuel")},
+	{RecipeKind::UnpackedAlumina, TEXT("Packager/"), TEXT("Recipe_UnpackageAlumina")},
+	{RecipeKind::UnpackedSulfuricAcid, TEXT("Packager/"), TEXT("Recipe_UnpackageSulfuricAcid")},
+	{RecipeKind::UnpackedNitricAcid, TEXT("Packager/"), TEXT("Recipe_UnpackageNitricAcid")},
+	{RecipeKind::UnpackedNitrogen, TEXT("Packager/"), TEXT("Recipe_UnpackageNitrogen")},
+	{RecipeKind::UnpackedRocketFuel, TEXT("Packager/"), TEXT("Recipe_UnpackageRocketFuel")},
+	{RecipeKind::UnpackedIonizedFuel, TEXT("Packager/"), TEXT("Recipe_UnpackageIonizedFuel")},
+	{RecipeKind::PackagedTurboAmmo, TEXT("/Equipment/Rifle/Ammo/"), TEXT("Recipe_CartridgeChaos_Packaged")},
 };
 
 struct FFuelSource
@@ -438,6 +505,7 @@ double AssetYaw(Part Kind)
 	case Part::Blender:
 	case Part::QuantumEncoder:
 	case Part::Converter:
+	case Part::Packager:
 	case Part::Sign:
 	case Part::StreetLight: return -90.0;
 	case Part::GentleRoof:
@@ -1126,9 +1194,10 @@ bool FGameParts::Load(UWorld& World)
 		In.StableSort([](const FItemAmount& A, const FItemAmount& B) { return !IsPoured(A.ItemClass) && IsPoured(B.ItemClass); });
 		const TArray<FItemAmount> Out = UFGRecipe::GetProducts(Recipes[Index]);
 		const TArray<double> Amounts = InputsOf(Source.Kind, In);
-		const bool bGivesFluid = FactsOf(Source.Kind).GivesFluid;
-		const bool bMatchesOut = Out.Num() == (bGivesFluid ? 2 : 1) && !IsPoured(Out[0].ItemClass) && (!bGivesFluid || IsPoured(Out[1].ItemClass));
-		if (Amounts.IsEmpty() || !bMatchesOut || !MatchesParts(Source.Kind, In) || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
+		const RecipeFacts& Facts = FactsOf(Source.Kind);
+		const auto CountOf = [](const FItemAmount& One) { return IsPoured(One.ItemClass) ? One.Amount / Litres : One.Amount; };
+		const bool bMatchesOut = Out.Num() == (Facts.GivesByproduct ? 2 : 1) && IsPoured(Out[0].ItemClass) == Facts.MakesFluid && (!Facts.GivesByproduct || IsPoured(Out[1].ItemClass) != Facts.MakesFluid);
+		if (In.IsEmpty() != (Facts.OutsideInputs == 0) || Amounts.IsEmpty() != In.IsEmpty() || !bMatchesOut || !MatchesParts(Source.Kind, In) || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
 		{
 			Step(FString::Printf(TEXT("unexpected recipe %s"), Source.Recipe));
 			Recipes[Index] = nullptr;
@@ -1136,8 +1205,8 @@ bool FGameParts::Load(UWorld& World)
 			continue;
 		}
 		Made[Index] = Out[0].ItemClass;
-		Used[Index] = In[0].ItemClass;
-		if (FactsOf(Source.Kind).OutsideInputs > 1)
+		Used[Index] = In.IsEmpty() ? nullptr : In[0].ItemClass;
+		if (Facts.OutsideInputs > 1)
 		{
 			UsedSecond[Index] = In[1].ItemClass;
 		}
@@ -1147,18 +1216,18 @@ bool FGameParts::Load(UWorld& World)
 		{
 			UsedMore[Index].Add(In[Input].ItemClass);
 		}
-		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), AmountAt(0), static_cast<double>(Out[0].Amount), AmountAt(1), {AmountAt(2), AmountAt(3)}};
-		if (const Part Machine = FactsOf(Source.Kind).Machine; Machine == Part::ParticleAccelerator || Machine == Part::QuantumEncoder || Machine == Part::Converter)
+		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), AmountAt(0), CountOf(Out[0]), AmountAt(1), {AmountAt(2), AmountAt(3)}};
+		if (const Part Machine = Facts.Machine; Machine == Part::ParticleAccelerator || Machine == Part::QuantumEncoder || Machine == Part::Converter)
 		{
 			const UFGRecipe* Recipe = Recipes[Index].GetDefaultObject();
 			Production[Index].Megawatts = Recipe->GetPowerConsumptionConstant() + Recipe->GetPowerConsumptionFactor();
 		}
-		if (bGivesFluid)
+		if (Facts.GivesByproduct)
 		{
-			FluidOut[Index] = Out[1].ItemClass;
-			Production[Index].FluidOutPerCycle = Out[1].Amount / Litres;
+			Byproducts[Index] = Out[1].ItemClass;
+			Production[Index].ByproductPerCycle = CountOf(Out[1]);
 		}
-		if (const std::optional<PartMakers> Makers = PartsOf(Source.Kind); Makers && FactsOf(Source.Kind).OutsideInputs > 1)
+		if (const std::optional<PartMakers> Makers = PartsOf(Source.Kind); Makers && Facts.OutsideInputs > 1)
 		{
 			Production[Index].SidePartFirst = In[0].ItemClass == Made[static_cast<std::size_t>(Makers->Side)];
 		}
@@ -1179,6 +1248,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.ManufacturerMegawatts = MegawattsOf(Part::Manufacturer);
 	Catalog.BlenderMegawatts = MegawattsOf(Part::Blender);
 	Catalog.RefineryMegawatts = MegawattsOf(Part::OilRefinery);
+	Catalog.PackagerMegawatts = MegawattsOf(Part::Packager);
 	LoadBoosts(World);
 	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
@@ -1277,13 +1347,13 @@ void FGameParts::LoadRecipeItems()
 		{
 			Catalog.Sources.resize(Id + 1, ItemSource::Crafted);
 		}
-		Catalog.Sources[Id] = IsMined(Item) ? ItemSource::Mined : Item == Water ? ItemSource::Water : IsPoured(Item) ? ItemSource::Fluid : ItemSource::Crafted;
+		Catalog.Sources[Id] = IsMined(Item) ? ItemSource::Mined : Item == Water ? ItemSource::Water : IsPoured(Item) && Item->IsChildOf<UFGResourceDescriptor>() ? ItemSource::Fluid : ItemSource::Crafted;
 		return Id;
 	};
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
 		RecipeItems& One = Catalog.Items[Index];
-		One = {{IdOf(Used[Index]), IdOf(UsedSecond[Index]), NoItem, NoItem}, IdOf(Made[Index]), IdOf(FluidOut[Index])};
+		One = {{IdOf(Used[Index]), IdOf(UsedSecond[Index]), NoItem, NoItem}, IdOf(Made[Index]), IdOf(Byproducts[Index])};
 		for (int32 More = 0; More < FMath::Min(UsedMore[Index].Num(), 2); ++More)
 		{
 			One.In[More + 2] = IdOf(UsedMore[Index][More]);
@@ -1658,7 +1728,11 @@ TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
 
 FText FGameParts::NameOf(Product Item) const { return MakesPower(Item) ? FText::FromString(Item == Product::NuclearPower ? TEXT("원자력 발전") : Item == Product::FuelPower ? TEXT("연료 발전") : TEXT("석탄 발전")) : UFGItemDescriptor::GetItemName(ProductOf(Item)); }
 
-FText FGameParts::RawNameOf(const Request& Wanted) const { return UFGItemDescriptor::GetItemName(RawsOf(Wanted)[0]); }
+FText FGameParts::RawNameOf(const Request& Wanted) const 
+{
+	const TArray<TSubclassOf<UFGItemDescriptor>> Raws = RawsOf(Wanted);
+	return Raws.IsEmpty() ? FText::GetEmpty() : UFGItemDescriptor::GetItemName(Raws[0]);
+}
 
 FText FGameParts::SecondRawNameOf(const Request& Wanted) const
 {
@@ -1679,7 +1753,7 @@ TArray<TSubclassOf<UFGItemDescriptor>> FGameParts::RawsOf(const Request& Wanted)
 	return Raws;
 }
 
-TSubclassOf<UFGItemDescriptor> FGameParts::FluidOutOf(const Request& Wanted) const { return FluidOut[static_cast<std::size_t>(RecipeOf(Wanted))]; }
+TSubclassOf<UFGItemDescriptor> FGameParts::ByproductOf(const Request& Wanted) const { return Byproducts[static_cast<std::size_t>(RecipeOf(Wanted))]; }
 
 TSubclassOf<UFGItemDescriptor> FGameParts::WasteOf(const Request& Wanted) const { return Waste[static_cast<std::size_t>(RecipeOf(Wanted))]; }
 

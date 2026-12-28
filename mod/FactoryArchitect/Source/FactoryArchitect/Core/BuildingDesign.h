@@ -18,6 +18,7 @@ enum class Part
 	OilRefinery,
 	QuantumEncoder,
 	Converter,
+	Packager,
 	Splitter,
 	Merger,
 	Belt,

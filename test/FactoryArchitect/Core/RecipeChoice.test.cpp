@@ -1,3 +1,4 @@
+#include "GameRecipes.h"
 #include "PlanChecks.h"
 #include "RecipeChoice.h"
 #include "TestRunner.h"
@@ -125,6 +126,8 @@ Catalog RichCatalog()
 	add(RecipeKind::AluminumFicsiteIngot, {2.0, 2.0, 1.0, 4.0, {}, false, 0.0, 400.0});
 	add(RecipeKind::CateriumFicsiteIngot, {4.0, 3.0, 1.0, 4.0, {}, false, 0.0, 400.0});
 	add(RecipeKind::PinkDiamond, {4.0, 8.0, 1.0, 3.0, {}, false, 0.0, 400.0});
+	const Catalog game = GameCatalog();
+	std::copy(game.Recipes.begin() + Index(RecipeKind::Charcoal), game.Recipes.end(), catalog.Recipes.begin() + Index(RecipeKind::Charcoal));
 	return catalog;
 }
 
@@ -140,7 +143,7 @@ Request Picking(Product product, std::initializer_list<RecipeKind> recipes)
 
 std::string MachinesOf(const std::vector<RecipeKind>& recipes)
 {
-	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::FuelGenerator, 'G'}, {Part::NuclearGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}, {Part::QuantumEncoder, 'Q'}, {Part::Converter, 'V'}};
+	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::FuelGenerator, 'G'}, {Part::NuclearGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}, {Part::QuantumEncoder, 'Q'}, {Part::Converter, 'V'}, {Part::Packager, 'K'}};
 	std::string text;
 	for (const RecipeKind recipe : recipes)
 	{
@@ -262,7 +265,7 @@ void CheckLayout(const Plan& plan)
 		if (IsMachine(p.Kind))
 		{
 			const std::size_t wanted = p.Kind == Part::Assembler ? 2 : static_cast<std::size_t>(FactsOf(*p.Recipe).OutsideInputs);
-			CHECK(fed[i] == wanted && drained[i] == (FactsOf(*p.Recipe).GivesFluid ? 2u : 1u));
+			CHECK(fed[i] == wanted && drained[i] == (FactsOf(*p.Recipe).GivesByproduct ? 2u : 1u));
 			CHECK(FactsOf(*p.Recipe).Machine == p.Kind);
 		}
 		if (IsMachine(p.Kind) || p.Kind == Part::PowerPole)
@@ -391,6 +394,34 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::AluminumFicsiteIngot, Product::FicsiteIngot, "V"},
 		{RecipeKind::CateriumFicsiteIngot, Product::FicsiteIngot, "V"},
 		{RecipeKind::PinkDiamond, Product::Diamond, "V"},
+		{RecipeKind::Charcoal, Product::Coal, "C"},
+		{RecipeKind::Biocoal, Product::Coal, "C"},
+		{RecipeKind::SulfurCopperOre, Product::CopperOre, "V"},
+		{RecipeKind::QuartzCateriumOre, Product::CateriumOre, "V"},
+		{RecipeKind::LimestoneCoal, Product::Coal, "V"},
+		{RecipeKind::BauxiteRawQuartz, Product::RawQuartz, "V"},
+		{RecipeKind::IronSulfur, Product::Sulfur, "V"},
+		{RecipeKind::CopperBauxite, Product::Bauxite, "V"},
+		{RecipeKind::ResidualFuel, Product::LiquidFuel, "R"},
+		{RecipeKind::DilutedFuel, Product::LiquidFuel, "B"},
+		{RecipeKind::SloppyAlumina, Product::AluminaSolution, "R"},
+		{RecipeKind::TurboHeavyFuel, Product::TurboFuel, "R"},
+		{RecipeKind::TurboBlendFuel, Product::TurboFuel, "B"},
+		{RecipeKind::NitroRocketFuel, Product::RocketFuel, "B"},
+		{RecipeKind::DarkIonFuel, Product::IonizedFuel, "V"},
+		{RecipeKind::CateriumNitrogenGas, Product::NitrogenGas, "V"},
+		{RecipeKind::DilutedPackagedFuel, Product::PackagedFuel, "R"},
+		{RecipeKind::UnpackedResidue, Product::HeavyOilResidue, "K"},
+		{RecipeKind::UnpackedFuel, Product::LiquidFuel, "K"},
+		{RecipeKind::UnpackedBiofuel, Product::LiquidBiofuel, "K"},
+		{RecipeKind::UnpackedTurboFuel, Product::TurboFuel, "K"},
+		{RecipeKind::UnpackedAlumina, Product::AluminaSolution, "K"},
+		{RecipeKind::UnpackedSulfuricAcid, Product::SulfuricAcid, "K"},
+		{RecipeKind::UnpackedNitricAcid, Product::NitricAcid, "K"},
+		{RecipeKind::UnpackedNitrogen, Product::NitrogenGas, "K"},
+		{RecipeKind::UnpackedRocketFuel, Product::RocketFuel, "K"},
+		{RecipeKind::UnpackedIonizedFuel, Product::IonizedFuel, "K"},
+		{RecipeKind::PackagedTurboAmmo, Product::TurboAmmo, "M"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)
@@ -814,7 +845,7 @@ TEST_CASE("TC#350 유체가 들거나 층수 한도가 다른 대체 레시피�
 		CHECK(MachinesOf(Used(request)) == expected.Machines);
 		const Plan one = std::get<Plan>(MakePlan(request, catalog, Plenty()));
 		const std::vector<double> raws = RawsPerMinute(one);
-		CHECK(Near(one.MaxPerMinute, expected.Rate) && Near(one.FluidOutPerMinute, expected.FluidOut));
+		CHECK(Near(one.MaxPerMinute, expected.Rate) && Near(one.ByproductPerMinute, expected.FluidOut));
 		CHECK(std::equal(raws.begin(), raws.end(), expected.Raws.begin(), expected.Raws.end(), [](double a, double b) { return Near(a, b); }));
 		CHECK(MaxLinesOf(request) == expected.Lines && MaxStoreysOf(request) == expected.Storeys);
 

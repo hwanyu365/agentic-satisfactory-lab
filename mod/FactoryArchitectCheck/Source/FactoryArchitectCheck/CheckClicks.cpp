@@ -35,7 +35,7 @@ TSharedPtr<SWidget> FindText(const TSharedRef<SWidget>& From, const FString& Tex
 	{
 		return nullptr;
 	}
-	if (From->GetType() == TEXT("STextBlock") && StaticCastSharedRef<STextBlock>(From)->GetText().ToString() == Text)
+	if (From->GetType() == TEXT("STextBlock") && StaticCastSharedRef<STextBlock>(From)->GetText().ToString().Replace(TEXT("\n"), TEXT(" ")) == Text)
 	{
 		return From;
 	}

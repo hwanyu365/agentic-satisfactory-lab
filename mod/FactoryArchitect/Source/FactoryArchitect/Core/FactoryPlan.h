@@ -110,6 +110,47 @@ enum class Product
 	TimeCrystal,
 	FicsiteIngot,
 	NuclearPower,
+	IronIngot,
+	CopperIngot,
+	SteelIngot,
+	CateriumIngot,
+	IronOre,
+	CopperOre,
+	CateriumOre,
+	Coal,
+	Limestone,
+	RawQuartz,
+	Sulfur,
+	Bauxite,
+	UraniumOre,
+	PortableMiner,
+	Ficsonium,
+	LiquidFuel,
+	HeavyOilResidue,
+	AluminaSolution,
+	SulfuricAcid,
+	NitricAcid,
+	LiquidBiofuel,
+	TurboFuel,
+	RocketFuel,
+	IonizedFuel,
+	DarkMatterResidue,
+	PhotonicMatter,
+	NitrogenGas,
+	PackagedWater,
+	PackagedOil,
+	PackagedResidue,
+	PackagedFuel,
+	PackagedBiofuel,
+	PackagedTurboFuel,
+	PackagedAlumina,
+	PackagedSulfuricAcid,
+	PackagedNitricAcid,
+	PackagedNitrogen,
+	PackagedRocketFuel,
+	PackagedIonizedFuel,
+	Water,
+	CrudeOil,
 	Count
 };
 
@@ -326,6 +367,71 @@ enum class RecipeKind
 	NuclearPower,
 	PlutoniumPower,
 	FicsoniumPower,
+	Charcoal,
+	Biocoal,
+	IronOre,
+	CopperOre,
+	SulfurCopperOre,
+	CateriumOre,
+	QuartzCateriumOre,
+	Coal,
+	LimestoneCoal,
+	Limestone,
+	RawQuartz,
+	BauxiteRawQuartz,
+	Sulfur,
+	IronSulfur,
+	Bauxite,
+	CopperBauxite,
+	UraniumOre,
+	PortableMiner,
+	Ficsonium,
+	LiquidFuel,
+	ResidualFuel,
+	DilutedFuel,
+	HeavyOilResidue,
+	AluminaSolution,
+	SloppyAlumina,
+	SulfuricAcid,
+	NitricAcid,
+	LiquidBiofuel,
+	TurboFuel,
+	TurboHeavyFuel,
+	TurboBlendFuel,
+	RocketFuel,
+	NitroRocketFuel,
+	IonizedFuel,
+	DarkIonFuel,
+	DarkMatterResidue,
+	PhotonicMatter,
+	NitrogenGas,
+	CateriumNitrogenGas,
+	PackagedWater,
+	PackagedOil,
+	PackagedResidue,
+	PackagedFuel,
+	DilutedPackagedFuel,
+	PackagedBiofuel,
+	PackagedTurboFuel,
+	PackagedAlumina,
+	PackagedSulfuricAcid,
+	PackagedNitricAcid,
+	PackagedNitrogen,
+	PackagedRocketFuel,
+	PackagedIonizedFuel,
+	Water,
+	CrudeOil,
+	UnpackedResidue,
+	UnpackedFuel,
+	UnpackedBiofuel,
+	UnpackedTurboFuel,
+	UnpackedAlumina,
+	UnpackedSulfuricAcid,
+	UnpackedNitricAcid,
+	UnpackedNitrogen,
+	UnpackedRocketFuel,
+	UnpackedIonizedFuel,
+	PackagedTurboAmmo,
 	Count
 };
 
@@ -346,7 +452,7 @@ struct RecipeItems
 {
 	std::array<ItemId, 4> In{NoItem, NoItem, NoItem, NoItem};
 	ItemId Out = NoItem;
-	ItemId FluidOut = NoItem;
+	ItemId Byproduct = NoItem;
 };
 
 enum class ItemSource
@@ -369,8 +475,8 @@ struct ProductionRecipe
 	std::array<double, 2> MoreInputsPerCycle{};
 	// 첫째 재료가 뒤에 오는 레인의 품목이다.
 	bool SidePartFirst = false;
-	// 제품과 함께 나오는 유체(m³).
-	double FluidOutPerCycle = 0.0;
+	// 제품과 함께 나오는 것.
+	double ByproductPerCycle = 0.0;
 	// 쓰는 전력이 레시피마다 다르고 오르내리는 기계에서 가장 클 때의 값.
 	double Megawatts = 0.0;
 	// 발전에서 태운 뒤 남는 폐기물의 수.
@@ -436,6 +542,7 @@ struct Catalog
 	double ManufacturerMegawatts = 0.0;
 	double BlenderMegawatts = 0.0;
 	double RefineryMegawatts = 0.0;
+	double PackagerMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	double PipePerMinute = 0.0;
@@ -613,7 +720,7 @@ struct Plan
 	double OrePerMinute = 0.0;
 	// 입구가 한 가지인 품목은 0 이다.
 	double SecondOrePerMinute = 0.0;
-	double FluidOutPerMinute = 0.0;
+	double ByproductPerMinute = 0.0;
 	double WastePerMinute = 0.0;
 	double MaxMegawatts = 0.0;
 	std::int32_t WidthTiles = 0;

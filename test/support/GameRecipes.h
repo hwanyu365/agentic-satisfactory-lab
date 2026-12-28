@@ -225,6 +225,71 @@ inline const std::vector<GameRecipe>& GameRecipes()
 		{RecipeKind::AluminumFicsiteIngot, 2.0, {{"SAMIngot", 2.0, false}, {"AluminumIngot", 4.0, false}}, {{"FicsiteIngot", 1.0, false}}},
 		{RecipeKind::CateriumFicsiteIngot, 4.0, {{"SAMIngot", 3.0, false}, {"GoldIngot", 4.0, false}}, {{"FicsiteIngot", 1.0, false}}},
 		{RecipeKind::PinkDiamond, 4.0, {{"Coal", 8.0, false}, {"QuartzCrystal", 3.0, false}}, {{"Diamond", 1.0, false}}},
+		{RecipeKind::Charcoal, 4.0, {{"Wood", 1.0, false}}, {{"Coal", 10.0, false}}},
+		{RecipeKind::Biocoal, 8.0, {{"GenericBiomass", 5.0, false}}, {{"Coal", 6.0, false}}},
+		{RecipeKind::IronOre, 6.0, {{"SAMIngot", 1.0, false}, {"Stone", 24.0, false}}, {{"OreIron", 12.0, false}}},
+		{RecipeKind::CopperOre, 6.0, {{"SAMIngot", 1.0, false}, {"RawQuartz", 10.0, false}}, {{"OreCopper", 12.0, false}}},
+		{RecipeKind::SulfurCopperOre, 6.0, {{"SAMIngot", 1.0, false}, {"Sulfur", 12.0, false}}, {{"OreCopper", 12.0, false}}},
+		{RecipeKind::CateriumOre, 6.0, {{"SAMIngot", 1.0, false}, {"OreCopper", 15.0, false}}, {{"OreGold", 12.0, false}}},
+		{RecipeKind::QuartzCateriumOre, 6.0, {{"SAMIngot", 1.0, false}, {"RawQuartz", 12.0, false}}, {{"OreGold", 12.0, false}}},
+		{RecipeKind::Coal, 6.0, {{"SAMIngot", 1.0, false}, {"OreIron", 18.0, false}}, {{"Coal", 12.0, false}}},
+		{RecipeKind::LimestoneCoal, 6.0, {{"SAMIngot", 1.0, false}, {"Stone", 36.0, false}}, {{"Coal", 12.0, false}}},
+		{RecipeKind::Limestone, 6.0, {{"SAMIngot", 1.0, false}, {"Sulfur", 2.0, false}}, {{"Stone", 12.0, false}}},
+		{RecipeKind::RawQuartz, 6.0, {{"SAMIngot", 1.0, false}, {"Coal", 24.0, false}}, {{"RawQuartz", 12.0, false}}},
+		{RecipeKind::BauxiteRawQuartz, 6.0, {{"SAMIngot", 1.0, false}, {"OreBauxite", 10.0, false}}, {{"RawQuartz", 12.0, false}}},
+		{RecipeKind::Sulfur, 6.0, {{"SAMIngot", 1.0, false}, {"Coal", 20.0, false}}, {{"Sulfur", 12.0, false}}},
+		{RecipeKind::IronSulfur, 6.0, {{"SAMIngot", 1.0, false}, {"OreIron", 30.0, false}}, {{"Sulfur", 12.0, false}}},
+		{RecipeKind::Bauxite, 6.0, {{"SAMIngot", 1.0, false}, {"OreGold", 15.0, false}}, {{"OreBauxite", 12.0, false}}},
+		{RecipeKind::CopperBauxite, 6.0, {{"SAMIngot", 1.0, false}, {"OreCopper", 18.0, false}}, {{"OreBauxite", 12.0, false}}},
+		{RecipeKind::UraniumOre, 6.0, {{"SAMIngot", 1.0, false}, {"OreBauxite", 48.0, false}}, {{"OreUranium", 12.0, false}}},
+		{RecipeKind::PortableMiner, 60.0, {{"SteelPipe", 4.0, false}, {"IronPlate", 4.0, false}}, {{"BP_ItemDescriptorPortableMiner", 1.0, false}}},
+		{RecipeKind::Ficsonium, 6.0, {{"PlutoniumWaste", 1.0, false}, {"SingularityCell", 1.0, false}, {"DarkEnergy", 20.0, true}}, {{"Ficsonium", 1.0, false}}},
+		{RecipeKind::LiquidFuel, 6.0, {{"LiquidOil", 6.0, true}}, {{"LiquidFuel", 4.0, true}, {"PolymerResin", 3.0, false}}},
+		{RecipeKind::ResidualFuel, 6.0, {{"HeavyOilResidue", 6.0, true}}, {{"LiquidFuel", 4.0, true}}},
+		{RecipeKind::DilutedFuel, 6.0, {{"HeavyOilResidue", 5.0, true}, {"Water", 10.0, true}}, {{"LiquidFuel", 10.0, true}}},
+		{RecipeKind::HeavyOilResidue, 6.0, {{"LiquidOil", 3.0, true}}, {{"HeavyOilResidue", 4.0, true}, {"PolymerResin", 2.0, false}}},
+		{RecipeKind::AluminaSolution, 6.0, {{"OreBauxite", 12.0, false}, {"Water", 18.0, true}}, {{"AluminaSolution", 12.0, true}, {"Silica", 5.0, false}}},
+		{RecipeKind::SloppyAlumina, 3.0, {{"OreBauxite", 10.0, false}, {"Water", 10.0, true}}, {{"AluminaSolution", 12.0, true}}},
+		{RecipeKind::SulfuricAcid, 6.0, {{"Sulfur", 5.0, false}, {"Water", 5.0, true}}, {{"SulfuricAcid", 5.0, true}}},
+		{RecipeKind::NitricAcid, 6.0, {{"IronPlate", 1.0, false}, {"NitrogenGas", 12.0, true}, {"Water", 3.0, true}}, {{"NitricAcid", 3.0, true}}},
+		{RecipeKind::LiquidBiofuel, 4.0, {{"Biofuel", 6.0, false}, {"Water", 3.0, true}}, {{"LiquidBiofuel", 4.0, true}}},
+		{RecipeKind::TurboFuel, 16.0, {{"CompactedCoal", 4.0, false}, {"LiquidFuel", 6.0, true}}, {{"LiquidTurboFuel", 5.0, true}}},
+		{RecipeKind::TurboHeavyFuel, 8.0, {{"CompactedCoal", 4.0, false}, {"HeavyOilResidue", 5.0, true}}, {{"LiquidTurboFuel", 4.0, true}}},
+		{RecipeKind::TurboBlendFuel, 8.0, {{"Sulfur", 3.0, false}, {"PetroleumCoke", 3.0, false}, {"LiquidFuel", 2.0, true}, {"HeavyOilResidue", 4.0, true}}, {{"LiquidTurboFuel", 6.0, true}}},
+		{RecipeKind::RocketFuel, 6.0, {{"LiquidTurboFuel", 6.0, true}, {"NitricAcid", 1.0, true}}, {{"RocketFuel", 10.0, true}, {"CompactedCoal", 1.0, false}}},
+		{RecipeKind::NitroRocketFuel, 2.4, {{"Sulfur", 4.0, false}, {"Coal", 2.0, false}, {"LiquidFuel", 4.0, true}, {"NitrogenGas", 3.0, true}}, {{"RocketFuel", 6.0, true}, {"CompactedCoal", 1.0, false}}},
+		{RecipeKind::IonizedFuel, 24.0, {{"CrystalShard", 1.0, false}, {"RocketFuel", 16.0, true}}, {{"IonizedFuel", 16.0, true}, {"CompactedCoal", 2.0, false}}},
+		{RecipeKind::DarkIonFuel, 3.0, {{"PackagedRocketFuel", 12.0, false}, {"DarkMatter", 4.0, false}}, {{"IonizedFuel", 10.0, true}, {"CompactedCoal", 2.0, false}}},
+		{RecipeKind::DarkMatterResidue, 6.0, {{"SAMIngot", 5.0, false}}, {{"DarkEnergy", 10.0, true}}},
+		{RecipeKind::PhotonicMatter, 3.0, {}, {{"QuantumEnergy", 10.0, true}}},
+		{RecipeKind::NitrogenGas, 6.0, {{"SAMIngot", 1.0, false}, {"OreBauxite", 10.0, false}}, {{"NitrogenGas", 12.0, true}}},
+		{RecipeKind::CateriumNitrogenGas, 6.0, {{"SAMIngot", 1.0, false}, {"OreGold", 12.0, false}}, {{"NitrogenGas", 12.0, true}}},
+		{RecipeKind::PackagedWater, 2.0, {{"FluidCanister", 2.0, false}, {"Water", 2.0, true}}, {{"PackagedWater", 2.0, false}}},
+		{RecipeKind::PackagedOil, 4.0, {{"FluidCanister", 2.0, false}, {"LiquidOil", 2.0, true}}, {{"PackagedOil", 2.0, false}}},
+		{RecipeKind::PackagedResidue, 4.0, {{"FluidCanister", 2.0, false}, {"HeavyOilResidue", 2.0, true}}, {{"PackagedOilResidue", 2.0, false}}},
+		{RecipeKind::PackagedFuel, 3.0, {{"FluidCanister", 2.0, false}, {"LiquidFuel", 2.0, true}}, {{"Fuel", 2.0, false}}},
+		{RecipeKind::DilutedPackagedFuel, 2.0, {{"PackagedWater", 2.0, false}, {"HeavyOilResidue", 1.0, true}}, {{"Fuel", 2.0, false}}},
+		{RecipeKind::PackagedBiofuel, 3.0, {{"FluidCanister", 2.0, false}, {"LiquidBiofuel", 2.0, true}}, {{"PackagedBiofuel", 2.0, false}}},
+		{RecipeKind::PackagedTurboFuel, 6.0, {{"FluidCanister", 2.0, false}, {"LiquidTurboFuel", 2.0, true}}, {{"TurboFuel", 2.0, false}}},
+		{RecipeKind::PackagedAlumina, 1.0, {{"FluidCanister", 2.0, false}, {"AluminaSolution", 2.0, true}}, {{"PackagedAlumina", 2.0, false}}},
+		{RecipeKind::PackagedSulfuricAcid, 3.0, {{"FluidCanister", 2.0, false}, {"SulfuricAcid", 2.0, true}}, {{"PackagedSulfuricAcid", 2.0, false}}},
+		{RecipeKind::PackagedNitricAcid, 2.0, {{"GasTank", 1.0, false}, {"NitricAcid", 1.0, true}}, {{"PackagedNitricAcid", 1.0, false}}},
+		{RecipeKind::PackagedNitrogen, 1.0, {{"GasTank", 1.0, false}, {"NitrogenGas", 4.0, true}}, {{"PackagedNitrogenGas", 1.0, false}}},
+		{RecipeKind::PackagedRocketFuel, 1.0, {{"GasTank", 1.0, false}, {"RocketFuel", 2.0, true}}, {{"PackagedRocketFuel", 1.0, false}}},
+		{RecipeKind::PackagedIonizedFuel, 3.0, {{"GasTank", 2.0, false}, {"IonizedFuel", 4.0, true}}, {{"PackagedIonizedFuel", 2.0, false}}},
+		{RecipeKind::Water, 1.0, {{"PackagedWater", 2.0, false}}, {{"Water", 2.0, true}, {"FluidCanister", 2.0, false}}},
+		{RecipeKind::CrudeOil, 2.0, {{"PackagedOil", 2.0, false}}, {{"LiquidOil", 2.0, true}, {"FluidCanister", 2.0, false}}},
+		{RecipeKind::UnpackedResidue, 6.0, {{"PackagedOilResidue", 2.0, false}}, {{"HeavyOilResidue", 2.0, true}, {"FluidCanister", 2.0, false}}},
+		{RecipeKind::UnpackedFuel, 2.0, {{"Fuel", 2.0, false}}, {{"LiquidFuel", 2.0, true}, {"FluidCanister", 2.0, false}}},
+		{RecipeKind::UnpackedBiofuel, 2.0, {{"PackagedBiofuel", 2.0, false}}, {{"LiquidBiofuel", 2.0, true}, {"FluidCanister", 2.0, false}}},
+		{RecipeKind::UnpackedTurboFuel, 6.0, {{"TurboFuel", 2.0, false}}, {{"LiquidTurboFuel", 2.0, true}, {"FluidCanister", 2.0, false}}},
+		{RecipeKind::UnpackedAlumina, 1.0, {{"PackagedAlumina", 2.0, false}}, {{"AluminaSolution", 2.0, true}, {"FluidCanister", 2.0, false}}},
+		{RecipeKind::UnpackedSulfuricAcid, 1.0, {{"PackagedSulfuricAcid", 1.0, false}}, {{"SulfuricAcid", 1.0, true}, {"FluidCanister", 1.0, false}}},
+		{RecipeKind::UnpackedNitricAcid, 3.0, {{"PackagedNitricAcid", 1.0, false}}, {{"NitricAcid", 1.0, true}, {"GasTank", 1.0, false}}},
+		{RecipeKind::UnpackedNitrogen, 1.0, {{"PackagedNitrogenGas", 1.0, false}}, {{"NitrogenGas", 4.0, true}, {"GasTank", 1.0, false}}},
+		{RecipeKind::UnpackedRocketFuel, 1.0, {{"PackagedRocketFuel", 1.0, false}}, {{"RocketFuel", 2.0, true}, {"GasTank", 1.0, false}}},
+		{RecipeKind::UnpackedIonizedFuel, 3.0, {{"PackagedIonizedFuel", 2.0, false}}, {{"IonizedFuel", 4.0, true}, {"GasTank", 2.0, false}}},
+		{RecipeKind::PackagedTurboAmmo, 12.0, {{"CartridgeStandard", 25.0, false}, {"AluminumCasing", 3.0, false}, {"TurboFuel", 3.0, false}}, {{"CartridgeChaos", 50.0, false}}},
 	};
 	return recipes;
 }
@@ -249,7 +314,7 @@ inline Catalog GameCatalog()
 	for (const GameRecipe& recipe : GameRecipes())
 	{
 		RecipeItems& items = catalog.Items[Index(recipe.Kind)];
-		ProductionRecipe made_by{recipe.Seconds, recipe.In[0].Amount, recipe.Out[0].Amount};
+		ProductionRecipe made_by{recipe.Seconds, recipe.In.empty() ? 0.0 : recipe.In[0].Amount, recipe.Out[0].Amount};
 		for (std::size_t input = 0; input < recipe.In.size(); ++input)
 		{
 			const GameItem& one = recipe.In[input];
@@ -257,18 +322,22 @@ inline Catalog GameCatalog()
 			catalog.Sources.resize(std::max<std::size_t>(catalog.Sources.size(), items.In[input] + 1), ItemSource::Crafted);
 			const std::string name = one.Name;
 			const bool mined = name.starts_with("Ore") || name == "Stone" || name == "Coal" || name == "RawQuartz" || name == "Sulfur" || name == "SAM";
-			catalog.Sources[items.In[input]] = name == "Water" ? ItemSource::Water : one.Fluid ? ItemSource::Fluid : mined ? ItemSource::Mined : ItemSource::Crafted;
+			catalog.Sources[items.In[input]] = name == "Water" ? ItemSource::Water : name == "LiquidOil" || name == "NitrogenGas" ? ItemSource::Fluid : mined ? ItemSource::Mined : ItemSource::Crafted;
 			(input == 0 ? made_by.InputPerCycle : input == 1 ? made_by.SecondInputPerCycle : made_by.MoreInputsPerCycle[input - 2]) = one.Amount;
 		}
 		items.Out = IdOf(recipe.Out[0].Name);
 		if (recipe.Out.size() > 1)
 		{
-			items.FluidOut = IdOf(recipe.Out[1].Name);
-			made_by.FluidOutPerCycle = recipe.Out[1].Amount;
+			items.Byproduct = IdOf(recipe.Out[1].Name);
+			made_by.ByproductPerCycle = recipe.Out[1].Amount;
 		}
 		if (const std::optional<PartMakers> parts = PartsOf(recipe.Kind); parts && FactsOf(recipe.Kind).OutsideInputs > 1)
 		{
 			made_by.SidePartFirst = made.at(parts->Side) == recipe.In[0].Name;
+		}
+		if (const Part machine = FactsOf(recipe.Kind).Machine; recipe.Kind >= RecipeKind::Charcoal && (machine == Part::Converter || machine == Part::ParticleAccelerator))
+		{
+			made_by.Megawatts = machine == Part::Converter ? 400.0 : 1500.0;
 		}
 		if (!catalog.Recipes[Index(recipe.Kind)])
 		{
