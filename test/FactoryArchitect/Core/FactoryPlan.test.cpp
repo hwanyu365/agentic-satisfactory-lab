@@ -1481,7 +1481,13 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
 		const Product product = static_cast<Product>(index);
-		if (product == Product::AiLimiter || IsAccelerated(product) || product == Product::FusedFrame || product == Product::AluminumScrap || product == Product::HeavyFrame || product == Product::HighSpeedConnector || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::ReanimatedSam || product == Product::SingularityCell || product == Product::PetroleumCoke || product == Product::PolymerResin || product == Product::TurboAmmo || product == Product::FicsoniumRod || product == Product::Fabric || product == Product::RifleAmmo || product == Product::SolidBiofuel || product == Product::FicsiteIngot)
+		const auto most = [&](std::initializer_list<std::size_t> unlocked) { return LineRateOf({product}, WithFasterBelts(unlocked)).value_or(0.0); };
+		const double rates[] = {most({}), most({1}), most({2}), most({3})};
+		const double best = *std::max_element(std::begin(rates), std::end(rates));
+		const auto slowest = static_cast<std::size_t>(std::find_if(std::begin(rates), std::end(rates), [&](double rate) { return Near(rate, best); }) - std::begin(rates));
+		const Plan chosen = Make(product, 0.1, WithFasterBelts({1, 2, 3}));
+		CHECK(chosen.BeltGrade == slowest && Near(chosen.MaxPerMinute, best));
+		if (slowest > 0)
 		{
 			continue;
 		}
