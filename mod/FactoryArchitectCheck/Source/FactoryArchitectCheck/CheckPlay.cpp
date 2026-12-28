@@ -43,6 +43,29 @@ FString LastNotice(const APlayActor& Play)
 	return Shown.empty() ? FString() : FString(Shown.back().Title.c_str()) + TEXT(" ") + Shown.back().Body.c_str();
 }
 
+// 모드의 계산을 거치지 않고 게임 레시피에서 바로 구한다.
+TArray<TPair<FString, double>> RawsFromGame(const APlayActor& Play)
+{
+	const TSubclassOf<UFGRecipe> Recipe = Play.Game.Recipes[static_cast<std::size_t>(ProductionOf(Play.Request).Lanes.front().front())];
+	const double Cycles = Play.MenuState().MaxPerMinute / UFGRecipe::GetProducts(Recipe)[0].Amount;
+	TArray<TPair<FString, double>> Raws;
+	for (const FItemAmount& One : Recipe.GetDefaultObject()->GetIngredients())
+	{
+		Raws.Add({UFGItemDescriptor::GetItemName(One.ItemClass).ToString(), One.Amount * Cycles});
+	}
+	return Raws;
+}
+
+FString OrderOf(const TArray<TPair<FString, double>>& Raws, int32 Each)
+{
+	TArray<FString> Names;
+	for (const TPair<FString, double>& Raw : Raws)
+	{
+		Names.Add(FString::Printf(TEXT("%s %d개(분당 %s개)"), *Raw.Key, Each, *FString::SanitizeFloat(Raw.Value, 0)));
+	}
+	return FString::Join(Names, TEXT(", "));
+}
+
 std::vector<ItemAmount> PlentyFor(const APlayActor& Play)
 {
 	std::vector<ItemAmount> Items;
@@ -611,6 +634,22 @@ void ACheckActor::CheckHeights()
 		ClickBuild(TEXT("short of somersloops"));
 		Expect(PlayCheck::LastNotice(*Play).Contains(Play->BoostItemName()), TEXT("notice says why it is not boosted: ") + PlayCheck::LastNotice(*Play));
 		Expect(Play->GetCharacter()->GetInventory()->GetNumItems(Play->Game.Items[static_cast<int32>(Play->Game.Catalog.BoostItem)]) == 1, TEXT("the only somersloop stays in the bag"));
+		Play->OpenMenu();
+		PlayInput::Actions().PickProduct(static_cast<int32>(Product::AdaptiveControlUnit));
+		PlayInput::Actions().PickStoreys(2);
+		PlayInput::Actions().SetRate(Play->LineRate * 2.0);
+		Give(FullBag);
+		PlayInput::Actions().Place();
+		AimAt(BoostPlate + FVector(0.0, 12000.0, 0.0));
+	});
+	Then(Settle, [this] {
+		const FString Order = PlayCheck::OrderOf(PlayCheck::RawsFromGame(*Play), 2);
+		const Plan Chosen = Play->ChosenPlan();
+		const int32 Lights = static_cast<int32>(std::count_if(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& One) { return One.Kind == Part::CeilingLight; }));
+		const FString Power = FString::Printf(TEXT("전력(%s MW)"), *FString::SanitizeFloat(110.0 + Lights * Play->Game.Catalog.LightMegawatts, 0));
+		ClickBuild(TEXT("four raws"));
+		const FString Told = PlayCheck::LastNotice(*Play);
+		Expect(Told.Contains(TEXT("재료 넷의 벨트 2개씩")) && Lights > 0 && Told.Contains(Power) && Told.Contains(Order), TEXT("notice names four raws in order: ") + Told);
 	});
 }
 
@@ -622,6 +661,7 @@ void ACheckActor::CheckRecipes()
 	const FMenuActions& Do = PlayInput::Actions();
 	Play->OpenMenu();
 	CheckSupplies();
+	CheckManyRaws();
 	Do.PickProduct(static_cast<int32>(Product::IronPlate));
 	Do.PickStoreys(1);
 	Do.SetRate(Play->LineRate * 2.0);
@@ -701,6 +741,30 @@ void ACheckActor::CheckSupplies()
 	}
 }
 
+// 재료가 셋이나 넷인 품목은 재료의 이름과 양이 이을 순서대로 안내에 나온다.
+void ACheckActor::CheckManyRaws()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	const TPair<Product, int32> Many[] = {{Product::HeavyFrame, 4}, {Product::Computer, 3}, {Product::ModularEngine, 3}, {Product::AdaptiveControlUnit, 4}};
+	for (const TPair<Product, int32>& One : Many)
+	{
+		Do.PickProduct(static_cast<int32>(One.Key));
+		Do.PickStoreys(2);
+		Do.SetRate(Play->LineRate * 2.0);
+		const FMenuState Now = Play->MenuState();
+		const TArray<TPair<FString, double>> Wanted = PlayCheck::RawsFromGame(*Play);
+		double Total = 0.0;
+		for (const TPair<FString, double>& Raw : Wanted)
+		{
+			Total += Raw.Value;
+		}
+		const FString Order = PlayCheck::OrderOf(Wanted, 2);
+		const bool bNoted = Now.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Order); });
+		Expect(Now.Blocked.IsEmpty() && Now.RawKinds == One.Value && Wanted.Num() == One.Value && Now.Manufacturers == 2 && Now.Assemblers == 0 && Now.Belts.Ore == 2 && FMath::IsNearlyEqual(Now.RawsPerMinute, Total, 0.01) && bNoted,
+			FString::Printf(TEXT("%s takes %d raws, %.1f a minute, %d manufacturers: %s %s"), *Play->Game.NameOf(One.Key).ToString(), Now.RawKinds, Now.RawsPerMinute, Now.Manufacturers, *Order, *Now.Blocked.ToString()));
+	}
+}
+
 void ACheckActor::GiveShards(int32 Count)
 {
 	UFGInventoryComponent* Bag = Play->GetCharacter()->GetInventory();
@@ -726,7 +790,7 @@ void ACheckActor::CheckBoosts()
 	Expect(Plain.Lines == 4 && !Plain.Boosts.IsEmpty() && Locked.bBoostLocked && Locked.Lines == 4 && Noted(Locked, TEXT("연구")), FString::Printf(TEXT("not researched: lines %d -> %d"), Plain.Lines, Locked.Lines));
 
 	UnlockBoost();
-	Ground(BoostPlate - FVector(0.0, 0.0, 100.0), FVector(20000.0, 20000.0, 200.0));
+	Ground(BoostPlate - FVector(0.0, 0.0, 100.0), FVector(20000.0, 40000.0, 200.0));
 	Give(FullBag);
 	Play->RefreshMenu();
 	const FMenuState On = Play->MenuState();

@@ -12,8 +12,8 @@ struct RecipeFacts
 {
 	RecipeKind Kind;
 	Part Machine;
-	// 기계 한 대의 두 투입구가 모두 바깥 벨트에서 받는다.
-	bool TakesTwoInputs;
+	// 이 레시피로 시작하는 기계 한 대가 바깥 벨트에서 받는 재료의 수.
+	int OutsideInputs;
 	// 같은 품목을 만드는 기본 레시피. 기본 레시피는 자신이다.
 	RecipeKind Base;
 	// 재료를 만드는 앞 단계의 기본 레시피. 재료를 밖에서 받거나 레인을 모으는 레시피는 비어 있다.

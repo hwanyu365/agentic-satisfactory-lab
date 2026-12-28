@@ -160,27 +160,37 @@ public:
 				const std::size_t first = plan.LightPoles[static_cast<std::size_t>(storey)];
 				const Vector pole = plan.Placements[first].Position;
 				Endpoint previous{first, {pole.X, pole.Y, pole.Z + PoleTop}};
+				bool isFromBack = true;
 				for (std::int32_t index = 0; index < rows * across; ++index)
 				{
 					const std::int32_t column = index / rows;
 					const std::int32_t step = index % rows;
-					const std::int32_t row = column % 2 == 0 ? rows - 1 - step : step;
-					const double x = (mDepth + front * TileMeters) / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters;
+					isFromBack = step == 0 && column > 0 ? !isFromBack : isFromBack;
+					const auto xOf = [&](std::int32_t row) { return (mDepth + front * TileMeters) / 2.0 + (row - (rows - 1) / 2.0) * LightRowMeters; };
+					double x = xOf(isFromBack ? rows - 1 - step : step);
 					const double y = width * (column + 0.5) / across;
 					const bool isTop = storey + 1 == plan.Storeys;
 					const double z = isTop ? LowestRoof(mColumns, y - LightLeft, y + LightRight, EavesOf(plan)) - RoofHalf : (storey + 1) * plan.StoreyMeters - CeilingThickness;
-					plan.Placements.push_back({Part::CeilingLight, {x, y, z}, Direction::Back, std::nullopt, style});
-					const Endpoint light{plan.Placements.size() - 1, {x, y + LightPortY, z + LightPortZ}};
-					if (isTop && !IsUnderRoof(previous.Position, light.Position))
+					const Vector port{x, y + LightPortY, z + LightPortZ};
+					if (isTop && !IsUnderRoof(previous.Position, port))
 					{
-						if (const std::optional<Vector> spot = RelaySpot(plan, pole, previous.Position, light.Position))
+						if (const std::optional<Vector> spot = RelaySpot(plan, pole, previous.Position, port))
 						{
 							plan.Placements.push_back({Part::PowerPole, *spot});
 							const Endpoint relay{plan.Placements.size() - 1, {spot->X, spot->Y, spot->Z + PoleTop}};
 							plan.LightWires.push_back({Part::PowerLine, previous, relay});
 							previous = relay;
+							// 먼 끝부터 이으면 전선이 기계 위를 비스듬히 지난다.
+							const double other = xOf(isFromBack ? 0 : rows - 1);
+							if (std::abs(other - spot->X) < std::abs(x - spot->X))
+							{
+								isFromBack = !isFromBack;
+								x = other;
+							}
 						}
 					}
+					plan.Placements.push_back({Part::CeilingLight, {x, y, z}, Direction::Back, std::nullopt, style});
+					const Endpoint light{plan.Placements.size() - 1, {x, y + LightPortY, z + LightPortZ}};
 					plan.LightWires.push_back({Part::PowerLine, previous, light});
 					plan.MaxMegawatts += mCatalog.LightMegawatts;
 					previous = light;

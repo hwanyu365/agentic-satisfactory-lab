@@ -76,6 +76,7 @@ const FPartSource EquipmentSources[] = {
 	{Part::Assembler, TEXT("Recipes/Buildings/Recipe_AssemblerMk1")},
 	// 게임은 주조소의 레시피를 이 이름으로 둔다.
 	{Part::Foundry, TEXT("Recipes/Buildings/Recipe_SmelterMk1")},
+	{Part::Manufacturer, TEXT("Recipes/Buildings/Recipe_ManufacturerMk1")},
 	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
 	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
@@ -166,6 +167,17 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::SiliconCircuitBoard, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_CircuitBoard_1")},
 	{RecipeKind::CateriumCircuitBoard, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_CircuitBoard_2")},
 	{RecipeKind::PlasticAiLimiter, TEXT("AlternateRecipes/New_Update9/"), TEXT("Recipe_Alternate_AILimiter_Plastic")},
+	{RecipeKind::HeavyFrame, TEXT("Manufacturer/"), TEXT("Recipe_ModularFrameHeavy")},
+	{RecipeKind::Computer, TEXT("Manufacturer/"), TEXT("Recipe_Computer")},
+	{RecipeKind::ModularEngine, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_4")},
+	{RecipeKind::AdaptiveControlUnit, TEXT("SpaceElevatorParts/"), TEXT("Recipe_SpaceElevatorPart_5")},
+	{RecipeKind::CateriumComputer, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Computer_1")},
+	{RecipeKind::EncasedHeavyFrame, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_ModularFrameHeavy")},
+	{RecipeKind::FlexibleHeavyFrame, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_HeavyFlexibleFrame")},
+	{RecipeKind::RigorMotor, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_Motor_1")},
+	{RecipeKind::PlasticSmartPlating, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_PlasticSmartPlating")},
+	{RecipeKind::HighSpeedWiring, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_HighSpeedWiring")},
+	{RecipeKind::FlexibleFramework, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_FlexibleFramework")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
@@ -252,6 +264,7 @@ double AssetYaw(Part Kind)
 	case Part::Constructor:
 	case Part::Assembler:
 	case Part::Foundry:
+	case Part::Manufacturer:
 	case Part::Sign:
 	case Part::StreetLight: return -90.0;
 	case Part::GentleRoof:
@@ -858,13 +871,8 @@ bool FGameParts::Load(UWorld& World)
 			LoadInto(Style, Source.Kind, Source.Recipe);
 		}
 	}
-	struct FInputs
-	{
-		double First = 0.0;
-		double Second = 0.0;
-	};
 	// 조립 레시피의 재료 순서는 레인 순서와 다를 수 있어 품목으로 맞춘다.
-	const auto InputsOf = [this](RecipeKind Kind, const TArray<FItemAmount>& In) -> std::optional<FInputs> {
+	const auto InputsOf = [this](RecipeKind Kind, const TArray<FItemAmount>& In) -> TArray<double> {
 		const auto AmountMadeBy = [&](RecipeKind Maker) {
 			const TSubclassOf<UFGItemDescriptor> Item = Made[static_cast<std::size_t>(Maker)];
 			const FItemAmount* Found = In.FindByPredicate([&](const FItemAmount& Each) { return Item && Each.ItemClass == Item; });
@@ -877,15 +885,19 @@ bool FGameParts::Load(UWorld& World)
 			if (Assembly != Making.Assemblies.end())
 			{
 				const auto [Before, Side] = IngredientsOf(Making, static_cast<std::size_t>(Assembly - Making.Assemblies.begin()));
-				const FInputs Inputs{AmountMadeBy(Before), AmountMadeBy(Side)};
-				return In.Num() == 2 && Inputs.First > 0.0 && Inputs.Second > 0.0 ? std::optional(Inputs) : std::nullopt;
+				const TArray<double> Amounts = {AmountMadeBy(Before), AmountMadeBy(Side)};
+				return In.Num() == 2 && Amounts[0] > 0.0 && Amounts[1] > 0.0 ? Amounts : TArray<double>();
 			}
 		}
-		if (FactsOf(Kind).TakesTwoInputs)
+		TArray<double> Amounts;
+		if (In.Num() == FactsOf(Kind).OutsideInputs)
 		{
-			return In.Num() == 2 ? std::optional(FInputs{static_cast<double>(In[0].Amount), static_cast<double>(In[1].Amount)}) : std::nullopt;
+			for (const FItemAmount& Each : In)
+			{
+				Amounts.Add(Each.Amount);
+			}
 		}
-		return In.Num() == 1 ? std::optional(FInputs{static_cast<double>(In[0].Amount), 0.0}) : std::nullopt;
+		return Amounts;
 	};
 	// 표는 기계와 재료를 만드는 단계를 정해 두었다 → 게임의 값이 다르면 배치와 맞지 않는다.
 	const auto MatchesFacts = [this](RecipeKind Kind, const TArray<FItemAmount>& In, TSubclassOf<UFGItemDescriptor> Out) {
@@ -906,8 +918,8 @@ bool FGameParts::Load(UWorld& World)
 		}
 		const TArray<FItemAmount> In = UFGRecipe::GetIngredients(&World, Recipes[Index]);
 		const TArray<FItemAmount> Out = UFGRecipe::GetProducts(Recipes[Index]);
-		const std::optional<FInputs> Inputs = InputsOf(Source.Kind, In);
-		if (!Inputs || Out.Num() != 1 || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
+		const TArray<double> Amounts = InputsOf(Source.Kind, In);
+		if (Amounts.IsEmpty() || Out.Num() != 1 || (IsAlternate(Source.Kind) && !MatchesFacts(Source.Kind, In, Out[0].ItemClass)))
 		{
 			Step(FString::Printf(TEXT("unexpected recipe %s"), Source.Recipe));
 			Recipes[Index] = nullptr;
@@ -916,11 +928,17 @@ bool FGameParts::Load(UWorld& World)
 		}
 		Made[Index] = Out[0].ItemClass;
 		Used[Index] = In[0].ItemClass;
-		if (FactsOf(Source.Kind).TakesTwoInputs)
+		if (FactsOf(Source.Kind).OutsideInputs > 1)
 		{
 			UsedSecond[Index] = In[1].ItemClass;
 		}
-		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), Inputs->First, static_cast<double>(Out[0].Amount), Inputs->Second};
+		const auto AmountAt = [&](int32 Input) { return Amounts.IsValidIndex(Input) ? Amounts[Input] : 0.0; };
+		UsedMore[Index].Reset();
+		for (int32 Input = 2; Input < Amounts.Num(); ++Input)
+		{
+			UsedMore[Index].Add(In[Input].ItemClass);
+		}
+		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), AmountAt(0), static_cast<double>(Out[0].Amount), AmountAt(1), {AmountAt(2), AmountAt(3)}};
 	}
 	if (!bLoaded)
 	{
@@ -935,6 +953,7 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.ConstructorMegawatts = MegawattsOf(Part::Constructor);
 	Catalog.AssemblerMegawatts = MegawattsOf(Part::Assembler);
 	Catalog.FoundryMegawatts = MegawattsOf(Part::Foundry);
+	Catalog.ManufacturerMegawatts = MegawattsOf(Part::Manufacturer);
 	LoadBoosts(World);
 	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
@@ -1008,7 +1027,7 @@ bool FGameParts::Load(UWorld& World)
 	LoadMiners(World);
 	LoadPurities(World);
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
-	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
+	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW manufacturer=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.ManufacturerMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
 	return true;
 }
@@ -1079,7 +1098,7 @@ void FGameParts::LoadBoosts(UWorld& World)
 		return;
 	}
 	Catalog.BoostItem = static_cast<ItemId>(Items.AddUnique(Shard));
-	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry})
+	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer})
 	{
 		const AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(PartOf(Kind).Class.GetDefaultObject());
 		if (Machine == nullptr || !Machine->CanChangeProductionBoost())
@@ -1295,9 +1314,20 @@ FText FGameParts::SecondRawNameOf(const Request& Wanted) const
 	return Second ? UFGItemDescriptor::GetItemName(Second) : FText::GetEmpty();
 }
 
-bool FGameParts::IsMined(const Request& Wanted, bool bSecond) const
+TArray<TSubclassOf<UFGItemDescriptor>> FGameParts::RawsOf(const Request& Wanted) const
 {
-	const TSubclassOf<UFGItemDescriptor>& Item = (bSecond ? UsedSecond : Used)[static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front())];
+	const std::size_t First = static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front());
+	TArray<TSubclassOf<UFGItemDescriptor>> Raws = {Used[First]};
+	if (UsedSecond[First])
+	{
+		Raws.Add(UsedSecond[First]);
+	}
+	Raws.Append(UsedMore[First]);
+	return Raws;
+}
+
+bool FGameParts::IsMined(TSubclassOf<UFGItemDescriptor> Item)
+{
 	return Item && Item->IsChildOf<UFGResourceDescriptor>() && UFGItemDescriptor::GetForm(Item) == EResourceForm::RF_SOLID;
 }
 

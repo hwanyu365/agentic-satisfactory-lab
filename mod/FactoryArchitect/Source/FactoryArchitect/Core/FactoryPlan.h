@@ -37,6 +37,10 @@ enum class Product
 	EncasedBeam,
 	CircuitBoard,
 	AiLimiter,
+	HeavyFrame,
+	Computer,
+	ModularEngine,
+	AdaptiveControlUnit,
 	Count
 };
 
@@ -115,6 +119,17 @@ enum class RecipeKind
 	SiliconCircuitBoard,
 	CateriumCircuitBoard,
 	PlasticAiLimiter,
+	HeavyFrame,
+	Computer,
+	ModularEngine,
+	AdaptiveControlUnit,
+	CateriumComputer,
+	EncasedHeavyFrame,
+	FlexibleHeavyFrame,
+	RigorMotor,
+	PlasticSmartPlating,
+	HighSpeedWiring,
+	FlexibleFramework,
 	Count
 };
 
@@ -134,8 +149,10 @@ struct ProductionRecipe
 	double InputPerCycle = 0.0;
 	// 발전에서는 태우는 동안의 발전량(MW)이다.
 	double OutputPerCycle = 0.0;
-	// 조립 레시피에서는 뒤에 오는 레인의 품목, 재료 둘을 밖에서 받는 레시피에서는 둘째 재료, 발전에서는 물(m³)이다. 다른 레시피는 0 이다.
+	// 조립 레시피에서는 뒤에 오는 레인의 품목, 재료를 모두 밖에서 받는 레시피에서는 둘째 재료, 발전에서는 물(m³)이다. 다른 레시피는 0 이다.
 	double SecondInputPerCycle = 0.0;
+	// 제조기의 셋째와 넷째 재료.
+	std::array<double, 2> MoreInputsPerCycle{};
 };
 
 struct Request
@@ -188,6 +205,7 @@ struct Catalog
 	double ConstructorMegawatts = 0.0;
 	double AssemblerMegawatts = 0.0;
 	double FoundryMegawatts = 0.0;
+	double ManufacturerMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	// 느린 것부터. 재료를 세는 길이는 기본 벨트와 같다.
@@ -320,6 +338,11 @@ struct BeamLine
 	Vector To;
 };
 
+constexpr double TileMeters = 8.0;
+constexpr double WallMeters = 4.0;
+constexpr std::int32_t WallRows = 3;
+constexpr double EavesMeters = WallRows * WallMeters;
+
 enum class BoostState
 {
 	Unused,
@@ -340,10 +363,13 @@ struct Plan
 	std::int32_t Shards = 0;
 	std::int32_t MissingShards = 0;
 	double StoreyMeters = 0.0;
+	// 맨 위층 바닥에서 지붕이 시작하는 곳까지.
+	double TopMeters = EavesMeters;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
 	// 원료가 하나인 품목은 0 이다.
 	double SecondOrePerMinute = 0.0;
+	std::array<double, 2> MoreOrePerMinute{};
 	double MaxMegawatts = 0.0;
 	std::int32_t WidthTiles = 0;
 	std::int32_t DepthTiles = 0;
@@ -393,10 +419,6 @@ struct Locked
 
 using PlanResult = std::variant<Plan, InvalidRate, TooLarge, Locked>;
 
-constexpr double TileMeters = 8.0;
-constexpr double WallMeters = 4.0;
-constexpr std::int32_t WallRows = 3;
-constexpr double EavesMeters = WallRows * WallMeters;
 constexpr double PoleTop = 7.0;
 constexpr std::int32_t MaxLanes = 8;
 constexpr std::int32_t MaxStoreys = 3;
@@ -416,6 +438,10 @@ double LimitedRate(const Request& request, const Catalog& catalog);
 double EavesOf(const Plan& plan);
 
 double StoreyMetersOf(const Request& request);
+double TopMetersOf(const Request& request);
+
+// 밖에서 받는 재료마다의 양. 순서는 레시피의 재료 순서다.
+std::vector<double> RawsPerMinute(const Plan& plan);
 
 PlanResult MakePlan(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned);
 
@@ -429,6 +455,7 @@ std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style
 // 플레이어가 바깥에서 이을 벨트 수.
 struct OutsideBelts
 {
+	// 재료가 여럿이면 재료마다 이만큼이다.
 	std::int32_t Ore = 0;
 	std::int32_t Product = 0;
 	std::int32_t SecondOre = 0;

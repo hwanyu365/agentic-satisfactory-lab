@@ -346,6 +346,14 @@ void ACheckActor::Start()
 		AskRate(Product::SteelBeam, 2, 0, 0, 1, {RecipeKind::AluminumBeam});
 		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::CastScrew});
 		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::AdheredPlate});
+		AskRate(Product::HeavyFrame, 4, 0, 1, 2);
+		AskRate(Product::AdaptiveControlUnit, 3, 0, 0, 3);
+		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::Computer, RecipeKind::CateriumComputer}, {Product::HeavyFrame, RecipeKind::EncasedHeavyFrame}, {Product::HeavyFrame, RecipeKind::FlexibleHeavyFrame}, {Product::Motor, RecipeKind::RigorMotor},
+				 {Product::SmartPlating, RecipeKind::PlasticSmartPlating}, {Product::AutomatedWiring, RecipeKind::HighSpeedWiring}, {Product::VersatileFramework, RecipeKind::FlexibleFramework}})
+		{
+			AskRate(Item, 1, 0, 0, 1, {Recipe});
+		}
+		AskRate(Product::Computer, 2, 0, 0, 1, {}, {RecipeKind::Computer});
 		// 증폭할 수 있는 기계마다 하나씩, 마지막과 앞 단계를 섞는다.
 		AskRate(Product::IronPlate, 2, 0, 0, 1, {}, {RecipeKind::IronPlate});
 		AskRate(Product::IronPlate, 4, 0, 0, 2, {}, {RecipeKind::IronPlate, RecipeKind::IronIngot});
@@ -503,9 +511,8 @@ void ACheckActor::Supply(FFactory& Factory)
 {
 	UWorld& World = *GetWorld();
 	const FVector Hidden = Factory.Site.GetLocation() - FVector(0.0, 0.0, 3000.0);
-	const std::size_t First = static_cast<std::size_t>(ProductionOf(Factory.Request).Lanes.front().front());
-	const TSubclassOf<UFGItemDescriptor> Raw = Game.Used[First];
-	// 원료가 둘인 공장은 왼쪽 입구부터 층수만큼씩 번갈아 받는다.
+	const TArray<TSubclassOf<UFGItemDescriptor>> Raws = Game.RawsOf(Factory.Request);
+	// 원료가 여럿인 공장은 왼쪽 입구부터 층수만큼씩 번갈아 받는다.
 	std::vector<double> Inlets;
 	for (const Connection& Link : Factory.Plan.Connections)
 	{
@@ -516,13 +523,10 @@ void ACheckActor::Supply(FFactory& Factory)
 	}
 	std::sort(Inlets.begin(), Inlets.end());
 	const auto RawFor = [&](const AFGBuildableConveyorBelt& Belt) {
-		if (Factory.Plan.SecondOrePerMinute <= 0.0)
-		{
-			return Raw;
-		}
 		const double Y = Factory.Site.InverseTransformPosition(Belt.GetConnection0()->GetComponentLocation()).Y / 100.0;
 		const auto Order = std::count_if(Inlets.begin(), Inlets.end(), [&](double Inlet) { return Inlet < Y - 0.5; });
-		return Order / Factory.Plan.Storeys % 2 == 0 ? Raw : Game.UsedSecond[First];
+		// 발전소의 물은 벨트로 오지 않는다.
+		return MakesPower(Factory.Request.Item) ? Raws[0] : Raws[static_cast<int32>(Order) / Factory.Plan.Storeys % Raws.Num()];
 	};
 	int32 Belts = 0;
 	for (const FBuiltPart& Part : Factory.Built)
@@ -533,7 +537,7 @@ void ACheckActor::Supply(FFactory& Factory)
 			continue;
 		}
 		const bool bInlet = !Belt->GetConnection0()->IsConnected();
-		AFGBuildableStorage* Box = SpawnBuilding<AFGBuildableStorage>(World, TEXT("/Game/FactoryGame/Buildable/Factory/StorageContainerMk1/Build_StorageContainerMk1.Build_StorageContainerMk1_C"), FTransform(Hidden + FVector(++Belts * 1500.0, 0.0, 0.0)));
+		AFGBuildableStorage* Box = SpawnBuilding<AFGBuildableStorage>(World, TEXT("/Game/FactoryGame/Buildable/Factory/StorageContainerMk1/Build_StorageContainerMk1.Build_StorageContainerMk1_C"), FTransform(Hidden + FVector(++Belts * 1200.0, 0.0, 0.0)));
 		UFGFactoryConnectionComponent* Port = Box != nullptr ? FreePort(*Box, bInlet ? EFactoryConnectionDirection::FCD_OUTPUT : EFactoryConnectionDirection::FCD_INPUT) : nullptr;
 		if (Port == nullptr)
 		{

@@ -12,6 +12,7 @@ enum class Part
 	Constructor,
 	Assembler,
 	Foundry,
+	Manufacturer,
 	Splitter,
 	Merger,
 	Belt,

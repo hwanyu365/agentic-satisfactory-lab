@@ -20,7 +20,7 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter};
+const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit};
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
 
 double LineRate(Product product)
@@ -47,6 +47,10 @@ double LineRate(Product product)
 	case Product::EncasedBeam: return 6.0;
 	case Product::CircuitBoard: return 7.5;
 	case Product::AiLimiter: return 3.0;
+	case Product::HeavyFrame: return 0.5;
+	case Product::Computer: return 2.5;
+	case Product::ModularEngine:
+	case Product::AdaptiveControlUnit: return 1.0;
 	default: return 15.0;
 	}
 }
@@ -107,10 +111,15 @@ Catalog FullCatalog()
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::EncasedBeam)] = ProductionRecipe{10.0, 3.0, 1.0, 6.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CircuitBoard)] = ProductionRecipe{8.0, 2.0, 1.0, 4.0};
 	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AiLimiter)] = ProductionRecipe{12.0, 5.0, 1.0, 20.0};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::HeavyFrame)] = ProductionRecipe{30.0, 5.0, 1.0, 20.0, {5.0, 120.0}};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Computer)] = ProductionRecipe{24.0, 4.0, 1.0, 8.0, {16.0, 0.0}};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ModularEngine)] = ProductionRecipe{60.0, 2.0, 1.0, 15.0, {2.0, 0.0}};
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AdaptiveControlUnit)] = ProductionRecipe{60.0, 5.0, 1.0, 5.0, {1.0, 2.0}};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
 	catalog.FoundryMegawatts = 16.0;
+	catalog.ManufacturerMegawatts = 55.0;
 	catalog.LightMegawatts = LightPower;
 	catalog.BeltPerMinute = 60.0;
 	catalog.BeltMetersPerCost = 2.0;
@@ -249,6 +258,12 @@ std::optional<Box> EquipmentBox(const Placement& p)
 		box.MaxX = p.Position.X + 4.5;
 		return box;
 	}
+	case Part::Manufacturer:
+	{
+		Box box = Around(p, 11.0, 9.0, 0.0, 14.6);
+		box.MaxX = p.Position.X + 9.0;
+		return box;
+	}
 	case Part::Splitter:
 	case Part::Merger: return Around(p, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return Around(p, 0.4, 0.4, 0.0, 7.6);
@@ -297,7 +312,7 @@ void ForEveryBuilding(const std::function<void(const Plan&, std::size_t style, s
 	{
 		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
 		{
-			for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame, Product::SteelBeam})
+			for (const Product product : {Product::IronPlate, Product::Screw, Product::Concrete, Product::ReinforcedPlate, Product::ModularFrame, Product::SteelBeam, Product::Computer})
 			{
 				for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 				{
@@ -342,7 +357,7 @@ void CheckLightWires(const Plan& plan)
 		CHECK(source.Kind == Part::PowerPole && Near(source.Position.Z, static_cast<double>(storey) * plan.StoreyMeters));
 		for (const Placement& pole : Of(plan, Part::PowerPole))
 		{
-			const bool isTrunk = plan.Storeys > 1 && Near(pole.Position.X, 29.0);
+			const bool isTrunk = plan.Storeys > 1 && Near(pole.Position.Y, (plan.WidthTiles - 2) * TileMeters + 7.0);
 			CHECK(isTrunk || !Near(pole.Position.Z, source.Position.Z) || (pole.Position.X <= source.Position.X && (pole.Position.X < source.Position.X || pole.Position.Y >= source.Position.Y)));
 		}
 		CHECK(plan.LightWires.empty() || std::any_of(plan.LightWires.begin(), plan.LightWires.end(), [&](const Connection& wire) { return *wire.From.Placement == plan.LightPoles[storey]; }));
@@ -776,7 +791,7 @@ TEST_CASE("TC#116 모든 층의 기계와 조명이 전력망 하나다")
 		for (std::size_t index = 0; index < plan.Placements.size(); ++index)
 		{
 			const Part kind = plan.Placements[index].Kind;
-			const bool isPowered = kind == Part::Smelter || kind == Part::Constructor || kind == Part::Assembler || kind == Part::Foundry || kind == Part::PowerPole || kind == Part::CeilingLight;
+			const bool isPowered = kind == Part::Smelter || kind == Part::Constructor || kind == Part::Assembler || kind == Part::Foundry || kind == Part::Manufacturer || kind == Part::PowerPole || kind == Part::CeilingLight;
 			CHECK(!isPowered || seen.contains(index));
 		}
 		CHECK(Near(plan.Placements[plan.ExternalPowerPole].Position.Z, 0.0));
@@ -846,6 +861,58 @@ TEST_CASE("TC#121 여러 층에도 장식이 모두 놓이고 설비와 겹치�
 			CHECK(Near(*levels.begin(), 2.0) && Near(*levels.rbegin(), top - 2.0) && top <= roof + 1e-6 && top + 4.0 > roof);
 		}
 	});
+}
+
+TEST_CASE("TC#303 제조기의 꼭대기가 지붕과 위층 바닥과 조명에 닿지 않는다")
+{
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+	{
+		for (int lines = 1; lines <= 2; ++lines)
+		{
+			for (int storeys = 1; storeys <= MaxStoreys; ++storeys)
+			{
+				Request request = Ask(Product::AdaptiveControlUnit, lines * storeys, 0, shape);
+				request.Storeys = storeys;
+				const Plan plan = Make(request);
+				CHECK(Near(plan.StoreyMeters, 20.0) && Near(EavesOf(plan), (storeys - 1) * 20.0 + 16.0));
+				const std::vector<Placement> machines = Of(plan, Part::Manufacturer);
+				CHECK(machines.size() == static_cast<std::size_t>(lines * storeys));
+				for (const Placement& machine : machines)
+				{
+					const Box box = *EquipmentBox(machine);
+					CHECK(LowestRoof(plan, box.MinX, box.MaxX, box.MinY, box.MaxY) - 0.25 > box.MaxZ);
+					CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::Floor && Overlap(box, Around(p, 4.0, 4.0, 1.0, 0.0)); }));
+					CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::CeilingLight && Overlap(box, *DecorBox(p)); }));
+				}
+				for (const std::vector<Connection>* wires : {&plan.Connections, &plan.LightWires})
+				{
+					for (const Connection& wire : *wires)
+					{
+						for (int step = 0; wire.Kind == Part::PowerLine && step <= 100; ++step)
+						{
+							const double share = step / 100.0;
+							const Vector& a = wire.From.Position;
+							const Vector& b = wire.To.Position;
+							const Vector at{a.X + (b.X - a.X) * share, a.Y + (b.Y - a.Y) * share, a.Z + (b.Z - a.Z) * share};
+							// 연결구는 몸체의 왼쪽 면에서 0.5 m 안쪽에 있다.
+							CHECK(std::none_of(machines.begin(), machines.end(), [&](const Placement& m) { return std::abs(at.X - m.Position.X) < 9.0 && std::abs(at.Y - m.Position.Y) < 8.3 && at.Z > m.Position.Z && at.Z < m.Position.Z + 12.2; }));
+						}
+					}
+				}
+				std::set<double> walls;
+				std::set<double> windows;
+				for (const Placement& p : plan.Placements)
+				{
+					if (p.Facing == Direction::Left && Near(p.Position.X, 4.0) && Near(p.Position.Y, 0.0) && (p.Kind == Part::Wall || p.Kind == Part::WindowWall) && p.Position.Z < EavesOf(plan))
+					{
+						(p.Kind == Part::Wall ? walls : windows).insert(p.Position.Z);
+					}
+				}
+				CHECK(walls.size() + windows.size() == static_cast<std::size_t>((storeys - 1) * 5 + 4));
+				CHECK(windows.size() == static_cast<std::size_t>(storeys) && Near(*windows.rbegin(), EavesOf(plan) - 4.0));
+			}
+		}
+	}
 }
 
 TEST_CASE("TC#155 첨탑은 탑의 지붕 위에 이어 서고 랜드마크형에만 있다")

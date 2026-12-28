@@ -257,6 +257,7 @@ void ACheckActor::AskReload()
 	Ask(TEXT("three-storeys"), Product::IronPlate, 6, 0, 0, 3);
 	Ask(TEXT("assemblers"), Product::Rotor, 2, 1, 1, 2);
 	Ask(TEXT("faster-belts"), Product::AiLimiter, 2, 0, 0, 2);
+	Ask(TEXT("manufacturers"), Product::AdaptiveControlUnit, 3, 0, 1, 3);
 	Ask(TEXT("glass-monitor"), Product::IronPlate, 4, 2, 3, 1);
 	Ask(TEXT("glass-terraced"), Product::IronPlate, 4, 2, 7, 1);
 	Ask(TEXT("concrete"), Product::IronPlate, 4, 3, 0, 1);

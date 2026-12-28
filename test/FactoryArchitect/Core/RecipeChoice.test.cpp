@@ -60,6 +60,13 @@ Catalog RichCatalog()
 	add(RecipeKind::SiliconCircuitBoard, {24.0, 11.0, 5.0, 11.0});
 	add(RecipeKind::CateriumCircuitBoard, {48.0, 10.0, 7.0, 30.0});
 	add(RecipeKind::PlasticAiLimiter, {15.0, 30.0, 2.0, 7.0});
+	add(RecipeKind::CateriumComputer, {16.0, 4.0, 1.0, 14.0, {6.0, 0.0}});
+	add(RecipeKind::EncasedHeavyFrame, {64.0, 8.0, 3.0, 10.0, {36.0, 22.0}});
+	add(RecipeKind::FlexibleHeavyFrame, {16.0, 5.0, 1.0, 3.0, {20.0, 104.0}});
+	add(RecipeKind::RigorMotor, {48.0, 3.0, 6.0, 3.0, {1.0, 0.0}});
+	add(RecipeKind::PlasticSmartPlating, {24.0, 1.0, 2.0, 1.0, {3.0, 0.0}});
+	add(RecipeKind::HighSpeedWiring, {32.0, 2.0, 4.0, 40.0, {1.0, 0.0}});
+	add(RecipeKind::FlexibleFramework, {16.0, 1.0, 2.0, 6.0, {8.0, 0.0}});
 	return catalog;
 }
 
@@ -75,7 +82,7 @@ Request Picking(Product product, std::initializer_list<RecipeKind> recipes)
 
 std::string MachinesOf(const std::vector<RecipeKind>& recipes)
 {
-	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}};
+	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::Manufacturer, 'M'}};
 	std::string text;
 	for (const RecipeKind recipe : recipes)
 	{
@@ -168,7 +175,7 @@ void CheckLayout(const Plan& plan)
 		const Placement& p = plan.Placements[i];
 		if (IsMachine(p.Kind))
 		{
-			const std::size_t wanted = FactsOf(*p.Recipe).TakesTwoInputs || !FactsOf(*p.Recipe).Before && p.Kind == Part::Assembler ? 2 : 1;
+			const std::size_t wanted = p.Kind == Part::Assembler ? 2 : static_cast<std::size_t>(FactsOf(*p.Recipe).OutsideInputs);
 			CHECK(fed[i] == wanted && drained[i] == 1);
 			CHECK(FactsOf(*p.Recipe).Machine == p.Kind);
 		}
@@ -233,8 +240,20 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::SiliconCircuitBoard, Product::CircuitBoard, "A"},
 		{RecipeKind::CateriumCircuitBoard, Product::CircuitBoard, "A"},
 		{RecipeKind::PlasticAiLimiter, Product::AiLimiter, "A"},
+		{RecipeKind::CateriumComputer, Product::Computer, "M"},
+		{RecipeKind::EncasedHeavyFrame, Product::HeavyFrame, "M"},
+		{RecipeKind::FlexibleHeavyFrame, Product::HeavyFrame, "M"},
+		{RecipeKind::RigorMotor, Product::Motor, "M"},
+		{RecipeKind::PlasticSmartPlating, Product::SmartPlating, "M"},
+		{RecipeKind::HighSpeedWiring, Product::AutomatedWiring, "M"},
+		{RecipeKind::FlexibleFramework, Product::VersatileFramework, "M"},
 	};
-	CHECK(std::size(expected) == RecipeCount - Index(RecipeKind::CoalPower) - 1);
+	std::size_t alternates = 0;
+	for (std::size_t index = 0; index < RecipeCount; ++index)
+	{
+		alternates += IsAlternate(static_cast<RecipeKind>(index)) ? 1 : 0;
+	}
+	CHECK(std::size(expected) == alternates);
 	const Catalog catalog = RichCatalog();
 	for (const auto& [recipe, product, machines] : expected)
 	{
@@ -244,7 +263,7 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		const PlanResult result = MakePlan(request, catalog, Plenty());
 		CHECK(std::holds_alternative<Plan>(result));
 		const Plan& plan = std::get<Plan>(result);
-		CHECK((plan.SecondOrePerMinute > 0.0) == FactsOf(Used(request).front()).TakesTwoInputs);
+		CHECK(RawsPerMinute(plan).size() == static_cast<std::size_t>(FactsOf(Used(request).front()).OutsideInputs));
 		CHECK(Near(*LineRateOf(request, catalog), plan.MaxPerMinute));
 	}
 

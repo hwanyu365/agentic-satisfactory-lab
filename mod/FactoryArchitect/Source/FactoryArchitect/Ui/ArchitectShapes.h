@@ -119,6 +119,7 @@ struct FBuildingLook
 	double StoreyMeters = 0.0;
 	int32 DepthTiles = 5;
 	bool bSpires = false;
+	double TopMeters = FactoryArchitect::EavesMeters;
 };
 
 // 건물을 앞에서 본 그림. 형태 정의의 높이를 그대로 그린다.
