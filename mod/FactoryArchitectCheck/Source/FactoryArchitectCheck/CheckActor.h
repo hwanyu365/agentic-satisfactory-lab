@@ -159,6 +159,7 @@ private:
 	void Hold(bool bShift, bool bControl);
 	void CheckLocks();
 	void CheckMenu();
+	void CheckClicks();
 	void CheckBelts();
 	void CheckRecipes();
 	void CheckBoosts();
