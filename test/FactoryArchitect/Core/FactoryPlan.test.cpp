@@ -265,7 +265,7 @@ void ForEveryStoreyPlan(const std::function<void(const Plan&, Product, int lines
 	{
 		for (const Product product : Products)
 		{
-			if (MaxStoreysOf(product) == 1 || (NeedsMerger(product) && !catalog.Unlocked[Index(Part::Merger)]))
+			if (MaxStoreysOf({product}) == 1 || (NeedsMerger(product) && !catalog.Unlocked[Index(Part::Merger)]))
 			{
 				continue;
 			}
@@ -781,7 +781,7 @@ TEST_CASE("TC#328 우주 엘리베이터 5단계 부품과 고체 재료는 정�
 TEST_CASE("TC#330 핵 파스타는 입자 가속기 한 대가 건물 하나를 쓴다")
 {
 	const Request request{Product::NuclearPasta, 0.3, true};
-	CHECK(MaxLinesOf(request) == 1 && MaxStoreysOf(Product::NuclearPasta) == 1);
+	CHECK(MaxLinesOf(request) == 1 && MaxStoreysOf({Product::NuclearPasta}) == 1);
 	const Plan plan = Make(Product::NuclearPasta, 0.3);
 	CHECK(plan.Lines == 1 && plan.Storeys == 1 && plan.BeltGrade == 0);
 	CHECK(Near(plan.MaxPerMinute, 0.3) && Near(plan.MaxMegawatts, 1500.0));
@@ -880,7 +880,7 @@ TEST_CASE("TC#334 유체는 파이프의 한도를 따르고 혼합기와 정제
 	for (const auto& [product, most, machine] : {std::tuple(Product::CoolingSystem, 2, Part::Blender), std::tuple(Product::Rubber, 4, Part::OilRefinery)})
 	{
 		Request request{product, LineRate(product) * most};
-		CHECK(MaxLinesOf(request) == most && MaxStoreysOf(product) == 1);
+		CHECK(MaxLinesOf(request) == most && MaxStoreysOf({product}) == 1);
 		request.Storeys = 3;
 		const Plan plan = std::get<Plan>(MakePlan(request, FullCatalog(), Plenty()));
 		CHECK(plan.Storeys == 1 && plan.Lines == most && Count(plan, machine) == most);
@@ -1038,7 +1038,7 @@ TEST_CASE("TC#340 함께 나오는 유체를 재료와 따로 세고 파이프�
 	for (const auto& [product, most, machine, depth] : {std::tuple(Product::AiExpansionServer, 2, Part::QuantumEncoder, 7), std::tuple(Product::Battery, 2, Part::Blender, 4), std::tuple(Product::AluminumScrap, 4, Part::OilRefinery, 5)})
 	{
 		const Request request{product, LineRate(product) * most};
-		CHECK(MaxLinesOf(request) == most && MaxStoreysOf(product) == 1);
+		CHECK(MaxLinesOf(request) == most && MaxStoreysOf({product}) == 1);
 		const Plan plan = std::get<Plan>(MakePlan(request, FullCatalog(), Plenty()));
 		CHECK(Count(plan, machine) == most && plan.WidthTiles == most * LanesPerLine(product) + 1 && plan.DepthTiles == depth && Near(plan.TopMeters, StoreyHeight(product)));
 		CHECK(OccupiedHeightMeters(plan) >= (machine == Part::OilRefinery ? 31.0 : 15.0));
@@ -1173,7 +1173,7 @@ TEST_CASE("TC#346 입자 가속기는 레시피마다 다른 전력을 쓰고 �
 	{
 		const Request request = WithRecipe({one.Item, one.Slow}, one.Recipe);
 		const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
-		CHECK(MaxLinesOf(request) == 1 && MaxStoreysOf(one.Item) == 1 && plan.Lines == 1 && plan.Storeys == 1);
+		CHECK(MaxLinesOf(request) == 1 && MaxStoreysOf({one.Item}) == 1 && plan.Lines == 1 && plan.Storeys == 1);
 		CHECK(Count(plan, Part::ParticleAccelerator) == 1 && plan.WidthTiles == 6 && plan.DepthTiles == 5 && Near(plan.TopMeters, 36.0));
 		CHECK(Near(plan.MaxPerMinute, one.Slow) && Near(plan.MaxMegawatts, one.Megawatts));
 		const std::vector<double> raws = RawsPerMinute(plan);
@@ -2099,7 +2099,7 @@ TEST_CASE("TC#113 층마다 설비가 한 층짜리 공장과 같다")
 		for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
 		{
 			const Plan single = Make(product, LineRate(product) * lines);
-			for (int storeys = 2; storeys <= MaxStoreysOf(product); ++storeys)
+			for (int storeys = 2; storeys <= MaxStoreysOf({product}); ++storeys)
 			{
 				const Plan plan = MakeStoreys(product, lines, storeys);
 				CHECK(plan.WidthTiles == single.WidthTiles + 1 && plan.DepthTiles == single.DepthTiles + 2);
@@ -2134,7 +2134,7 @@ TEST_CASE("TC#126 계획하지 않고도 층 높이를 안다")
 	{
 		const Product product = static_cast<Product>(index);
 		CHECK(Near(StoreyMetersOf({product}), StoreyHeight(product)));
-		CHECK(MaxStoreysOf(product) == 1 || Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf({product})));
+		CHECK(MaxStoreysOf({product}) == 1 || Near(MakeStoreys(product, 1, 2).StoreyMeters, StoreyMetersOf({product})));
 	}
 }
 
@@ -2362,7 +2362,7 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 		CHECK(LineRateOf({product}, FullCatalog()).has_value() && Near(*LineRateOf({product}, FullCatalog()), LineRate(product)));
 		for (std::int32_t storeys = 1; storeys <= MaxStoreys; ++storeys)
 		{
-			CHECK(Near(LimitedRate({product, most * MaxStoreys * 2.0, true, 0, 0, storeys}, FullCatalog()), most * std::min(storeys, MaxStoreysOf(product))));
+			CHECK(Near(LimitedRate({product, most * MaxStoreys * 2.0, true, 0, 0, storeys}, FullCatalog()), most * std::min(storeys, MaxStoreysOf({product}))));
 			CHECK(LimitedRate({product, 0.25, true, 0, 0, storeys}, FullCatalog()) == 0.25);
 		}
 		CHECK(Near(LimitedRate({product, most * MaxStoreys, false, 0, 0, MaxStoreys}, FullCatalog()), most));

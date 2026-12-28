@@ -421,6 +421,23 @@ void ACheckActor::Start()
 		AskRate(Product::AluminumScrap, 1, 0, 0, 1, {RecipeKind::InstantScrap});
 		AskRate(Product::NonFissileUranium, 2, 0, 0, 1, {RecipeKind::FertileUranium});
 		AskRate(Product::AiExpansionServer, 1, 0, 0, 1, {}, {RecipeKind::AiExpansionServer});
+		// 유체가 들거나 층수의 한도가 품목의 기본 레시피와 다른 것.
+		AskRate(Product::Concrete, 2, 0, 0, 1, {RecipeKind::WetConcrete});
+		AskRate(Product::CopperSheet, 1, 0, 0, 1, {RecipeKind::SteamedCopperSheet});
+		AskRate(Product::QuartzCrystal, 1, 0, 0, 1, {RecipeKind::PureQuartzCrystal});
+		AskRate(Product::QuartzCrystal, 2, 0, 0, 1, {RecipeKind::PurifiedQuartz});
+		AskRate(Product::Cable, 1, 0, 0, 1, {RecipeKind::CoatedCable});
+		AskRate(Product::Silica, 1, 0, 0, 1, {RecipeKind::DistilledSilica});
+		AskRate(Product::PlutoniumCell, 1, 0, 0, 1, {RecipeKind::InstantPlutoniumCell});
+		AskRate(Product::Battery, 2, 0, 0, 2, {RecipeKind::ClassicBattery});
+		AskRate(Product::UraniumCell, 1, 0, 0, 1, {RecipeKind::InfusedUraniumCell});
+		AskRate(Product::IronPlate, 3, 0, 0, 1, {RecipeKind::PureIronIngot});
+		AskRate(Product::Screw, 2, 0, 0, 1, {RecipeKind::PureIronIngot});
+		AskRate(Product::Wire, 1, 0, 0, 1, {RecipeKind::PureCopperIngot});
+		AskRate(Product::Quickwire, 1, 0, 0, 1, {RecipeKind::PureCateriumIngot});
+		AskRate(Product::IronRod, 1, 0, 0, 1, {RecipeKind::LeachedIronIngot});
+		AskRate(Product::Cable, 2, 0, 0, 1, {RecipeKind::LeachedCopperIngot});
+		AskRate(Product::Quickwire, 1, 0, 0, 1, {RecipeKind::LeachedCateriumIngot});
 		// 두 부품을 함께 만드는 레시피는 저마다 레인의 짝이 다르다.
 		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::ReinforcedPlate, RecipeKind::StitchedPlate}, {Product::ReinforcedPlate, RecipeKind::BoltedPlate}, {Product::Rotor, RecipeKind::CopperRotor}, {Product::Rotor, RecipeKind::SteelRotor}, {Product::ModularFrame, RecipeKind::BoltedFrame}, {Product::ModularFrame, RecipeKind::SteeledFrame},
 				 {Product::Stator, RecipeKind::Stator}, {Product::Stator, RecipeKind::QuickwireStator}, {Product::EncasedBeam, RecipeKind::EncasedBeam}, {Product::EncasedBeam, RecipeKind::EncasedPipe}, {Product::AiLimiter, RecipeKind::AiLimiter}, {Product::AutomatedWiring, RecipeKind::AutomatedWiring}})

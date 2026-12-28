@@ -100,6 +100,21 @@ Catalog RichCatalog()
 	add(RecipeKind::CloudyDiamond, {3.0, 12.0, 1.0, 24.0, {}, false, 0.0, 750.0});
 	add(RecipeKind::DarkMatterTrap, {2.0, 1.0, 2.0, 5.0, {}, false, 0.0, 1500.0});
 	add(RecipeKind::DarkMatterCrystallization, {3.0, 10.0, 1.0, 0.0, {}, false, 0.0, 1500.0});
+	add(RecipeKind::WetConcrete, {3.0, 6.0, 4.0, 5.0});
+	add(RecipeKind::SteamedCopperSheet, {8.0, 3.0, 3.0, 3.0});
+	add(RecipeKind::PureQuartzCrystal, {8.0, 9.0, 7.0, 5.0});
+	add(RecipeKind::PurifiedQuartz, {12.0, 24.0, 15.0, 2.0, {}, false, 12.0});
+	add(RecipeKind::CoatedCable, {8.0, 5.0, 9.0, 2.0});
+	add(RecipeKind::DistilledSilica, {6.0, 5.0, 27.0, 12.0, {10.0, 0.0}, false, 8.0});
+	add(RecipeKind::InstantPlutoniumCell, {120.0, 150.0, 20.0, 20.0, {}, false, 0.0, 750.0});
+	add(RecipeKind::ClassicBattery, {8.0, 6.0, 4.0, 7.0, {8.0, 12.0}});
+	add(RecipeKind::InfusedUraniumCell, {12.0, 5.0, 4.0, 3.0, {5.0, 15.0}});
+	add(RecipeKind::PureIronIngot, {12.0, 7.0, 13.0, 4.0});
+	add(RecipeKind::PureCopperIngot, {24.0, 6.0, 15.0, 4.0});
+	add(RecipeKind::PureCateriumIngot, {5.0, 2.0, 1.0, 2.0});
+	add(RecipeKind::LeachedIronIngot, {6.0, 5.0, 10.0, 1.0});
+	add(RecipeKind::LeachedCopperIngot, {12.0, 9.0, 22.0, 5.0});
+	add(RecipeKind::LeachedCateriumIngot, {10.0, 9.0, 6.0, 5.0});
 	return catalog;
 }
 
@@ -341,6 +356,21 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::CloudyDiamond, Product::Diamond, "P"},
 		{RecipeKind::DarkMatterTrap, Product::DarkMatterCrystal, "P"},
 		{RecipeKind::DarkMatterCrystallization, Product::DarkMatterCrystal, "P"},
+		{RecipeKind::WetConcrete, Product::Concrete, "R"},
+		{RecipeKind::SteamedCopperSheet, Product::CopperSheet, "R"},
+		{RecipeKind::PureQuartzCrystal, Product::QuartzCrystal, "R"},
+		{RecipeKind::PurifiedQuartz, Product::QuartzCrystal, "R"},
+		{RecipeKind::CoatedCable, Product::Cable, "R"},
+		{RecipeKind::DistilledSilica, Product::Silica, "B"},
+		{RecipeKind::InstantPlutoniumCell, Product::PlutoniumCell, "P"},
+		{RecipeKind::ClassicBattery, Product::Battery, "M"},
+		{RecipeKind::InfusedUraniumCell, Product::UraniumCell, "M"},
+		{RecipeKind::PureIronIngot, Product::IronPlate, "RC"},
+		{RecipeKind::PureCopperIngot, Product::Wire, "RC"},
+		{RecipeKind::PureCateriumIngot, Product::Quickwire, "RC"},
+		{RecipeKind::LeachedIronIngot, Product::IronPlate, "RC"},
+		{RecipeKind::LeachedCopperIngot, Product::Wire, "RC"},
+		{RecipeKind::LeachedCateriumIngot, Product::Quickwire, "RC"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)
@@ -398,7 +428,7 @@ TEST_CASE("TC#268 고를 수 있는 모든 조합의 설비가 겹치지 않고 
 				{
 					continue;
 				}
-				for (request.Storeys = 1; request.Storeys <= MaxStoreysOf(request.Item); ++request.Storeys)
+				for (request.Storeys = 1; request.Storeys <= MaxStoreysOf(request); ++request.Storeys)
 				{
 					for (int lines = 1; lines <= MaxLinesOf(request); ++lines)
 					{
@@ -585,7 +615,7 @@ TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 �
 		for (Request request : EveryChoice(product, catalog))
 		{
 			const double line = *LineRateOf(request, catalog);
-			for (request.Storeys = 1; request.Storeys <= MaxStoreysOf(request.Item); ++request.Storeys)
+			for (request.Storeys = 1; request.Storeys <= MaxStoreysOf(request); ++request.Storeys)
 			{
 				request.PerMinute = line * MaxLinesOf(request) * request.Storeys;
 				const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
@@ -684,14 +714,14 @@ TEST_CASE("TC#270 해제한 대체 레시피만 고를 수 있고 나머지는 �
 	Catalog catalog = RichCatalog();
 	const RecipeStep open = ingots({Product::IronPlate}, catalog);
 	CHECK(open.Chosen == RecipeKind::IronIngot && open.Locked == 0);
-	CHECK(open.Choices == std::vector({RecipeKind::IronIngot, RecipeKind::IronAlloyIngot, RecipeKind::BasicIronIngot}));
+	CHECK(open.Choices == std::vector({RecipeKind::IronIngot, RecipeKind::IronAlloyIngot, RecipeKind::BasicIronIngot, RecipeKind::PureIronIngot, RecipeKind::LeachedIronIngot}));
 
 	catalog.Recipes[Index(RecipeKind::IronAlloyIngot)].reset();
 	const RecipeStep half = ingots({Product::IronPlate}, catalog);
-	CHECK(half.Choices == std::vector({RecipeKind::IronIngot, RecipeKind::BasicIronIngot}) && half.Locked == 1);
+	CHECK(half.Choices == std::vector({RecipeKind::IronIngot, RecipeKind::BasicIronIngot, RecipeKind::PureIronIngot, RecipeKind::LeachedIronIngot}) && half.Locked == 1);
 
 	const RecipeStep none = ingots({Product::IronPlate}, FullCatalog());
-	CHECK(none.Choices == std::vector({RecipeKind::IronIngot}) && none.Locked == 2);
+	CHECK(none.Choices == std::vector({RecipeKind::IronIngot}) && none.Locked == 4);
 
 	Request request = Picking(Product::IronPlate, {RecipeKind::IronAlloyIngot});
 	CHECK(ingots(request, RichCatalog()).Chosen == RecipeKind::IronAlloyIngot);
@@ -721,6 +751,102 @@ TEST_CASE("TC#271 한 단계에는 마지막에 고른 레시피만 남는다")
 	CHECK(request.Recipes.empty() && Used(request) == Used({Product::Screw}));
 	CHECK(RecipeOf(Picking(Product::Screw, {RecipeKind::CastScrew})) == RecipeKind::CastScrew);
 	CHECK(RecipeOf({Product::ModularFrame}) == RecipeKind::ModularFrame);
+}
+
+TEST_CASE("TC#350 유체가 들거나 층수 한도가 다른 대체 레시피를 한 줄로 계획한다")
+{
+	Catalog catalog = RichCatalog();
+	catalog.BeltPerMinute = 1200.0;
+	catalog.FasterBelts.clear();
+	struct Expected
+	{
+		Product Item;
+		RecipeKind Recipe;
+		const char* Machines;
+		double Rate;
+		std::vector<double> Raws;
+		int Lines;
+		int Storeys;
+		double FluidOut = 0.0;
+	};
+	const Expected cases[] = {
+		{Product::Concrete, RecipeKind::WetConcrete, "R", 80.0, {120.0, 100.0}, 4, 1},
+		{Product::CopperSheet, RecipeKind::SteamedCopperSheet, "R", 22.5, {22.5, 22.5}, 4, 1},
+		{Product::QuartzCrystal, RecipeKind::PureQuartzCrystal, "R", 52.5, {67.5, 37.5}, 4, 1},
+		{Product::QuartzCrystal, RecipeKind::PurifiedQuartz, "R", 75.0, {120.0, 10.0}, 4, 1, 60.0},
+		{Product::Cable, RecipeKind::CoatedCable, "R", 67.5, {37.5, 15.0}, 4, 1},
+		{Product::Silica, RecipeKind::DistilledSilica, "B", 270.0, {50.0, 120.0, 100.0}, 2, 1, 80.0},
+		{Product::PlutoniumCell, RecipeKind::InstantPlutoniumCell, "P", 10.0, {75.0, 10.0}, 1, 1},
+		{Product::Battery, RecipeKind::ClassicBattery, "M", 30.0, {45.0, 52.5, 60.0, 90.0}, 2, 3},
+		{Product::UraniumCell, RecipeKind::InfusedUraniumCell, "M", 20.0, {25.0, 15.0, 25.0, 75.0}, 2, 3},
+		{Product::IronPlate, RecipeKind::PureIronIngot, "RC", 20.0, {30.0 * 7.0 / 13.0, 30.0 * 4.0 / 13.0}, 4, 1},
+		{Product::Screw, RecipeKind::PureIronIngot, "RCC", 40.0, {10.0 * 7.0 / 13.0, 10.0 * 4.0 / 13.0}, 4, 1},
+		{Product::Wire, RecipeKind::PureCopperIngot, "RC", 30.0, {6.0, 4.0}, 4, 1},
+		{Product::Cable, RecipeKind::LeachedCopperIngot, "RCC", 15.0, {15.0 * 9.0 / 22.0, 15.0 * 5.0 / 22.0}, 4, 1},
+		{Product::Quickwire, RecipeKind::PureCateriumIngot, "RC", 60.0, {24.0, 24.0}, 4, 1},
+		{Product::IronRod, RecipeKind::LeachedIronIngot, "RC", 15.0, {7.5, 1.5}, 4, 1},
+		{Product::Wire, RecipeKind::LeachedCopperIngot, "RC", 30.0, {15.0 * 9.0 / 22.0, 15.0 * 5.0 / 22.0}, 4, 1},
+		{Product::Quickwire, RecipeKind::LeachedCateriumIngot, "RC", 60.0, {18.0, 10.0}, 4, 1},
+	};
+	for (const Expected& expected : cases)
+	{
+		Request request = Picking(expected.Item, {expected.Recipe});
+		CHECK(MachinesOf(Used(request)) == expected.Machines);
+		const Plan one = std::get<Plan>(MakePlan(request, catalog, Plenty()));
+		const std::vector<double> raws = RawsPerMinute(one);
+		CHECK(Near(one.MaxPerMinute, expected.Rate) && Near(one.FluidOutPerMinute, expected.FluidOut));
+		CHECK(std::equal(raws.begin(), raws.end(), expected.Raws.begin(), expected.Raws.end(), [](double a, double b) { return Near(a, b); }));
+		CHECK(MaxLinesOf(request) == expected.Lines && MaxStoreysOf(request) == expected.Storeys);
+
+		request.Storeys = MaxStoreys;
+		request.PerMinute = 1e6;
+		const double most = expected.Rate * expected.Lines * expected.Storeys;
+		CHECK(Near(LimitedRate(request, catalog), most));
+		CHECK(Near(std::get<TooLarge>(MakePlan(request, catalog, Plenty())).MaxPerMinute, most));
+		request.PerMinute = most;
+		CHECK(std::get<Plan>(MakePlan(request, catalog, Plenty())).Storeys == expected.Storeys);
+	}
+}
+
+TEST_CASE("TC#351 조립기로 모으는 공장에서는 유체가 드는 레시피를 쓰지 않는다")
+{
+	const Catalog catalog = RichCatalog();
+	const auto isPiped = [](RecipeKind recipe) { return FactsOf(recipe).Fluids > 0; };
+	std::vector<RecipeKind> piped;
+	for (std::size_t index = 0; index < RecipeCount; ++index)
+	{
+		if (const RecipeKind recipe = static_cast<RecipeKind>(index); IsAlternate(recipe) && isPiped(recipe))
+		{
+			piped.push_back(recipe);
+		}
+	}
+	std::size_t assembled = 0;
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		for (const Request& request : EveryChoice(static_cast<Product>(index), catalog))
+		{
+			if (ProductionOf(request).Assemblies.empty())
+			{
+				continue;
+			}
+			++assembled;
+			const std::vector<RecipeKind> used = Used(request);
+			CHECK(std::none_of(used.begin(), used.end(), isPiped));
+			for (const RecipeStep& step : RecipeStepsOf(request, catalog))
+			{
+				CHECK(std::none_of(step.Choices.begin(), step.Choices.end(), isPiped));
+			}
+			for (const RecipeKind recipe : piped)
+			{
+				if (std::any_of(request.Recipes.begin(), request.Recipes.end(), [&](RecipeKind pick) { return FactsOf(pick).Base == FactsOf(recipe).Base; }))
+				{
+					continue;
+				}
+				CHECK(Used(WithRecipe(request, recipe)) == used);
+			}
+		}
+	}
+	CHECK(assembled > 50);
 }
 
 int main(int argc, char** argv)

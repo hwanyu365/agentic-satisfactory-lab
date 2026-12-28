@@ -602,7 +602,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeFact(const TAttribute<FText>& Title, TFu
 		[
 			SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)
 			[
-				SNew(STextBlock).Font(Theme->Font(15)).ColorAndOpacity(Color::Ink).Margin(FMargin(0, 0, 6, 0))
+				SNew(STextBlock).Font(Theme->Font(15)).ColorAndOpacity(Color::Ink).Margin(FMargin(0, 0, 16, 0))
 				.Text_Lambda([this, Value] { return CanPlace() ? Value() : Say(TEXT("–")); })
 			]
 		];

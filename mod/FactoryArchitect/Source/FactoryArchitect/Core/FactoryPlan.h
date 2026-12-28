@@ -247,6 +247,21 @@ enum class RecipeKind
 	CloudyDiamond,
 	DarkMatterTrap,
 	DarkMatterCrystallization,
+	WetConcrete,
+	SteamedCopperSheet,
+	PureQuartzCrystal,
+	PurifiedQuartz,
+	CoatedCable,
+	DistilledSilica,
+	InstantPlutoniumCell,
+	ClassicBattery,
+	InfusedUraniumCell,
+	PureIronIngot,
+	PureCopperIngot,
+	PureCateriumIngot,
+	LeachedIronIngot,
+	LeachedCopperIngot,
+	LeachedCateriumIngot,
 	Count
 };
 
@@ -563,7 +578,7 @@ constexpr std::int32_t MaxStoreys = 3;
 
 // 물건 대신 전력을 만드는 품목. 생산량의 단위가 MW 다.
 bool MakesPower(Product product);
-std::int32_t MaxStoreysOf(Product product);
+std::int32_t MaxStoreysOf(const Request& request);
 std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor);
 
 // 한 층에 놓을 수 있는 줄 수.
