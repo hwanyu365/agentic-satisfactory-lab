@@ -41,6 +41,10 @@ int LanesPerLine(Product product)
 	case Product::Battery:
 	case Product::UraniumCell:
 	case Product::NonFissileUranium:
+	case Product::TurboAmmo:
+	case Product::PowerShard:
+	case Product::AlienPowerMatrix:
+	case Product::FicsoniumRod:
 	case Product::SuperpositionOscillator:
 	case Product::NeuralProcessor:
 	case Product::AiExpansionServer: return 3;
@@ -58,6 +62,10 @@ int LanesPerLine(Product product)
 	case Product::SingularityCell:
 	case Product::BallisticWarpDrive:
 	case Product::UraniumRod:
+	case Product::GasFilter:
+	case Product::HazmatFilter:
+	case Product::ExplosiveRebar:
+	case Product::NukeNobelisk:
 	case Product::PlutoniumRod: return 4;
 	case Product::ReinforcedPlate:
 	case Product::Rotor:
@@ -83,30 +91,43 @@ int LanesPerLine(Product product)
 	case Product::PlutoniumCell:
 	case Product::Rubber:
 	case Product::Plastic:
+	case Product::PetroleumCoke:
+	case Product::PolymerResin:
+	case Product::SmokelessPowder:
+	case Product::CompactedCoal:
+	case Product::Fabric:
+	case Product::RifleAmmo:
+	case Product::HomingAmmo:
+	case Product::StunRebar:
+	case Product::ShatterRebar:
+	case Product::Nobelisk:
+	case Product::GasNobelisk:
+	case Product::PulseNobelisk:
+	case Product::ClusterNobelisk:
 	case Product::AluminumScrap: return 2;
 	default: return 1;
 	}
 }
 
-bool IsPiped(Product product) { return product >= Product::BiochemicalSculptor && product <= Product::AiExpansionServer; }
+bool IsPiped(Product product) { return (product >= Product::BiochemicalSculptor && product <= Product::AiExpansionServer) || (product >= Product::PetroleumCoke && product <= Product::FicsoniumRod); }
 
-bool IsBlended(Product product) { return (product >= Product::BiochemicalSculptor && product <= Product::CoolingSystem) || (product >= Product::Battery && product <= Product::NonFissileUranium); }
+bool IsBlended(Product product) { return (product >= Product::BiochemicalSculptor && product <= Product::CoolingSystem) || (product >= Product::Battery && product <= Product::NonFissileUranium) || product == Product::TurboAmmo; }
 
-bool IsEncoded(Product product) { return product >= Product::SuperpositionOscillator && product <= Product::AiExpansionServer; }
+bool IsEncoded(Product product) { return (product >= Product::SuperpositionOscillator && product <= Product::AiExpansionServer) || (product >= Product::PowerShard && product <= Product::FicsoniumRod); }
 
 bool NeedsMerger(Product product) { return LanesPerLine(product) > 1 && !IsPiped(product); }
 
-bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator || product == Product::ElectromagneticControlRod || product == Product::AlcladSheet || product == Product::HeatSink || product == Product::BlackPowder || product == Product::PressureCube || product == Product::PlutoniumCell; }
+bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator || product == Product::ElectromagneticControlRod || product == Product::AlcladSheet || product == Product::HeatSink || product == Product::BlackPowder || product == Product::PressureCube || product == Product::PlutoniumCell || (product >= Product::CompactedCoal && product <= Product::ClusterNobelisk); }
 
 bool IsAccelerated(Product product) { return product == Product::NuclearPasta || (product >= Product::Diamond && product <= Product::PlutoniumPellet); }
 
-bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket || (product >= Product::HighSpeedConnector && product <= Product::TurboMotor) || product == Product::CrystalOscillator || product == Product::SamFluctuator || product == Product::SingularityCell || product == Product::BallisticWarpDrive || product == Product::UraniumRod || product == Product::PlutoniumRod; }
+bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket || (product >= Product::HighSpeedConnector && product <= Product::TurboMotor) || product == Product::CrystalOscillator || product == Product::SamFluctuator || product == Product::SingularityCell || product == Product::BallisticWarpDrive || product == Product::UraniumRod || product == Product::PlutoniumRod || (product >= Product::GasFilter && product <= Product::NukeNobelisk); }
 
 bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::NuclearPasta || product == Product::PlutoniumPellet || JoinsTwoParts(product); }
 
 bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product) && !IsManufactured(product) && !IsPiped(product) && !IsAccelerated(product); }
 
-bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica || product == Product::EmptyCanister || product == Product::EmptyTank || product == Product::ReanimatedSam || product == Product::FicsiteTrigon; }
+bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica || product == Product::EmptyCanister || product == Product::EmptyTank || product == Product::ReanimatedSam || product == Product::FicsiteTrigon || product == Product::SolidBiofuel || product == Product::IronRebar; }
 
 double LineRate(Product product)
 {
@@ -177,6 +198,28 @@ double LineRate(Product product)
 	case Product::SuperpositionOscillator: return 5.0;
 	case Product::NeuralProcessor: return 3.0;
 	case Product::AiExpansionServer: return 4.0;
+	case Product::PetroleumCoke: return 60.0;
+	case Product::PolymerResin: return 60.0;
+	case Product::SmokelessPowder: return 20.0;
+	case Product::TurboAmmo: return 60.0;
+	case Product::PowerShard: return 5.0;
+	case Product::AlienPowerMatrix: return 2.5;
+	case Product::FicsoniumRod: return 1.5;
+	case Product::CompactedCoal: return 25.0;
+	case Product::Fabric: return 12.0;
+	case Product::RifleAmmo: return 60.0;
+	case Product::HomingAmmo: return 25.0;
+	case Product::StunRebar: return 10.0;
+	case Product::ShatterRebar: return 5.0;
+	case Product::Nobelisk: return 10.0;
+	case Product::GasNobelisk: return 5.0;
+	case Product::PulseNobelisk: return 5.0;
+	case Product::ClusterNobelisk: return 2.5;
+	case Product::GasFilter: return 7.5;
+	case Product::HazmatFilter: return 3.75;
+	case Product::ExplosiveRebar: return 5.0;
+	case Product::NukeNobelisk: return 0.5;
+	case Product::SolidBiofuel: return 30.0;
 	default: return 15.0;
 	}
 }
@@ -778,6 +821,64 @@ TEST_CASE("TC#328 우주 엘리베이터 5단계 부품과 고체 재료는 정�
 	}
 }
 
+TEST_CASE("TC#362 중간 재료와 소모품은 기계 한 대로 한 줄을 짓고 표의 양을 쓴다")
+{
+	Catalog catalog = FullCatalog();
+	catalog.Recipes[Index(RecipeKind::PolyesterFabric)] = ProductionRecipe{2.0, 1.0, 1.0, 1.0};
+	Catalog quick = catalog;
+	quick.FasterBelts = WithFasterBelts({1, 2, 3}).FasterBelts;
+	struct Expected
+	{
+		Product Item;
+		RecipeKind Recipe;
+		Part Machine;
+		double Made;
+		double Most;
+		std::vector<double> Raws;
+		double FluidOut;
+	};
+	const Expected expected[] = {
+		{Product::PetroleumCoke, RecipeKind::PetroleumCoke, Part::OilRefinery, 60.0, 120.0, {20.0}, 0.0},
+		{Product::PolymerResin, RecipeKind::PolymerResin, Part::OilRefinery, 60.0, 130.0, {360.0 / 13.0}, 120.0 / 13.0},
+		{Product::SmokelessPowder, RecipeKind::SmokelessPowder, Part::OilRefinery, 20.0, 20.0, {20.0, 10.0}, 0.0},
+		{Product::TurboAmmo, RecipeKind::TurboAmmo, Part::Blender, 60.0, 250.0, {30.0, 3.6, 3.6}, 0.0},
+		{Product::PowerShard, RecipeKind::PowerShard, Part::QuantumEncoder, 5.0, 5.0, {10.0, 10.0, 60.0, 60.0}, 60.0},
+		{Product::AlienPowerMatrix, RecipeKind::AlienPowerMatrix, Part::QuantumEncoder, 2.5, 2.5, {12.5, 7.5, 7.5, 60.0}, 60.0},
+		{Product::FicsoniumRod, RecipeKind::FicsoniumRod, Part::QuantumEncoder, 1.5, 2.5, {3.0, 3.0, 60.0, 30.0}, 30.0},
+		{Product::CompactedCoal, RecipeKind::CompactedCoal, Part::Assembler, 25.0, 25.0, {25.0, 25.0}, 0.0},
+		{Product::Fabric, RecipeKind::Fabric, Part::Assembler, 12.0, 15.0, {12.0, 60.0}, 0.0},
+		{Product::RifleAmmo, RecipeKind::RifleAmmo, Part::Assembler, 60.0, 75.0, {12.0, 8.0}, 0.0},
+		{Product::HomingAmmo, RecipeKind::HomingAmmo, Part::Assembler, 25.0, 25.0, {50.0, 2.5}, 0.0},
+		{Product::StunRebar, RecipeKind::StunRebar, Part::Assembler, 10.0, 10.0, {10.0, 50.0}, 0.0},
+		{Product::ShatterRebar, RecipeKind::ShatterRebar, Part::Assembler, 5.0, 5.0, {10.0, 15.0}, 0.0},
+		{Product::Nobelisk, RecipeKind::Nobelisk, Part::Assembler, 10.0, 10.0, {20.0, 20.0}, 0.0},
+		{Product::GasNobelisk, RecipeKind::GasNobelisk, Part::Assembler, 5.0, 5.0, {5.0, 50.0}, 0.0},
+		{Product::PulseNobelisk, RecipeKind::PulseNobelisk, Part::Assembler, 5.0, 5.0, {5.0, 1.0}, 0.0},
+		{Product::ClusterNobelisk, RecipeKind::ClusterNobelisk, Part::Assembler, 2.5, 2.5, {7.5, 10.0}, 0.0},
+		{Product::GasFilter, RecipeKind::GasFilter, Part::Manufacturer, 7.5, 7.5, {15.0, 30.0, 15.0}, 0.0},
+		{Product::HazmatFilter, RecipeKind::HazmatFilter, Part::Manufacturer, 3.75, 3.75, {3.75, 30.0, 3.75}, 0.0},
+		{Product::ExplosiveRebar, RecipeKind::ExplosiveRebar, Part::Manufacturer, 5.0, 5.0, {10.0, 10.0, 10.0}, 0.0},
+		{Product::NukeNobelisk, RecipeKind::NukeNobelisk, Part::Manufacturer, 0.5, 0.5, {2.5, 10.0, 5.0, 3.0}, 0.0},
+		{Product::SolidBiofuel, RecipeKind::SolidBiofuel, Part::Constructor, 30.0, 60.0, {60.0}, 0.0},
+		{Product::IronRebar, RecipeKind::IronRebar, Part::Constructor, 15.0, 15.0, {15.0}, 0.0},
+		{Product::Fabric, RecipeKind::PolyesterFabric, Part::OilRefinery, 30.0, 30.0, {30.0, 30.0}, 0.0}};
+	for (const Expected& one : expected)
+	{
+		const Request request = WithRecipe({one.Item, 0.1}, one.Recipe);
+		const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
+		CHECK(plan.Lines == 1 && Near(plan.MaxPerMinute, one.Made) && Near(plan.FluidOutPerMinute, one.FluidOut));
+		const std::vector<double> raws = RawsPerMinute(plan);
+		CHECK(std::equal(raws.begin(), raws.end(), one.Raws.begin(), one.Raws.end(), Near));
+		CHECK(Near(LineRateOf(request, quick).value_or(0.0), one.Most));
+		CHECK(Count(plan, one.Machine) == 1 && std::count_if(plan.Placements.begin(), plan.Placements.end(), [](const Placement& part) { return IsMachine(part.Kind); }) == 1);
+		CHECK(RecipeStepsOf(request, catalog).size() == 1 && RecipeStepsOf(request, catalog)[0].Choices.size() == (one.Item == Product::Fabric ? 2 : 1));
+		Catalog locked = catalog;
+		locked.Unlocked[Index(one.Machine)] = false;
+		const PlanResult result = MakePlan(request, locked, Plenty());
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing){one.Machine});
+	}
+}
+
 TEST_CASE("TC#330 핵 파스타는 입자 가속기 한 대가 건물 하나를 쓴다")
 {
 	const Request request{Product::NuclearPasta, 0.3, true};
@@ -1312,7 +1413,7 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
 		const Product product = static_cast<Product>(index);
-		if (product == Product::AiLimiter || IsAccelerated(product) || product == Product::FusedFrame || product == Product::AluminumScrap || product == Product::HeavyFrame || product == Product::HighSpeedConnector || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::ReanimatedSam || product == Product::SingularityCell)
+		if (product == Product::AiLimiter || IsAccelerated(product) || product == Product::FusedFrame || product == Product::AluminumScrap || product == Product::HeavyFrame || product == Product::HighSpeedConnector || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::ReanimatedSam || product == Product::SingularityCell || product == Product::PetroleumCoke || product == Product::PolymerResin || product == Product::TurboAmmo || product == Product::FicsoniumRod || product == Product::Fabric || product == Product::RifleAmmo || product == Product::SolidBiofuel)
 		{
 			continue;
 		}
@@ -1414,7 +1515,7 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 		const bool isFrame = product == Product::ModularFrame;
 		const std::map<RecipeKind, double> laneOre = {{RecipeKind::IronPlate, isFrame ? 27.0 : 30.0}, {RecipeKind::IronRod, product == Product::Rotor ? 8.0 : isFrame ? 12.0 : 15.0}, {RecipeKind::Screw, isFrame ? 9.0 : 10.0}, {RecipeKind::CopperSheet, 20.0}, {RecipeKind::Wire, 15.0}, {RecipeKind::Concrete, 45.0},
 			{RecipeKind::Quickwire, 36.0}, {RecipeKind::QuartzCrystal, 37.5}, {RecipeKind::Silica, 22.5}, {RecipeKind::SteelBeam, 45.0}, {RecipeKind::SteelPipe, 30.0},
-			{RecipeKind::CopperPowder, 30.0}, {RecipeKind::AluminumIngot, 60.0}, {RecipeKind::EmptyCanister, 30.0}, {RecipeKind::EmptyTank, 60.0}, {RecipeKind::ReanimatedSam, 60.0}, {RecipeKind::FicsiteTrigon, 10.0}};
+			{RecipeKind::CopperPowder, 30.0}, {RecipeKind::AluminumIngot, 60.0}, {RecipeKind::EmptyCanister, 30.0}, {RecipeKind::EmptyTank, 60.0}, {RecipeKind::ReanimatedSam, 60.0}, {RecipeKind::FicsiteTrigon, 10.0}, {RecipeKind::SolidBiofuel, 60.0}, {RecipeKind::IronRebar, 15.0}};
 		std::vector<std::vector<std::size_t>> next(plan.Placements.size());
 		std::vector<std::size_t> starts;
 		for (const Connection& belt : plan.Connections)
@@ -1426,7 +1527,8 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 		}
 		const std::map<Product, std::pair<double, double>> pairs = {{Product::Stator, {15.0, 40.0}}, {Product::Motor, {10.0, 10.0}}, {Product::SmartPlating, {2.0, 2.0}}, {Product::VersatileFramework, {2.5, 30.0}}, {Product::AutomatedWiring, {2.5, 50.0}},
 			{Product::EncasedBeam, {18.0, 36.0}}, {Product::CircuitBoard, {15.0, 30.0}}, {Product::AiLimiter, {15.0, 60.0}}, {Product::AssemblyDirector, {1.5, 0.75}}, {Product::MagneticFieldGenerator, {2.5, 1.0}}, {Product::ElectromagneticControlRod, {6.0, 4.0}},
-			{Product::AlcladSheet, {30.0, 10.0}}, {Product::HeatSink, {37.5, 22.5}}, {Product::BlackPowder, {15.0, 15.0}}, {Product::PressureCube, {1.0, 2.0}}, {Product::PlutoniumCell, {10.0, 20.0}}};
+			{Product::AlcladSheet, {30.0, 10.0}}, {Product::HeatSink, {37.5, 22.5}}, {Product::BlackPowder, {15.0, 15.0}}, {Product::PressureCube, {1.0, 2.0}}, {Product::PlutoniumCell, {10.0, 20.0}},
+			{Product::CompactedCoal, {25.0, 25.0}}, {Product::Fabric, {12.0, 60.0}}, {Product::RifleAmmo, {12.0, 8.0}}, {Product::HomingAmmo, {50.0, 2.5}}, {Product::StunRebar, {10.0, 50.0}}, {Product::ShatterRebar, {10.0, 15.0}}, {Product::Nobelisk, {20.0, 20.0}}, {Product::GasNobelisk, {5.0, 50.0}}, {Product::PulseNobelisk, {5.0, 1.0}}, {Product::ClusterNobelisk, {7.5, 10.0}}};
 		const auto lane = [&](std::size_t at) {
 			if (JoinsTwoParts(product))
 			{
@@ -1452,7 +1554,7 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 		if (IsPiped(product))
 		{
 			CHECK(Count(plan, Part::Splitter) == 0);
-			CHECK(std::all_of(plan.Raws.begin(), plan.Raws.end(), [&](const RawFlow& raw) { return raw.PerMinute / OutsideBeltsOf(plan).Ore <= (IsFluid(raw) ? 300.0 : 60.0) + 1e-6; }));
+			CHECK(std::all_of(plan.Raws.begin(), plan.Raws.end(), [&](const RawFlow& raw) { return raw.PerMinute / std::max(1, OutsideBeltsOf(plan).Ore) <= (IsFluid(raw) ? 300.0 : 60.0) + 1e-6; }));
 			return;
 		}
 		if (IsManufactured(product) || IsAccelerated(product))
@@ -1617,6 +1719,10 @@ TEST_CASE("TC#30 모든 기계가 원료 입구와 제품 출구에 이어지고
 		std::set<std::tuple<std::size_t, double, double, double>> used;
 		for (const Connection& belt : plan.Connections)
 		{
+			if (belt.Kind == Part::Pipe && IsFluid(plan.Raws.front()) && !belt.From.Placement && belt.To.Placement)
+			{
+				starts.push_back(*belt.To.Placement);
+			}
 			if (belt.Kind != Part::Belt)
 			{
 				continue;
@@ -2147,7 +2253,8 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 		{Product::AssemblyDirector, 2.25}, {Product::MagneticFieldGenerator, 3.5}, {Product::ThermalRocket, 7.5},
 		{Product::ElectromagneticControlRod, 10.0}, {Product::HighSpeedConnector, 60.0 * 67.0 / 56.0}, {Product::Supercomputer, 69.375}, {Product::RadioControlUnit, 43.75}, {Product::TurboMotor, 63.75},
 		{Product::CopperPowder, 30.0}, {Product::AluminumIngot, 110.0}, {Product::AluminumCasing, 110.0}, {Product::AlcladSheet, 40.0}, {Product::HeatSink, 60.0}, {Product::EmptyCanister, 30.0}, {Product::EmptyTank, 60.0}, {Product::BlackPowder, 30.0},
-		{Product::CrystalOscillator, 34.5}, {Product::PressureCube, 3.0}, {Product::ReanimatedSam, 60.0}, {Product::SamFluctuator, 140.0}, {Product::FicsiteTrigon, 10.0}, {Product::SingularityCell, 96.3}, {Product::BallisticWarpDrive, 48.0}, {Product::UraniumRod, 23.2}, {Product::PlutoniumCell, 30.0}, {Product::PlutoniumRod, 16.0}};
+		{Product::CrystalOscillator, 34.5}, {Product::PressureCube, 3.0}, {Product::ReanimatedSam, 60.0}, {Product::SamFluctuator, 140.0}, {Product::FicsiteTrigon, 10.0}, {Product::SingularityCell, 96.3}, {Product::BallisticWarpDrive, 48.0}, {Product::UraniumRod, 23.2}, {Product::PlutoniumCell, 30.0}, {Product::PlutoniumRod, 16.0},
+		{Product::CompactedCoal, 50.0}, {Product::Fabric, 72.0}, {Product::RifleAmmo, 20.0}, {Product::HomingAmmo, 52.5}, {Product::StunRebar, 60.0}, {Product::ShatterRebar, 25.0}, {Product::Nobelisk, 40.0}, {Product::GasNobelisk, 55.0}, {Product::PulseNobelisk, 6.0}, {Product::ClusterNobelisk, 17.5}, {Product::GasFilter, 60.0}, {Product::HazmatFilter, 37.5}, {Product::ExplosiveRebar, 30.0}, {Product::NukeNobelisk, 20.5}, {Product::SolidBiofuel, 60.0}, {Product::IronRebar, 15.0}};
 	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
 		const std::size_t size = plan.Placements.size();
 		std::vector<std::vector<std::size_t>> next(size);

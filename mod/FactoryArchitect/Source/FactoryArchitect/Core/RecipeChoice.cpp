@@ -186,6 +186,30 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::TurboFuelPower, Part::FuelGenerator, 1, RecipeKind::FuelPower, std::nullopt, 1},
 	{RecipeKind::RocketFuelPower, Part::FuelGenerator, 1, RecipeKind::FuelPower, std::nullopt, 1},
 	{RecipeKind::IonizedFuelPower, Part::FuelGenerator, 1, RecipeKind::FuelPower, std::nullopt, 1},
+	{RecipeKind::PetroleumCoke, Part::OilRefinery, 1, RecipeKind::PetroleumCoke, std::nullopt, 1},
+	{RecipeKind::PolymerResin, Part::OilRefinery, 1, RecipeKind::PolymerResin, std::nullopt, 1, true},
+	{RecipeKind::SmokelessPowder, Part::OilRefinery, 2, RecipeKind::SmokelessPowder, std::nullopt, 1},
+	{RecipeKind::TurboAmmo, Part::Blender, 3, RecipeKind::TurboAmmo, std::nullopt, 1},
+	{RecipeKind::PowerShard, Part::QuantumEncoder, 4, RecipeKind::PowerShard, std::nullopt, 1, true},
+	{RecipeKind::AlienPowerMatrix, Part::QuantumEncoder, 4, RecipeKind::AlienPowerMatrix, std::nullopt, 1, true},
+	{RecipeKind::FicsoniumRod, Part::QuantumEncoder, 4, RecipeKind::FicsoniumRod, std::nullopt, 1, true},
+	{RecipeKind::CompactedCoal, Part::Assembler, 2, RecipeKind::CompactedCoal, std::nullopt},
+	{RecipeKind::Fabric, Part::Assembler, 2, RecipeKind::Fabric, std::nullopt},
+	{RecipeKind::RifleAmmo, Part::Assembler, 2, RecipeKind::RifleAmmo, std::nullopt},
+	{RecipeKind::HomingAmmo, Part::Assembler, 2, RecipeKind::HomingAmmo, std::nullopt},
+	{RecipeKind::StunRebar, Part::Assembler, 2, RecipeKind::StunRebar, std::nullopt},
+	{RecipeKind::ShatterRebar, Part::Assembler, 2, RecipeKind::ShatterRebar, std::nullopt},
+	{RecipeKind::Nobelisk, Part::Assembler, 2, RecipeKind::Nobelisk, std::nullopt},
+	{RecipeKind::GasNobelisk, Part::Assembler, 2, RecipeKind::GasNobelisk, std::nullopt},
+	{RecipeKind::PulseNobelisk, Part::Assembler, 2, RecipeKind::PulseNobelisk, std::nullopt},
+	{RecipeKind::ClusterNobelisk, Part::Assembler, 2, RecipeKind::ClusterNobelisk, std::nullopt},
+	{RecipeKind::GasFilter, Part::Manufacturer, 3, RecipeKind::GasFilter, std::nullopt},
+	{RecipeKind::HazmatFilter, Part::Manufacturer, 3, RecipeKind::HazmatFilter, std::nullopt},
+	{RecipeKind::ExplosiveRebar, Part::Manufacturer, 3, RecipeKind::ExplosiveRebar, std::nullopt},
+	{RecipeKind::NukeNobelisk, Part::Manufacturer, 4, RecipeKind::NukeNobelisk, std::nullopt},
+	{RecipeKind::SolidBiofuel, Part::Constructor, 1, RecipeKind::SolidBiofuel, std::nullopt},
+	{RecipeKind::IronRebar, Part::Constructor, 1, RecipeKind::IronRebar, std::nullopt},
+	{RecipeKind::PolyesterFabric, Part::OilRefinery, 2, RecipeKind::Fabric, std::nullopt, 1},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -264,6 +288,29 @@ RecipeKind BaseOf(Product product)
 	case Product::PlutoniumPellet: return RecipeKind::PlutoniumPellet;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	case Product::FuelPower: return RecipeKind::FuelPower;
+	case Product::PetroleumCoke: return RecipeKind::PetroleumCoke;
+	case Product::PolymerResin: return RecipeKind::PolymerResin;
+	case Product::SmokelessPowder: return RecipeKind::SmokelessPowder;
+	case Product::TurboAmmo: return RecipeKind::TurboAmmo;
+	case Product::PowerShard: return RecipeKind::PowerShard;
+	case Product::AlienPowerMatrix: return RecipeKind::AlienPowerMatrix;
+	case Product::FicsoniumRod: return RecipeKind::FicsoniumRod;
+	case Product::CompactedCoal: return RecipeKind::CompactedCoal;
+	case Product::Fabric: return RecipeKind::Fabric;
+	case Product::RifleAmmo: return RecipeKind::RifleAmmo;
+	case Product::HomingAmmo: return RecipeKind::HomingAmmo;
+	case Product::StunRebar: return RecipeKind::StunRebar;
+	case Product::ShatterRebar: return RecipeKind::ShatterRebar;
+	case Product::Nobelisk: return RecipeKind::Nobelisk;
+	case Product::GasNobelisk: return RecipeKind::GasNobelisk;
+	case Product::PulseNobelisk: return RecipeKind::PulseNobelisk;
+	case Product::ClusterNobelisk: return RecipeKind::ClusterNobelisk;
+	case Product::GasFilter: return RecipeKind::GasFilter;
+	case Product::HazmatFilter: return RecipeKind::HazmatFilter;
+	case Product::ExplosiveRebar: return RecipeKind::ExplosiveRebar;
+	case Product::NukeNobelisk: return RecipeKind::NukeNobelisk;
+	case Product::SolidBiofuel: return RecipeKind::SolidBiofuel;
+	case Product::IronRebar: return RecipeKind::IronRebar;
 	default: return RecipeKind::Concrete;
 	}
 }

@@ -273,6 +273,30 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::LeachedIronIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_IronIngot_Leached")},
 	{RecipeKind::LeachedCopperIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_CopperIngot_Leached")},
 	{RecipeKind::LeachedCateriumIngot, TEXT("AlternateRecipes/New_Update9_Ingots/"), TEXT("Recipe_Alternate_CateriumIngot_Leached")},
+	{RecipeKind::PetroleumCoke, TEXT("OilRefinery/"), TEXT("Recipe_PetroleumCoke")},
+	{RecipeKind::PolymerResin, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_PolymerResin")},
+	{RecipeKind::SmokelessPowder, TEXT("Equipment/"), TEXT("Recipe_GunpowderMK2")},
+	{RecipeKind::TurboAmmo, TEXT("/Equipment/Rifle/Ammo/"), TEXT("Recipe_CartridgeChaos")},
+	{RecipeKind::PowerShard, TEXT("QuantumEncoder/"), TEXT("Recipe_SyntheticPowerShard")},
+	{RecipeKind::AlienPowerMatrix, TEXT("QuantumEncoder/"), TEXT("Recipe_AlienPowerFuel")},
+	{RecipeKind::FicsoniumRod, TEXT("HadronCollider/"), TEXT("Recipe_FicsoniumFuelRod")},
+	{RecipeKind::CompactedCoal, TEXT("AlternateRecipes/Parts/"), TEXT("Recipe_Alternate_EnrichedCoal")},
+	{RecipeKind::Fabric, TEXT("Constructor/"), TEXT("Recipe_Fabric")},
+	{RecipeKind::RifleAmmo, TEXT("Equipment/"), TEXT("Recipe_Cartridge")},
+	{RecipeKind::HomingAmmo, TEXT("/Equipment/Rifle/Ammo/"), TEXT("Recipe_CartridgeSmart")},
+	{RecipeKind::StunRebar, TEXT("/Equipment/RebarGun/Ammo/"), TEXT("Recipe_Rebar_Stunshot")},
+	{RecipeKind::ShatterRebar, TEXT("/Equipment/RebarGun/Ammo/"), TEXT("Recipe_Rebar_Spreadshot")},
+	{RecipeKind::Nobelisk, TEXT("Equipment/"), TEXT("Recipe_Nobelisk")},
+	{RecipeKind::GasNobelisk, TEXT("/Equipment/NobeliskDetonator/Ammo/"), TEXT("Recipe_NobeliskGas")},
+	{RecipeKind::PulseNobelisk, TEXT("/Equipment/NobeliskDetonator/Ammo/"), TEXT("Recipe_NobeliskShockwave")},
+	{RecipeKind::ClusterNobelisk, TEXT("/Equipment/NobeliskDetonator/Ammo/"), TEXT("Recipe_NobeliskCluster")},
+	{RecipeKind::GasFilter, TEXT("Equipment/"), TEXT("Recipe_FilterGasMask")},
+	{RecipeKind::HazmatFilter, TEXT("Equipment/"), TEXT("Recipe_FilterHazmat")},
+	{RecipeKind::ExplosiveRebar, TEXT("/Equipment/RebarGun/Ammo/"), TEXT("Recipe_Rebar_Explosive")},
+	{RecipeKind::NukeNobelisk, TEXT("/Equipment/NobeliskDetonator/Ammo/"), TEXT("Recipe_NobeliskNuke")},
+	{RecipeKind::SolidBiofuel, TEXT("Constructor/"), TEXT("Recipe_Biofuel")},
+	{RecipeKind::IronRebar, TEXT("Equipment/"), TEXT("Recipe_SpikedRebar")},
+	{RecipeKind::PolyesterFabric, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_PolyesterFabric")},
 };
 
 struct FFuelSource
@@ -1045,7 +1069,7 @@ bool FGameParts::Load(UWorld& World)
 	{
 		const std::size_t Index = static_cast<std::size_t>(Source.Kind);
 		Production[Index] = {};
-		Recipes[Index] = LoadGameClass<UFGRecipe>(FString(TEXT("Recipes/")) + Source.Folder + Source.Recipe);
+		Recipes[Index] = LoadGameClass<UFGRecipe>((*Source.Folder == TEXT('/') ? FString(Source.Folder + 1) : TEXT("Recipes/") + FString(Source.Folder)) + Source.Recipe);
 		if (!Recipes[Index])
 		{
 			bLoaded &= IsAlternate(Source.Kind);
