@@ -70,6 +70,7 @@ struct FGameParts
 	// 셋째부터의 재료.
 	TStaticArray<TArray<TSubclassOf<UFGItemDescriptor>>, FactoryArchitect::RecipeCount> UsedMore;
 	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> FluidOut;
+	TStaticArray<TSubclassOf<UFGItemDescriptor>, FactoryArchitect::RecipeCount> Waste;
 	TArray<TSubclassOf<UFGItemDescriptor>> Items;
 	// 플랫폼 안에 까는 선로. 재료가 들지 않는다.
 	FPart PlatformTrack;
@@ -107,6 +108,8 @@ struct FGameParts
 	TArray<TSubclassOf<UFGItemDescriptor>> RawsOf(const FactoryArchitect::Request& Wanted) const;
 	// 제품과 함께 나오는 유체. 없으면 비어 있다.
 	TSubclassOf<UFGItemDescriptor> FluidOutOf(const FactoryArchitect::Request& Wanted) const;
+	// 발전한 뒤 남는 폐기물. 없으면 비어 있다.
+	TSubclassOf<UFGItemDescriptor> WasteOf(const FactoryArchitect::Request& Wanted) const;
 	// 우주 엘리베이터의 지금 단계에 더 넣어야 하는 수. 드는 부품이 아니면 0 이다.
 	int32 ElevatorNeed(UWorld& World, FactoryArchitect::Product Item) const;
 
@@ -118,6 +121,7 @@ private:
 	void LoadPipe();
 	void LoadPower();
 	void LoadFuelPower();
+	void LoadNuclearPower();
 	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);
 	void LoadGuide(UWorld& World);

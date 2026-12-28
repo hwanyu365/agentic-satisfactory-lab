@@ -230,6 +230,21 @@ FString FluidOutAdvice(const FGameParts& Game, const Request& Wanted, const Plan
 	return Pipes > 0 ? FString::Printf(TEXT("뒤쪽 파이프 %d개로 %s(분당 %s m³)도 나옵니다. 빼내지 않으면 기계가 멈춥니다."), Pipes, *UFGItemDescriptor::GetItemName(Game.FluidOutOf(Wanted)).ToString(), *Tidy(Chosen.FluidOutPerMinute)) : FString();
 }
 
+FString NuclearAdvice(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
+{
+	const TSubclassOf<UFGItemDescriptor> Waste = Game.WasteOf(Wanted);
+	TArray<FString> Hot;
+	for (const TSubclassOf<UFGItemDescriptor>& Item : {Game.RawsOf(Wanted)[0], Waste})
+	{
+		if (Item && UFGItemDescriptor::GetRadioactiveDecay(Item) > 0.0f)
+		{
+			Hot.Add(UFGItemDescriptor::GetItemName(Item).ToString());
+		}
+	}
+	const FString Out = Waste ? FString::Printf(TEXT("건물 앞의 오른쪽 벨트로 %s(분당 %s개)이 나옵니다. 빼내지 않으면 발전이 멈춥니다."), *UFGItemDescriptor::GetItemName(Waste).ToString(), *Tidy(Chosen.WastePerMinute)) : FString(TEXT("폐기물은 나오지 않습니다."));
+	return Out + (Hot.IsEmpty() ? FString() : FString::Printf(TEXT(" 방사능 주의: %s."), *FString::Join(Hot, TEXT(", "))));
+}
+
 // 입구가 셋 이상이면 화면의 칸에 입구마다의 양이 나오지 않아 여기에 함께 적는다.
 FString InletOrder(const TArray<FRawNeed>& Inlets, int32 Storeys)
 {
@@ -1011,7 +1026,8 @@ void AArchitectActor::DrawPreview()
 		const bool bInlet = !Link.From.Placement;
 		const Vector& End = bInlet ? Link.From.Position : Link.To.Position;
 		const FVector Near(End.X * 100.0, End.Y * 100.0, End.Z * 100.0);
-		const FVector Far = Near + FVector(bInlet ? -500.0 : 500.0, 0, 0);
+		// 폐기물은 앞벽으로 나간다.
+		const FVector Far = Near + FVector(End.X < 0.0 ? -500.0 : 500.0, 0, 0);
 		Lines->DrawDirectionalArrow(Site.TransformPosition(bInlet ? Far : Near), Site.TransformPosition(bInlet ? Near : Far), 120.0f, bInlet ? FLinearColor(1.0f, 0.5f, 0.0f) : FLinearColor::Green, Life, SDPG_World, Thick);
 	}
 	if (HasFloor(Chosen))
@@ -1068,7 +1084,7 @@ void AArchitectActor::BuildHere()
 	}
 	if (MakesPower(Request.Item))
 	{
-		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute), *Game.SecondRawNameOf(Request).ToString(), *Tidy(Chosen.SecondOrePerMinute)));
+		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute), *Game.SecondRawNameOf(Request).ToString(), *Tidy(Chosen.SecondOrePerMinute)) + (Request.Item == Product::NuclearPower ? TEXT(" ") + NuclearAdvice(Game, Request, Chosen) : FString()));
 		return;
 	}
 	const FString Unboosted = WhyNotBoosted(Chosen);
@@ -1313,6 +1329,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.MaxStoreys = MaxStoreysOf(Request);
 	State.bPower = MakesPower(Request.Item);
 	State.bFuelPower = Request.Item == Product::FuelPower;
+	State.bNuclearPower = Request.Item == Product::NuclearPower;
 	State.StoreyMeters = StoreyMetersOf(Request);
 	State.TopMeters = TopMetersOf(Request);
 	State.Style = Request.Style;
@@ -1386,6 +1403,11 @@ FMenuState AArchitectActor::MenuState() const
 		{
 			State.Extractors = ExtractorsFor(Chosen->SecondOrePerMinute, Game.ExtractorPerMinute);
 			Note(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."));
+			if (State.bNuclearPower)
+			{
+				State.WastePerMinute = Chosen->WastePerMinute;
+				Note(NuclearAdvice(Game, Request, *Chosen));
+			}
 		}
 	}
 	else if (State.Belts.Water > 0)

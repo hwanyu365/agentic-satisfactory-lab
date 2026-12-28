@@ -3,6 +3,7 @@
 #include "MineFinder.h"
 
 #include "AbstractInstanceManager.h"
+#include "Algo/AnyOf.h"
 #include "Buildables/FGBuildableAttachmentMerger.h"
 #include "Buildables/FGBuildableAttachmentSplitter.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
@@ -38,6 +39,7 @@
 #include "FGPipeConnectionComponent.h"
 #include "FGPlayerState.h"
 #include "FGPowerConnectionComponent.h"
+#include "Resources/FGItemDescriptorNuclearFuel.h"
 #include "FGRailroadSubsystem.h"
 #include "FGRailroadTrackConnectionComponent.h"
 #include "FGRecipeManager.h"
@@ -90,6 +92,7 @@ const FPartSource EquipmentSources[] = {
 	{Part::Lift, TEXT("Recipes/Buildings/Recipe_ConveyorLiftMk1")},
 	{Part::CoalGenerator, TEXT("Recipes/Buildings/Recipe_GeneratorCoal")},
 	{Part::FuelGenerator, TEXT("Recipes/Buildings/Recipe_GeneratorFuel")},
+	{Part::NuclearGenerator, TEXT("Recipes/Buildings/Recipe_GeneratorNuclear")},
 	{Part::Pipe, TEXT("Recipes/Buildings/Recipe_Pipeline")},
 	{Part::PipeJunction, TEXT("Recipes/Buildings/Recipe_PipelineJunction_T")},
 	{Part::PipeWallHole, TEXT("Recipes/Buildings/Recipe_PipeSupportWallHole")},
@@ -318,8 +321,22 @@ const FFuelSource FuelSources[] = {
 	{RecipeKind::RocketFuelPower, TEXT("Resource/Parts/RocketFuel/Desc_RocketFuel")},
 	{RecipeKind::IonizedFuelPower, TEXT("Resource/Parts/IonizedFuel/Desc_IonizedFuel")},
 };
+
+struct FRodSource
+{
+	RecipeKind Kind;
+	const TCHAR* Item;
+	// 연료봉을 만드는 레시피. 해제하지 않았으면 발전도 고를 수 없다.
+	RecipeKind Maker;
+};
+
+const FRodSource RodSources[] = {
+	{RecipeKind::NuclearPower, TEXT("Resource/Parts/NuclearFuelRod/Desc_NuclearFuelRod"), RecipeKind::UraniumRod},
+	{RecipeKind::PlutoniumPower, TEXT("Resource/Parts/PlutoniumFuelRods/Desc_PlutoniumFuelRod"), RecipeKind::PlutoniumRod},
+	{RecipeKind::FicsoniumPower, TEXT("Resource/Parts/FicsoniumFuelRod/Desc_FicsoniumFuelRod"), RecipeKind::FicsoniumRod},
+};
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다. 하나는 석탄 발전이다.
-static_assert(UE_ARRAY_COUNT(RecipeSources) + UE_ARRAY_COUNT(FuelSources) + 1 == RecipeCount);
+static_assert(UE_ARRAY_COUNT(RecipeSources) + UE_ARRAY_COUNT(FuelSources) + UE_ARRAY_COUNT(RodSources) + 1 == RecipeCount);
 
 // 없으면 그 부품을 쓰는 것만 짓지 못한다.
 bool IsOptional(Part Kind)
@@ -434,6 +451,7 @@ double AssetYaw(Part Kind)
 	case Part::FreightPlatform: return -90.0;
 	case Part::OilRefinery:
 	case Part::CoalGenerator:
+	case Part::NuclearGenerator:
 	case Part::PipeJunction: return 90.0;
 	case Part::FuelGenerator: return -90.0;
 	default: return 0.0;
@@ -1003,7 +1021,7 @@ bool FGameParts::Load(UWorld& World)
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -1202,6 +1220,7 @@ bool FGameParts::Load(UWorld& World)
 	LoadPipe();
 	LoadPower();
 	LoadFuelPower();
+	LoadNuclearPower();
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
 	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(PartOf(Part::PowerLine).Class.GetDefaultObject());
 	if (Belt == nullptr || Line == nullptr)
@@ -1308,6 +1327,46 @@ void FGameParts::LoadFuelPower()
 		Step(FString::Printf(TEXT("fuel %s %.1fMW one m3 every %.2fs"), *Fuel->GetName(), Megawatts, Production[Index].DurationSeconds));
 	}
 	if (Production[static_cast<std::size_t>(RecipeKind::FuelPower)].DurationSeconds <= 0.0)
+	{
+		Generator = FPart();
+	}
+}
+
+void FGameParts::LoadNuclearPower()
+{
+	FPart& Generator = Parts[static_cast<int32>(SlotOf(0, Part::NuclearGenerator))];
+	const AFGBuildableGeneratorFuel* Burner = Generator.IsValid() ? Cast<AFGBuildableGeneratorFuel>(Generator.Class.GetDefaultObject()) : nullptr;
+	const FFloatProperty* Ratio = Burner != nullptr ? FindFProperty<FFloatProperty>(Generator.Class, TEXT("mSupplementalToPowerRatio")) : nullptr;
+	const double Megawatts = Burner != nullptr ? Burner->GetDefaultPowerProductionCapacity() : 0.0;
+	for (const FRodSource& Source : RodSources)
+	{
+		const std::size_t Index = static_cast<std::size_t>(Source.Kind);
+		const std::size_t Maker = static_cast<std::size_t>(Source.Maker);
+		Production[Index] = {};
+		Recipes[Index] = nullptr;
+		Waste[Index] = nullptr;
+		const TSubclassOf<UFGItemDescriptor> Rod = LoadGameClass<UFGItemDescriptor>(Source.Item);
+		const double Energy = Rod ? UFGItemDescriptor::GetEnergyValue(Rod) : 0.0;
+		if (Ratio == nullptr || Megawatts <= 0.0 || Energy <= 0.0 || !Rod->IsChildOf<UFGItemDescriptorNuclearFuel>() || !Recipes[Maker] || Made[Maker] != Rod || !Burner->GetDefaultFuelClasses().Contains(TSoftClassPtr<UFGItemDescriptor>(Rod)) || !Burner->GetSupplementalResourceClass())
+		{
+			Step(FString::Printf(TEXT("unexpected fuel rod %s"), Source.Item));
+			continue;
+		}
+		const TSubclassOf<UFGItemDescriptorNuclearFuel> Fuel(Rod.Get());
+		const TSubclassOf<UFGItemDescriptor> Spent = UFGItemDescriptorNuclearFuel::GetSpentFuelClass(Fuel);
+		Used[Index] = Rod;
+		UsedSecond[Index] = Burner->GetSupplementalResourceClass();
+		Made[Index] = UFGRecipe::GetProducts(Generator.Recipe)[0].ItemClass;
+		Recipes[Index] = Recipes[Maker];
+		Production[Index] = ProductionRecipe{Energy / Megawatts, 1.0, Megawatts, Energy * Ratio->GetPropertyValue_InContainer(Burner) / Litres};
+		if (Spent)
+		{
+			Waste[Index] = Spent;
+			Production[Index].WastePerCycle = UFGItemDescriptorNuclearFuel::GetAmountWasteCreated(Fuel);
+		}
+		Step(FString::Printf(TEXT("rod %s %.1fMW every %.1fs water %.1f waste %.0f"), *Rod->GetName(), Megawatts, Production[Index].DurationSeconds, Production[Index].SecondInputPerCycle, Production[Index].WastePerCycle));
+	}
+	if (!Algo::AnyOf(RodSources, [this](const FRodSource& Source) { return Production[static_cast<std::size_t>(Source.Kind)].DurationSeconds > 0.0; }))
 	{
 		Generator = FPart();
 	}
@@ -1486,7 +1545,7 @@ void FGameParts::UpdateUnlocks(UWorld& World)
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
 		Catalog.Recipes[Index].reset();
-		// 발전은 레시피 대신 발전기의 해제를 본다.
+		// 레시피가 없는 발전은 발전기의 해제만 본다.
 		const bool bAvailable = Recipes[Index] ? Manager != nullptr && Manager->IsRecipeAvailable(Recipes[Index]) : Production[Index].DurationSeconds > 0.0;
 		if (bAvailable)
 		{
@@ -1534,7 +1593,7 @@ TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
 	return Made[static_cast<std::size_t>(RecipeOf({Item}))];
 }
 
-FText FGameParts::NameOf(Product Item) const { return MakesPower(Item) ? FText::FromString(Item == Product::FuelPower ? TEXT("연료 발전") : TEXT("석탄 발전")) : UFGItemDescriptor::GetItemName(ProductOf(Item)); }
+FText FGameParts::NameOf(Product Item) const { return MakesPower(Item) ? FText::FromString(Item == Product::NuclearPower ? TEXT("원자력 발전") : Item == Product::FuelPower ? TEXT("연료 발전") : TEXT("석탄 발전")) : UFGItemDescriptor::GetItemName(ProductOf(Item)); }
 
 FText FGameParts::RawNameOf(const Request& Wanted) const { return UFGItemDescriptor::GetItemName(RawsOf(Wanted)[0]); }
 
@@ -1559,6 +1618,8 @@ TArray<TSubclassOf<UFGItemDescriptor>> FGameParts::RawsOf(const Request& Wanted)
 
 TSubclassOf<UFGItemDescriptor> FGameParts::FluidOutOf(const Request& Wanted) const { return FluidOut[static_cast<std::size_t>(RecipeOf(Wanted))]; }
 
+TSubclassOf<UFGItemDescriptor> FGameParts::WasteOf(const Request& Wanted) const { return Waste[static_cast<std::size_t>(RecipeOf(Wanted))]; }
+
 bool FGameParts::IsMined(TSubclassOf<UFGItemDescriptor> Item)
 {
 	return Item && Item->IsChildOf<UFGResourceDescriptor>() && UFGItemDescriptor::GetForm(Item) == EResourceForm::RF_SOLID;
@@ -1582,7 +1643,7 @@ FText FGameParts::NameOf(const Locked& Locked) const
 	if (const Part* Kind = std::get_if<Part>(&Locked.Missing))
 	{
 		const FText& Name = PartOf(*Kind).Name;
-		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::FuelGenerator ? TEXT("연료 발전기") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : *Kind == Part::TrainStation ? TEXT("기차역") : *Kind == Part::FreightPlatform ? TEXT("화물 플랫폼") : *Kind == Part::TruckStation ? TEXT("트럭 정류장") : TEXT("");
+		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::FuelGenerator ? TEXT("연료 발전기") : *Kind == Part::NuclearGenerator ? TEXT("원자력 발전소") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : *Kind == Part::TrainStation ? TEXT("기차역") : *Kind == Part::FreightPlatform ? TEXT("화물 플랫폼") : *Kind == Part::TruckStation ? TEXT("트럭 정류장") : TEXT("");
 		return Name.IsEmpty() ? FText::FromString(Unloaded) : Name;
 	}
 	return NameOf(std::get<RecipeKind>(Locked.Missing));

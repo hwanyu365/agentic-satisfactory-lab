@@ -651,6 +651,235 @@ TEST_CASE("TC#359 연료 발전소의 재료를 세고 발전기와 조명을 �
 	}
 }
 
+namespace
+{
+constexpr double NuclearMegawatts = 2500.0;
+
+struct Rod
+{
+	RecipeKind Kind;
+	double PerMinute;
+	double WastePerMinute;
+};
+
+constexpr Rod Rods[] = {{RecipeKind::NuclearPower, 0.2, 10.0}, {RecipeKind::PlutoniumPower, 0.1, 1.0}, {RecipeKind::FicsoniumPower, 1.0, 0.0}};
+
+Catalog NuclearCatalog()
+{
+	Catalog catalog = PowerCatalog();
+	for (const Rod& rod : Rods)
+	{
+		ProductionRecipe recipe{60.0 / rod.PerMinute, 1.0, NuclearMegawatts, 240.0 / rod.PerMinute};
+		recipe.WastePerCycle = rod.WastePerMinute / rod.PerMinute;
+		catalog.Recipes[static_cast<std::size_t>(rod.Kind)] = recipe;
+	}
+	catalog.PipePerMinute = 300.0;
+	return catalog;
+}
+
+Request NuclearRequest(RecipeKind rod = RecipeKind::NuclearPower, std::size_t style = 0, std::size_t shape = 0) { return WithRecipe({Product::NuclearPower, NuclearMegawatts, true, style, shape, 1}, rod); }
+
+Box ReactorOf(const Vector& at) { return {at.X - 24.03, at.X + 20.34, at.Y - 17.27, at.Y + 17.27, at.Z, at.Z + 38.52}; }
+
+const Connection* LinkOf(const Plan& plan, Part kind, bool isOut)
+{
+	const auto found = std::find_if(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& link) { return link.Kind == kind && !(isOut ? link.To : link.From).Placement; });
+	return found != plan.Connections.end() ? &*found : nullptr;
+}
+
+bool IsAt(const Vector& at, double x, double y, double z) { return Near(at.X, x) && Near(at.Y, y) && Near(at.Z, z); }
+}
+
+TEST_CASE("TC#374 원자력 발전기의 수와 연료봉, 물, 폐기물의 양, 크기를 낸다")
+{
+	CHECK(MakesPower(Product::NuclearPower) && MaxLinesOf({Product::NuclearPower}) == 1 && MaxStoreysOf({Product::NuclearPower}) == 1);
+	for (const Rod& rod : Rods)
+	{
+		const Plan plan = FuelPlan(NuclearRequest(rod.Kind), NuclearCatalog());
+		CHECK(Count(plan, Part::NuclearGenerator) == 1 && plan.Lines == 1 && Near(plan.MaxPerMinute, NuclearMegawatts) && Near(plan.MaxMegawatts, 0.0));
+		CHECK(Near(plan.OrePerMinute, rod.PerMinute) && Near(plan.SecondOrePerMinute, 240.0) && Near(plan.WastePerMinute, rod.WastePerMinute));
+		CHECK(plan.Raws.size() == 2 && !IsFluid(plan.Raws[0]) && IsFluid(plan.Raws[1]));
+		CHECK(plan.WidthTiles == 6 && plan.DepthTiles == 8 && Near(plan.TopMeters, 40.0) && OccupiedHeightMeters(plan) >= 40.0);
+	}
+	Request bare = NuclearRequest();
+	bare.WithBuilding = false;
+	CHECK(OccupiedHeightMeters(FuelPlan(bare, NuclearCatalog())) >= 38.5);
+	const PlanResult large = MakePlan({Product::NuclearPower, 2501.0}, NuclearCatalog(), {});
+	CHECK(std::holds_alternative<TooLarge>(large) && Near(std::get<TooLarge>(large).MaxPerMinute, 2500.0));
+	Request stacked = NuclearRequest();
+	stacked.Storeys = 3;
+	CHECK(FuelPlan(stacked, NuclearCatalog()).Storeys == 1);
+	CHECK(Near(FuelPlan(FuelRequest(1)).WastePerMinute, 0.0) && Near(PowerPlan(1).WastePerMinute, 0.0));
+}
+
+TEST_CASE("TC#375 연료봉과 물이 앞벽으로 들어오고 폐기물이 앞벽으로 나간다")
+{
+	for (const Rod& rod : Rods)
+	{
+		const Plan plan = FuelPlan(NuclearRequest(rod.Kind), NuclearCatalog());
+		const std::size_t generator = Every(plan, Part::NuclearGenerator).front();
+		const Vector& at = plan.Placements[generator].Position;
+		const Connection* fuel = LinkOf(plan, Part::Belt, false);
+		const Connection* water = LinkOf(plan, Part::Pipe, false);
+		const Connection* waste = LinkOf(plan, Part::Belt, true);
+		CHECK(fuel != nullptr && fuel->To.Placement == generator && IsAt(fuel->To.Position, at.X - 19.88, at.Y - 2.0, 1.0) && IsAt(fuel->From.Position, -2.0, at.Y - 2.0, 1.0));
+		CHECK(water != nullptr && water->To.Placement == generator && IsAt(water->To.Position, at.X - 20.65, at.Y, 5.75) && IsAt(water->From.Position, -2.0, at.Y, 3.0));
+		CHECK((waste != nullptr) == (rod.WastePerMinute > 0.0));
+		CHECK(waste == nullptr || (waste->From.Placement == generator && IsAt(waste->From.Position, at.X - 19.88, at.Y + 2.0, 1.0) && IsAt(waste->To.Position, -2.0, at.Y + 2.0, 1.0)));
+		const OutsideBelts belts = OutsideBeltsOf(plan);
+		CHECK(belts.Ore == 1 && belts.Water == 1 && belts.Product == (waste != nullptr ? 1 : 0) && belts.FluidOut == 0);
+		CHECK(Count(plan, Part::WideBeltWall) == 1 && Count(plan, Part::BeltWall) == 0 && Count(plan, Part::PipeWallHole) == 1);
+		CHECK(Count(plan, Part::Splitter) + Count(plan, Part::Merger) + Count(plan, Part::PipeJunction) == 0);
+		const Placement& wall = plan.Placements[Every(plan, Part::WideBeltWall).front()];
+		CHECK(wall.Facing == Direction::Front && Near(wall.Position.Y, at.Y));
+	}
+	Catalog catalog = NuclearCatalog();
+	catalog.Unlocked[SlotOf(0, Part::PipeWallHole)] = false;
+	const Plan plain = FuelPlan(NuclearRequest(), catalog);
+	CHECK(Count(plain, Part::PipeWallHole) == 0 && plain.HasWalls && plain.Missing == std::vector<Part>{Part::PipeWallHole});
+}
+
+TEST_CASE("TC#376 원자력 발전기가 건물과 겹치지 않고 모든 칸에 지붕이 있다")
+{
+	const Catalog catalog = NuclearCatalog();
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			const Request request = NuclearRequest(RecipeKind::NuclearPower, style, shape);
+			const Plan plan = Decorate(FuelPlan(request, catalog), request, catalog, {}, 0);
+			CHECK(plan.HasRoof && plan.Openings.empty() && Count(plan, Part::CeilingLight) > 0);
+			const Box body = ReactorOf(plan.Placements[Every(plan, Part::NuclearGenerator).front()].Position);
+			CHECK(body.FromX >= 1.0 && body.ToX <= plan.DepthTiles * TileMeters - 1.0 && body.FromY >= 0.5 && body.ToY <= plan.WidthTiles * TileMeters - 0.5);
+			std::set<std::pair<int, int>> covered;
+			for (const Placement& part : plan.Placements)
+			{
+				const Vector& at = part.Position;
+				double halfX = 0.25;
+				double halfY = 0.25;
+				double height = WallMeters;
+				switch (part.Kind)
+				{
+				case Part::FlatRoof:
+				case Part::GentleRoof:
+				case Part::SlopedRoof:
+				case Part::SteepRoof:
+					halfX = halfY = TileMeters / 2.0;
+					covered.insert({static_cast<int>(at.X / TileMeters), static_cast<int>(at.Y / TileMeters)});
+					break;
+				case Part::CeilingLight:
+					halfX = 1.0;
+					halfY = 6.5;
+					height = -1.0;
+					break;
+				case Part::Spire:
+				case Part::Pier: halfX = halfY = 1.0; break;
+				case Part::PowerPole:
+					halfX = halfY = 0.4;
+					height = 7.6;
+					break;
+				default: continue;
+				}
+				CHECK(!Overlap(body, {at.X - halfX, at.X + halfX, at.Y - halfY, at.Y + halfY, std::min(at.Z, at.Z + height), std::max(at.Z, at.Z + height)}));
+			}
+			CHECK(static_cast<int>(covered.size()) == plan.DepthTiles * plan.WidthTiles);
+			// 기계에 꽂히는 끝은 몸체의 안에 있다.
+			const auto crosses = [&](const Connection& wire) {
+				constexpr int Steps = 200;
+				const Vector& from = wire.From.Position;
+				const Vector& to = wire.To.Position;
+				const bool isPlugged = wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::NuclearGenerator;
+				for (int step = 0; wire.Kind == Part::PowerLine && !isPlugged && step <= Steps; ++step)
+				{
+					const double part = static_cast<double>(step) / Steps;
+					const Vector at{from.X + (to.X - from.X) * part, from.Y + (to.Y - from.Y) * part, from.Z + (to.Z - from.Z) * part};
+					if (Overlap(body, {at.X - 0.05, at.X + 0.05, at.Y - 0.05, at.Y + 0.05, at.Z - 0.05, at.Z + 0.05}))
+					{
+						return true;
+					}
+				}
+				return false;
+			};
+			CHECK(std::none_of(plan.Connections.begin(), plan.Connections.end(), crosses) && std::none_of(plan.LightWires.begin(), plan.LightWires.end(), crosses));
+		}
+	}
+}
+
+TEST_CASE("TC#377 원자력 발전소에 드는 것만 해제를 묻고 고른 연료봉을 저장한다")
+{
+	for (const Part part : {Part::NuclearGenerator, Part::Belt, Part::Pipe})
+	{
+		Catalog catalog = NuclearCatalog();
+		catalog.Unlocked[SlotOf(0, part)] = false;
+		const PlanResult result = MakePlan(NuclearRequest(), catalog, {});
+		CHECK(std::holds_alternative<Locked>(result) && std::get<Locked>(result).Missing == decltype(Locked::Missing)(part));
+	}
+	for (const Rod& locked : Rods)
+	{
+		Catalog catalog = NuclearCatalog();
+		catalog.Recipes[static_cast<std::size_t>(locked.Kind)].reset();
+		for (const Rod& rod : Rods)
+		{
+			const PlanResult result = MakePlan(NuclearRequest(rod.Kind), catalog, {});
+			CHECK(std::holds_alternative<Plan>(result) == (rod.Kind != locked.Kind));
+			CHECK(rod.Kind != locked.Kind || std::get<Locked>(result).Missing == decltype(Locked::Missing)(rod.Kind));
+		}
+	}
+	Catalog plain = NuclearCatalog();
+	for (const Part part : {Part::CoalGenerator, Part::FuelGenerator, Part::Splitter, Part::Merger, Part::PipeJunction, Part::Smelter})
+	{
+		plain.Unlocked[SlotOf(0, part)] = false;
+	}
+	CHECK(std::holds_alternative<Plan>(MakePlan(NuclearRequest(), plain, {})));
+	for (const Rod& rod : Rods)
+	{
+		const Request request = NuclearRequest(rod.Kind);
+		CHECK(ReadChoice(WriteChoice(request), {}).Recipes == request.Recipes && ReadChoice(WriteChoice(request), {}).Item == Product::NuclearPower);
+	}
+	const std::vector<RecipeStep> steps = RecipeStepsOf(NuclearRequest(), NuclearCatalog());
+	CHECK(steps.size() == 1 && steps.front().Choices.size() == 3 && steps.front().Locked == 0);
+	CHECK(BoostStepsOf(NuclearRequest(), NuclearCatalog()).empty());
+}
+
+TEST_CASE("TC#378 원자력 발전기와 조명을 한 전력망으로 묶고 재료를 센다")
+{
+	constexpr ItemId Generator = 12;
+	Catalog catalog = NuclearCatalog();
+	catalog.Cost[SlotOf(0, Part::NuclearGenerator)] = {{Generator, 25}};
+	const Request request = NuclearRequest();
+	const Plan plan = Decorate(FuelPlan(request, catalog), request, catalog, {}, 0);
+	const std::vector<ItemAmount> cost = TotalCost(plan, catalog, 0);
+	CHECK(std::accumulate(cost.begin(), cost.end(), 0, [&](int sum, const ItemAmount& one) { return sum + (one.Item == Generator ? one.Amount : 0); }) == 25);
+	std::vector<Connection> lines = plan.LightWires;
+	std::copy_if(plan.Connections.begin(), plan.Connections.end(), std::back_inserter(lines), [](const Connection& link) { return link.Kind == Part::PowerLine; });
+	std::set<std::size_t> joined = {plan.ExternalPowerPole};
+	std::map<std::size_t, int> wires;
+	for (const Connection& wire : lines)
+	{
+		++wires[*wire.From.Placement];
+		++wires[*wire.To.Placement];
+	}
+	for (std::size_t before = 0; before != joined.size();)
+	{
+		before = joined.size();
+		for (const Connection& wire : lines)
+		{
+			if (joined.count(*wire.From.Placement) + joined.count(*wire.To.Placement) > 0)
+			{
+				joined.insert({*wire.From.Placement, *wire.To.Placement});
+			}
+		}
+	}
+	CHECK(plan.Placements[plan.ExternalPowerPole].Kind == Part::PowerPole && wires[plan.ExternalPowerPole] < 4 && Count(plan, Part::CeilingLight) > 0);
+	for (std::size_t index = 0; index < plan.Placements.size(); ++index)
+	{
+		const Part kind = plan.Placements[index].Kind;
+		CHECK((kind != Part::NuclearGenerator && kind != Part::CeilingLight) || joined.count(index) == 1);
+		CHECK(kind != Part::PowerPole || wires[index] <= 4);
+		CHECK(kind != Part::NuclearGenerator || wires[index] == 1);
+	}
+}
+
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);

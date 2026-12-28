@@ -215,6 +215,9 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::AluminumFicsiteIngot, Part::Converter, 2, RecipeKind::FicsiteIngot, std::nullopt},
 	{RecipeKind::CateriumFicsiteIngot, Part::Converter, 2, RecipeKind::FicsiteIngot, std::nullopt},
 	{RecipeKind::PinkDiamond, Part::Converter, 2, RecipeKind::Diamond, std::nullopt},
+	{RecipeKind::NuclearPower, Part::NuclearGenerator, 2, RecipeKind::NuclearPower, std::nullopt, 1},
+	{RecipeKind::PlutoniumPower, Part::NuclearGenerator, 2, RecipeKind::NuclearPower, std::nullopt, 1},
+	{RecipeKind::FicsoniumPower, Part::NuclearGenerator, 2, RecipeKind::NuclearPower, std::nullopt, 1},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -293,6 +296,7 @@ RecipeKind BaseOf(Product product)
 	case Product::PlutoniumPellet: return RecipeKind::PlutoniumPellet;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	case Product::FuelPower: return RecipeKind::FuelPower;
+	case Product::NuclearPower: return RecipeKind::NuclearPower;
 	case Product::PetroleumCoke: return RecipeKind::PetroleumCoke;
 	case Product::PolymerResin: return RecipeKind::PolymerResin;
 	case Product::SmokelessPowder: return RecipeKind::SmokelessPowder;
@@ -364,7 +368,7 @@ bool Contains(const std::vector<RecipeKind>& recipes, RecipeKind recipe) { retur
 
 const RecipeFacts& FactsOf(RecipeKind recipe) { return RecipeTable[static_cast<std::size_t>(recipe)]; }
 
-bool Generates(Part machine) { return machine == Part::CoalGenerator || machine == Part::FuelGenerator; }
+bool Generates(Part machine) { return machine == Part::CoalGenerator || machine == Part::FuelGenerator || machine == Part::NuclearGenerator; }
 
 bool IsAlternate(RecipeKind recipe) { return FactsOf(recipe).Base != recipe; }
 

@@ -318,6 +318,7 @@ void ACheckActor::Start()
 		Ask(Product::Cable, 2, 1, 0, 1, {RecipeKind::LeachedCopperIngot});
 		Ask(Product::FuelPower, 2, 0, 0, 1);
 		Ask(Product::CoalPower, 2, 1, 0, 1);
+		Ask(Product::NuclearPower, 1, 2, 3, 1);
 		ShowAll();
 		return;
 	}
@@ -707,10 +708,11 @@ void ACheckActor::Refill(const FFactory& Factory) const
 
 int32 ACheckActor::MadeBy(const FFactory& Factory) const
 {
+	const TSubclassOf<UFGItemDescriptor> Item = MakesPower(Factory.Request.Item) ? Game.WasteOf(Factory.Request) : Game.ProductOf(Factory.Request.Item);
 	int32 Made = 0;
 	for (const TWeakObjectPtr<AFGBuildableStorage>& Box : Factory.Outlets)
 	{
-		Made += Box.IsValid() ? Box->GetStorageInventory()->GetNumItems(Game.ProductOf(Factory.Request.Item)) : 0;
+		Made += Box.IsValid() ? Box->GetStorageInventory()->GetNumItems(Item) : 0;
 	}
 	return Made + PlatesEaten();
 }
@@ -741,7 +743,7 @@ void ACheckActor::CheckCosts()
 	int32 Wrong = 0;
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
-		if (Index == static_cast<std::size_t>(RecipeKind::CoalPower) || !Game.Recipes[Index])
+		if (Generates(FactsOf(static_cast<RecipeKind>(Index)).Machine) || !Game.Recipes[Index])
 		{
 			continue;
 		}
@@ -775,7 +777,7 @@ void ACheckActor::MeasureRates()
 		TMap<UClass*, int32> Recipes;
 		for (const Placement& One : Factory.Plan.Placements)
 		{
-			if (One.Recipe && One.Kind != Part::Sign && One.Kind != Part::CoalGenerator)
+			if (One.Recipe && One.Kind != Part::Sign && !Generates(One.Kind))
 			{
 				++Recipes.FindOrAdd(Game.Recipes[static_cast<std::size_t>(*One.Recipe)]);
 			}

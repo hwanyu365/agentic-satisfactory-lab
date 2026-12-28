@@ -109,6 +109,7 @@ enum class Product
 	IronRebar,
 	TimeCrystal,
 	FicsiteIngot,
+	NuclearPower,
 	Count
 };
 
@@ -322,6 +323,9 @@ enum class RecipeKind
 	AluminumFicsiteIngot,
 	CateriumFicsiteIngot,
 	PinkDiamond,
+	NuclearPower,
+	PlutoniumPower,
+	FicsoniumPower,
 	Count
 };
 
@@ -351,6 +355,8 @@ struct ProductionRecipe
 	double FluidOutPerCycle = 0.0;
 	// 쓰는 전력이 레시피마다 다르고 오르내리는 기계에서 가장 클 때의 값.
 	double Megawatts = 0.0;
+	// 발전에서 태운 뒤 남는 폐기물의 수.
+	double WastePerCycle = 0.0;
 };
 
 struct Request
@@ -585,6 +591,7 @@ struct Plan
 	// 입구가 한 가지인 품목은 0 이다.
 	double SecondOrePerMinute = 0.0;
 	double FluidOutPerMinute = 0.0;
+	double WastePerMinute = 0.0;
 	double MaxMegawatts = 0.0;
 	std::int32_t WidthTiles = 0;
 	std::int32_t DepthTiles = 0;
@@ -647,7 +654,7 @@ std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor);
 std::int32_t MaxLinesOf(const Request& request);
 
 // 벽이 아주 높으면 창문을 여러 단으로 나눈다.
-constexpr double WindowStepMeters(double topMeters) { return topMeters > 20.0 ? 12.0 : topMeters; }
+constexpr double WindowStepMeters(double topMeters) { return topMeters > 36.0 ? 20.0 : topMeters > 20.0 ? 12.0 : topMeters; }
 // 줄 하나의 생산량. 해제하지 않은 품목은 알 수 없다.
 std::optional<double> LineRateOf(const Request& request, const Catalog& catalog);
 // 고른 층수의 최대 생산량으로 줄인 값.
