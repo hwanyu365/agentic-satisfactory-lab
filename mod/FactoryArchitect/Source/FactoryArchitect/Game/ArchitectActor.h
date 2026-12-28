@@ -110,10 +110,18 @@ private:
 	struct FMineCheck
 	{
 		ArchitectGame::FMineLink Link;
+		// 바라본 입구.
+		TWeakObjectPtr<UFGFactoryConnectionComponent> Inlet;
 		ArchitectGame::FNodePurity Purity;
 		// 해제한 등급으로 이 광맥에서 캘 수 있는 가장 많은 양.
 		double Most = 0.0;
 		std::optional<double> Need;
+	};
+
+	struct FSharedInlet
+	{
+		ArchitectGame::FMineInlet Inlet;
+		double PerMinute = 0.0;
 	};
 
 	void StartRoad();
@@ -127,8 +135,14 @@ private:
 	bool OnYard() const;
 	bool OnMine() const;
 	void PlanMine();
-	bool CrossesRock(const FactoryArchitect::LinkRoute& Route) const;
+	// 첫째가 바라본 입구다.
+	TArray<FSharedInlet> SharedInlets(const ArchitectGame::FMineInlet& Aimed, const ArchitectGame::FInletUse& Use) const;
+	// MineCheck.Link.Share 까지 길을 놓는다. 놓을 수 없으면 이유를 낸다.
+	FString FitMine(const AFGResourceNode& Node);
+	bool IsAboveGround(const std::vector<FactoryArchitect::LinkBelt>& Belts) const;
+	bool CrossesRock(const std::vector<FactoryArchitect::LinkBelt>& Belts) const;
 	void PlaceBeltPoles();
+	void PlaceBeltPoles(const FactoryArchitect::LinkRoute& Route);
 	void DrawMine();
 	void ClickMine();
 	double MinerMegawatts(std::size_t Grade) const;

@@ -68,6 +68,8 @@ std::optional<NodeSupply> SupplyFrom(double perMinute, double purity, const Cata
 	return NodeSupply{nodes, SlowestFor(miners, each), SlowestFor(belts, each)};
 }
 
+std::size_t SlowestBelt(double perMinute, const Catalog& catalog) { return SlowestFor(BeltsIn(catalog), perMinute); }
+
 std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, const Catalog& catalog)
 {
 	const std::vector<Grade> miners = MinersAt(purity, catalog);

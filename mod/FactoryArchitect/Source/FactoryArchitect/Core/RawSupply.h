@@ -30,6 +30,9 @@ struct LinkGrades
 	double Missing = 0.0;
 };
 
+// 해제한 벨트 가운데 모자라지 않는 가장 느린 것. LinkGrades.Belt 와 같은 번호다.
+std::size_t SlowestBelt(double perMinute, const Catalog& catalog);
+
 // need 가 없으면 광맥에서 나오는 만큼 보낸다. 해제한 채굴기가 없으면 비어 있다.
 std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, const Catalog& catalog);
 }
