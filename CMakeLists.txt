@@ -26,7 +26,7 @@ foreach(number RANGE 1 15)
 endforeach()
 
 set(ARCHITECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mod/FactoryArchitect/Source/FactoryArchitect/Core")
-add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/BuildingShell.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/LinkShare.cpp" "${ARCHITECT_DIR}/MineLink.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/PipeLink.cpp" "${ARCHITECT_DIR}/ProductGroup.cpp" "${ARCHITECT_DIR}/ProductionBoost.cpp" "${ARCHITECT_DIR}/RailBranch.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RecipeChoice.cpp" "${ARCHITECT_DIR}/RailSignal.cpp" "${ARCHITECT_DIR}/RawSupply.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/StationPlan.cpp" "${ARCHITECT_DIR}/UnlockSource.cpp" "${ARCHITECT_DIR}/WayDesign.cpp")
+add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/BuildingShell.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/LinkShare.cpp" "${ARCHITECT_DIR}/MineLink.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/PipeLink.cpp" "${ARCHITECT_DIR}/ProductGroup.cpp" "${ARCHITECT_DIR}/ProductionBoost.cpp" "${ARCHITECT_DIR}/RailBranch.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RecipeChoice.cpp" "${ARCHITECT_DIR}/RailSignal.cpp" "${ARCHITECT_DIR}/RawSupply.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/StationPlan.cpp" "${ARCHITECT_DIR}/UnlockSource.cpp" "${ARCHITECT_DIR}/WayDesign.cpp" "${ARCHITECT_DIR}/WireLink.cpp")
 target_include_directories(factory_architect_core PUBLIC "${ARCHITECT_DIR}")
 # 언리얼은 소스를 한 묶음으로 컴파일하므로 파일끼리 이름이 겹치면 여기서 먼저 실패하게 한다.
 get_target_property(architect_sources factory_architect_core SOURCES)
@@ -214,6 +214,15 @@ target_link_libraries(pipe_tests PRIVATE factory_architect_core)
 add_test(NAME "pipe all" COMMAND pipe_tests)
 foreach(number 389 390)
   add_test(NAME "TC#${number}" COMMAND pipe_tests "TC#${number}")
+endforeach()
+
+add_executable(wire_tests test/FactoryArchitect/Core/WireLink.test.cpp)
+target_include_directories(wire_tests PRIVATE test/support)
+target_link_libraries(wire_tests PRIVATE factory_architect_core)
+
+add_test(NAME "wire all" COMMAND wire_tests)
+foreach(number 393 394)
+  add_test(NAME "TC#${number}" COMMAND wire_tests "TC#${number}")
 endforeach()
 
 add_executable(share_tests test/FactoryArchitect/Core/LinkShare.test.cpp)

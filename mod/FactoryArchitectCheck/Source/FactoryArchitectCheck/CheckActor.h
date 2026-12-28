@@ -188,6 +188,9 @@ private:
 	void CheckDigging();
 	void StartMine();
 	void StartMineReloaded();
+	void StartWire();
+	void CheckWiring();
+	UFGPowerConnectionComponent* PutPole(const FVector& At, double Megawatts, int32 Generators = 1);
 	void StartPipe();
 	void BuildByPipe();
 	void CheckPiping();
@@ -227,7 +230,7 @@ private:
 	void CheckDriven(const TCHAR* Name);
 	void BuildAtWater();
 	void MeasureWater();
-	bool GivePower(UFGPowerConnectionComponent& Target);
+	bool GivePower(UFGPowerConnectionComponent& Target, double Megawatts = 10000.0);
 
 	struct FDigger
 	{
@@ -247,6 +250,8 @@ private:
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FedPort;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FreePortOfFed;
 	std::vector<FactoryArchitect::ItemAmount> MineCost;
+	// 멈춘 공장에서 바깥 전력을 받는 자리.
+	TWeakObjectPtr<UFGPowerConnectionComponent> DeadPole;
 	// 이은 출구에서 철판을 받는 기계.
 	TWeakObjectPtr<class AFGBuildableManufacturer> Eater;
 	int32 EatenBefore = 0;

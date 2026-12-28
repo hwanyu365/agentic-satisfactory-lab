@@ -61,7 +61,6 @@ constexpr float SpeedUp = 4.0f;
 constexpr float DearParts = 2.0f;
 constexpr double FrameSeconds = 1.0 / 60.0;
 constexpr double PictureSeconds = 1.0;
-constexpr double GeneratorMegawatts = 10000.0;
 constexpr float NoonSeconds = 12.0f * 3600.0f;
 
 FVector ToWorld(const FTransform& Site, const Vector& Meters) { return Site.TransformPosition(FVector(Meters.X, Meters.Y, Meters.Z) * 100.0); }
@@ -511,6 +510,11 @@ void ACheckActor::Start()
 		StartPipe();
 		return;
 	}
+	if (Scenario == TEXT("wire"))
+	{
+		StartWire();
+		return;
+	}
 	if (Scenario == TEXT("yard"))
 	{
 		StartYards();
@@ -677,7 +681,7 @@ void ACheckActor::Supply(FFactory& Factory)
 }
 
 // 땅속에 숨긴 발전기에 전선으로 잇는다.
-bool ACheckActor::GivePower(UFGPowerConnectionComponent& Target)
+bool ACheckActor::GivePower(UFGPowerConnectionComponent& Target, double Megawatts)
 {
 	UWorld& World = *GetWorld();
 	const FTransform At(Target.GetComponentLocation());
@@ -690,7 +694,7 @@ bool ACheckActor::GivePower(UFGPowerConnectionComponent& Target)
 	}
 	const bool bWired = Wire->Connect(Source, &Target);
 	Wire->FinishSpawning(At);
-	Source->GetPowerInfo()->SetBaseProduction(GeneratorMegawatts);
+	Source->GetPowerInfo()->SetBaseProduction(static_cast<float>(Megawatts));
 	return bWired;
 }
 

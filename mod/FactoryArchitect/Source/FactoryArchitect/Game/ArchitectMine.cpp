@@ -67,12 +67,21 @@ void AArchitectActor::PlanMine(double Seconds)
 	RoadCheck.bPlanned = true;
 	MineCheck = FMineCheck();
 	PipeCheck = FPipeCheck();
+	WireCheck = FWireCheck();
 	ShortageText.Empty();
 	FVector Eye;
 	FRotator Look;
 	GetController()->GetPlayerViewPoint(Eye, Look);
 	const TOptional<FLinkOutlet> Near = RoadStart ? TOptional<FLinkOutlet>() : OutletNear(*GetWorld(), Eye, RoadAim, InletReach);
 	const TOptional<FPipeNear> Pipe = RoadStart || !Game.bPipeLinks ? TOptional<FPipeNear>() : PipeOutletNear(*GetWorld(), Eye, RoadAim, InletReach);
+	const TOptional<FSocketNear> Socket = RoadStart ? TOptional<FSocketNear>() : SocketNear(*GetWorld(), Eye, RoadAim, SocketReach, nullptr);
+	// 전력이 없는 기계의 출구를 고르려 할 때 그 기계의 전력 자리가 먼저 잡히지 않게 한다.
+	const bool bSocketFirst = Socket && (Socket->bPole ? (!Near || Socket->Away < Near->Away) && (!Pipe || Socket->Away < Pipe->Away) : !Near && !Pipe);
+	if (UFGPowerConnectionComponent* Power = RoadStart ? PowerFrom.Get() : bSocketFirst ? Socket->Port.Get() : nullptr)
+	{
+		PlanWire(Eye, *Power);
+		return;
+	}
 	if (UFGPipeConnectionComponent* Mouth = RoadStart ? PipeOutlet.Get() : Pipe && (!Near || Pipe->Away < Near->Away) ? Pipe->Port.Get() : nullptr)
 	{
 		PlanPipe(Eye, *Mouth);
@@ -82,7 +91,7 @@ void AArchitectActor::PlanMine(double Seconds)
 	AFGResourceNode* Node = Outlet != nullptr ? nullptr : RoadStart ? MineNode.Get() : NodeNear(*GetWorld(), RoadAim, NodeReach);
 	if (Outlet == nullptr && Node == nullptr)
 	{
-		RoadCheck.Problem = RoadStart ? TEXT("고른 광맥이나 출구를 찾을 수 없습니다. 오른쪽 클릭으로 다시 골라 주세요.") : TEXT("");
+		RoadCheck.Problem = RoadStart ? TEXT("고른 곳을 찾을 수 없습니다. 오른쪽 클릭으로 다시 골라 주세요.") : TEXT("");
 		return;
 	}
 	RoadCheck.Problem = Outlet != nullptr ? AimAtOutlet(*Outlet) : AimAtNode(*Node);
@@ -448,6 +457,11 @@ void AArchitectActor::DrawMine()
 		DrawPipe();
 		return;
 	}
+	if (OnWire())
+	{
+		DrawWire();
+		return;
+	}
 	const AFGResourceNode* Node = MineCheck.Link.Node.Get();
 	const UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
 	if (Node == nullptr && Outlet == nullptr)
@@ -502,6 +516,14 @@ void AArchitectActor::DrawMine()
 	DrawPoles(MineCheck.Link.Poles, Ink);
 }
 
+void AArchitectActor::ForgetStart()
+{
+	MineNode.Reset();
+	MineOutlet.Reset();
+	PipeOutlet.Reset();
+	PowerFrom.Reset();
+}
+
 void AArchitectActor::ClickMine()
 {
 	if (OnPipe())
@@ -509,14 +531,19 @@ void AArchitectActor::ClickMine()
 		ClickPipe();
 		return;
 	}
+	if (OnWire())
+	{
+		ClickWire();
+		return;
+	}
 	if (!RoadStart)
 	{
 		const UFGFactoryConnectionComponent* Outlet = MineCheck.Link.Outlet.Get();
 		if (RoadCheck.Problem.IsEmpty() && (Outlet != nullptr || MineCheck.Link.Node.IsValid()))
 		{
+			ForgetStart();
 			MineNode = MineCheck.Link.Node;
 			MineOutlet = MineCheck.Link.Outlet;
-			PipeOutlet.Reset();
 			RoadStart = Outlet != nullptr ? Outlet->GetConnectorLocation() : MineNode->GetActorLocation();
 			RoadCheck.bPlanned = false;
 		}
@@ -548,7 +575,7 @@ void AArchitectActor::ClickMine()
 		Notify(NoticeKind::Success, TEXT("벨트를 이었습니다"), FString::Printf(TEXT("%s 분당 %s개를 보냅니다. 이어서 다른 출구나 광맥을 고를 수 있습니다."), *ArchitectMine::NameOf(Done.Item), *Tidy(Done.Link.Grades.PerMinute)));
 		return;
 	}
-	Notify(NoticeKind::Success, TEXT("광맥을 이었습니다"), FString::Printf(TEXT("채굴기에 전력 %s MW 를 이으면 분당 %s개를 보냅니다. 이어서 다른 광맥이나 출구를 고를 수 있습니다."), *Tidy(MinerMegawatts(Done.Link.Grades.Miner)), *Tidy(Done.Link.Grades.PerMinute)));
+	Notify(NoticeKind::Success, TEXT("광맥을 이었습니다"), FString::Printf(TEXT("채굴기에 전력 %s MW 를 이으면 분당 %s개를 보냅니다. 이어서 전봇대와 채굴기를 고르면 전력을 잇습니다."), *Tidy(MinerMegawatts(Done.Link.Grades.Miner)), *Tidy(Done.Link.Grades.PerMinute)));
 }
 
 double AArchitectActor::MinerMegawatts(std::size_t Grade) const
@@ -562,6 +589,10 @@ FHudState AArchitectActor::MineHudState() const
 	if (OnPipe())
 	{
 		return PipeHudState();
+	}
+	if (OnWire())
+	{
+		return WireHudState();
 	}
 	using namespace ArchitectMine;
 	FHudState State;

@@ -36,6 +36,8 @@ struct FHudState
 	bool bOutlet = false;
 	// 벨트 대신 파이프로 잇는다.
 	bool bPipe = false;
+	// 전봇대와 전력선으로 잇는다.
+	bool bWire = false;
 	bool bHasStart = false;
 };
 

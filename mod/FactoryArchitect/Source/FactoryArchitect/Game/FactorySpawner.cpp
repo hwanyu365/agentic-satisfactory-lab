@@ -2,6 +2,7 @@
 
 #include "MineFinder.h"
 #include "PipeFinder.h"
+#include "WireFinder.h"
 
 #include "AbstractInstanceManager.h"
 #include "Algo/AnyOf.h"
@@ -909,6 +910,17 @@ public:
 		return bConnected ? true : Fail(TEXT("wire did not connect"));
 	}
 
+	bool LayWire(UFGPowerConnectionComponent& First, UFGPowerConnectionComponent& Second, TArray<FBuiltPart>& Into)
+	{
+		if (First.GetNumFreeConnections() < 1 || Second.GetNumFreeConnections() < 1)
+		{
+			return Fail(TEXT("no free power connection"));
+		}
+		bool bConnected = false;
+		Spawn(Game.PartOf(Part::PowerLine), FTransform(First.GetComponentLocation()), Into, [&](AFGBuildable& One) { bConnected = CastChecked<AFGBuildableWire>(&One)->Connect(&First, &Second); });
+		return bConnected ? true : Fail(TEXT("power line did not connect"));
+	}
+
 	UWorld& World;
 	const FGameParts& Game;
 	const FTransform Site;
@@ -1245,6 +1257,7 @@ bool FGameParts::Load(UWorld& World)
 	LoadPurities(World);
 	LoadGuide(World);
 	Catalog.PowerLineMetersPerCost = Line->mLengthPerCost / Meter;
+	WireMeters = Line->mMaxLength / Meter;
 	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW manufacturer=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.ManufacturerMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
 	return true;
@@ -2336,6 +2349,35 @@ FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& L
 	};
 	Outcome.bSucceeded = Lay();
 	Step(FString::Printf(TEXT("pipe link pipes=%d poles=%d success=%d built=%d"), static_cast<int32>(Link.Route.Joints.size()) - 1, Link.Poles.Num(), Outcome.bSucceeded, Outcome.Built.Num()));
+	return Outcome;
+}
+
+FBuildOutcome LinkWire(UWorld& World, const FGameParts& Game, const FWireLink& Link)
+{
+	FBuildOutcome Outcome;
+	FSpawner Spawner(World, Game, FTransform::Identity, Outcome);
+	const auto Lay = [&] {
+		UFGPowerConnectionComponent* Last = Link.From.Get();
+		UFGPowerConnectionComponent* To = Link.To.Get();
+		if (Last == nullptr || To == nullptr)
+		{
+			return Spawner.Fail(TEXT("power line ends"));
+		}
+		const double Yaw = (To->GetComponentLocation() - Last->GetComponentLocation()).Rotation().Yaw;
+		for (const Vector& Foot : Link.Feet)
+		{
+			const AFGBuildable* Pole = Spawner.Spawn(Game.PartOf(Part::PowerPole), FTransform(FRotator(0.0, Yaw, 0.0), ToLocal(Foot)), Outcome.Built);
+			UFGPowerConnectionComponent* Next = Pole != nullptr ? Pole->FindComponentByClass<UFGPowerConnectionComponent>() : nullptr;
+			if (Next == nullptr || !Spawner.LayWire(*Last, *Next, Outcome.Built))
+			{
+				return Next != nullptr ? false : Spawner.Fail(TEXT("power pole"));
+			}
+			Last = Next;
+		}
+		return Spawner.LayWire(*Last, *To, Outcome.Built);
+	};
+	Outcome.bSucceeded = Lay();
+	Step(FString::Printf(TEXT("power link poles=%d success=%d built=%d"), static_cast<int32>(Link.Feet.size()), Outcome.bSucceeded, Outcome.Built.Num()));
 	return Outcome;
 }
 
