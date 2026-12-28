@@ -71,6 +71,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("철도"), EMenuPage::Rail)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("하역장"), EMenuPage::Dock)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("연결"), EMenuPage::Mine)]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("계획"), EMenuPage::Plan)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
 						[
@@ -106,6 +107,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Rail))[MakeRailChoices()]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Dock))[MakeDockChoices()]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Mine))[SAssignNew(Miners, SVerticalBox)]]
+									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Plan))[MakePlanChoices()]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Factory))[SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[MakeProducts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeRate()]
@@ -125,6 +127,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Rail, RailMaterials)]
 							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Dock, DockMaterials)]
 							+ SWidgetSwitcher::Slot()[MakeWayResult(EMenuPage::Mine, MineMaterials)]
+							+ SWidgetSwitcher::Slot()[MakePlanResult()]
 						]
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).HeightOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
@@ -312,7 +315,7 @@ void SArchitectMenu::FillRecipes()
 	const bool bHasHint = State.Recipes.IsEmpty() && State.LockedRecipes > 0;
 	if (!State.Parts.Cards.IsEmpty())
 	{
-		AddRecipeRow(State.Parts, [this](int32 Choice) { Actions.SetParts(Choice == 1); }, State.Recipes.IsEmpty() && !bHasHint);
+		AddRecipeRow(*Recipes, State.Parts, [this](int32 Choice) { Actions.SetParts(Choice == 1); }, State.Recipes.IsEmpty() && !bHasHint);
 	}
 	if (bHasHint)
 	{
@@ -324,11 +327,11 @@ void SArchitectMenu::FillRecipes()
 	}
 	for (int32 Index = 0; Index < State.Recipes.Num(); ++Index)
 	{
-		AddRecipeRow(State.Recipes[Index], Actions.PickRecipe, Index + 1 == State.Recipes.Num());
+		AddRecipeRow(*Recipes, State.Recipes[Index], Actions.PickRecipe, Index + 1 == State.Recipes.Num());
 	}
 }
 
-void SArchitectMenu::AddRecipeRow(const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast)
+void SArchitectMenu::AddRecipeRow(SVerticalBox& Box, const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast)
 {
 	constexpr int32 PerRow = 2;
 	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
@@ -350,7 +353,7 @@ void SArchitectMenu::AddRecipeRow(const FRecipeRow& Row, const TFunction<void(in
 		Head->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)[SNew(SBox).WidthOverride(24).HeightOverride(24)[SNew(SImage).Image(IconOf(Row.Icon))]];
 	}
 	Head->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(Row.Name, 12, Color::Ink)];
-	Recipes->AddSlot().AutoHeight().Padding(0, 0, 0, bLast ? 0 : 8)
+	Box.AddSlot().AutoHeight().Padding(0, 0, 0, bLast ? 0 : 8)
 	[
 		SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[Head]
@@ -739,7 +742,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 int32 SArchitectMenu::ShortCount() const
 {
 	int32 Count = 0;
-	for (const FMaterialRow& Row : State.Page != EMenuPage::Factory ? State.RoadMaterials : State.Materials)
+	for (const FMaterialRow& Row : State.Page == EMenuPage::Plan ? State.Plan.Materials : State.Page != EMenuPage::Factory ? State.RoadMaterials : State.Materials)
 	{
 		Count += MissingOf(Row) > 0 ? 1 : 0;
 	}
@@ -881,6 +884,7 @@ void SArchitectMenu::FillMaterials()
 	FillRows(*DockMaterials, State.RoadMaterials);
 	FillRows(*MineMaterials, State.RoadMaterials);
 	FillMiners();
+	FillPlan();
 	FillRows(*Materials, CanPlace() ? State.Materials : TArray<FMaterialRow>());
 	FillUnlocks();
 	FillFeeders();
@@ -927,6 +931,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 				{
 					return Say(Short > 0 ? TEXT("재료가 부족합니다. 자리는 미리 잡아 볼 수 있습니다.") : !bLoop && State.Dock.Trucks ? TEXT("도로 옆을 고를 때 기둥까지 재료를 다시 계산합니다.") : TEXT("선로 끝을 고를 때 기둥까지 재료를 다시 계산합니다."));
 				}
+				if (State.Page == EMenuPage::Plan)
+				{
+					return Say(Short > 0 ? FString::Printf(TEXT("모두 지으려면 재료 %d종류가 더 필요합니다. 고른 공장부터 지을 수 있습니다."), Short) : FString(TEXT("고른 공장의 자리를 잡습니다.")));
+				}
 				if (State.Page == EMenuPage::Mine)
 				{
 					return Say(Short > 0 ? TEXT("재료가 부족합니다. 이을 곳은 미리 골라 볼 수 있습니다.") : TEXT("입구를 고를 때 거리에 맞춰 재료를 다시 계산합니다."));
@@ -937,6 +945,19 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 				}
 				return Short > 0 ? Say(FString::Printf(TEXT("재료 %d종류가 부족합니다. 자리는 미리 잡아 볼 수 있습니다."), Short)) : Say(State.bFree ? TEXT("재료를 쓰지 않고 지을 수 있습니다.") : TEXT("재료가 모두 있습니다."));
 			})
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)
+		[
+			SNew(SBox).HeightOverride(48)
+			.Visibility_Lambda([this] { return State.Page == EMenuPage::Factory && !State.bPower ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(18, 0)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.IsEnabled_Lambda([this] { return State.bCanPlan; })
+				.OnClicked_Lambda([this] { Actions.AddToPlan(); return FReply::Handled(); })
+				[
+					SNew(STextBlock).Text(Say(TEXT("계획에 담기"))).Font(Theme->Font(14)).ColorAndOpacity(Color::Ink)
+				]
+			]
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[

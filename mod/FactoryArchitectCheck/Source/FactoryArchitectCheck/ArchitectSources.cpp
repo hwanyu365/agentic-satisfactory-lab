@@ -18,6 +18,7 @@
 #include "Core/SavedChoice.cpp"
 #include "Core/SitePlacement.cpp"
 #include "Core/StationPlan.cpp"
+#include "Core/SupplyPlan.cpp"
 #include "Core/UnlockSource.cpp"
 #include "Core/WayDesign.cpp"
 #include "Core/WireLink.cpp"

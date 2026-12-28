@@ -88,11 +88,17 @@ std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, c
 
 Feeder FeederFor(Product item, double perMinute, const Request& user, const Catalog& catalog)
 {
-	Feeder feeder{user};
-	Request& made = feeder.Wanted;
+	Request made = user;
 	made.Item = item;
 	made.Boosted.clear();
 	made.MakesParts = false;
+	return SizedFor(made, perMinute, catalog);
+}
+
+Feeder SizedFor(const Request& wanted, double perMinute, const Catalog& catalog)
+{
+	Feeder feeder{wanted};
+	Request& made = feeder.Wanted;
 	made.Storeys = 1;
 	made.PerMinute = perMinute;
 	const std::optional<double> line = LineRateOf(made, catalog);

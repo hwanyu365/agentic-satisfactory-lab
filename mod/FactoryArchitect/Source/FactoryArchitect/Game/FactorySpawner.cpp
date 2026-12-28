@@ -1242,6 +1242,7 @@ bool FGameParts::Load(UWorld& World)
 	LoadPower();
 	LoadFuelPower();
 	LoadNuclearPower();
+	LoadRecipeItems();
 	const AFGBuildableConveyorBelt* Belt = Cast<AFGBuildableConveyorBelt>(PartOf(Part::Belt).Class.GetDefaultObject());
 	const AFGBuildableWire* Line = Cast<AFGBuildableWire>(PartOf(Part::PowerLine).Class.GetDefaultObject());
 	if (Belt == nullptr || Line == nullptr)
@@ -1261,6 +1262,33 @@ bool FGameParts::Load(UWorld& World)
 	Step(FString::Printf(TEXT("catalog smelter=%.1fMW constructor=%.1fMW assembler=%.1fMW foundry=%.1fMW manufacturer=%.1fMW light=%.1fMW belt=%.1f/min beltUnit=%.1fm wireUnit=%.1fm liftUnit=%.1fm"), Catalog.SmelterMegawatts, Catalog.ConstructorMegawatts, Catalog.AssemblerMegawatts, Catalog.FoundryMegawatts, Catalog.ManufacturerMegawatts, Catalog.LightMegawatts, Catalog.BeltPerMinute,
 		Catalog.BeltMetersPerCost, Catalog.PowerLineMetersPerCost, Catalog.LiftMetersPerCost));
 	return true;
+}
+
+void FGameParts::LoadRecipeItems()
+{
+	const TSubclassOf<UFGItemDescriptor> Water = LoadGameClass<UFGItemDescriptor>(TEXT("Resource/RawResources/Water/Desc_Water"));
+	const auto IdOf = [&](TSubclassOf<UFGItemDescriptor> Item) {
+		if (!Item)
+		{
+			return NoItem;
+		}
+		const ItemId Id = static_cast<ItemId>(Items.AddUnique(Item));
+		if (Catalog.Sources.size() <= Id)
+		{
+			Catalog.Sources.resize(Id + 1, ItemSource::Crafted);
+		}
+		Catalog.Sources[Id] = IsMined(Item) ? ItemSource::Mined : Item == Water ? ItemSource::Water : IsPoured(Item) ? ItemSource::Fluid : ItemSource::Crafted;
+		return Id;
+	};
+	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
+	{
+		RecipeItems& One = Catalog.Items[Index];
+		One = {{IdOf(Used[Index]), IdOf(UsedSecond[Index]), NoItem, NoItem}, IdOf(Made[Index]), IdOf(FluidOut[Index])};
+		for (int32 More = 0; More < FMath::Min(UsedMore[Index].Num(), 2); ++More)
+		{
+			One.In[More + 2] = IdOf(UsedMore[Index][More]);
+		}
+	}
 }
 
 void FGameParts::LoadStation(bool bUsable)

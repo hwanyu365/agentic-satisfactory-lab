@@ -339,6 +339,24 @@ struct ItemAmount
 	std::int32_t Amount = 0;
 };
 
+constexpr ItemId NoItem = 0xffffffff;
+
+// 순서는 ProductionRecipe 의 재료와 같다.
+struct RecipeItems
+{
+	std::array<ItemId, 4> In{NoItem, NoItem, NoItem, NoItem};
+	ItemId Out = NoItem;
+	ItemId FluidOut = NoItem;
+};
+
+enum class ItemSource
+{
+	Crafted,
+	Mined,
+	Water,
+	Fluid
+};
+
 struct ProductionRecipe
 {
 	double DurationSeconds = 0.0;
@@ -407,6 +425,10 @@ struct Catalog
 	std::vector<std::vector<ItemAmount>> Cost = std::vector<std::vector<ItemAmount>>(Styles().size() * PartCount);
 	// 해제하지 않은 레시피는 비워 둔다.
 	std::array<std::optional<ProductionRecipe>, RecipeCount> Recipes;
+	// 해제하지 않은 레시피의 것도 있다.
+	std::array<RecipeItems, RecipeCount> Items;
+	// ItemId 로 찾는다. 자리가 없는 품목은 Crafted 다.
+	std::vector<ItemSource> Sources;
 	double SmelterMegawatts = 0.0;
 	double ConstructorMegawatts = 0.0;
 	double AssemblerMegawatts = 0.0;

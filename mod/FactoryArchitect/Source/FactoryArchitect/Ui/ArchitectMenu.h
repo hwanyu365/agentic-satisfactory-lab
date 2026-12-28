@@ -5,6 +5,7 @@
 #include "ArchitectShapes.h"
 #include "Widgets/SCompoundWidget.h"
 
+class SUniformGridPanel;
 class SVerticalBox;
 class UTexture2D;
 
@@ -19,7 +20,8 @@ enum class EMenuPage
 	Road,
 	Rail,
 	Dock,
-	Mine
+	Mine,
+	Plan
 };
 
 struct FMinerRow
@@ -102,6 +104,57 @@ struct FFeederRow
 	double PerMinute = 0.0;
 	// 해제하지 않아 정할 수 없으면 0 이다.
 	int32 Factories = 0;
+};
+
+struct FPlanGoal
+{
+	int32 Product = 0;
+	FText Name;
+	UTexture2D* Icon = nullptr;
+	double PerMinute = 0.0;
+};
+
+// 계획에 드는 공장 하나.
+struct FPlanRow
+{
+	int32 Product = 0;
+	FText Name;
+	UTexture2D* Icon = nullptr;
+	// 이미 만드는 양으로 모두 채웠으면 0 이다.
+	int32 Factories = 0;
+	double Need = 0.0;
+	double Made = 0.0;
+	double Stock = 0.0;
+	double Built = 0.0;
+};
+
+// 밖에서 구할 것이나 함께 나오는 유체.
+struct FPlanFlow
+{
+	FText Name;
+	UTexture2D* Icon = nullptr;
+	FText Amount;
+	FText Detail;
+	bool bLocked = false;
+};
+
+struct FPlanMenu
+{
+	TArray<FPlanGoal> Goals;
+	bool bSavesRaw = false;
+	TArray<FPlanRow> Rows;
+	// Rows 의 자리. 고른 것이 없으면 INDEX_NONE 이다.
+	int32 Picked = INDEX_NONE;
+	FText PickedFacts;
+	bool bPinned = false;
+	FRecipeRow Parts;
+	TArray<FRecipeRow> Recipes;
+	TArray<FPlanFlow> Outside;
+	TArray<FPlanFlow> Byproducts;
+	int32 Factories = 0;
+	double Megawatts = 0.0;
+	TArray<FMaterialRow> Materials;
+	FText Blocked;
 };
 
 struct FMenuState
@@ -191,6 +244,8 @@ struct FMenuState
 	FText SupplyNote;
 
 	EMenuPage Page = EMenuPage::Factory;
+	FPlanMenu Plan;
+	bool bCanPlan = true;
 	FactoryArchitect::RoadRequest Road;
 	FactoryArchitect::RailRequest Rail;
 	FactoryArchitect::DockRequest Dock;
@@ -227,6 +282,16 @@ struct FMenuActions
 	TFunction<void(const FactoryArchitect::RailRequest&)> SetRail;
 	TFunction<void(const FactoryArchitect::DockRequest&)> SetDock;
 	TFunction<void(const FactoryArchitect::RoadRequest&)> SetRoad;
+	TFunction<void()> AddToPlan;
+	// 양이 0 이면 뺀다.
+	TFunction<void(int32, double)> SetGoal;
+	TFunction<void(int32, double)> SetStock;
+	TFunction<void(int32)> ForgetBuilt;
+	TFunction<void(bool)> SetSavesRaw;
+	TFunction<void(int32)> PickPlanned;
+	TFunction<void(int32)> PickPlanRecipe;
+	TFunction<void(bool)> SetPlanParts;
+	TFunction<void()> UnpinPlanned;
 	TFunction<void()> Place;
 	TFunction<void()> Close;
 };
@@ -300,14 +365,21 @@ private:
 	void FillFeeders();
 	void FillUnlocks();
 	void FillRecipes();
-	void AddRecipeRow(const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast);
+	void AddRecipeRow(SVerticalBox& Box, const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast);
 	void FillBoosts();
+	TSharedRef<SWidget> MakePlanChoices();
+	TSharedRef<SWidget> MakePlanResult();
+	TSharedRef<SWidget> MakePlanCard(int32 Index);
+	TSharedRef<SWidget> MakePlanNumber(TFunction<double()> Value, TFunction<void(double)> Commit) const;
+	const FPlanRow* PickedRow() const { return State.Plan.Rows.IsValidIndex(State.Plan.Picked) ? &State.Plan.Rows[State.Plan.Picked] : nullptr; }
+	void FillPlan();
+	void AddFlows(SVerticalBox& Box, const TArray<FPlanFlow>& Flows);
 	void FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& From);
 	const FSlateBrush* IconOf(UTexture2D* Texture);
 	int32 MissingOf(const FMaterialRow& Row) const { return State.bFree ? 0 : FMath::Max(0, Row.Needed - Row.Owned); }
 	int32 ShortCount() const;
 	bool CanPlace() const { return State.Blocked.IsEmpty(); }
-	const FText& WhyNot() const { return State.Page != EMenuPage::Factory ? State.RoadBlocked : State.Blocked; }
+	const FText& WhyNot() const { return State.Page == EMenuPage::Plan ? State.Plan.Blocked : State.Page != EMenuPage::Factory ? State.RoadBlocked : State.Blocked; }
 	// 생산량을 한 단계 바꾸면 층마다 한 줄씩 늘고 준다.
 	double RatePerStep() const { return State.PerLine * State.Storeys; }
 
@@ -327,5 +399,14 @@ private:
 	TSharedPtr<SVerticalBox> RoadMaterials;
 	TSharedPtr<SVerticalBox> RailMaterials;
 	TSharedPtr<SVerticalBox> DockMaterials;
+	TSharedPtr<SVerticalBox> PlanGoals;
+	TSharedPtr<SUniformGridPanel> PlanRows;
+	TSharedPtr<SVerticalBox> PlanRecipes;
+	TSharedPtr<SVerticalBox> PlanOutside;
+	TSharedPtr<SVerticalBox> PlanByproducts;
+	TSharedPtr<SVerticalBox> PlanMaterials;
+	// 지금 화면에 놓인 품목. 같으면 칸을 다시 만들지 않는다.
+	TArray<int32> ShownGoals;
+	TArray<int32> ShownRows;
 };
 }

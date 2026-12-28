@@ -185,6 +185,8 @@ private:
 	void CheckMixedRaws();
 	void CheckParts();
 	void CheckFeeders();
+	void CheckPlanning();
+	void CheckPlanned();
 	void CheckDigging();
 	void StartMine();
 	void StartMineReloaded();

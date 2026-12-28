@@ -23,11 +23,12 @@ $required = @{
     'ArchitectMine.cpp'  = @(, @('= LinkMine(*GetWorld(), Game, ', '= PlayInput::LinkMine(*GetWorld(), Game, '))
     'ArchitectPipe.cpp'  = @(, @('= LinkPipe(*GetWorld(), Game, ', '= PlayInput::LinkPipe(*GetWorld(), Game, '))
     'ArchitectWire.cpp'  = @(, @('= LinkWire(*GetWorld(), Game, ', '= PlayInput::LinkWire(*GetWorld(), Game, '))
+    'ArchitectPlan.cpp'  = @(, @('TEXT("FactoryArchitect/Plans")', 'TEXT("FactoryArchitectCheck/Plans")'))
     'ArchitectDock.cpp'  = @(, @('= Build(*GetWorld(), Game, ', '= PlayInput::Build(*GetWorld(), Game, '))
 }
 
 New-Item -ItemType Directory -Force -Path $to | Out-Null
-foreach ($name in 'ArchitectActor.h', 'ArchitectActor.cpp', 'ArchitectRoad.cpp', 'ArchitectDock.cpp', 'ArchitectMine.cpp', 'ArchitectPipe.cpp', 'ArchitectWire.cpp') {
+foreach ($name in 'ArchitectActor.h', 'ArchitectActor.cpp', 'ArchitectRoad.cpp', 'ArchitectDock.cpp', 'ArchitectMine.cpp', 'ArchitectPipe.cpp', 'ArchitectWire.cpp', 'ArchitectPlan.cpp') {
     $text = [IO.File]::ReadAllText((Join-Path $from $name))
     foreach ($pair in $required[$name]) {
         if (-not $pair) { continue }

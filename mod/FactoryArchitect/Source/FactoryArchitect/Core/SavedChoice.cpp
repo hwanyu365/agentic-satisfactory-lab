@@ -1,6 +1,7 @@
 #include "SavedChoice.h"
 
 #include "RecipeChoice.h"
+#include "TextValue.h"
 
 #include <algorithm>
 #include <charconv>
@@ -11,20 +12,6 @@ namespace FactoryArchitect
 {
 namespace
 {
-template <typename Number>
-std::optional<Number> NumberIn(std::string_view text)
-{
-	Number value{};
-	const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-	return error == std::errc() && end == text.data() + text.size() ? std::optional<Number>(value) : std::nullopt;
-}
-
-std::optional<std::size_t> IndexIn(std::string_view text, std::size_t count)
-{
-	const std::optional<std::size_t> index = NumberIn<std::size_t>(text);
-	return index && *index < count ? index : std::nullopt;
-}
-
 template <typename Number>
 void AddLine(std::string& text, std::string_view name, Number value)
 {

@@ -27,6 +27,7 @@ namespace PlayCheck
 const FVector Plate(-160000.0, -200000.0, 60000.0);
 const FVector BoostPlate = Plate + FVector(50000.0, 0.0, 0.0);
 const FVector PipedPlate = BoostPlate + FVector(40000.0, 0.0, 0.0);
+const FVector PlannedPlate = PipedPlate + FVector(40000.0, 0.0, 0.0);
 constexpr double PlateSize = 40000.0;
 constexpr double Settle = 0.7;
 
@@ -762,6 +763,12 @@ void ACheckActor::CheckHeights()
 		ClickBuild(TEXT("crude"));
 		const FString Told = PlayCheck::LastNotice(*Play);
 		Expect(!Told.Contains(TEXT("의 벨트")) && Told.Contains(TEXT("파이프 2개와 전력")) && Told.Contains(Wanted.Order) && Told.Contains(TEXT("뒤쪽 파이프 2개로 ") + Wanted.FluidOut), TEXT("notice names the fluid that comes out: ") + Told);
+		Play->OpenMenu();
+		CheckPlanning();
+	});
+	Then(Settle, [this] {
+		ClickBuild(TEXT("planned"));
+		CheckPlanned();
 	});
 }
 
@@ -1019,6 +1026,109 @@ void ACheckActor::CheckFeeders()
 	Expect(Play->MenuState().FeederOf.IsEmpty(), TEXT("picking a product by hand ends the chain"));
 }
 
+// 담은 목표에서 원료까지의 공장이 나오고, 고른 것과 양을 바꾸면 바로 따라간다.
+void ACheckActor::CheckPlanning()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	APlayActor::SupplyWanted = SupplyRequest();
+	const auto RowOf = [](const FMenuState& State, Product Item) { return State.Plan.Rows.FindByPredicate([&](const FPlanRow& Row) { return Row.Product == static_cast<int32>(Item); }); };
+	Do.PickPage(EMenuPage::Plan);
+	const FMenuState Empty = Play->MenuState();
+	Expect(Empty.Plan.Goals.IsEmpty() && Empty.Plan.Rows.IsEmpty() && !Empty.Plan.Blocked.IsEmpty(), TEXT("nothing planned yet: ") + Empty.Plan.Blocked.ToString());
+
+	Do.PickPage(EMenuPage::Factory);
+	Do.PickProduct(static_cast<int32>(Product::ModularEngine));
+	Do.PickStoreys(1);
+	Do.SetRate(4.0);
+	Expect(!Play->MenuState().Blocked.IsEmpty(), TEXT("one factory cannot make it: ") + Play->MenuState().Blocked.ToString());
+	Do.AddToPlan();
+	const FMenuState Planned = Play->MenuState();
+	const FPlanMenu& Plan = Planned.Plan;
+	FString Text;
+	for (const FPlanRow& Row : Plan.Rows)
+	{
+		Text += FString::Printf(TEXT(" | %s x%d %.2f of %.2f"), *Row.Name.ToString(), Row.Factories, Row.Made, Row.Need);
+	}
+	for (const FPlanFlow& Flow : Plan.Outside)
+	{
+		Text += FString::Printf(TEXT(" | %s %s %s"), *Flow.Name.ToString(), *Flow.Amount.ToString(), *Flow.Detail.ToString());
+	}
+	bool bEnough = !Plan.Rows.IsEmpty();
+	for (const FPlanRow& Row : Plan.Rows)
+	{
+		bEnough &= Row.Factories > 0 && Row.Made >= Row.Need - 0.01;
+	}
+	Expect(Planned.Page == EMenuPage::Plan && Plan.Goals.Num() == 1 && FMath::IsNearlyEqual(Plan.Goals[0].PerMinute, 4.0) && bEnough && RowOf(Planned, Product::Motor) != nullptr && RowOf(Planned, Product::Rotor) != nullptr && !Plan.Outside.IsEmpty() && !Plan.Materials.IsEmpty() && Plan.Blocked.IsEmpty(), TEXT("a plan down to the ores") + Text);
+	if (Plan.Rows.IsEmpty())
+	{
+		return;
+	}
+
+	Do.SetGoal(static_cast<int32>(Product::ModularEngine), 8.0);
+	const FMenuState Twice = Play->MenuState();
+	Expect(RowOf(Twice, Product::Rotor) != nullptr && RowOf(Twice, Product::Rotor)->Need > RowOf(Planned, Product::Rotor)->Need, FString::Printf(TEXT("a larger goal needs more rotors, %.1f MW -> %.1f MW"), Plan.Megawatts, Twice.Plan.Megawatts));
+	Do.SetStock(static_cast<int32>(Product::Motor), 10000.0);
+	const FMenuState Stocked = Play->MenuState();
+	Expect(RowOf(Stocked, Product::Motor) != nullptr && RowOf(Stocked, Product::Motor)->Factories == 0 && RowOf(Stocked, Product::Stator) == nullptr, TEXT("motors already made need no factory"));
+	Do.SetStock(static_cast<int32>(Product::Motor), 0.0);
+
+	for (const bool bSaves : {true, false})
+	{
+		const double Start = FPlatformTime::Seconds();
+		Do.SetSavesRaw(bSaves);
+		Expect(Play->MenuState().Plan.bSavesRaw == bSaves, FString::Printf(TEXT("saving raws %d takes %.1f ms"), bSaves ? 1 : 0, (FPlatformTime::Seconds() - Start) * 1000.0));
+	}
+
+	Do.PickPlanned(static_cast<int32>(Product::Rotor));
+	const FMenuState Picked = Play->MenuState();
+	Expect(Picked.Plan.Rows[Picked.Plan.Picked].Product == static_cast<int32>(Product::Rotor) && !Picked.Plan.bPinned && !Picked.Plan.Recipes.IsEmpty(), TEXT("the rotor factory: ") + Picked.Plan.PickedFacts.ToString());
+	const FRecipeRow& Choice = Picked.Plan.Recipes[0];
+	const FRecipeCard* Other = Choice.Cards.FindByPredicate([&](const FRecipeCard& Card) { return Card.Recipe != Choice.Chosen; });
+	Do.PickPlanRecipe(Other->Recipe);
+	const FMenuState Pinned = Play->MenuState();
+	Expect(Pinned.Plan.bPinned && Pinned.Plan.Recipes.ContainsByPredicate([&](const FRecipeRow& Row) { return Row.Chosen == Other->Recipe; }), TEXT("a recipe picked in the plan: ") + Other->Name.ToString());
+	Do.UnpinPlanned();
+	Expect(!Play->MenuState().Plan.bPinned, TEXT("the picked recipe is forgotten"));
+
+	// 메뉴를 닫지 않아도 저장돼 있고, 파일 이름에 쓸 수 없는 글자만 다른 세션과도 섞이지 않는다.
+	Play->LoadSupply(TEXT("plan/one"));
+	SetAmount(APlayActor::SupplyWanted.Goals, Product::Computer, 3.0);
+	Play->SaveSupply();
+	Play->LoadSupply(TEXT("plan:one"));
+	const bool bOtherEmpty = APlayActor::SupplyWanted.Goals.empty();
+	Play->LoadSupply(TEXT("plan/one"));
+	const bool bFirstKept = AmountOf(APlayActor::SupplyWanted.Goals, Product::Computer) == 3.0;
+	Play->LoadSupply(Play->SessionName());
+	Expect(bOtherEmpty && bFirstKept && APlayActor::SupplyWanted.Goals.size() == 1 && AmountOf(APlayActor::SupplyWanted.Goals, Product::ModularEngine) == 8.0, TEXT("every session keeps its own plan in ") + APlayActor::SupplyPath);
+	Do.PickPlanned(static_cast<int32>(Product::Rotor));
+
+	Give(FullBag);
+	Ground(PlayCheck::PlannedPlate - FVector(0.0, 0.0, 100.0), FVector(30000.0, 30000.0, 200.0));
+	Do.Place();
+	Expect(Play->Mode == APlayActor::EMode::Preview && Play->Request.Item == Product::Rotor, TEXT("the picked factory is placed"));
+	AimAt(PlayCheck::PlannedPlate);
+}
+
+// 지은 양이 목록에 남고, 파일에서 다시 읽어도 같다.
+void ACheckActor::CheckPlanned()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	const double Made = Play->ChosenPlan().MaxPerMinute;
+	APlayActor::SupplyPath.Empty();
+	APlayActor::SupplyWanted = SupplyRequest();
+	Play->OpenMenu();
+	const FMenuState Again = Play->MenuState();
+	const FPlanRow* Row = Again.Plan.Rows.FindByPredicate([](const FPlanRow& One) { return One.Product == static_cast<int32>(Product::Rotor); });
+	Expect(Again.Page == EMenuPage::Plan && Again.Plan.Goals.Num() == 1 && FMath::IsNearlyEqual(Again.Plan.Goals[0].PerMinute, 8.0) && Row != nullptr && Made > 0.0 && FMath::IsNearlyEqual(Row->Built, Made, 0.01), FString::Printf(TEXT("read back from the file: %.2f built of %.2f"), Row != nullptr ? Row->Built : -1.0, Row != nullptr ? Row->Need : -1.0));
+	Do.ForgetBuilt(static_cast<int32>(Product::Rotor));
+	const FMenuState Forgotten = Play->MenuState();
+	Expect(!Forgotten.Plan.Rows.ContainsByPredicate([](const FPlanRow& One) { return One.Built > 0.0; }), TEXT("the built mark is gone"));
+	Play->HandleKey(EKeys::Escape, false);
+	Play->OpenMenu();
+	Do.PickPage(EMenuPage::Factory);
+	Play->HandleKey(EKeys::Escape, false);
+}
+
 // 두 부품을 밖에서 받거나 만드는 것을 고르면 원료와 생산량이 따라간다.
 void ACheckActor::CheckParts()
 {
@@ -1196,7 +1306,7 @@ void ACheckActor::StartPlay()
 			CheckPlacing();
 			CheckHeights();
 			SnapFrom(TEXT("power built"), Plate + FVector(-3000.0, -21000.0, 4000.0), Plate + FVector(3000.0, -15000.0, 800.0));
-			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock, EMenuPage::Mine})
+			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock, EMenuPage::Mine, EMenuPage::Plan})
 			{
 				Snap(FString::Printf(TEXT("menu %d"), static_cast<int32>(Page)), [this, Page] {
 					Play->OpenMenu();
