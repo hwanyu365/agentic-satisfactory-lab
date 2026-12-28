@@ -90,7 +90,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
 - 검증 명령은 핵심 로직만 확인한다. 게임 연동부나 `.uplugin` 을 바꿨으면 PR 전에 로컬에서 모드도 빌드하고 결과를 PR 본문에 적는다 → CI 에는 언리얼 엔진과 게임 자료가 없다.
   - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-mod.ps1` (배포용은 `-Package`) → 언리얼 프로젝트의 모드 연결을 이 워크트리로 바꾼 뒤 빌드한다.
   - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 바뀐 화면만 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. `-NoGpu` 를 붙이면 CPU 로 그린다 → 다른 작업이 GPU 를 쓰는 동안에도 볼 수 있다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
-  - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|rates|slow|costs|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|ways|reload|mine|nomod` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
+  - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|machines|rates|slow|costs|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|ways|reload|mine|nomod` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
     - 게임 안 동작이나 시험을 바꿨으면 바뀐 동작을 직접 확인하는 시나리오 1~2개를 최종 소스로 돌려 실패 0건일 때만 merge 한다 → 시험 범위를 목적에 맞춰 개발 속도를 지킨다.
       - 건설과 해체의 공통 코드나 저장되는 형식을 바꿨을 때만 `nomod` 를 뺀 전부를 돌린다.
       - 돌린 시나리오를 PR 본문에 적는다.
@@ -106,6 +106,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
     - 시험 모드(`mod/FactoryArchitectCheck`)는 배포용 모드의 계산·건설 소스를 함께 컴파일한다 → 같은 소스를 시험하지만 설치된 배포 파일 자체는 시험하지 않는다.
       - `play`(공장)와 `ways`(도로·철도·역·트럭 정류장)는 조작 코드의 사본(`tools/copy-play-sources.ps1`)에 키·마우스·조준을 직접 넣는다 → 입력이 게임의 다른 기능에 넘어가는지는 돌려준 값으로만 본다.
         - `play` 는 선택 화면의 탭과 품목을 화면 좌표로 눌러, 겹친 위젯이 클릭을 가로채지 않는지도 본다.
+      - `machines` 는 높거나 파이프가 드는 기계의 공장을 한 채씩 짓고 낮과 밤에 찍는다.
       - `costs` 는 게임의 재료 배율을 2 로 두고 공장을 지어 생산량과 돌려받는 재료를 잰다.
       - `drive` 는 지은 도로와 다리에서 트럭을, 굽이와 비탈, 분기, 역이 있는 선로에서 기차를 끝까지 움직이고, 발전소에 물 추출기를 이어 발전량을 잰다.
       - `yard` 는 도로 옆에 트럭 정류장을 짓고, 트럭을 양쪽에서 몰아 들어와 서고 싣고 나가게 한 뒤 해체한다.
