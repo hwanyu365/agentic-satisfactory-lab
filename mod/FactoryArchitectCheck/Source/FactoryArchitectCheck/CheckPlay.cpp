@@ -56,12 +56,43 @@ TArray<TPair<FString, double>> RawsFromGame(const APlayActor& Play)
 	return Raws;
 }
 
+// 조립 한 번을 거치는 공장의 입구마다 드는 재료. 게임 레시피를 제품에서 원료 쪽으로 거슬러 구한다.
+TArray<TPair<FString, double>> InletsFromGame(const APlayActor& Play)
+{
+	const Production Making = ProductionOf(Play.Request);
+	const auto RecipeOfKind = [&](RecipeKind Kind) { return Play.Game.Recipes[static_cast<std::size_t>(Kind)]; };
+	const auto MadeOnce = [&](RecipeKind Kind) { return UFGRecipe::GetProducts(RecipeOfKind(Kind))[0]; };
+	const auto Ingredients = [&](RecipeKind Kind) { return RecipeOfKind(Kind).GetDefaultObject()->GetIngredients(); };
+	const RecipeKind Last = Making.Assemblies[0];
+	const double Assembled = Play.MenuState().MaxPerMinute / MadeOnce(Last).Amount;
+	TArray<TPair<FString, double>> Inlets;
+	for (const std::vector<RecipeKind>& Lane : Making.Lanes)
+	{
+		double Wanted = 0.0;
+		for (const FItemAmount& One : Ingredients(Last))
+		{
+			Wanted += One.ItemClass == MadeOnce(Lane.back()).ItemClass ? One.Amount * Assembled : 0.0;
+		}
+		for (auto Stage = Lane.rbegin(); Stage != Lane.rend(); ++Stage)
+		{
+			const double Cycles = Wanted / MadeOnce(*Stage).Amount;
+			const TArray<FItemAmount> Used = Ingredients(*Stage);
+			Wanted = Cycles * Used[0].Amount;
+			for (int32 Index = 0; std::next(Stage) == Lane.rend() && Index < Used.Num(); ++Index)
+			{
+				Inlets.Add({UFGItemDescriptor::GetItemName(Used[Index].ItemClass).ToString(), Cycles * Used[Index].Amount});
+			}
+		}
+	}
+	return Inlets;
+}
+
 FString OrderOf(const TArray<TPair<FString, double>>& Raws, int32 Each)
 {
 	TArray<FString> Names;
 	for (const TPair<FString, double>& Raw : Raws)
 	{
-		Names.Add(FString::Printf(TEXT("%s %d개(분당 %s개)"), *Raw.Key, Each, *FString::SanitizeFloat(Raw.Value, 0)));
+		Names.Add(FString::Printf(TEXT("%s %d개(분당 %s개)"), *Raw.Key, Each, *FString::SanitizeFloat(FMath::RoundToDouble(Raw.Value * 10.0) / 10.0, 0)));
 	}
 	return FString::Join(Names, TEXT(", "));
 }
@@ -650,6 +681,17 @@ void ACheckActor::CheckHeights()
 		ClickBuild(TEXT("four raws"));
 		const FString Told = PlayCheck::LastNotice(*Play);
 		Expect(Told.Contains(TEXT("재료 넷의 벨트 2개씩")) && Lights > 0 && Told.Contains(Power) && Told.Contains(Order), TEXT("notice names four raws in order: ") + Told);
+		Play->OpenMenu();
+		CheckMixedRaws();
+		Give(FullBag);
+		PlayInput::Actions().Place();
+		AimAt(BoostPlate - FVector(0.0, 12000.0, 0.0));
+	});
+	Then(Settle, [this] {
+		const FString Order = PlayCheck::OrderOf(PlayCheck::InletsFromGame(*Play), 2);
+		ClickBuild(TEXT("lanes with their own ores"));
+		const FString Told = PlayCheck::LastNotice(*Play);
+		Expect(Told.Contains(TEXT("재료 둘의 벨트 4개씩과")) && Told.Contains(Order), TEXT("notice names the raw of every inlet: ") + Told);
 	});
 }
 
@@ -762,6 +804,55 @@ void ACheckActor::CheckManyRaws()
 		const bool bNoted = Now.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Order); });
 		Expect(Now.Blocked.IsEmpty() && Now.RawKinds == One.Value && Wanted.Num() == One.Value && Now.Manufacturers == 2 && Now.Assemblers == 0 && Now.Belts.Ore == 2 && FMath::IsNearlyEqual(Now.RawsPerMinute, Total, 0.01) && bNoted,
 			FString::Printf(TEXT("%s takes %d raws, %.1f a minute, %d manufacturers: %s %s"), *Play->Game.NameOf(One.Key).ToString(), Now.RawKinds, Now.RawsPerMinute, Now.Manufacturers, *Order, *Now.Blocked.ToString()));
+	}
+}
+
+// 레인마다 원료가 다르면 입구마다 재료를 안내하고, 양과 광맥은 같은 재료를 합친다.
+void ACheckActor::CheckMixedRaws()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
+	struct FMix
+	{
+		Product Item;
+		TArray<RecipeKind> Recipes;
+		int32 Kinds;
+		// 한 층에 재료마다 드는 벨트. 재료마다 다르면 0 이고 뒤의 것이 합이다.
+		int32 Each;
+		int32 All;
+		int32 Supplies;
+	};
+	// 마지막 것이 고른 채로 남는다.
+	const FMix Mixes[] = {
+		{Product::Rotor, {RecipeKind::AluminumRod, RecipeKind::CastScrew}, 2, 1, 0, 1},
+		{Product::ReinforcedPlate, {RecipeKind::IronIngot, RecipeKind::SteelScrew}, 2, 0, 3, 2},
+		{Product::ReinforcedPlate, {RecipeKind::Screw, RecipeKind::IronRod, RecipeKind::IronAlloyIngot}, 2, 2, 0, 2},
+	};
+	for (const FMix& Mix : Mixes)
+	{
+		Do.PickProduct(static_cast<int32>(Mix.Item));
+		for (const RecipeKind Recipe : Mix.Recipes)
+		{
+			Manager->AddAvailableRecipe(Play->Game.Recipes[static_cast<std::size_t>(Recipe)]);
+			Play->RefreshMenu();
+			Do.PickRecipe(static_cast<int32>(Recipe));
+		}
+		Do.PickStoreys(2);
+		Do.SetRate(Play->LineRate * 2.0);
+		const FMenuState Now = Play->MenuState();
+		const TArray<TPair<FString, double>> Inlets = PlayCheck::InletsFromGame(*Play);
+		double Total = 0.0;
+		TArray<FString> Names;
+		for (const TPair<FString, double>& Inlet : Inlets)
+		{
+			Total += Inlet.Value;
+			Names.Add(Inlet.Key + TEXT(" 2개"));
+		}
+		const FString Order = Inlets.Num() > 2 ? PlayCheck::OrderOf(Inlets, 2) : FString::Join(Names, TEXT(", "));
+		const bool bNoted = Now.Notes.ContainsByPredicate([&](const FText& Note) { return Note.ToString().Contains(Order); });
+		const bool bBelts = Now.UnevenBelts == Mix.All * 2 && (Mix.Each == 0 || Now.Belts.Ore == Mix.Each * 2);
+		Expect(Now.Blocked.IsEmpty() && Now.RawKinds == Mix.Kinds && bBelts && Now.Supplies.Num() == Mix.Supplies && FMath::IsNearlyEqual(Now.RawsPerMinute, Total, 0.01) && bNoted,
+			FString::Printf(TEXT("%s on %d lanes takes %d raws, %.2f a minute of %.2f, belts %d or %d, %d ores to mine: %s %s"), *Play->Game.NameOf(Mix.Item).ToString(), Now.Smelters + Now.Foundries, Now.RawKinds, Now.RawsPerMinute, Total, Now.Belts.Ore, Now.UnevenBelts, Now.Supplies.Num(), *Order, *Now.Blocked.ToString()));
 	}
 }
 

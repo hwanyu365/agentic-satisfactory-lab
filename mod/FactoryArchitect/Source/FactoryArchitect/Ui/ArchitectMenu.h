@@ -134,6 +134,8 @@ struct FMenuState
 	double OrePerMinute = 0.0;
 	double SecondOrePerMinute = 0.0;
 	int32 RawKinds = 1;
+	// 재료마다 벨트의 수가 다를 때 모두 더한 수. 같으면 0 이다.
+	int32 UnevenBelts = 0;
 	// 모든 재료의 합.
 	double RawsPerMinute = 0.0;
 	FactoryArchitect::OutsideBelts Belts;

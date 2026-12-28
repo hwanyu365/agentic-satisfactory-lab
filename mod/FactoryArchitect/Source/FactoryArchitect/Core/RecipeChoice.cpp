@@ -94,8 +94,6 @@ constexpr RecipeFacts RecipeTable[] = {
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
-constexpr std::size_t MaxStages = 3;
-
 struct Goal
 {
 	std::vector<RecipeKind> Lanes;
@@ -171,15 +169,6 @@ Production Assemble(Product product, const std::vector<RecipeKind>& picks)
 	return production;
 }
 
-bool CanLayOut(const Production& production)
-{
-	const RecipeKind first = production.Lanes.front().front();
-	const bool isShort = std::all_of(production.Lanes.begin(), production.Lanes.end(), [](const std::vector<RecipeKind>& lane) { return lane.size() <= MaxStages; });
-	// 원료 입구 하나를 모든 레인이 나눠 쓴다.
-	const bool sharesOre = std::all_of(production.Lanes.begin(), production.Lanes.end(), [&](const std::vector<RecipeKind>& lane) { return lane.front() == first; });
-	return isShort && sharesOre && (production.Lanes.size() == 1 || FactsOf(first).OutsideInputs == 1);
-}
-
 bool Contains(const std::vector<RecipeKind>& recipes, RecipeKind recipe) { return std::find(recipes.begin(), recipes.end(), recipe) != recipes.end(); }
 }
 
@@ -187,19 +176,7 @@ const RecipeFacts& FactsOf(RecipeKind recipe) { return RecipeTable[static_cast<s
 
 bool IsAlternate(RecipeKind recipe) { return FactsOf(recipe).Base != recipe; }
 
-Production ProductionOf(const Request& request)
-{
-	std::vector<RecipeKind> kept;
-	for (const RecipeKind pick : request.Recipes)
-	{
-		kept.push_back(pick);
-		if (!CanLayOut(Assemble(request.Item, kept)))
-		{
-			kept.pop_back();
-		}
-	}
-	return Assemble(request.Item, kept);
-}
+Production ProductionOf(const Request& request) { return Assemble(request.Item, request.Recipes); }
 
 std::vector<RecipeKind> RecipesIn(const Production& production)
 {
@@ -210,6 +187,26 @@ std::vector<RecipeKind> RecipesIn(const Production& production)
 	}
 	recipes.insert(recipes.end(), production.Assemblies.begin(), production.Assemblies.end());
 	return recipes;
+}
+
+bool SharesInlets(const Production& production)
+{
+	const RecipeKind first = production.Lanes.front().front();
+	return FactsOf(first).OutsideInputs == 1 && std::all_of(production.Lanes.begin(), production.Lanes.end(), [&](const std::vector<RecipeKind>& lane) { return lane.front() == first; });
+}
+
+std::vector<RawInlet> InletsOf(const Production& production)
+{
+	std::vector<RawInlet> inlets;
+	for (std::size_t lane = 0; lane < (SharesInlets(production) ? 1 : production.Lanes.size()); ++lane)
+	{
+		const RecipeKind first = production.Lanes[lane].front();
+		for (std::size_t input = 0; input < static_cast<std::size_t>(FactsOf(first).OutsideInputs); ++input)
+		{
+			inlets.push_back({first, input});
+		}
+	}
+	return inlets;
 }
 
 std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_t assembly)
@@ -224,8 +221,7 @@ Request WithRecipe(Request request, RecipeKind recipe)
 	std::erase_if(request.Recipes, [&](RecipeKind pick) { return FactsOf(pick).Base == FactsOf(recipe).Base; });
 	if (IsAlternate(recipe))
 	{
-		// 함께 배치할 수 없는 선택이 있으면 앞의 것을 쓴다.
-		request.Recipes.insert(request.Recipes.begin(), recipe);
+		request.Recipes.push_back(recipe);
 	}
 	return request;
 }

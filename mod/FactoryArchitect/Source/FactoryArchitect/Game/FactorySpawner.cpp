@@ -1306,23 +1306,24 @@ TSubclassOf<UFGItemDescriptor> FGameParts::ProductOf(Product Item) const
 
 FText FGameParts::NameOf(Product Item) const { return MakesPower(Item) ? FText::FromString(TEXT("석탄 발전")) : UFGItemDescriptor::GetItemName(ProductOf(Item)); }
 
-FText FGameParts::RawNameOf(const Request& Wanted) const { return UFGItemDescriptor::GetItemName(Used[static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front())]); }
+FText FGameParts::RawNameOf(const Request& Wanted) const { return UFGItemDescriptor::GetItemName(RawsOf(Wanted)[0]); }
 
 FText FGameParts::SecondRawNameOf(const Request& Wanted) const
 {
-	const TSubclassOf<UFGItemDescriptor>& Second = UsedSecond[static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front())];
-	return Second ? UFGItemDescriptor::GetItemName(Second) : FText::GetEmpty();
+	const TArray<TSubclassOf<UFGItemDescriptor>> Raws = RawsOf(Wanted);
+	const TSubclassOf<UFGItemDescriptor>* Second = Raws.FindByPredicate([&](const TSubclassOf<UFGItemDescriptor>& Raw) { return Raw != Raws[0]; });
+	return Second != nullptr ? UFGItemDescriptor::GetItemName(*Second) : FText::GetEmpty();
 }
 
 TArray<TSubclassOf<UFGItemDescriptor>> FGameParts::RawsOf(const Request& Wanted) const
 {
-	const std::size_t First = static_cast<std::size_t>(ProductionOf(Wanted).Lanes.front().front());
-	TArray<TSubclassOf<UFGItemDescriptor>> Raws = {Used[First]};
-	if (UsedSecond[First])
+	TArray<TSubclassOf<UFGItemDescriptor>> Raws;
+	for (const RawInlet& Inlet : InletsOf(ProductionOf(Wanted)))
 	{
-		Raws.Add(UsedSecond[First]);
+		const std::size_t Recipe = static_cast<std::size_t>(Inlet.Recipe);
+		const int32 More = static_cast<int32>(Inlet.Input) - 2;
+		Raws.Add(Inlet.Input == 0 ? Used[Recipe] : Inlet.Input == 1 ? UsedSecond[Recipe] : UsedMore[Recipe].IsValidIndex(More) ? UsedMore[Recipe][More] : nullptr);
 	}
-	Raws.Append(UsedMore[First]);
 	return Raws;
 }
 

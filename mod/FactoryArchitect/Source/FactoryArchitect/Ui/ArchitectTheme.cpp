@@ -29,6 +29,12 @@ FString Tidy(double Value)
 	return Text;
 }
 
+FString CountWord(int32 Count)
+{
+	const TCHAR* Words[] = {TEXT("둘"), TEXT("셋"), TEXT("넷"), TEXT("다섯"), TEXT("여섯")};
+	return Count >= 2 && Count <= 6 ? FString(Words[Count - 2]) : FString::Printf(TEXT("%d가지"), Count);
+}
+
 FString Grouped(int32 Value)
 {
 	FString Text = FString::FromInt(Value);

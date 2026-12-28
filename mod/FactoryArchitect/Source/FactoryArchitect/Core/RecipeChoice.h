@@ -31,9 +31,20 @@ struct Production
 	std::vector<RecipeKind> Assemblies;
 };
 
-// 고른 대체 레시피 가운데 배치할 수 없는 것은 쓰지 않는다.
+// 고른 대체 레시피 가운데 이 품목의 단계가 아닌 것은 쓰지 않는다.
 Production ProductionOf(const Request& request);
 std::vector<RecipeKind> RecipesIn(const Production& production);
+// 모든 레인이 같은 원료 하나로 시작하면 입구 하나를 나눠 쓴다.
+bool SharesInlets(const Production& production);
+
+struct RawInlet
+{
+	RecipeKind Recipe;
+	std::size_t Input;
+};
+
+// 순서는 Plan 의 Raws 와 같다. 계획하지 못해도 알 수 있다.
+std::vector<RawInlet> InletsOf(const Production& production);
 // 조립마다 앞에서 오는 재료와 옆 레인에서 오는 재료를 만드는 레시피.
 std::array<RecipeKind, 2> IngredientsOf(const Production& production, std::size_t assembly);
 // 고른 품목을 마지막에 만드는 레시피.

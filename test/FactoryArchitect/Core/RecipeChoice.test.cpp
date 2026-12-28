@@ -91,6 +91,18 @@ std::string MachinesOf(const std::vector<RecipeKind>& recipes)
 	return text;
 }
 
+// 자리를 정하는 것: 레인마다 기계의 순서와 밖에서 받는 재료의 수.
+std::string ShapeOf(const Request& request)
+{
+	const Production production = ProductionOf(request);
+	std::string text;
+	for (const std::vector<RecipeKind>& lane : production.Lanes)
+	{
+		text += MachinesOf(lane) + std::to_string(FactsOf(lane.front()).OutsideInputs) + "|";
+	}
+	return text + MachinesOf(production.Assemblies);
+}
+
 std::vector<RecipeKind> Used(const Request& request) { return RecipesIn(ProductionOf(request)); }
 
 bool Uses(const Request& request, RecipeKind recipe)
@@ -150,7 +162,9 @@ void CheckLayout(const Plan& plan)
 		}
 		const Vector span{link.To.Position.X - link.From.Position.X, link.To.Position.Y - link.From.Position.Y, link.To.Position.Z - link.From.Position.Z};
 		const double length = std::sqrt(Dot(span, span));
-		CHECK(length > 0.5 && Near(span.Z, 0.0));
+		CHECK(length > 0.5 && length <= 56.0 && Near(span.Z, 0.0));
+		// 게임은 31 m 벨트를 반 단위에 조금 못 미치게 재어 재료를 하나 적게 센다.
+		CHECK(!Near(length, 31.0));
 		for (const bool isFrom : {true, false})
 		{
 			const Endpoint& end = isFrom ? link.From : link.To;
@@ -300,7 +314,7 @@ TEST_CASE("TC#268 고를 수 있는 모든 조합의 설비가 겹치지 않고 
 				const Plan one = std::get<Plan>(MakePlan(request, catalog, Plenty()));
 				const double belt = one.BeltGrade == 0 ? catalog.BeltPerMinute : catalog.FasterBelts[one.BeltGrade - 1].PerMinute;
 				const auto group = [&](double perLine) { return std::to_string(std::min(MaxLanes, static_cast<int>(belt / perLine + 1e-9))); };
-				if (!done.insert(MachinesOf(Used(request)) + group(one.OrePerMinute) + "/" + group(one.MaxPerMinute)).second)
+				if (!done.insert(ShapeOf(request) + std::to_string(one.Raws.size()) + ":" + group(one.OrePerMinute) + "/" + group(one.MaxPerMinute)).second)
 				{
 					continue;
 				}
@@ -324,7 +338,7 @@ TEST_CASE("TC#268 고를 수 있는 모든 조합의 설비가 겹치지 않고 
 	CHECK(shapes > 500);
 }
 
-TEST_CASE("TC#269 레인이 여럿이면 모든 레인이 같은 원료로 시작하는 레시피만 쓴다")
+TEST_CASE("TC#269 레인이 여럿인 품목도 레인마다 다른 원료로 시작하는 레시피를 고른다")
 {
 	const Catalog catalog = RichCatalog();
 	const auto offered = [&](const Request& request) {
@@ -336,21 +350,112 @@ TEST_CASE("TC#269 레인이 여럿이면 모든 레인이 같은 원료로 시�
 		return choices;
 	};
 	const auto plates = offered(Picking(Product::ReinforcedPlate, {}));
-	CHECK(plates == std::set({RecipeKind::IronIngot, RecipeKind::IronPlate, RecipeKind::IronRod, RecipeKind::Screw, RecipeKind::ReinforcedPlate, RecipeKind::CastScrew, RecipeKind::AdheredPlate, RecipeKind::BoltedPlate, RecipeKind::StitchedPlate}));
+	CHECK(plates == std::set({RecipeKind::IronIngot, RecipeKind::IronPlate, RecipeKind::IronRod, RecipeKind::Screw, RecipeKind::ReinforcedPlate, RecipeKind::IronAlloyIngot, RecipeKind::BasicIronIngot, RecipeKind::CoatedIronPlate, RecipeKind::SteelCastPlate, RecipeKind::SteelRod, RecipeKind::AluminumRod, RecipeKind::CastScrew, RecipeKind::SteelScrew, RecipeKind::AdheredPlate, RecipeKind::BoltedPlate, RecipeKind::StitchedPlate}));
 
-	for (const RecipeKind recipe : {RecipeKind::IronAlloyIngot, RecipeKind::CoatedIronPlate, RecipeKind::SteelRod, RecipeKind::SteelScrew})
+	for (const RecipeKind recipe : {RecipeKind::IronAlloyIngot, RecipeKind::CoatedIronPlate})
 	{
-		CHECK(Used(Picking(Product::ReinforcedPlate, {recipe})) == Used(Picking(Product::ReinforcedPlate, {})));
-		CHECK(Uses(Picking(Product::ReinforcedPlate, {recipe, RecipeKind::CastScrew}), RecipeKind::CastScrew) || recipe == RecipeKind::SteelScrew);
-		CHECK(Uses(Picking(Product::ReinforcedPlate, {RecipeKind::CastScrew, recipe}), RecipeKind::CastScrew) || recipe == RecipeKind::SteelScrew);
+		for (const Request& both : {Picking(Product::ReinforcedPlate, {recipe, RecipeKind::CastScrew}), Picking(Product::ReinforcedPlate, {RecipeKind::CastScrew, recipe})})
+		{
+			CHECK(Uses(both, recipe) && Uses(both, RecipeKind::CastScrew));
+		}
 	}
 	CHECK(MachinesOf(Used(Picking(Product::ReinforcedPlate, {RecipeKind::CastScrew}))) == "SCSCA");
+	CHECK(MachinesOf(Used(Picking(Product::ReinforcedPlate, {RecipeKind::SteelScrew}))) == "SCFCCA");
+	CHECK(MachinesOf(Used(Picking(Product::ReinforcedPlate, {RecipeKind::IronAlloyIngot, RecipeKind::CoatedIronPlate}))) == "AFCCA");
 	CHECK(MachinesOf(Used(Picking(Product::ReinforcedPlate, {RecipeKind::CastScrew, RecipeKind::AdheredPlate}))) == "A");
 	CHECK(MachinesOf(Used(Picking(Product::Rotor, {RecipeKind::AluminumRod}))) == "CCCA");
-	CHECK(Uses(Picking(Product::Rotor, {RecipeKind::AluminumRod, RecipeKind::CastScrew}), RecipeKind::CastScrew));
-	CHECK(!Uses(Picking(Product::Rotor, {RecipeKind::AluminumRod, RecipeKind::CastScrew}), RecipeKind::AluminumRod));
+	CHECK(MachinesOf(Used(Picking(Product::Rotor, {RecipeKind::AluminumRod, RecipeKind::CastScrew}))) == "CSCA");
+	CHECK(MachinesOf(Used(Picking(Product::ModularFrame, {RecipeKind::AluminumRod}))) == "SCCCCAA");
 	CHECK(!Uses(Picking(Product::ModularFrame, {RecipeKind::AdheredPlate}), RecipeKind::AdheredPlate));
-	CHECK(!offered(Picking(Product::ModularFrame, {})).contains(RecipeKind::AluminumRod));
+	CHECK(!offered(Picking(Product::ModularFrame, {})).contains(RecipeKind::StitchedPlate));
+}
+
+TEST_CASE("TC#307 레인마다 원료가 다르면 입구마다 원료와 양을 준다")
+{
+	const Catalog catalog = RichCatalog();
+	const auto one = [&](const Request& request) { return std::get<Plan>(MakePlan(request, catalog, Plenty())); };
+	const auto gives = [](const Plan& plan, const std::vector<std::tuple<RecipeKind, std::size_t, double>>& expected) {
+		return std::equal(plan.Raws.begin(), plan.Raws.end(), expected.begin(), expected.end(), [](const RawFlow& raw, const auto& want) {
+			return raw.Recipe == std::get<0>(want) && raw.Input == std::get<1>(want) && Near(raw.PerMinute, std::get<2>(want));
+		});
+	};
+
+	// 철판 20개와 나사 40개가 한 줄의 양이다 → 주괴 30개와 10개가 든다.
+	const Request alloy = Picking(Product::ReinforcedPlate, {RecipeKind::IronAlloyIngot});
+	const Plan plate = one(alloy);
+	CHECK(Near(plate.MaxPerMinute, 10.0 / 3.0) && plate.WidthTiles == 5 && MaxLinesOf(alloy) == 2);
+	CHECK(gives(plate, {{RecipeKind::IronAlloyIngot, 0, 16.0}, {RecipeKind::IronAlloyIngot, 1, 4.0}, {RecipeKind::IronAlloyIngot, 0, 16.0 / 3.0}, {RecipeKind::IronAlloyIngot, 1, 4.0 / 3.0}}));
+	CHECK(OutsideBeltsOf(plate).Ore == 1);
+
+	const Request mixed = Picking(Product::Rotor, {RecipeKind::AluminumRod, RecipeKind::CastScrew});
+	const Plan rotor = one(mixed);
+	CHECK(Near(rotor.MaxPerMinute, 2.0) && rotor.WidthTiles == 3 && MaxLinesOf(mixed) == 4);
+	CHECK(gives(rotor, {{RecipeKind::AluminumRod, 0, 10.0 / 7.0}, {RecipeKind::IronIngot, 0, 12.5}}));
+
+	const Request steel = Picking(Product::ReinforcedPlate, {RecipeKind::SteelScrew});
+	const Plan screws = one(steel);
+	CHECK(screws.WidthTiles == 4 && MaxLinesOf(steel) == 2 && screws.Raws.size() == 3);
+	CHECK(screws.Raws[0].Recipe == RecipeKind::IronIngot && screws.Raws[1].Recipe == RecipeKind::SteelIngot && screws.Raws[2].Input == 1);
+
+	const Request frame = Picking(Product::ModularFrame, {RecipeKind::IronAlloyIngot, RecipeKind::AluminumRod});
+	CHECK(one(frame).WidthTiles == 5 && MaxLinesOf(frame) == 2 && one(frame).Raws.size() == 4);
+	const Request wide = Picking(Product::ModularFrame, {RecipeKind::IronAlloyIngot});
+	CHECK(one(wide).WidthTiles == 7 && MaxLinesOf(wide) == 1 && one(wide).Raws.size() == 6);
+
+	const Plan same = one(Picking(Product::Rotor, {RecipeKind::AluminumRod}));
+	CHECK(gives(same, {{RecipeKind::AluminumRod, 0, same.OrePerMinute}}) && OutsideBeltsOf(same).Ore == 1);
+}
+
+TEST_CASE("TC#308 입구를 왼쪽부터 따라가면 정한 원료를 받는 투입구에 닿는다")
+{
+	const Catalog catalog = RichCatalog();
+	std::size_t inlets = 0;
+	for (const Product product : {Product::ReinforcedPlate, Product::Rotor, Product::ModularFrame})
+	{
+		for (Request request : EveryChoice(product, catalog))
+		{
+			const double line = *LineRateOf(request, catalog);
+			for (request.Storeys = 1; request.Storeys <= MaxStoreys; ++request.Storeys)
+			{
+				request.PerMinute = line * MaxLinesOf(request) * request.Storeys;
+				const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
+				const std::vector<RawInlet> wanted = InletsOf(ProductionOf(request));
+				CHECK(std::equal(plan.Raws.begin(), plan.Raws.end(), wanted.begin(), wanted.end(), [](const RawFlow& raw, const RawInlet& inlet) { return raw.Recipe == inlet.Recipe && raw.Input == inlet.Input; }));
+				if (plan.Raws.size() < 2)
+				{
+					continue;
+				}
+				std::vector<const Connection*> outside;
+				for (const Connection& link : plan.Connections)
+				{
+					if (link.Kind == Part::Belt && !link.From.Placement)
+					{
+						outside.push_back(&link);
+					}
+				}
+				std::sort(outside.begin(), outside.end(), [](const Connection* a, const Connection* b) { return a->From.Position.Y < b->From.Position.Y; });
+				CHECK(outside.size() == plan.Raws.size() * static_cast<std::size_t>(plan.Lines));
+				for (std::size_t order = 0; order < outside.size(); ++order)
+				{
+					const RawFlow& raw = plan.Raws[order / static_cast<std::size_t>(plan.Storeys) % plan.Raws.size()];
+					const Connection* link = outside[order];
+					while (!IsMachine(plan.Placements[*link->To.Placement].Kind))
+					{
+						const std::size_t through = *link->To.Placement;
+						const auto next = std::find_if(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& c) { return c.Kind == Part::Belt && c.From.Placement == through; });
+						CHECK(next != plan.Connections.end());
+						link = &*next;
+					}
+					const Placement& machine = plan.Placements[*link->To.Placement];
+					const double aside = link->To.Position.Y - machine.Position.Y;
+					CHECK(machine.Recipe == raw.Recipe);
+					CHECK(FactsOf(raw.Recipe).OutsideInputs == 1 ? Near(aside, 0.0) : Near(aside, raw.Input == 0 ? -2.0 : 2.0));
+					++inlets;
+				}
+			}
+		}
+	}
+	CHECK(inlets > 500);
 }
 
 TEST_CASE("TC#270 해제한 대체 레시피만 고를 수 있고 나머지는 수로 알린다")

@@ -441,6 +441,15 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		Cards.Products.SetNum(4);
 		Cards.Product = 0;
 		Save(TEXT("menu_four_raws_720"), Menu(Cards), FIntPoint(1280, 720));
+		FMenuState Mixed = Assembled;
+		Mixed.SecondRaw = FText::FromString(TEXT("석탄"));
+		Mixed.RawKinds = 2;
+		Mixed.UnevenBelts = 9;
+		Mixed.OrePerMinute = 266.4;
+		Mixed.SecondOrePerMinute = 128.8;
+		Mixed.Foundries = 6;
+		Mixed.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 철광석 3개(분당 180개), 철광석 3개(분당 86.4개), 석탄 3개(분당 128.8개)씩 번갈아 이어 주세요."))};
+		Save(TEXT("menu_mixed_720"), Menu(Mixed), FIntPoint(1280, 720));
 	}
 
 	FMenuState Power = Assembled;

@@ -121,20 +121,53 @@ FString AmountText(Product Item, double PerMinute) { return MakesPower(Item) ? T
 
 struct FRawNeed
 {
+	TSubclassOf<UFGItemDescriptor> Item;
 	FString Name;
 	double PerMinute = 0.0;
+	int32 Belts = 0;
 };
 
-TArray<FRawNeed> RawNeeds(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
+// 한 줄의 입구마다 하나씩 왼쪽부터.
+TArray<FRawNeed> InletNeeds(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
 {
 	const std::vector<double> Amounts = RawsPerMinute(Chosen);
+	const int32 Belts = OutsideBeltsOf(Chosen).Ore;
 	TArray<FRawNeed> Needs;
 	for (const TSubclassOf<UFGItemDescriptor>& Item : Game.RawsOf(Wanted))
 	{
 		const std::size_t Index = static_cast<std::size_t>(Needs.Num());
-		Needs.Add({UFGItemDescriptor::GetItemName(Item).ToString(), Index < Amounts.size() ? Amounts[Index] : 0.0});
+		Needs.Add({Item, UFGItemDescriptor::GetItemName(Item).ToString(), Index < Amounts.size() ? Amounts[Index] : 0.0, Belts});
 	}
 	return Needs;
+}
+
+TArray<FRawNeed> RawNeeds(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
+{
+	TArray<FRawNeed> Needs;
+	for (const FRawNeed& Inlet : InletNeeds(Game, Wanted, Chosen))
+	{
+		if (FRawNeed* Same = Needs.FindByPredicate([&](const FRawNeed& Need) { return Need.Item == Inlet.Item; }))
+		{
+			Same->PerMinute += Inlet.PerMinute;
+			Same->Belts += Inlet.Belts;
+			continue;
+		}
+		Needs.Add(Inlet);
+	}
+	return Needs;
+}
+
+// 재료마다 벨트의 수가 같으면 0 이다.
+int32 UnevenBeltsOf(const TArray<FRawNeed>& Raws)
+{
+	int32 Total = 0;
+	bool bEven = true;
+	for (const FRawNeed& Raw : Raws)
+	{
+		Total += Raw.Belts;
+		bEven &= Raw.Belts == Raws[0].Belts;
+	}
+	return bEven ? 0 : Total;
 }
 
 double TotalOf(const TArray<FRawNeed>& Raws)
@@ -147,14 +180,14 @@ double TotalOf(const TArray<FRawNeed>& Raws)
 	return Total;
 }
 
-// 재료가 셋 이상이면 화면의 칸에 재료마다의 양이 나오지 않아 여기에 함께 적는다.
-FString InletOrder(const TArray<FRawNeed>& Raws, int32 Storeys)
+// 입구가 셋 이상이면 화면의 칸에 입구마다의 양이 나오지 않아 여기에 함께 적는다.
+FString InletOrder(const TArray<FRawNeed>& Inlets, int32 Storeys)
 {
 	TArray<FString> Names;
-	for (const FRawNeed& Raw : Raws)
+	for (const FRawNeed& Raw : Inlets)
 	{
 		FString Name = Storeys > 1 ? FString::Printf(TEXT("%s %d개"), *Raw.Name, Storeys) : Raw.Name;
-		Names.Add(Raws.Num() > 2 ? FString::Printf(TEXT("%s(분당 %s개)"), *Name, *Tidy(Raw.PerMinute)) : Name);
+		Names.Add(Inlets.Num() > 2 ? FString::Printf(TEXT("%s(분당 %s개)"), *Name, *Tidy(Raw.PerMinute)) : Name);
 	}
 	const FString Joined = FString::Join(Names, TEXT(", "));
 	return Storeys > 1 ? FString::Printf(TEXT("앞에서 볼 때 왼쪽부터 %s씩 번갈아 이어 주세요."), *Joined) : FString::Printf(TEXT("앞에서 볼 때 왼쪽부터 %s 순서로 번갈아 이어 주세요."), *Joined);
@@ -986,10 +1019,12 @@ void AArchitectActor::BuildHere()
 	const FString Unboosted = WhyNotBoosted(Chosen);
 	const FString ProductBelts = (Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString()) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString()) + (Unboosted.IsEmpty() ? FString() : TEXT(" ") + Unboosted);
 	const TArray<FRawNeed> Raws = RawNeeds(Game, Request, Chosen);
-	if (Raws.Num() > 2)
+	const TArray<FRawNeed> Inlets = InletNeeds(Game, Request, Chosen);
+	if (Inlets.Num() > 2)
 	{
-		const FString Each = Belts.Ore > 1 ? FString::Printf(TEXT("%d개씩"), Belts.Ore) : FString(TEXT("하나씩"));
-		Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("재료 %s의 벨트 %s과 전력(%s MW)을 연결해 주세요. %s%s"), Raws.Num() > 3 ? TEXT("넷") : TEXT("셋"), *Each, *Tidy(Chosen.MaxMegawatts), *InletOrder(Raws, Chosen.Storeys), *ProductBelts));
+		const int32 Uneven = UnevenBeltsOf(Raws);
+		const FString Each = Uneven > 0 ? FString::Printf(TEXT("모두 %d개와"), Uneven) : Raws[0].Belts > 1 ? FString::Printf(TEXT("%d개씩과"), Raws[0].Belts) : FString(TEXT("하나씩과"));
+		Notify(NoticeKind::Success, TEXT("공장을 지었습니다"), FString::Printf(TEXT("재료 %s의 벨트 %s 전력(%s MW)을 연결해 주세요. %s%s"), *CountWord(Raws.Num()), *Each, *Tidy(Chosen.MaxMegawatts), *InletOrder(Inlets, Chosen.Storeys), *ProductBelts));
 		return;
 	}
 	if (Raws.Num() == 2)
@@ -1214,12 +1249,15 @@ FMenuState AArchitectActor::MenuState() const
 	}
 	State.Lines = Chosen->Lines;
 	State.MaxPerMinute = Chosen->MaxPerMinute;
-	State.OrePerMinute = Chosen->OrePerMinute;
-	State.SecondOrePerMinute = Chosen->SecondOrePerMinute;
 	const TArray<FRawNeed> Raws = RawNeeds(Game, Request, *Chosen);
+	const TArray<FRawNeed> Inlets = InletNeeds(Game, Request, *Chosen);
+	State.OrePerMinute = Raws[0].PerMinute;
+	State.SecondOrePerMinute = Raws.Num() > 1 ? Raws[1].PerMinute : 0.0;
 	State.RawKinds = Raws.Num();
 	State.RawsPerMinute = TotalOf(Raws);
 	State.Belts = OutsideBeltsOf(*Chosen);
+	State.Belts.Ore = Raws[0].Belts;
+	State.UnevenBelts = UnevenBeltsOf(Raws);
 	State.Megawatts = Chosen->MaxMegawatts;
 	State.WidthTiles = Chosen->WidthTiles;
 	State.DepthTiles = Chosen->DepthTiles;
@@ -1238,9 +1276,9 @@ FMenuState AArchitectActor::MenuState() const
 		State.Extractors = ExtractorsFor(Chosen->SecondOrePerMinute, Game.ExtractorPerMinute);
 		Note(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."));
 	}
-	else if (Raws.Num() > 1)
+	else if (Inlets.Num() > 1)
 	{
-		Note(InletOrder(Raws, Chosen->Storeys));
+		Note(InletOrder(Inlets, Chosen->Storeys));
 	}
 	FillSupplies(State, *Chosen);
 	if (const FString Text = WhyNotBoosted(*Chosen); !Text.IsEmpty())
@@ -1317,11 +1355,9 @@ void AArchitectActor::FillSupplies(FMenuState& State, const Plan& Chosen) const
 	{
 		State.SupplyPurities.Add(Purity.Name);
 	}
-	const TArray<TSubclassOf<UFGItemDescriptor>> Items = Game.RawsOf(Request);
-	const std::vector<double> Amounts = RawsPerMinute(Chosen);
-	for (int32 Index = 0; Index < FMath::Min(Items.Num(), static_cast<int32>(Amounts.size())); ++Index)
+	for (const FRawNeed& Raw : RawNeeds(Game, Request, Chosen))
 	{
-		AddRaw(Items[Index], Amounts[static_cast<std::size_t>(Index)]);
+		AddRaw(Raw.Item, Raw.PerMinute);
 	}
 }
 

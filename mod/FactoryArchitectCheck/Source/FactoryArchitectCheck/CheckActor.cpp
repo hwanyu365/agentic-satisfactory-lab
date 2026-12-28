@@ -346,6 +346,13 @@ void ACheckActor::Start()
 		AskRate(Product::SteelBeam, 2, 0, 0, 1, {RecipeKind::AluminumBeam});
 		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::CastScrew});
 		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::AdheredPlate});
+		// 레인마다 원료가 다른 배치: 두 칸 레인, 한 칸과 두 칸을 섞음, 조립기로 시작함, 셋째 레인의 기계가 하나임.
+		AskRate(Product::ReinforcedPlate, 4, 0, 0, 2, {RecipeKind::IronAlloyIngot});
+		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::SteelScrew});
+		AskRate(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::CoatedIronPlate});
+		AskRate(Product::Rotor, 2, 0, 0, 1, {RecipeKind::AluminumRod, RecipeKind::CastScrew});
+		AskRate(Product::ModularFrame, 2, 0, 0, 1, {RecipeKind::IronAlloyIngot, RecipeKind::AluminumRod});
+		AskRate(Product::ModularFrame, 3, 0, 0, 3, {RecipeKind::IronAlloyIngot});
 		AskRate(Product::HeavyFrame, 4, 0, 1, 2);
 		AskRate(Product::AdaptiveControlUnit, 3, 0, 0, 3);
 		for (const auto& [Item, Recipe] : std::initializer_list<std::pair<Product, RecipeKind>>{{Product::Computer, RecipeKind::CateriumComputer}, {Product::HeavyFrame, RecipeKind::EncasedHeavyFrame}, {Product::HeavyFrame, RecipeKind::FlexibleHeavyFrame}, {Product::Motor, RecipeKind::RigorMotor},
