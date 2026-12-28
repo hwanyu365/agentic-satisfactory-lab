@@ -233,7 +233,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 			SNew(SBox).Visibility_Lambda([this, Group] { return OpenedGroup == Group ? EVisibility::Visible : EVisibility::Hidden; })[MakeProductCards(Group)]
 		];
 	}
-	return Section(TAttribute<FText>::CreateLambda([this] { return Say(FString::Printf(TEXT("품목 · %s"), *State.Products[State.Product].Name.ToString())); }), Tabs, Grids);
+	return Section(FText::GetEmpty(), Tabs, Grids);
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeProductCards(std::size_t Group)
@@ -650,8 +650,16 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 		[
 			SNew(SBorder).BorderImage(&Theme->Surface).Padding(FMargin(16, 14, 16, 14))
 			[
-				SNew(SBuildingView).bDetailed(true).DesiredSize(FVector2D(420, 150))
-				.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters, FMath::Max(4, State.DepthTiles), State.bSpires, State.TopMeters}; })
+				SNew(SOverlay)
+				+ SOverlay::Slot()
+				[
+					SNew(SBuildingView).bDetailed(true).DesiredSize(FVector2D(420, 150))
+					.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters, FMath::Max(4, State.DepthTiles), State.bSpires, State.TopMeters}; })
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+				[
+					SNew(STextBlock).Visibility(EVisibility::HitTestInvisible).Font(Theme->Font(14)).ColorAndOpacity(Color::Ink).Text_Lambda([this] { return State.Products[State.Product].Name; })
+				]
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[MakeFacts()]

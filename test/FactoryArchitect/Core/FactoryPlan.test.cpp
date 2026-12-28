@@ -7,6 +7,7 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <string>
 #include <numeric>
 #include <set>
 #include <tuple>
@@ -58,9 +59,9 @@ int LanesPerLine(Product product)
 
 bool NeedsMerger(Product product) { return LanesPerLine(product) > 1; }
 
-bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator || product == Product::ElectromagneticControlRod; }
+bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator || product == Product::ElectromagneticControlRod || product == Product::AlcladSheet || product == Product::HeatSink || product == Product::BlackPowder || product == Product::PressureCube || product == Product::PlutoniumCell; }
 
-bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket || (product >= Product::HighSpeedConnector && product <= Product::TurboMotor); }
+bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket || (product >= Product::HighSpeedConnector && product <= Product::TurboMotor) || product == Product::CrystalOscillator || product == Product::SamFluctuator || product == Product::SingularityCell || product == Product::BallisticWarpDrive || product == Product::UraniumRod || product == Product::PlutoniumRod; }
 
 bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || JoinsTwoParts(product); }
 
@@ -103,7 +104,24 @@ double LineRate(Product product)
 	case Product::ModularEngine:
 	case Product::AdaptiveControlUnit:
 	case Product::MagneticFieldGenerator:
-	case Product::ThermalRocket: return 1.0;
+	case Product::ThermalRocket:
+	case Product::CrystalOscillator:
+	case Product::PressureCube:
+	case Product::BallisticWarpDrive: return 1.0;
+	case Product::CopperPowder:
+	case Product::PlutoniumCell: return 5.0;
+	case Product::AluminumIngot: return 40.0;
+	case Product::AluminumCasing: return 80.0 / 3.0;
+	case Product::AlcladSheet:
+	case Product::BlackPowder:
+	case Product::FicsiteTrigon: return 30.0;
+	case Product::HeatSink: return 7.5;
+	case Product::EmptyCanister:
+	case Product::EmptyTank: return 60.0;
+	case Product::SamFluctuator: return 10.0;
+	case Product::SingularityCell: return 3.0;
+	case Product::UraniumRod: return 0.4;
+	case Product::PlutoniumRod: return 0.25;
 	default: return 15.0;
 	}
 }
@@ -655,6 +673,56 @@ TEST_CASE("TC#320 우주 엘리베이터 4단계 부품의 재료는 화면에 �
 	}
 }
 
+TEST_CASE("TC#328 우주 엘리베이터 5단계 부품과 고체 재료는 정한 기계로 한 줄을 짓고 빠른 벨트에서 기계의 속도까지 만든다")
+{
+	struct Expected
+	{
+		Product Item;
+		double Made;
+		double Most;
+		const char* Machines;
+		std::vector<double> Raws;
+	};
+	const std::pair<char, Part> machines[] = {{'S', Part::Smelter}, {'F', Part::Foundry}, {'C', Part::Constructor}, {'A', Part::Assembler}, {'M', Part::Manufacturer}};
+	const Expected expected[] = {
+		{Product::CopperPowder, 5.0, 5.0, "SC", {30.0}},
+		{Product::AluminumIngot, 40.0, 60.0, "F", {60.0, 50.0}},
+		{Product::AluminumCasing, 80.0 / 3.0, 40.0, "FC", {60.0, 50.0}},
+		{Product::AlcladSheet, 30.0, 30.0, "A", {30.0, 10.0}},
+		{Product::HeatSink, 7.5, 7.5, "A", {37.5, 22.5}},
+		{Product::EmptyCanister, 60.0, 60.0, "C", {30.0}},
+		{Product::EmptyTank, 60.0, 60.0, "C", {60.0}},
+		{Product::BlackPowder, 30.0, 30.0, "A", {15.0, 15.0}},
+		{Product::CrystalOscillator, 1.0, 1.0, "M", {18.0, 14.0, 2.5}},
+		{Product::PressureCube, 1.0, 1.0, "A", {1.0, 2.0}},
+		{Product::ReanimatedSam, 15.0, 30.0, "C", {60.0}},
+		{Product::SamFluctuator, 10.0, 10.0, "M", {60.0, 50.0, 30.0}},
+		{Product::FicsiteTrigon, 30.0, 30.0, "C", {10.0}},
+		{Product::SingularityCell, 3.0, 10.0, "M", {0.3, 6.0, 30.0, 60.0}},
+		{Product::BallisticWarpDrive, 1.0, 1.0, "M", {1.0, 5.0, 2.0, 40.0}},
+		{Product::UraniumRod, 0.4, 0.4, "M", {20.0, 1.2, 2.0}},
+		{Product::PlutoniumCell, 5.0, 5.0, "A", {10.0, 20.0}},
+		{Product::PlutoniumRod, 0.25, 0.25, "M", {7.5, 4.5, 1.5, 2.5}}};
+	for (const auto& [product, made, most, used, raws] : expected)
+	{
+		const std::string machine = used;
+		// 화면은 소수 한 자리까지 올려 보인다.
+		const Plan plan = Make(product, std::round(made * 10.0) / 10.0);
+		CHECK(plan.Lines == 1 && Near(plan.MaxPerMinute, made));
+		CHECK(Near(Make(product, 0.1, WithFasterBelts({1, 2, 3})).MaxPerMinute, most));
+		const std::vector<double> planned = RawsPerMinute(plan);
+		CHECK(planned.size() == raws.size());
+		for (std::size_t raw = 0; raw < planned.size(); ++raw)
+		{
+			CHECK(Near(planned[raw], raws.at(raw)));
+		}
+		for (const auto& [letter, part] : machines)
+		{
+			CHECK(Count(plan, part) == (machine.find(letter) != std::string::npos ? 1 : 0));
+		}
+	}
+}
+
 TEST_CASE("TC#302 제조기마다 재료의 순서대로 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
 {
 	for (const Product product : {Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::ThermalRocket, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor})
@@ -731,7 +799,7 @@ TEST_CASE("TC#264 기계가 쉬지 않는 가장 느린 등급의 벨트를 쓴�
 	for (std::size_t index = 0; index < ProductCount; ++index)
 	{
 		const Product product = static_cast<Product>(index);
-		if (product == Product::AiLimiter || product == Product::HeavyFrame || product == Product::HighSpeedConnector)
+		if (product == Product::AiLimiter || product == Product::HeavyFrame || product == Product::HighSpeedConnector || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::ReanimatedSam || product == Product::SingularityCell)
 		{
 			continue;
 		}
