@@ -863,7 +863,6 @@ void ACheckActor::CheckMixedRaws()
 	}
 }
 
-// 두 부품을 밖에서 받거나 만드는 것을 고르면 원료와 생산량이 따라간다.
 // 게임의 건설 총이 토대를 전체 격자에 맞추는 자리와 견준다.
 void ACheckActor::CheckWorldGrid(const FVector& Aim)
 {
@@ -892,6 +891,7 @@ void ACheckActor::CheckWorldGrid(const FVector& Aim)
 	Expect(Whole(Apart.X) && Whole(Apart.Y), FString::Printf(TEXT("our grid is the game's: %.3f %.3f tiles apart"), Apart.X, Apart.Y));
 }
 
+// 두 부품을 밖에서 받거나 만드는 것을 고르면 원료와 생산량이 따라간다.
 void ACheckActor::CheckParts()
 {
 	const FMenuActions& Do = PlayInput::Actions();
