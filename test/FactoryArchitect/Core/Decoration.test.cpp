@@ -1,4 +1,5 @@
 #include "Decoration.h"
+#include "PlanChecks.h"
 #include "SitePlacement.h"
 #include "TestRunner.h"
 
@@ -20,48 +21,8 @@ constexpr ItemId Common = 1;
 constexpr ItemId Base = 100;
 constexpr double LightPower = 2.0;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket, Product::ElectromagneticControlRod, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor};
+const std::vector<Product> Products = PlanChecks::AllFactoryProducts();
 const Decor Decors[] = {Decor::Piers, Decor::Canopy, Decor::Sign, Decor::Lights};
-
-double LineRate(Product product)
-{
-	switch (product)
-	{
-	case Product::IronPlate: return 20.0;
-	case Product::Screw: return 40.0;
-	case Product::CopperSheet: return 10.0;
-	case Product::Wire: return 30.0;
-	case Product::ReinforcedPlate: return 10.0 / 3.0;
-	case Product::Rotor: return 1.6;
-	case Product::Quickwire: return 60.0;
-	case Product::QuartzCrystal: return 22.5;
-	case Product::Silica: return 37.5;
-	case Product::ModularFrame: return 2.0;
-	case Product::SteelBeam: return 11.25;
-	case Product::SteelPipe: return 20.0;
-	case Product::Stator:
-	case Product::Motor:
-	case Product::VersatileFramework: return 5.0;
-	case Product::SmartPlating: return 2.0;
-	case Product::AutomatedWiring: return 2.5;
-	case Product::EncasedBeam: return 6.0;
-	case Product::CircuitBoard: return 7.5;
-	case Product::AiLimiter: return 3.0;
-	case Product::HeavyFrame: return 0.5;
-	case Product::Computer: return 2.5;
-	case Product::AssemblyDirector: return 0.75;
-	case Product::ElectromagneticControlRod: return 4.0;
-	case Product::HighSpeedConnector: return 60.0 / 56.0;
-	case Product::Supercomputer:
-	case Product::TurboMotor: return 1.875;
-	case Product::RadioControlUnit: return 2.5;
-	case Product::ModularEngine:
-	case Product::AdaptiveControlUnit:
-	case Product::MagneticFieldGenerator:
-	case Product::ThermalRocket: return 1.0;
-	default: return 15.0;
-	}
-}
 
 Part PartOf(Decor decor)
 {
@@ -92,45 +53,7 @@ Catalog FullCatalog()
 			catalog.Cost[SlotOf(style, PartOf(decor))] = {{ItemOf(decor), 3}};
 		}
 	}
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronPlate)] = ProductionRecipe{6.0, 3.0, 2.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::IronRod)] = ProductionRecipe{4.0, 1.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Screw)] = ProductionRecipe{6.0, 1.0, 4.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CopperIngot)] = ProductionRecipe{2.0, 1.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CopperSheet)] = ProductionRecipe{6.0, 2.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Wire)] = ProductionRecipe{4.0, 1.0, 2.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Cable)] = ProductionRecipe{2.0, 2.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Concrete)] = ProductionRecipe{4.0, 3.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ReinforcedPlate)] = ProductionRecipe{12.0, 6.0, 1.0, 12.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Rotor)] = ProductionRecipe{15.0, 5.0, 1.0, 25.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CateriumIngot)] = ProductionRecipe{4.0, 3.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Quickwire)] = ProductionRecipe{5.0, 1.0, 5.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::QuartzCrystal)] = ProductionRecipe{8.0, 5.0, 3.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Silica)] = ProductionRecipe{8.0, 3.0, 5.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ModularFrame)] = ProductionRecipe{60.0, 3.0, 2.0, 12.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelIngot)] = ProductionRecipe{4.0, 3.0, 3.0, 3.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelBeam)] = ProductionRecipe{4.0, 4.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SteelPipe)] = ProductionRecipe{6.0, 3.0, 2.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Stator)] = ProductionRecipe{12.0, 3.0, 1.0, 8.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Motor)] = ProductionRecipe{12.0, 2.0, 1.0, 2.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SmartPlating)] = ProductionRecipe{30.0, 1.0, 1.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::VersatileFramework)] = ProductionRecipe{24.0, 1.0, 2.0, 12.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AutomatedWiring)] = ProductionRecipe{24.0, 1.0, 1.0, 20.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::EncasedBeam)] = ProductionRecipe{10.0, 3.0, 1.0, 6.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::CircuitBoard)] = ProductionRecipe{8.0, 2.0, 1.0, 4.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AiLimiter)] = ProductionRecipe{12.0, 5.0, 1.0, 20.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::HeavyFrame)] = ProductionRecipe{30.0, 5.0, 1.0, 20.0, {5.0, 120.0}};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Computer)] = ProductionRecipe{24.0, 4.0, 1.0, 8.0, {16.0, 0.0}};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ModularEngine)] = ProductionRecipe{60.0, 2.0, 1.0, 15.0, {2.0, 0.0}};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AdaptiveControlUnit)] = ProductionRecipe{60.0, 5.0, 1.0, 5.0, {1.0, 2.0}};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::AssemblyDirector)] = ProductionRecipe{80.0, 2.0, 1.0, 1.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::MagneticFieldGenerator)] = ProductionRecipe{120.0, 5.0, 2.0, 2.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ThermalRocket)] = ProductionRecipe{120.0, 5.0, 2.0, 2.0, {6.0, 2.0}};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::ElectromagneticControlRod)] = ProductionRecipe{30.0, 3.0, 2.0, 2.0};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::HighSpeedConnector)] = ProductionRecipe{16.0, 56.0, 1.0, 10.0, {1.0, 0.0}};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::Supercomputer)] = ProductionRecipe{32.0, 4.0, 1.0, 2.0, {3.0, 28.0}};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::RadioControlUnit)] = ProductionRecipe{48.0, 32.0, 2.0, 1.0, {2.0, 0.0}};
-	catalog.Recipes[static_cast<std::size_t>(RecipeKind::TurboMotor)] = ProductionRecipe{32.0, 4.0, 1.0, 2.0, {4.0, 24.0}};
+	catalog.Recipes = PlanChecks::FullCatalog().Recipes;
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
@@ -143,6 +66,8 @@ Catalog FullCatalog()
 	catalog.LiftMetersPerCost = 2.0;
 	return catalog;
 }
+
+double LineRate(Product product) { return LineRateOf({product}, FullCatalog()).value(); }
 
 std::vector<ItemAmount> Plenty()
 {

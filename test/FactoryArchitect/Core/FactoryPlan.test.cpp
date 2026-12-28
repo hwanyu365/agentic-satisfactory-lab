@@ -22,7 +22,7 @@ constexpr ItemId Quick = 51;
 constexpr ItemId Faster = 52;
 constexpr ItemId Fastest = 53;
 
-const Product Products[] = {Product::IronPlate, Product::IronRod, Product::Screw, Product::CopperSheet, Product::Wire, Product::Cable, Product::Concrete, Product::ReinforcedPlate, Product::Rotor, Product::Quickwire, Product::QuartzCrystal, Product::Silica, Product::ModularFrame, Product::SteelBeam, Product::SteelPipe, Product::Stator, Product::Motor, Product::SmartPlating, Product::VersatileFramework, Product::AutomatedWiring, Product::EncasedBeam, Product::CircuitBoard, Product::AiLimiter, Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::AssemblyDirector, Product::MagneticFieldGenerator, Product::ThermalRocket, Product::ElectromagneticControlRod, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor};
+const std::vector<Product> Products = AllFactoryProducts();
 
 int LanesPerLine(Product product)
 {
@@ -37,7 +37,13 @@ int LanesPerLine(Product product)
 	case Product::HighSpeedConnector:
 	case Product::Supercomputer:
 	case Product::RadioControlUnit:
-	case Product::TurboMotor: return 4;
+	case Product::TurboMotor:
+	case Product::CrystalOscillator:
+	case Product::SamFluctuator:
+	case Product::SingularityCell:
+	case Product::BallisticWarpDrive:
+	case Product::UraniumRod:
+	case Product::PlutoniumRod: return 4;
 	case Product::ReinforcedPlate:
 	case Product::Rotor:
 	case Product::SteelBeam:
@@ -52,7 +58,14 @@ int LanesPerLine(Product product)
 	case Product::AiLimiter:
 	case Product::AssemblyDirector:
 	case Product::MagneticFieldGenerator:
-	case Product::ElectromagneticControlRod: return 2;
+	case Product::ElectromagneticControlRod:
+	case Product::AluminumIngot:
+	case Product::AluminumCasing:
+	case Product::AlcladSheet:
+	case Product::HeatSink:
+	case Product::BlackPowder:
+	case Product::PressureCube:
+	case Product::PlutoniumCell: return 2;
 	default: return 1;
 	}
 }
@@ -63,11 +76,11 @@ bool JoinsTwoParts(Product product) { return (product >= Product::Stator && prod
 
 bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket || (product >= Product::HighSpeedConnector && product <= Product::TurboMotor) || product == Product::CrystalOscillator || product == Product::SamFluctuator || product == Product::SingularityCell || product == Product::BallisticWarpDrive || product == Product::UraniumRod || product == Product::PlutoniumRod; }
 
-bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || JoinsTwoParts(product); }
+bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || product == Product::AluminumIngot || product == Product::AluminumCasing || JoinsTwoParts(product); }
 
 bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product) && !IsManufactured(product); }
 
-bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica; }
+bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica || product == Product::EmptyCanister || product == Product::EmptyTank || product == Product::ReanimatedSam || product == Product::FicsiteTrigon; }
 
 double LineRate(Product product)
 {
@@ -900,7 +913,8 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 		// 균형 상태에서 레인이 쓰는 원료. 조립기가 다 쓰지 못하는 레인은 일부만 쓴다.
 		const bool isFrame = product == Product::ModularFrame;
 		const std::map<RecipeKind, double> laneOre = {{RecipeKind::IronPlate, isFrame ? 27.0 : 30.0}, {RecipeKind::IronRod, product == Product::Rotor ? 8.0 : isFrame ? 12.0 : 15.0}, {RecipeKind::Screw, isFrame ? 9.0 : 10.0}, {RecipeKind::CopperSheet, 20.0}, {RecipeKind::Wire, 15.0}, {RecipeKind::Concrete, 45.0},
-			{RecipeKind::Quickwire, 36.0}, {RecipeKind::QuartzCrystal, 37.5}, {RecipeKind::Silica, 22.5}, {RecipeKind::SteelBeam, 45.0}, {RecipeKind::SteelPipe, 30.0}};
+			{RecipeKind::Quickwire, 36.0}, {RecipeKind::QuartzCrystal, 37.5}, {RecipeKind::Silica, 22.5}, {RecipeKind::SteelBeam, 45.0}, {RecipeKind::SteelPipe, 30.0},
+			{RecipeKind::CopperPowder, 30.0}, {RecipeKind::AluminumIngot, 60.0}, {RecipeKind::EmptyCanister, 30.0}, {RecipeKind::EmptyTank, 60.0}, {RecipeKind::ReanimatedSam, 60.0}, {RecipeKind::FicsiteTrigon, 10.0}};
 		std::vector<std::vector<std::size_t>> next(plan.Placements.size());
 		std::vector<std::size_t> starts;
 		for (const Connection& belt : plan.Connections)
@@ -911,7 +925,8 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 			}
 		}
 		const std::map<Product, std::pair<double, double>> pairs = {{Product::Stator, {15.0, 40.0}}, {Product::Motor, {10.0, 10.0}}, {Product::SmartPlating, {2.0, 2.0}}, {Product::VersatileFramework, {2.5, 30.0}}, {Product::AutomatedWiring, {2.5, 50.0}},
-			{Product::EncasedBeam, {18.0, 36.0}}, {Product::CircuitBoard, {15.0, 30.0}}, {Product::AiLimiter, {15.0, 60.0}}, {Product::AssemblyDirector, {1.5, 0.75}}, {Product::MagneticFieldGenerator, {2.5, 1.0}}, {Product::ElectromagneticControlRod, {6.0, 4.0}}};
+			{Product::EncasedBeam, {18.0, 36.0}}, {Product::CircuitBoard, {15.0, 30.0}}, {Product::AiLimiter, {15.0, 60.0}}, {Product::AssemblyDirector, {1.5, 0.75}}, {Product::MagneticFieldGenerator, {2.5, 1.0}}, {Product::ElectromagneticControlRod, {6.0, 4.0}},
+			{Product::AlcladSheet, {30.0, 10.0}}, {Product::HeatSink, {37.5, 22.5}}, {Product::BlackPowder, {15.0, 15.0}}, {Product::PressureCube, {1.0, 2.0}}, {Product::PlutoniumCell, {10.0, 20.0}}};
 		const auto lane = [&](std::size_t at) {
 			if (JoinsTwoParts(product))
 			{
@@ -1614,7 +1629,9 @@ TEST_CASE("TC#114 위층의 원료와 제품도 바닥 높이에서 드나든다
 		{Product::Stator, 55.0}, {Product::Motor, 20.0}, {Product::SmartPlating, 4.0}, {Product::VersatileFramework, 32.5}, {Product::AutomatedWiring, 52.5}, {Product::EncasedBeam, 54.0}, {Product::CircuitBoard, 45.0}, {Product::AiLimiter, 75.0},
 		{Product::HeavyFrame, 75.0}, {Product::Computer, 70.0}, {Product::ModularEngine, 19.0}, {Product::AdaptiveControlUnit, 13.0},
 		{Product::AssemblyDirector, 2.25}, {Product::MagneticFieldGenerator, 3.5}, {Product::ThermalRocket, 7.5},
-		{Product::ElectromagneticControlRod, 10.0}, {Product::HighSpeedConnector, 60.0 * 67.0 / 56.0}, {Product::Supercomputer, 69.375}, {Product::RadioControlUnit, 43.75}, {Product::TurboMotor, 63.75}};
+		{Product::ElectromagneticControlRod, 10.0}, {Product::HighSpeedConnector, 60.0 * 67.0 / 56.0}, {Product::Supercomputer, 69.375}, {Product::RadioControlUnit, 43.75}, {Product::TurboMotor, 63.75},
+		{Product::CopperPowder, 30.0}, {Product::AluminumIngot, 110.0}, {Product::AluminumCasing, 110.0}, {Product::AlcladSheet, 40.0}, {Product::HeatSink, 60.0}, {Product::EmptyCanister, 30.0}, {Product::EmptyTank, 60.0}, {Product::BlackPowder, 30.0},
+		{Product::CrystalOscillator, 34.5}, {Product::PressureCube, 3.0}, {Product::ReanimatedSam, 60.0}, {Product::SamFluctuator, 140.0}, {Product::FicsiteTrigon, 10.0}, {Product::SingularityCell, 96.3}, {Product::BallisticWarpDrive, 48.0}, {Product::UraniumRod, 23.2}, {Product::PlutoniumCell, 30.0}, {Product::PlutoniumRod, 16.0}};
 	ForEveryStoreyPlan([&](const Plan& plan, Product product, int lines, int storeys) {
 		const std::size_t size = plan.Placements.size();
 		std::vector<std::vector<std::size_t>> next(size);
@@ -1834,7 +1851,7 @@ TEST_CASE("TC#143 층수의 최대보다 큰 생산량만 줄이고, 해제하�
 		}
 		CHECK(Near(LimitedRate({product, most * MaxStoreys, false, 0, 0, MaxStoreys}, FullCatalog()), most));
 
-		const Part machine = IsManufactured(product) ? Part::Manufacturer : JoinsTwoParts(product) ? Part::Assembler : Part::Constructor;
+		const Part machine = IsManufactured(product) ? Part::Manufacturer : JoinsTwoParts(product) ? Part::Assembler : product == Product::AluminumIngot ? Part::Foundry : Part::Constructor;
 		CHECK(!LineRateOf({product}, Without({machine})).has_value());
 		CHECK(LimitedRate({product, most * MaxStoreys, true, 0, 0, 1}, Without({machine})) == most * MaxStoreys);
 	}

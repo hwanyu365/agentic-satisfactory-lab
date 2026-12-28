@@ -229,6 +229,19 @@ struct Groups
 	std::vector<std::size_t> Parent;
 };
 
+inline std::vector<Product> AllFactoryProducts()
+{
+	std::vector<Product> products;
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		if (static_cast<Product>(index) != Product::CoalPower)
+		{
+			products.push_back(static_cast<Product>(index));
+		}
+	}
+	return products;
+}
+
 inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer; }
 
 inline bool IsBuildingPart(Part part) { return part >= Part::Floor; }
