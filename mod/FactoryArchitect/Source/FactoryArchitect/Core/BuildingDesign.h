@@ -14,6 +14,8 @@ enum class Part
 	Foundry,
 	Manufacturer,
 	ParticleAccelerator,
+	Blender,
+	OilRefinery,
 	Splitter,
 	Merger,
 	Belt,

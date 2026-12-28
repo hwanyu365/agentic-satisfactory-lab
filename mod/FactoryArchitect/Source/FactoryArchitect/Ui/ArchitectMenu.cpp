@@ -2,6 +2,7 @@
 
 #include "../Core/FactoryPlan.h"
 #include "../Core/ProductGroup.h"
+#include "Algo/Find.h"
 #include "Algo/StableSort.h"
 #include "Engine/Texture2D.h"
 #include "Widgets/Images/SImage.h"
@@ -223,10 +224,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 	const TSharedRef<SOverlay> Grids = SNew(SOverlay);
 	for (std::size_t Group = 0; Group < ProductGroups().size(); ++Group)
 	{
-		Tabs->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
+		Tabs->AddSlot().AutoWidth().Padding(Group == 0 ? 0 : 4, 0, 0, 0)
 		[
 			Card([this, Group] { return OpenedGroup == Group; }, true, [this, Group] { OpenGroup(Group); },
-				SNew(SBox).HAlign(HAlign_Center).MinDesiredWidth(36)[Label(Say(ProductGroups()[Group].Name), 12, Color::Ink)])
+				SNew(SBox).HAlign(HAlign_Center).MinDesiredWidth(28)[Label(Say(ProductGroups()[Group].Name), 12, Color::Ink)])
 		];
 		Grids->AddSlot()
 		[
@@ -599,8 +600,11 @@ TSharedRef<SWidget> SArchitectMenu::MakeFact(const TAttribute<FText>& Title, TFu
 		+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(Title).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted)]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			SNew(STextBlock).Font(Theme->Font(15)).ColorAndOpacity(Color::Ink)
-			.Text_Lambda([this, Value] { return CanPlace() ? Value() : Say(TEXT("–")); })
+			SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)
+			[
+				SNew(STextBlock).Font(Theme->Font(15)).ColorAndOpacity(Color::Ink).Margin(FMargin(0, 0, 6, 0))
+				.Text_Lambda([this, Value] { return CanPlace() ? Value() : Say(TEXT("–")); })
+			]
 		];
 }
 
@@ -609,6 +613,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 	const auto Title = [this](TFunction<FString()> Text) { return TAttribute<FText>::CreateLambda([Text = MoveTemp(Text)] { return Say(Text()); }); };
 	const auto OreTitle = [this] {
 		// 두 이름을 모두 쓰면 칸을 넘친다. 이름과 순서는 안내에 나온다.
+		if (TakesFluid())
+		{
+			return CanPlace() ? FString::Printf(TEXT("벨트 %d개 + 파이프 %d개"), (State.RawKinds - State.FluidKinds) * State.Belts.Ore, State.Belts.Water) : FString(TEXT("필요한 재료"));
+		}
 		if (!State.SecondRaw.IsEmpty() && !State.bPower)
 		{
 			const FString Belts = State.UnevenBelts > 0 ? FString::Printf(TEXT("총 %d개"), State.UnevenBelts) : FString::Printf(TEXT("%d개씩"), State.Belts.Ore);
@@ -619,7 +627,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 	};
 	const TSharedRef<SUniformGridPanel> Facts = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 12, 10));
 	Facts->AddSlot(0, 0)[MakeFact(Title([this] { return State.bPower ? FString(TEXT("최대 발전")) : CanPlace() ? FString::Printf(TEXT("최대 생산 · 벨트 %d개"), State.Belts.Product) : FString(TEXT("최대 생산")); }), [this] { return AmountText(State.MaxPerMinute); })];
-	Facts->AddSlot(1, 0)[MakeFact(Title(OreTitle), [this] { return Say(State.RawKinds > 2 ? FString::Printf(TEXT("합계 분당 %s개"), *Tidy(State.RawsPerMinute)) : State.SecondOrePerMinute > 0.0 && !State.bPower ? FString::Printf(TEXT("분당 %s, %s개"), *Tidy(State.OrePerMinute), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
+	Facts->AddSlot(1, 0)[MakeFact(Title(OreTitle), [this] { return Say(TakesFluid() ? FString::Printf(TEXT("분당 %s개, %s m³"), *Tidy(State.RawsPerMinute), *Tidy(State.FluidsPerMinute)) : State.RawKinds > 2 ? FString::Printf(TEXT("합계 분당 %s개"), *Tidy(State.RawsPerMinute)) : State.SecondOrePerMinute > 0.0 && !State.bPower ? FString::Printf(TEXT("분당 %s, %s개"), *Tidy(State.OrePerMinute), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
 	Facts->AddSlot(2, 0)[MakeFact(Title([this] { return !State.bPower ? FString(TEXT("최대 전력")) : CanPlace() ? FString::Printf(TEXT("%s · 파이프 %d개"), *State.SecondRaw.ToString(), State.Belts.Water) : FString::Printf(TEXT("필요한 %s"), *State.SecondRaw.ToString()); }),
 		[this] { return Say(State.bPower ? FString::Printf(TEXT("분당 %s m³"), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
 	Facts->AddSlot(0, 1)[MakeFact(Title([this] { return FString(State.bPower ? TEXT("석탄 발전기") : State.Foundries > 0 && State.Smelters > 0 ? TEXT("제련 · 주조 · 제작") : State.Foundries > 0 ? TEXT("주조소 · 제작기") : TEXT("제련기 · 제작기")); }), [this] {
@@ -633,12 +641,21 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 		}
 		return Say(State.Foundries + State.Smelters + State.Constructors == 0 ? FString(TEXT("쓰지 않음")) : FString::Printf(TEXT("%d대 · %d대"), State.Foundries > 0 ? State.Foundries : State.Smelters, State.Constructors));
 	})];
-	Facts->AddSlot(1, 1)[MakeFact(Title([this] { return FString(State.bPower ? TEXT("따로 놓을 물 추출기") : State.Accelerators > 0 ? TEXT("입자 가속기") : State.Manufacturers > 0 ? TEXT("제조기") : TEXT("조립기")); }), [this] { return Say(FString::Printf(TEXT("%d대"), State.bPower ? State.Extractors : State.Accelerators > 0 ? State.Accelerators : State.Manufacturers > 0 ? State.Manufacturers : State.Assemblers)); })];
+	Facts->AddSlot(1, 1)[MakeFact(Title([this] { return FString(BigMachine().Key); }), [this] { return Say(FString::Printf(TEXT("%d대"), BigMachine().Value)); })];
 	Facts->AddSlot(2, 1)[MakeFact(Title([this] { return FString(State.HeightMeters > 0.0 ? TEXT("폭 × 깊이 × 높이") : TEXT("폭 × 깊이")); }), [this] {
 		const FString Ground = FString::Printf(TEXT("%.0f × %.0f"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters);
 		return Say(State.HeightMeters > 0.0 ? FString::Printf(TEXT("%s × %.0f m"), *Ground, State.HeightMeters) : Ground + TEXT(" m"));
 	})];
 	return Facts;
+}
+
+bool SArchitectMenu::TakesFluid() const { return State.FluidKinds > 0 && !State.bPower; }
+
+TPair<const TCHAR*, int32> SArchitectMenu::BigMachine() const
+{
+	const TPair<const TCHAR*, int32> Machines[] = {{TEXT("입자 가속기"), State.Accelerators}, {TEXT("혼합기"), State.Blenders}, {TEXT("정제소"), State.Refineries}, {TEXT("제조기"), State.Manufacturers}};
+	const TPair<const TCHAR*, int32>* Used = Algo::FindByPredicate(Machines, [](const TPair<const TCHAR*, int32>& One) { return One.Value > 0; });
+	return State.bPower ? TPair<const TCHAR*, int32>(TEXT("따로 놓을 물 추출기"), State.Extractors) : Used != nullptr ? *Used : TPair<const TCHAR*, int32>(TEXT("조립기"), State.Assemblers);
 }
 
 FText SArchitectMenu::AmountText(double PerMinute) const { return Say(State.bPower ? Tidy(PerMinute) + TEXT(" MW") : FString::Printf(TEXT("분당 %s개"), *Tidy(PerMinute))); }

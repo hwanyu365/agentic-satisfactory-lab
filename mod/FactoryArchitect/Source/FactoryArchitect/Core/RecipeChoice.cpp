@@ -37,7 +37,7 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::EncasedBeam, Part::Assembler, 2, RecipeKind::EncasedBeam, std::nullopt},
 	{RecipeKind::CircuitBoard, Part::Assembler, 2, RecipeKind::CircuitBoard, std::nullopt},
 	{RecipeKind::AiLimiter, Part::Assembler, 2, RecipeKind::AiLimiter, std::nullopt},
-	{RecipeKind::CoalPower, Part::CoalGenerator, 1, RecipeKind::CoalPower, std::nullopt},
+	{RecipeKind::CoalPower, Part::CoalGenerator, 2, RecipeKind::CoalPower, std::nullopt, 1},
 	{RecipeKind::IronAlloyIngot, Part::Foundry, 2, RecipeKind::IronIngot, std::nullopt},
 	{RecipeKind::BasicIronIngot, Part::Foundry, 2, RecipeKind::IronIngot, std::nullopt},
 	{RecipeKind::CoatedIronPlate, Part::Assembler, 2, RecipeKind::IronPlate, std::nullopt},
@@ -136,6 +136,15 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::UraniumUnit, Part::Manufacturer, 4, RecipeKind::UraniumRod, std::nullopt},
 	{RecipeKind::PlutoniumUnit, Part::Assembler, 2, RecipeKind::PlutoniumRod, std::nullopt},
 	{RecipeKind::NuclearPasta, Part::ParticleAccelerator, 2, RecipeKind::NuclearPasta, std::nullopt},
+	{RecipeKind::BiochemicalSculptor, Part::Blender, 3, RecipeKind::BiochemicalSculptor, std::nullopt, 1},
+	{RecipeKind::FusedFrame, Part::Blender, 3, RecipeKind::FusedFrame, std::nullopt, 1},
+	{RecipeKind::CoolingSystem, Part::Blender, 4, RecipeKind::CoolingSystem, std::nullopt, 2},
+	{RecipeKind::Rubber, Part::OilRefinery, 2, RecipeKind::Rubber, std::nullopt, 1},
+	{RecipeKind::Plastic, Part::OilRefinery, 2, RecipeKind::Plastic, std::nullopt, 1},
+	{RecipeKind::CoolingDevice, Part::Blender, 3, RecipeKind::CoolingSystem, std::nullopt, 1},
+	{RecipeKind::HeatFusedFrame, Part::Blender, 4, RecipeKind::FusedFrame, std::nullopt, 2},
+	{RecipeKind::RecycledPlastic, Part::OilRefinery, 2, RecipeKind::Plastic, std::nullopt, 1},
+	{RecipeKind::RecycledRubber, Part::OilRefinery, 2, RecipeKind::Rubber, std::nullopt, 1},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -197,6 +206,11 @@ RecipeKind BaseOf(Product product)
 	case Product::PlutoniumCell: return RecipeKind::PlutoniumCell;
 	case Product::PlutoniumRod: return RecipeKind::PlutoniumRod;
 	case Product::NuclearPasta: return RecipeKind::NuclearPasta;
+	case Product::BiochemicalSculptor: return RecipeKind::BiochemicalSculptor;
+	case Product::FusedFrame: return RecipeKind::FusedFrame;
+	case Product::CoolingSystem: return RecipeKind::CoolingSystem;
+	case Product::Rubber: return RecipeKind::Rubber;
+	case Product::Plastic: return RecipeKind::Plastic;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	default: return RecipeKind::Concrete;
 	}
@@ -303,6 +317,8 @@ bool SharesInlets(const Production& production)
 	const RecipeKind first = production.Lanes.front().front();
 	return FactsOf(first).OutsideInputs == 1 && std::all_of(production.Lanes.begin(), production.Lanes.end(), [&](const std::vector<RecipeKind>& lane) { return lane.front() == first; });
 }
+
+bool IsFluid(const RawFlow& raw) { return static_cast<int>(raw.Input) >= FactsOf(raw.Recipe).OutsideInputs - FactsOf(raw.Recipe).Fluids; }
 
 std::vector<RawInlet> InletsOf(const Production& production)
 {

@@ -26,6 +26,8 @@ Catalog BoostCatalog()
 	catalog.Boosts[Index(Part::Foundry)] = {2, 2.0, 4.0};
 	catalog.Boosts[Index(Part::Manufacturer)] = {4, 2.0, 4.0};
 	catalog.Boosts[Index(Part::ParticleAccelerator)] = {4, 2.0, 4.0};
+	catalog.Boosts[Index(Part::Blender)] = {4, 2.0, 4.0};
+	catalog.Boosts[Index(Part::OilRefinery)] = {2, 2.0, 4.0};
 	return catalog;
 }
 
@@ -72,6 +74,8 @@ double PowerOf(Part machine, const Catalog& catalog)
 	case Part::Foundry: return catalog.FoundryMegawatts;
 	case Part::Manufacturer: return catalog.ManufacturerMegawatts;
 	case Part::ParticleAccelerator: return catalog.AcceleratorMegawatts;
+	case Part::Blender: return catalog.BlenderMegawatts;
+	case Part::OilRefinery: return catalog.RefineryMegawatts;
 	default: return catalog.AssemblerMegawatts;
 	}
 }

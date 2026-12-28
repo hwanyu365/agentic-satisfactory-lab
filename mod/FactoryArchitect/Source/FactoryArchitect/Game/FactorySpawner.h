@@ -111,6 +111,7 @@ private:
 	void LoadMiners(UWorld& World);
 	std::vector<FactoryArchitect::ItemAmount> CostOf(UWorld& World, const FPart& One);
 	void LoadPurities(UWorld& World);
+	void LoadPipe();
 	void LoadPower();
 	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);

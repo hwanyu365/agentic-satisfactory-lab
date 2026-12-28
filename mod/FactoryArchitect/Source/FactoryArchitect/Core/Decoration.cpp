@@ -224,6 +224,8 @@ private:
 	std::optional<Vector> RelaySpot(const Plan& plan, const Vector& firstPole, const Vector& from, const Vector& to) const
 	{
 		const auto distance = [](const Vector& a, const Vector& b) { return std::hypot(a.X - b.X, a.Y - b.Y, a.Z - b.Z); };
+		// 혼합기의 전봇대는 뒤에 있다 → 앞쪽 조명에서 거기로 이으면 전선이 몸체를 지난다.
+		const bool isBlended = std::any_of(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return p.Kind == Part::Blender; });
 		std::optional<Vector> best;
 		double shortest = std::numeric_limits<double>::max();
 		for (const Placement& pole : mPlan.Placements)
@@ -234,7 +236,7 @@ private:
 			}
 			for (const double aside : {-RelayAside, RelayAside})
 			{
-				const Vector spot{pole.Position.X, pole.Position.Y + aside, pole.Position.Z};
+				const Vector spot{isBlended ? mDepth - pole.Position.X : pole.Position.X, pole.Position.Y + aside, pole.Position.Z};
 				const Vector top{spot.X, spot.Y, spot.Z + PoleTop};
 				const bool isTaken = std::any_of(plan.Placements.begin(), plan.Placements.end(),
 					[&](const Placement& p) { return p.Kind == Part::PowerPole && p.Position.X == spot.X && p.Position.Y == spot.Y && p.Position.Z == spot.Z; });

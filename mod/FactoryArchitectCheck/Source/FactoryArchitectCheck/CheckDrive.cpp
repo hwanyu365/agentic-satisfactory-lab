@@ -504,10 +504,6 @@ void ACheckActor::BuildAtWater()
 	Factories.Last().Site.AddToTranslation(FVector(80000.0, 0.0, 0.0));
 	BuildAll();
 	FFactory& Factory = Factories.Last();
-	for (const FBuiltPart& Part : Factory.Built)
-	{
-		FindInlet(Factory, Part.Actor.Get());
-	}
 	AFGWaterVolume* Water = nullptr;
 	for (TActorIterator<AFGWaterVolume> Volume(GetWorld()); Volume && Water == nullptr; ++Volume)
 	{
@@ -516,9 +512,9 @@ void ACheckActor::BuildAtWater()
 	UClass* Class = LoadClass<AFGBuildableWaterPump>(nullptr, TEXT("/Game/FactoryGame/Buildable/Factory/WaterPump/Build_WaterPump.Build_WaterPump_C"));
 	const FTransform Where(Factory.Site.GetLocation() - FVector(5000.0, 0.0, 300.0));
 	AFGBuildableWaterPump* Pump = Class != nullptr ? Cast<AFGBuildableWaterPump>(AFGBuildableSubsystem::Get(GetWorld())->BeginSpawnBuildable(Class, Where)) : nullptr;
-	if (Water == nullptr || Pump == nullptr || !Factory.Inlet.IsValid())
+	if (Water == nullptr || Pump == nullptr || Factory.Pipes.IsEmpty())
 	{
-		Fail(FString::Printf(TEXT("water %d pump %d inlet %d"), Water != nullptr, Pump != nullptr, Factory.Inlet.IsValid()));
+		Fail(FString::Printf(TEXT("water %d pump %d inlet %d"), Water != nullptr, Pump != nullptr, Factory.Pipes.Num()));
 		return;
 	}
 	Pump->SetExtractableResource(Water);
@@ -530,8 +526,8 @@ void ACheckActor::BuildAtWater()
 		Fail(FString::Printf(TEXT("pump mouth %d socket %d"), Mouth != nullptr, Socket != nullptr));
 		return;
 	}
-	Mouth->SetConnection(Factory.Inlet.Get());
-	Factory.Inlet = nullptr;
+	Mouth->SetConnection(Factory.Pipes[0].Port.Get());
+	Factory.Pipes.Reset();
 }
 
 void ACheckActor::MeasureWater()
