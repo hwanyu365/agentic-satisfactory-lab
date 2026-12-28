@@ -234,6 +234,48 @@ void ACheckActor::CheckWiring()
 	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
 	Then(4.0, [this, Source] { Expect(!OnSameGrid(*Source, *DeadPole) && Source->GetNumConnections() == 1 && Powered(Factories[0].Built) == 0, TEXT("removed power line stops the factory")); });
 
+	// 전봇대가 섰던 자리마다 그 위로 전력선을 걸어 두고 다시 잇는다.
+	const TSharedRef<TArray<FVector>> Spots = MakeShared<TArray<FVector>>();
+	Then(0.0, [this, Spots] {
+		constexpr double Aside = 900.0;
+		for (const FBuiltPart& One : Loose)
+		{
+			if (One.Class == Game.PartOf(Part::PowerPole).Class)
+			{
+				Spots->Add(One.Transform.GetLocation());
+			}
+		}
+		for (const FVector& Spot : *Spots)
+		{
+			UFGPowerConnectionComponent* Left = PutPole(Spot - FVector(0.0, Aside, 0.0), 0.0, 0);
+			UFGPowerConnectionComponent* Right = PutPole(Spot + FVector(0.0, Aside, 0.0), 0.0, 0);
+			const FTransform At(Left->GetComponentLocation());
+			AFGBuildableWire* Wire = Cast<AFGBuildableWire>(AFGBuildableSubsystem::Get(GetWorld())->BeginSpawnBuildable(Game.PartOf(Part::PowerLine).Class, At));
+			const bool bHung = Wire->Connect(Left, Right);
+			Wire->FinishSpawning(At);
+			Expect(bHung, TEXT("a line hangs over the spot"));
+		}
+	});
+	Then(1.0, [this, Spots] {
+		for (const FVector& Spot : *Spots)
+		{
+			Expect(!OverlapsBuilding(*GetWorld(), FTransform(Spot), FBox(FVector(-80.0, -80.0, 0.0), FVector(80.0, 80.0, 800.0))), TEXT("the spot under a line is free"));
+		}
+	});
+	Pick(TEXT("source under lines"), Source);
+	Then(0.0, LookInside);
+	BuildLine(TEXT("line under lines"), Source, DeadPole, 2, false);
+	Then(0.0, [this, Spots] {
+		int32 Same = 0;
+		for (const FBuiltPart& One : Loose)
+		{
+			Same += One.Class == Game.PartOf(Part::PowerPole).Class && Spots->ContainsByPredicate([&](const FVector& Spot) { return FVector::Dist(Spot, One.Transform.GetLocation()) < 10.0; }) ? 1 : 0;
+		}
+		Expect(Spots->Num() >= 2 && Same == Spots->Num(), FString::Printf(TEXT("%d of %d poles stand under lines"), Same, Spots->Num()));
+		Remove(*GetWorld(), Loose);
+	});
+	Then(4.0, [] {});
+
 	Pick(TEXT("weak source"), Weak);
 	Then(0.0, LookInside);
 	BuildLine(TEXT("weak line"), Weak, DeadPole, 2, true);
