@@ -429,6 +429,19 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Control.Recipes = {{FText::FromString(TEXT("고중량 모듈식 골조")), LoadIcon(TEXT("Parts/ModularFrameHeavy/Desc_ModularFrameHeavy")), 1, {Card(0, TEXT("고중량 모듈식 골조"), TEXT("한 줄에 분당 0.5개"), TEXT("모듈식 골조 2.5개, 강철 파이프 10개, 포장된 산업용 빔 2.5개, 나사 60개")), Card(1, TEXT("대체: 포장된 고중량 골조"), TEXT("한 줄에 분당 2.8개"), TEXT("모듈식 골조 7.5개, 포장된 산업용 빔 9.4개, 강철 파이프 33.8개, 콘크리트 20.6개"))}}};
 	Save(TEXT("menu_manufactured"), Menu(Control), Full);
 	Save(TEXT("menu_manufactured_720"), Menu(Control), FIntPoint(1280, 720));
+	{
+		FMenuState Early = Control;
+		for (int32 Index = 12; Index < Early.Products.Num(); ++Index)
+		{
+			Early.Products[Index].bLocked = true;
+		}
+		Save(TEXT("menu_manufactured_locked_720"), Menu(Early), FIntPoint(1280, 720));
+		// 레시피 카드가 스크롤 없이 보이게 품목을 줄인다.
+		FMenuState Cards = Control;
+		Cards.Products.SetNum(4);
+		Cards.Product = 0;
+		Save(TEXT("menu_four_raws_720"), Menu(Cards), FIntPoint(1280, 720));
+	}
 
 	FMenuState Power = Assembled;
 	Power.bPower = true;
@@ -583,6 +596,8 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		{2, NoticeKind::Warning, L"싱글플레이에서만 쓸 수 있습니다", L"", 1.0},
 		{3, NoticeKind::Error, L"되돌리지 못한 건물이 3개 있습니다", L"해체 도구로 직접 치워 주세요.", 2.0}};
 	Save(TEXT("hud_short"), Hud(Placing, Three, 4.0), Full);
+	const std::vector<Notice> FourRaws = {{1, NoticeKind::Success, L"공장을 지었습니다", L"재료 넷의 벨트 3개씩과 전력(189 MW)을 연결해 주세요. 앞에서 볼 때 왼쪽부터 자동 배선기 3개(분당 15개), 회로 기판 3개(분당 15개), 고중량 모듈식 골조 3개(분당 3개), 컴퓨터 3개(분당 6개)씩 번갈아 이어 주세요. 제품은 벨트 3개로 나옵니다.", 0.0}};
+	Save(TEXT("hud_four_raws_720"), Hud(FHudState(), FourRaws, 1.0), FIntPoint(1280, 720));
 	Placing.Placing = EPlacing::Blocked;
 	Placing.bLocked = false;
 	Placing.Snap = FText::GetEmpty();
