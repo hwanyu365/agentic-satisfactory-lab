@@ -86,6 +86,30 @@ std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, c
 	return LinkGrades{miner, belt, sent, std::max(0.0, need.value_or(0.0) - sent)};
 }
 
+Feeder FeederFor(Product item, double perMinute, const Request& user, const Catalog& catalog)
+{
+	Feeder feeder{user};
+	Request& made = feeder.Wanted;
+	made.Item = item;
+	made.Boosted.clear();
+	made.MakesParts = false;
+	made.Storeys = 1;
+	made.PerMinute = perMinute;
+	const std::optional<double> line = LineRateOf(made, catalog);
+	if (!line)
+	{
+		return feeder;
+	}
+	const auto timesOf = [](double need, double each) { return std::max(1, static_cast<std::int32_t>(std::ceil(need / each * (1.0 - Rounding)))); };
+	const double storey = *line * MaxLinesOf(made);
+	const std::int32_t storeys = made.WithBuilding ? MaxStoreysOf(made) : 1;
+	feeder.Factories = timesOf(perMinute, storey * storeys);
+	const double each = std::min(perMinute, storey * storeys);
+	made.Storeys = std::min(storeys, timesOf(each, storey));
+	made.PerMinute = *line * made.Storeys * std::min(MaxLinesOf(made), timesOf(each, *line * made.Storeys));
+	return feeder;
+}
+
 LinkGrades GradesFrom(double made, std::optional<double> need, const Catalog& catalog)
 {
 	const std::vector<Grade> belts = BeltsIn(catalog);

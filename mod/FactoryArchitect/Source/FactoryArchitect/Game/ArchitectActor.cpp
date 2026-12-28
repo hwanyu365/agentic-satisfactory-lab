@@ -177,6 +177,24 @@ TArray<FRawNeed> RawNeeds(const FGameParts& Game, const Request& Wanted, const P
 	return Needs;
 }
 
+// 광맥에서 캐거나 유체이거나 만들 수 없으면 비어 있다.
+std::optional<Product> MakerOf(const FGameParts& Game, const FRawNeed& Raw)
+{
+	if (Raw.bFluid || Raw.PerMinute <= 0.0 || FGameParts::IsMined(Raw.Item))
+	{
+		return std::nullopt;
+	}
+	for (std::size_t Index = 0; Index < ProductCount; ++Index)
+	{
+		const Product Item = static_cast<Product>(Index);
+		if (!MakesPower(Item) && Game.ProductOf(Item) == Raw.Item)
+		{
+			return Item;
+		}
+	}
+	return std::nullopt;
+}
+
 // 재료마다 벨트의 수가 같으면 0 이다.
 int32 UnevenBeltsOf(const TArray<FRawNeed>& Raws)
 {
@@ -1140,8 +1158,34 @@ void AArchitectActor::Notify(NoticeKind Kind, const FString& Title, const FStrin
 	Notices.Push(Kind, *Title, *Body, GetWorld()->GetRealTimeSeconds());
 }
 
+void AArchitectActor::PickFeeder(Product Item)
+{
+	const Plan* Chosen = std::get_if<Plan>(&Result);
+	if (Chosen == nullptr)
+	{
+		return;
+	}
+	const TArray<FRawNeed> Raws = RawNeeds(Game, Request, *Chosen);
+	if (const FRawNeed* Raw = Raws.FindByPredicate([&](const FRawNeed& One) { return MakerOf(Game, One) == Item; }))
+	{
+		Users.Add(Request);
+		Request = FeederFor(Item, Raw->PerMinute, Request, Game.Catalog).Wanted;
+		RefreshMenu();
+	}
+}
+
+void AArchitectActor::LeaveFeeder()
+{
+	if (!Users.IsEmpty())
+	{
+		Request = Users.Pop();
+		RefreshMenu();
+	}
+}
+
 void AArchitectActor::SetProduct(Product Item)
 {
+	Users.Empty();
 	Request.Item = Item;
 	Request.Boosted.clear();
 	Request.MakesParts = false;
@@ -1326,6 +1370,10 @@ FMenuState AArchitectActor::MenuState() const
 	}
 	State.PerMinute = Request.PerMinute;
 	State.PerLine = LineRate;
+	if (!Users.IsEmpty())
+	{
+		State.FeederOf = Game.NameOf(Users.Last().Item);
+	}
 	State.MaxLines = MaxLinesOf(Request);
 	State.bWithBuilding = Request.WithBuilding;
 	State.Storeys = StoreysToBuild();
@@ -1432,6 +1480,7 @@ FMenuState AArchitectActor::MenuState() const
 	{
 		Note(InletOrder(Inlets, Chosen->Storeys));
 	}
+	FillFeeders(State, *Chosen);
 	FillSupplies(State, *Chosen);
 	if (const FString Text = WhyNotBoosted(*Chosen); !Text.IsEmpty())
 	{
@@ -1465,6 +1514,17 @@ FMenuState AArchitectActor::MenuState() const
 		}
 	}
 	return State;
+}
+
+void AArchitectActor::FillFeeders(FMenuState& State, const Plan& Chosen) const
+{
+	for (const FRawNeed& Raw : RawNeeds(Game, Request, Chosen))
+	{
+		if (const std::optional<Product> Item = MakerOf(Game, Raw))
+		{
+			State.Feeders.Add({static_cast<int32>(*Item), FText::FromString(Raw.Name), UFGItemDescriptor::GetSmallIcon(Raw.Item), Raw.PerMinute, FeederFor(*Item, Raw.PerMinute, Request, Game.Catalog).Factories});
+		}
+	}
 }
 
 void AArchitectActor::FillSupplies(FMenuState& State, const Plan& Chosen) const
@@ -1561,6 +1621,18 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 		if (Self.IsValid())
 		{
 			Self->SetProduct(static_cast<Product>(Index));
+		}
+	};
+	Actions.PickFeeder = [Self](int32 Index) {
+		if (Self.IsValid())
+		{
+			Self->PickFeeder(static_cast<Product>(Index));
+		}
+	};
+	Actions.LeaveFeeder = [Self] {
+		if (Self.IsValid())
+		{
+			Self->LeaveFeeder();
 		}
 	};
 	Actions.PickRecipe = [Self](int32 Recipe) {

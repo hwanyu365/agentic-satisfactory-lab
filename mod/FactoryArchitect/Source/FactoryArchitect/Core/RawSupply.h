@@ -36,6 +36,17 @@ std::size_t SlowestBelt(double perMinute, const Catalog& catalog);
 // need 가 없으면 광맥에서 나오는 만큼 보낸다. 해제한 채굴기가 없으면 비어 있다.
 std::optional<LinkGrades> GradesFor(std::optional<double> need, double purity, const Catalog& catalog);
 
+// 재료를 대는 공장.
+struct Feeder
+{
+	Request Wanted;
+	// 해제하지 않아 정할 수 없으면 0 이다.
+	std::int32_t Factories = 0;
+};
+
+// 건물과 대체 레시피는 user 의 것을 따른다.
+Feeder FeederFor(Product item, double perMinute, const Request& user, const Catalog& catalog);
+
 // 분당 made 개가 나오는 출구에 잇는 벨트. 채굴기는 쓰지 않는다.
 LinkGrades GradesFrom(double made, std::optional<double> need, const Catalog& catalog);
 }

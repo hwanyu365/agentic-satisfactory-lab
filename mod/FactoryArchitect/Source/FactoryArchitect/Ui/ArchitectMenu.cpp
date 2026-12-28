@@ -72,6 +72,15 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("하역장"), EMenuPage::Dock)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)[MakeModeTab(TEXT("연결"), EMenuPage::Mine)]
 						+ SHorizontalBox::Slot().FillWidth(1.0f)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
+						[
+							SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(12, 8))
+							.Visibility_Lambda([this] { return State.Page != EMenuPage::Factory || State.FeederOf.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+							.OnClicked_Lambda([this] { Actions.LeaveFeeder(); return FReply::Handled(); })
+							[
+								SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).Text_Lambda([this] { return Say(FString::Printf(TEXT("돌아가기 · %s"), *State.FeederOf.ToString())); })
+							]
+						]
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
 							SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(11)).HAlign(HAlign_Center).VAlign(VAlign_Center).ToolTipText(Say(TEXT("닫기")))
@@ -131,6 +140,10 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 
 void SArchitectMenu::Show(const FMenuState& InState)
 {
+	if (InState.Product != State.Product)
+	{
+		OpenGroup(GroupOf(static_cast<Product>(InState.Product)));
+	}
 	State = InState;
 	FillRecipes();
 	FillBoosts();
@@ -699,6 +712,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[MakeFacts()]
+		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Feeders, SVerticalBox)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Supplies, SVerticalBox)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Notes, SVerticalBox)]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)
@@ -819,6 +833,47 @@ void SArchitectMenu::FillSupplies()
 	}
 }
 
+void SArchitectMenu::FillFeeders()
+{
+	Feeders->ClearChildren();
+	if (!CanPlace() || State.Feeders.IsEmpty())
+	{
+		return;
+	}
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 6));
+	for (int32 Index = 0; Index < State.Feeders.Num(); ++Index)
+	{
+		const FFeederRow& Row = State.Feeders[Index];
+		const FString Amount = Tidy(Row.PerMinute) + TEXT("개");
+		Grid->AddSlot(Index % 2, Index / 2)
+		[
+			SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(8, 4)).HAlign(HAlign_Fill).VAlign(VAlign_Center)
+			.OnClicked_Lambda([this, Product = Row.Product] { Actions.PickFeeder(Product); return FReply::Handled(); })
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SBox).WidthOverride(20).HeightOverride(20)[SNew(SImage).Image(IconOf(Row.Icon))]
+				]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(6, 0)
+				[
+					SNew(STextBlock).Text(Row.Name).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					Label(Say(Row.Factories > 1 ? FString::Printf(TEXT("%s · %d채"), *Amount, Row.Factories) : Amount), 11, Color::Muted)
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(Row.Factories == 0 ? 4 : 0, 0, 0, 0)
+				[
+					SNew(SGlyph).Glyph(EGlyph::Lock).Size(14).Color(Color::Muted).Visibility(Row.Factories == 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed)
+				]
+			]
+		];
+	}
+	Feeders->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[Label(Say(TEXT("재료 공장 · 분당")), 11, Color::Muted)];
+	Feeders->AddSlot().AutoHeight()[Grid];
+}
+
 void SArchitectMenu::FillMaterials()
 {
 	FillRows(*RoadMaterials, State.RoadMaterials);
@@ -828,6 +883,7 @@ void SArchitectMenu::FillMaterials()
 	FillMiners();
 	FillRows(*Materials, CanPlace() ? State.Materials : TArray<FMaterialRow>());
 	FillUnlocks();
+	FillFeeders();
 	FillSupplies();
 	Notes->ClearChildren();
 	if (!CanPlace())

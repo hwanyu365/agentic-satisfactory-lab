@@ -507,6 +507,13 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Control.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 자동 배선기 3개(분당 30개), 회로 기판 3개(분당 30개), 고중량 모듈식 골조 3개(분당 6개), 컴퓨터 3개(분당 12개)씩 번갈아 이어 주세요.")), FText::FromString(TEXT("우주 엘리베이터에 100개 더 필요합니다. 최대 생산으로 약 17분 걸립니다."))};
 	Control.LockedRecipes = 0;
 	Control.Recipes = {{FText::FromString(TEXT("고중량 모듈식 골조")), LoadIcon(TEXT("Parts/ModularFrameHeavy/Desc_ModularFrameHeavy")), 1, {Card(0, TEXT("고중량 모듈식 골조"), TEXT("한 줄에 분당 0.5개"), TEXT("모듈식 골조 2.5개, 강철 파이프 10개, 포장된 산업용 빔 2.5개, 나사 60개")), Card(1, TEXT("대체: 포장된 고중량 골조"), TEXT("한 줄에 분당 2.8개"), TEXT("모듈식 골조 7.5개, 포장된 산업용 빔 9.4개, 강철 파이프 33.8개, 콘크리트 20.6개"))}}};
+	Control.Feeders = {
+		{25, FText::FromString(TEXT("자동 배선기")), LoadIcon(TEXT("Parts/ComputerSuper/Desc_ComputerSuper")), 30.0, 1},
+		{26, FText::FromString(TEXT("회로 기판")), LoadIcon(TEXT("Parts/ComputerSuper/Desc_ComputerSuper")), 30.0, 2},
+		{22, FText::FromString(TEXT("고중량 모듈식 골조")), LoadIcon(TEXT("Parts/ModularFrameHeavy/Desc_ModularFrameHeavy")), 6.0, 12},
+		{23, FText::FromString(TEXT("컴퓨터")), LoadIcon(TEXT("Parts/ComputerSuper/Desc_ComputerSuper")), 12.0, 0},
+	};
+	Control.FeederOf = FText::FromString(TEXT("어셈블리 지휘 시스템"));
 	Save(TEXT("menu_manufactured"), Menu(Control), Full);
 	Save(TEXT("menu_manufactured_720"), Menu(Control), FIntPoint(1280, 720));
 	FMenuState Pasta = Control;

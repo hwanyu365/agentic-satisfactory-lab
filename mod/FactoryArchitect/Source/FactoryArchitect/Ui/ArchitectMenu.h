@@ -93,6 +93,17 @@ struct FSupplyRow
 	TArray<FSupplyCell> Cells;
 };
 
+// 재료를 만드는 공장으로 이어 고르는 자리.
+struct FFeederRow
+{
+	int32 Product = 0;
+	FText Name;
+	UTexture2D* Icon = nullptr;
+	double PerMinute = 0.0;
+	// 해제하지 않아 정할 수 없으면 0 이다.
+	int32 Factories = 0;
+};
+
 struct FMenuState
 {
 	TArray<FProductCard> Products;
@@ -170,6 +181,9 @@ struct FMenuState
 	bool bFree = false;
 	TArray<FMaterialRow> Materials;
 	TArray<FText> Notes;
+	TArray<FFeederRow> Feeders;
+	// 재료를 누르기 전에 고른 품목. 이어 고르지 않았으면 비어 있다.
+	FText FeederOf;
 	// 비어 있으면 광맥에서 캐는 원료가 없다.
 	TArray<FSupplyRow> Supplies;
 	TArray<FText> SupplyPurities;
@@ -199,6 +213,8 @@ struct FMenuState
 struct FMenuActions
 {
 	TFunction<void(int32)> PickProduct;
+	TFunction<void(int32)> PickFeeder;
+	TFunction<void()> LeaveFeeder;
 	TFunction<void(int32)> PickRecipe;
 	TFunction<void(bool)> SetParts;
 	TFunction<void(int32)> ToggleBoost;
@@ -281,6 +297,7 @@ private:
 	TSharedRef<SWidget> MakeFooter() const;
 	void FillMaterials();
 	void FillSupplies();
+	void FillFeeders();
 	void FillUnlocks();
 	void FillRecipes();
 	void AddRecipeRow(const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast);
@@ -304,6 +321,7 @@ private:
 	TSharedPtr<SVerticalBox> Miners;
 	TSharedPtr<SVerticalBox> Notes;
 	TSharedPtr<SVerticalBox> Supplies;
+	TSharedPtr<SVerticalBox> Feeders;
 	TSharedPtr<SVerticalBox> Recipes;
 	TSharedPtr<SBox> Boosts;
 	TSharedPtr<SVerticalBox> RoadMaterials;
