@@ -1246,6 +1246,24 @@ std::optional<std::size_t> UsableStyle(const Catalog& catalog, std::size_t style
 	return catalog.Unlocked[Index(part)] ? std::optional<std::size_t>(0) : std::nullopt;
 }
 
+std::optional<Locked> LockedAmong(const std::vector<LockedKind>& missing)
+{
+	return missing.empty() ? std::nullopt : std::optional<Locked>({missing.front(), {missing.begin() + 1, missing.end()}});
+}
+
+std::variant<Plan, Locked> AlsoNeeds(const std::vector<Part>& parts, const Catalog& catalog, std::variant<Plan, Locked> made)
+{
+	std::vector<LockedKind> missing;
+	std::copy_if(parts.begin(), parts.end(), std::back_inserter(missing), [&](Part part) { return !catalog.Unlocked[Index(part)]; });
+	if (const Locked* locked = std::get_if<Locked>(&made))
+	{
+		missing.push_back(locked->Missing);
+		missing.insert(missing.end(), locked->Rest.begin(), locked->Rest.end());
+	}
+	const std::optional<Locked> all = LockedAmong(missing);
+	return all ? *all : std::move(made);
+}
+
 namespace
 {
 // boosted 의 단계는 증폭한 레시피로 계산한다.
@@ -1274,19 +1292,25 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || part == Part::Converter || Generates(part);
 		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || Accelerates(production) || (OutsideInputs(production.Lanes.front()) > 1 && !UsesPipedMachine(production) && !MakesPower(production));
 	};
+	std::vector<LockedKind> missing;
 	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::Converter, Part::CoalGenerator, Part::FuelGenerator, Part::NuclearGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{
 		if (!catalog.Unlocked[Index(part)] && needs(part))
 		{
-			return Locked{part};
+			missing.push_back(part);
 		}
 	}
 	for (const RecipeKind recipe : recipes)
 	{
-		if (!catalog.Recipes[Index(recipe)])
+		if (!catalog.Recipes[Index(recipe)] && std::find(missing.begin(), missing.end(), LockedKind(recipe)) == missing.end())
 		{
-			return Locked{recipe};
+			missing.push_back(recipe);
 		}
+	}
+	// 레시피의 수치를 모르면 줄 수를 정할 수 없다.
+	if (std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return !catalog.Recipes[Index(recipe)]; }))
+	{
+		return *LockedAmong(missing);
 	}
 
 	const auto boostOf = [&](RecipeKind recipe) { return std::find(boosted.begin(), boosted.end(), recipe) != boosted.end() ? catalog.Boosts[Index(MachineOf(recipe))] : MachineBoost(); };
@@ -1300,7 +1324,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	const LineRates rates = RatesOf(production, running, PerMinuteOf(running, beltGrade));
 	const std::int32_t most = MaxLinesOf(request);
 	const double linesPerStorey = std::max(1.0, std::ceil((request.PerMinute - ShownRateSlack) / (rates.Product * storeys) - 1e-9));
-	if (!(linesPerStorey <= most))
+	if (!(linesPerStorey <= most) && missing.empty())
 	{
 		return TooLarge{rates.Product * most * storeys};
 	}
@@ -1310,8 +1334,12 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		const bool isUsed = part == Part::PipeJunction || OutsideInputs(production.Lanes.front()) > 1;
 		if (MakesPower(request.Item) && isUsed && lines > 1.0 && !catalog.Unlocked[Index(part)])
 		{
-			return Locked{part};
+			missing.push_back(part);
 		}
+	}
+	if (const std::optional<Locked> locked = LockedAmong(missing))
+	{
+		return *locked;
 	}
 
 	Plan plan;

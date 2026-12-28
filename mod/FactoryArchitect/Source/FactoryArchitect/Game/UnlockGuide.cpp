@@ -129,6 +129,12 @@ void FUnlockGuide::Update(UWorld& World)
 
 FString FUnlockGuide::Hint(const TArray<TSubclassOf<UFGRecipe>>& Locked) const
 {
+	const FString Text = Where(Locked);
+	return Text.IsEmpty() ? FString() : FString::Printf(TEXT(" (%s)"), *Text);
+}
+
+FString FUnlockGuide::Where(const TArray<TSubclassOf<UFGRecipe>>& Locked) const
+{
 	std::vector<std::size_t> Wanted;
 	for (const TSubclassOf<UFGRecipe>& Recipe : Locked)
 	{
@@ -138,8 +144,7 @@ FString FUnlockGuide::Hint(const TArray<TSubclassOf<UFGRecipe>>& Locked) const
 			Wanted.insert(Wanted.end(), Steps.begin(), Steps.end());
 		}
 	}
-	const std::wstring Text = DescribeUnlocks(Entries, Wanted);
-	return Text.empty() ? FString() : FString::Printf(TEXT(" (%s)"), Text.c_str());
+	return FString(DescribeUnlocks(Entries, Wanted).c_str());
 }
 
 TArray<TSubclassOf<UFGSchematic>> FUnlockGuide::StepsFor(TSubclassOf<UFGRecipe> Recipe) const

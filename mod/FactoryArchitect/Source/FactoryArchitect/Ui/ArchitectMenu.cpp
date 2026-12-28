@@ -704,11 +704,15 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.0f)[Label(Say(TEXT("재료")), 12, Color::Muted)]
+			+ SHorizontalBox::Slot().FillWidth(1.0f)
+			[
+				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted)
+				.Text_Lambda([this] { return Say(State.Unlocks.IsEmpty() ? TEXT("재료") : TEXT("해제할 것")); })
+			]
 			+ SHorizontalBox::Slot().AutoWidth()
 			[
 				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted)
-				.Text_Lambda([this] { return !CanPlace() ? FText::GetEmpty() : State.bFree ? Say(TEXT("건설 비용 없음")) : Say(TEXT("보유 / 필요")); })
+				.Text_Lambda([this] { return !State.Unlocks.IsEmpty() ? Say(TEXT("해제하는 곳")) : !CanPlace() ? FText::GetEmpty() : State.bFree ? Say(TEXT("건설 비용 없음")) : Say(TEXT("보유 / 필요")); })
 			]
 		]
 		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(24, 0, 28, 12)
@@ -761,6 +765,25 @@ void SArchitectMenu::FillRows(SVerticalBox& Box, const TArray<FMaterialRow>& Fro
 	}
 }
 
+void SArchitectMenu::FillUnlocks()
+{
+	for (const FUnlockRow& Row : State.Unlocks)
+	{
+		Materials->AddSlot().AutoHeight().Padding(0, 0, 10, 8)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(0.45f).Padding(0, 0, 12, 0)
+			[
+				SNew(STextBlock).Text(Row.Name).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
+			]
+			+ SHorizontalBox::Slot().FillWidth(0.55f)
+			[
+				SNew(STextBlock).Text(Row.Where).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).AutoWrapText(true).Justification(ETextJustify::Right)
+			]
+		];
+	}
+}
+
 void SArchitectMenu::FillSupplies()
 {
 	Supplies->ClearChildren();
@@ -804,6 +827,7 @@ void SArchitectMenu::FillMaterials()
 	FillRows(*MineMaterials, State.RoadMaterials);
 	FillMiners();
 	FillRows(*Materials, CanPlace() ? State.Materials : TArray<FMaterialRow>());
+	FillUnlocks();
 	FillSupplies();
 	Notes->ClearChildren();
 	if (!CanPlace())

@@ -650,18 +650,22 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 		AddDesign(Tried, Hill, Design, Game.Catalog);
 		State.DesignLocked.Add(Tried.DesignLocked.has_value());
 	}
+	std::vector<LockedKind> Needed;
 	if (OnRail() && State.bRailLocked)
 	{
-		State.RoadBlocked = FText::FromString(FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Part::RailTrack})));
-		return;
+		Needed.push_back(Part::RailTrack);
 	}
 	for (const Part Kind : Bed.Asphalt ? std::initializer_list<Part>{Part::AsphaltFloor, Part::AsphaltRamp, Part::SteepAsphaltRamp} : std::initializer_list<Part>{Part::Floor, Part::RoadRamp, Part::SteepRoadRamp})
 	{
 		if (IsLocked(Kind) && (Bed.Steep || (Kind != Part::SteepRoadRamp && Kind != Part::SteepAsphaltRamp)))
 		{
-			State.RoadBlocked = FText::FromString(FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Kind})));
-			return;
+			Needed.push_back(Kind);
 		}
+	}
+	if (const std::optional<Locked> Missing = LockedAmong(Needed))
+	{
+		State.RoadBlocked = FText::FromString(FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(*Missing)));
+		return;
 	}
 	const FactoryArchitect::RoadLayout Sample{Bed.WidthTiles, RoadSlices(RoadSampleSlices * TileMeters, 0.0, Bed.WidthTiles), std::vector<std::int32_t>(RoadSampleSlices + 1)};
 	const auto Made = OnRail() ? MakeRail(Sample, Rail, Game.Catalog, Rail.SignalTiles * TileMeters) : MakeRoad(Sample, Road, Game.Catalog);

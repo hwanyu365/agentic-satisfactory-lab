@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FactoryPlan.h"
+#include "RecipeChoice.h"
 #include "TestRunner.h"
 
 #include <algorithm>
@@ -162,6 +163,59 @@ inline Catalog FullCatalog()
 	catalog.PowerLineMetersPerCost = 25.0;
 	catalog.LiftMetersPerCost = 2.0;
 	return catalog;
+}
+
+// 아무것도 해제하지 않은 자료에서 시작해, 알린 것이 필요한 전부이고 필요한 것뿐인지 본다.
+template <typename Make>
+bool TellsAllLocked(const Catalog& open, Make make)
+{
+	Catalog none = open;
+	std::fill(none.Unlocked.begin(), none.Unlocked.end(), false);
+	for (std::size_t index = 0; index < RecipeCount; ++index)
+	{
+		// 게임에 레시피가 없는 발전은 잠기지 않는다.
+		const Part machine = FactsOf(static_cast<RecipeKind>(index)).Machine;
+		if (machine != Part::CoalGenerator && machine != Part::FuelGenerator)
+		{
+			none.Recipes[index].reset();
+		}
+	}
+	const auto first = make(none);
+	const Locked* locked = std::get_if<Locked>(&first);
+	if (locked == nullptr)
+	{
+		return false;
+	}
+	std::vector<std::variant<Part, RecipeKind>> kinds{locked->Missing};
+	kinds.insert(kinds.end(), locked->Rest.begin(), locked->Rest.end());
+	const auto without = [&](std::size_t skipped) {
+		Catalog some = none;
+		for (std::size_t index = 0; index < kinds.size(); ++index)
+		{
+			if (index == skipped)
+			{
+				continue;
+			}
+			if (const Part* part = std::get_if<Part>(&kinds[index]))
+			{
+				some.Unlocked[SlotOf(0, *part)] = true;
+				continue;
+			}
+			const auto recipe = static_cast<std::size_t>(std::get<RecipeKind>(kinds[index]));
+			some.Recipes[recipe] = open.Recipes[recipe];
+		}
+		return make(some);
+	};
+	for (std::size_t index = 0; index < kinds.size(); ++index)
+	{
+		const auto result = without(index);
+		const Locked* left = std::get_if<Locked>(&result);
+		if (left == nullptr || left->Missing != kinds[index] || !left->Rest.empty())
+		{
+			return false;
+		}
+	}
+	return std::holds_alternative<Plan>(without(kinds.size()));
 }
 
 inline std::vector<ItemAmount> Plenty()

@@ -1,3 +1,5 @@
+#include "PlanChecks.h"
+#include "RailPlan.h"
 #include "StationPlan.h"
 #include "TestRunner.h"
 
@@ -537,6 +539,28 @@ TEST_CASE("TC#235 정류장에서 이을 자리가 도로 반대편에 있다")
 			CHECK(port.Kind != StationPort::Use::BeltIn || std::abs(along - 3.0) < 1e-9);
 			CHECK(port.Kind != StationPort::Use::BeltOut || std::abs(along + 3.0) < 1e-9);
 		}
+	}
+}
+
+TEST_CASE("TC#382 길과 역에 드는 해제하지 않은 부품을 한 번에 모두 알린다")
+{
+	RoadLayout hill = StationLayout(2, false);
+	for (std::size_t index = 1; index < hill.Levels.size(); ++index)
+	{
+		hill.Levels[index] = index < 3 ? 1 : 3;
+	}
+	for (const bool asphalt : {false, true})
+	{
+		RoadRequest road;
+		road.Asphalt = asphalt;
+		RailRequest rail;
+		rail.Asphalt = asphalt;
+		using PlanChecks::TellsAllLocked;
+		CHECK(TellsAllLocked(Everything(), [&](const Catalog& catalog) { return MakeRoad(hill, road, catalog); }));
+		CHECK(TellsAllLocked(Everything(), [&](const Catalog& catalog) { return MakeRail(hill, rail, catalog); }));
+		CHECK(TellsAllLocked(Everything(), [&](const Catalog& catalog) { return MakeLoop(rail, catalog); }));
+		CHECK(TellsAllLocked(Everything(), [&](const Catalog& catalog) { return MakeStation({2, asphalt}, false, catalog); }));
+		CHECK(TellsAllLocked(Everything(), [&](const Catalog& catalog) { return MakeYard({2, asphalt}, catalog); }));
 	}
 }
 

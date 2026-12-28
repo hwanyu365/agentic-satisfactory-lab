@@ -621,6 +621,22 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		{
 			Early.Products[Index].bLocked = true;
 		}
+		Early.Blocked = FText::FromString(TEXT("먼저 해제해야 합니다: 제조기, 컨베이어 병합기 외 7가지"));
+		const TCHAR* const Asked[][2] = {
+			{TEXT("제조기"), TEXT("마일스톤 5단계: 산업용 제조업")},
+			{TEXT("컨베이어 병합기"), TEXT("마일스톤 1단계: 물류")},
+			{TEXT("컨베이어 벨트 Mk.1"), TEXT("허브 업그레이드 4")},
+			{TEXT("전봇대 Mk.1"), TEXT("허브 업그레이드 2")},
+			{TEXT("전선"), TEXT("허브 업그레이드 2")},
+			{TEXT("컨베이어 승강기 Mk.1"), TEXT("마일스톤 1단계: 물류")},
+			{TEXT("토대 (4 m)"), TEXT("마일스톤 1단계: 기지 건설")},
+			{TEXT("적응형 제어 장치"), TEXT("마일스톤 5단계: 산업용 제조업")},
+			{TEXT("대체: 자동 전선 배선 두 번째 레시피"), TEXT("하드 드라이브: 대체: 자동 전선 배선 두 번째 레시피")},
+		};
+		for (const auto& One : Asked)
+		{
+			Early.Unlocks.Add({FText::FromString(One[0]), FText::FromString(One[1])});
+		}
 		Save(TEXT("menu_manufactured_locked_720"), Menu(Early), FIntPoint(1280, 720));
 		Save(TEXT("menu_four_raws_720"), Menu(Control), FIntPoint(1280, 720));
 		FMenuState Mixed = Assembled;

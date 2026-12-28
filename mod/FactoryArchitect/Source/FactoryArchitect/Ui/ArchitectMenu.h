@@ -45,6 +45,13 @@ struct FMaterialRow
 	int32 Owned = 0;
 };
 
+struct FUnlockRow
+{
+	FText Name;
+	// 해제하는 곳. 알 수 없으면 비어 있다.
+	FText Where;
+};
+
 struct FRecipeCard
 {
 	int32 Recipe = 0;
@@ -119,6 +126,8 @@ struct FMenuState
 
 	// 비어 있지 않으면 지을 수 없는 이유다. 그때는 아래 값을 쓰지 않는다.
 	FText Blocked;
+	// 해제할 것이 둘 이상일 때만 모두 담는다.
+	TArray<FUnlockRow> Unlocks;
 	int32 WidthTiles = 0;
 	int32 DepthTiles = 0;
 	double HeightMeters = 0.0;
@@ -272,6 +281,7 @@ private:
 	TSharedRef<SWidget> MakeFooter() const;
 	void FillMaterials();
 	void FillSupplies();
+	void FillUnlocks();
 	void FillRecipes();
 	void AddRecipeRow(const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast);
 	void FillBoosts();

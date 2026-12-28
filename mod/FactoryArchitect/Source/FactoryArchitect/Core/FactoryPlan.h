@@ -634,12 +634,21 @@ struct TooLarge
 	double MaxPerMinute = 0.0;
 };
 
+using LockedKind = std::variant<Part, RecipeKind>;
+
 struct Locked
 {
-	std::variant<Part, RecipeKind> Missing;
+	LockedKind Missing;
+	// Missing 다음에 해제해야 하는 나머지.
+	std::vector<LockedKind> Rest = {};
 };
 
+std::optional<Locked> LockedAmong(const std::vector<LockedKind>& missing);
+
 using PlanResult = std::variant<Plan, InvalidRate, TooLarge, Locked>;
+
+// parts 가운데 해제하지 않은 것을 made 가 알리는 것보다 앞에 더한다.
+std::variant<Plan, Locked> AlsoNeeds(const std::vector<Part>& parts, const Catalog& catalog, std::variant<Plan, Locked> made);
 
 constexpr double PoleTop = 7.0;
 constexpr std::int32_t MaxLanes = 8;

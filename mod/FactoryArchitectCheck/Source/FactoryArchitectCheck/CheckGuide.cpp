@@ -41,12 +41,21 @@ void ACheckActor::CheckGuide()
 		Report(FString::Printf(TEXT("  %s %s %s%s"), bDone ? TEXT("guided") : TEXT("lost"), *Recipe->GetName(), *Name, *Hint));
 	};
 
+	const auto Told = [this] {
+		const FMenuState Menu = Play->MenuState();
+		FString Text = Menu.Blocked.ToString();
+		for (const FUnlockRow& Row : Menu.Unlocks)
+		{
+			Text += FString::Printf(TEXT(" | %s (%s)"), *Row.Name.ToString(), *Row.Where.ToString());
+		}
+		return Text;
+	};
 	const FMenuActions& Do = PlayInput::Actions();
 	Do.PickPage(EMenuPage::Factory);
 	Do.PickProduct(static_cast<int32>(Product::SmartPlating));
-	Expect(Play->MenuState().Blocked.ToString().Contains(TEXT("조립기 (마일스톤 2단계: ")), TEXT("locked machine: ") + Play->MenuState().Blocked.ToString());
+	Expect(Told().Contains(TEXT("조립기 (마일스톤 2단계: ")), TEXT("locked machine: ") + Told());
 	Do.PickProduct(static_cast<int32>(Product::Quickwire));
-	Expect(Play->MenuState().Blocked.ToString().Contains(TEXT("(MAM: ")), TEXT("locked recipe: ") + Play->MenuState().Blocked.ToString());
+	Expect(Told().Contains(TEXT("(MAM: ")), TEXT("locked recipe: ") + Told());
 	Do.PickProduct(static_cast<int32>(Product::IronPlate));
 	const FPart* Tar = Play->Game.Parts.FindByPredicate([](const FPart& One) { return One.Recipe && One.Recipe->GetName() == TEXT("Recipe_Roof_Tar_01_C"); });
 	const FString Both = Tar != nullptr ? Play->Game.Guide.Hint({Tar->Recipe}) : FString();
