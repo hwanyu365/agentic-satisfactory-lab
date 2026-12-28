@@ -666,7 +666,7 @@ void ACheckActor::StartMineReloaded()
 		Add(TEXT("mined-plates"), IronPlates(Game.Catalog));
 		Factories[0].Site = FTransform(FRotator(0.0, Heading, 0.0), Corner);
 		CheckChains(TEXT("reloaded"));
-		Reattach(Factories[0]);
+		Reattach(Factories[0], false);
 		for (TActorIterator<AFGBuildableStorage> Box(GetWorld()); Box; ++Box)
 		{
 			Factories[0].Outlets.AddUnique(*Box);

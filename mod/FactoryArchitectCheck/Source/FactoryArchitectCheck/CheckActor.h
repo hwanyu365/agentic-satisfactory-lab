@@ -232,7 +232,7 @@ private:
 	void CheckInside(const FFactory& Factory);
 	void ClimbStairs(const FFactory& Factory);
 	void Walk();
-	void Reattach(FFactory& Factory);
+	void Reattach(FFactory& Factory, bool bBoxed);
 	void CheckRefunds(const FFactory& Factory);
 	void FindInlet(FFactory& Factory, AFGBuildable* One);
 	void ClickWay(const FString& Name, const FVector& At, bool bBuilds);
