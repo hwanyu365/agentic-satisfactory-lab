@@ -219,12 +219,13 @@ void SArchitectMenu::OpenGroup(std::size_t Group)
 
 TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 {
-	const TSharedRef<SHorizontalBox> Tabs = SNew(SHorizontalBox);
+	const TSharedRef<SHorizontalBox> TabRows[] = {SNew(SHorizontalBox), SNew(SHorizontalBox)};
+	const std::size_t FirstRow = (ProductGroups().size() + 1) / 2;
 	// 닫힌 카테고리도 자리를 차지해, 어느 것을 열어도 아래 설정이 움직이지 않는다.
 	const TSharedRef<SOverlay> Grids = SNew(SOverlay);
 	for (std::size_t Group = 0; Group < ProductGroups().size(); ++Group)
 	{
-		Tabs->AddSlot().AutoWidth().Padding(Group == 0 ? 0 : 4, 0, 0, 0)
+		TabRows[Group < FirstRow ? 0 : 1]->AddSlot().AutoWidth().Padding(Group % FirstRow == 0 ? 0 : 4, 0, 0, 0)
 		[
 			Card([this, Group] { return OpenedGroup == Group; }, true, [this, Group] { OpenGroup(Group); },
 				SNew(SBox).HAlign(HAlign_Center).MinDesiredWidth(28)[Label(Say(ProductGroups()[Group].Name), 12, Color::Ink)])
@@ -234,7 +235,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeProducts()
 			SNew(SBox).Visibility_Lambda([this, Group] { return OpenedGroup == Group ? EVisibility::Visible : EVisibility::Hidden; })[MakeProductCards(Group)]
 		];
 	}
-	return Section(FText::GetEmpty(), Tabs, Grids);
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 4)[TabRows[0]]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[TabRows[1]]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 20)[Grids];
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeProductCards(std::size_t Group)

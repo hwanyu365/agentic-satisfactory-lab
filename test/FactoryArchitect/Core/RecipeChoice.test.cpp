@@ -119,6 +119,7 @@ Catalog RichCatalog()
 	add(RecipeKind::TurboFuelPower, {8.0, 1.0, 250.0});
 	add(RecipeKind::RocketFuelPower, {14.4, 1.0, 250.0});
 	add(RecipeKind::IonizedFuelPower, {20.0, 1.0, 250.0});
+	add(RecipeKind::PolyesterFabric, {2.0, 1.0, 1.0, 1.0});
 	return catalog;
 }
 
@@ -379,6 +380,7 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::TurboFuelPower, Product::FuelPower, "G"},
 		{RecipeKind::RocketFuelPower, Product::FuelPower, "G"},
 		{RecipeKind::IonizedFuelPower, Product::FuelPower, "G"},
+		{RecipeKind::PolyesterFabric, Product::Fabric, "R"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)

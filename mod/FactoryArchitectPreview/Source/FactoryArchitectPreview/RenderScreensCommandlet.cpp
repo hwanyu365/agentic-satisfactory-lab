@@ -142,6 +142,29 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("암흑 물질 수정")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("플루토늄 펠릿")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("연료 발전")), nullptr},
+		{FText::FromString(TEXT("석유 코크스")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("폴리머 수지")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("무연 화약")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("소총 터보 탄약")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("동력 조각")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("외계 동력 매트릭스")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("픽소니움 연료봉")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("압축 석탄")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("직물")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("소총 탄약")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("소총 추적 탄약")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("스턴 철근")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("파편 철근")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("노벨리스크")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("가스 노벨리스크")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("펄스 노벨리스크")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("집속 노벨리스크")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("가스 필터")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("아이오딘이 주입된 필터")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("폭발형 철근")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("핵 노벨리스크")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("고체 바이오 연료")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("철제 철근")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -409,7 +432,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_products"), Menu(Concrete), Full);
 	Save(TEXT("menu_products_720"), Menu(Concrete), FIntPoint(1280, 720));
 	// 카테고리마다 하나씩.
-	for (const Product Item : {Product::Silica, Product::HeavyFrame, Product::Supercomputer, Product::RadioControlUnit, Product::ThermalRocket, Product::HeatSink, Product::BallisticWarpDrive, Product::CoalPower})
+	for (const Product Item : {Product::Silica, Product::HeavyFrame, Product::Supercomputer, Product::RadioControlUnit, Product::ThermalRocket, Product::HeatSink, Product::BallisticWarpDrive, Product::CoalPower, Product::UraniumRod, Product::GasFilter, Product::HomingAmmo, Product::PulseNobelisk})
 	{
 		FMenuState Grouped = Concrete;
 		Grouped.Product = static_cast<int32>(Item);

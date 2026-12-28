@@ -424,6 +424,7 @@ void ACheckActor::Start()
 		AskRate(Product::AiExpansionServer, 1, 0, 0, 1, {}, {RecipeKind::AiExpansionServer});
 		// 유체가 들거나 층수의 한도가 품목의 기본 레시피와 다른 것.
 		AskRate(Product::Concrete, 2, 0, 0, 1, {RecipeKind::WetConcrete});
+		AskRate(Product::Fabric, 1, 0, 0, 1, {RecipeKind::PolyesterFabric});
 		AskRate(Product::CopperSheet, 1, 0, 0, 1, {RecipeKind::SteamedCopperSheet});
 		AskRate(Product::QuartzCrystal, 1, 0, 0, 1, {RecipeKind::PureQuartzCrystal});
 		AskRate(Product::QuartzCrystal, 2, 0, 0, 1, {RecipeKind::PurifiedQuartz});
