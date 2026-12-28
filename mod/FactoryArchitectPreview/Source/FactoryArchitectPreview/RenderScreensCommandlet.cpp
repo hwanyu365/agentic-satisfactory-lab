@@ -618,6 +618,9 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Mined.Snap = FText::FromString(TEXT("분당 240개"));
 	Mined.Advice = FText::FromString(TEXT("채굴기에 전력 15 MW 를 이어 주세요. 입구에는 분당 270개가 들어 30개가 모자랍니다."));
 	Save(TEXT("hud_mine_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
+	Mined.Snap = FText::FromString(TEXT("분당 240개 · 입구 8곳"));
+	Mined.Advice = FText::FromString(TEXT("채굴기에 전력 15 MW 를 이어 주세요. 입구에는 분당 240개가 들어 광맥에 30개가 남습니다."));
+	Save(TEXT("hud_mine_shared_720"), Hud(Mined, {}, 0), FIntPoint(1280, 720));
 	Mined.Placing = EPlacing::Blocked;
 	Mined.Snap = Mined.Advice = FText::GetEmpty();
 	Mined.Reason = FText::FromString(TEXT("이 입구의 기계에는 같은 원료(철광석)가 다른 벨트로 이미 들어옵니다. 다른 입구를 골라 주세요."));

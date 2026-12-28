@@ -7,10 +7,6 @@ namespace FactoryArchitect
 {
 namespace
 {
-// 굽이의 양 끝에서 꺾이는 점까지, 그리고 굽이를 지나 입구까지.
-constexpr double BendMeters = 4.0;
-constexpr double RunInMeters = 2.0;
-constexpr double ShortestStraight = 1.0;
 // 받침대로 땅을 따라갈 수 있게 한도보다 짧게 나눈다.
 constexpr double PoleSpacing = 24.0;
 constexpr double SpotSpacing = 2.0;
@@ -106,6 +102,26 @@ std::vector<double> Capped(std::vector<double> heights, double cap)
 }
 }
 
+LinkRoute BentRoute(const Vector& start, double outX, double outY, const Vector& corner, const LinkTarget& end)
+{
+	LinkRoute route;
+	route.OutX = outX;
+	route.OutY = outY;
+	route.IntoX = end.IntoX;
+	route.IntoY = end.IntoY;
+	const double straight = Flat(start, corner) - BendMeters;
+	const std::size_t belts = static_cast<std::size_t>(std::ceil(straight / PoleSpacing));
+	for (std::size_t joint = 0; joint <= belts; ++joint)
+	{
+		const double part = static_cast<double>(joint) / static_cast<double>(belts);
+		route.Joints.push_back({start.X + outX * straight * part, start.Y + outY * straight * part, start.Z + (end.At.Z - start.Z) * part});
+	}
+	route.Bend = belts;
+	route.Joints.push_back({corner.X + end.IntoX * BendMeters, corner.Y + end.IntoY * BendMeters, end.At.Z});
+	route.Joints.push_back(end.At);
+	return route;
+}
+
 std::variant<LinkRoute, LinkProblem> RouteLink(const Vector& node, const LinkTarget& target)
 {
 	const Vector corner{target.At.X - target.IntoX * (RunInMeters + BendMeters), target.At.Y - target.IntoY * (RunInMeters + BendMeters), target.At.Z};
@@ -118,28 +134,13 @@ std::variant<LinkRoute, LinkProblem> RouteLink(const Vector& node, const LinkTar
 	{
 		return LinkProblem::TooClose;
 	}
-	LinkRoute route;
-	route.OutX = (corner.X - node.X) / toCorner;
-	route.OutY = (corner.Y - node.Y) / toCorner;
-	route.IntoX = target.IntoX;
-	route.IntoY = target.IntoY;
-	if (route.OutX * route.IntoX + route.OutY * route.IntoY < LeastCosine)
+	const double outX = (corner.X - node.X) / toCorner;
+	const double outY = (corner.Y - node.Y) / toCorner;
+	if (outX * target.IntoX + outY * target.IntoY < LeastCosine)
 	{
 		return LinkProblem::Behind;
 	}
-	const double straight = toCorner - MinerPortMeters - BendMeters;
-	const std::size_t belts = static_cast<std::size_t>(std::ceil(straight / PoleSpacing));
-	const double start = node.Z + MinerPortHeight;
-	for (std::size_t joint = 0; joint <= belts; ++joint)
-	{
-		const double part = static_cast<double>(joint) / static_cast<double>(belts);
-		const double out = MinerPortMeters + straight * part;
-		route.Joints.push_back({node.X + route.OutX * out, node.Y + route.OutY * out, start + (target.At.Z - start) * part});
-	}
-	route.Bend = belts;
-	route.Joints.push_back({corner.X + target.IntoX * BendMeters, corner.Y + target.IntoY * BendMeters, target.At.Z});
-	route.Joints.push_back(target.At);
-	return route;
+	return BentRoute({node.X + outX * MinerPortMeters, node.Y + outY * MinerPortMeters, node.Z + MinerPortHeight}, outX, outY, corner, target);
 }
 
 std::vector<LinkBelt> BeltsOf(const LinkRoute& route)

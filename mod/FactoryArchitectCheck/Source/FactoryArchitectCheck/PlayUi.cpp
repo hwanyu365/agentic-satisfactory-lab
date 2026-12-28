@@ -111,9 +111,9 @@ ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameP
 	ArchitectGame::FMineLink Broken = Link;
 	if (BreakNext())
 	{
-		// 마지막 벨트에서 이을 곳을 찾지 못한다.
+		// 앞의 입구를 이은 뒤 마지막 입구를 찾지 못한다.
 		BreakNext() = false;
-		Broken.Inlet.Reset();
+		Broken.Inlets[static_cast<int32>(Broken.Share.Branches.back().Inlet)].Reset();
 	}
 	const ArchitectGame::FBuildOutcome Outcome = ArchitectGame::LinkMine(World, Game, Broken);
 	PutBeforeBreak() = Outcome.bSucceeded ? 0 : Outcome.Built.Num();

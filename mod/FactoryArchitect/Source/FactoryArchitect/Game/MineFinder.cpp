@@ -18,6 +18,8 @@ namespace
 {
 constexpr double Centimeters = 100.0;
 constexpr int32 MostVisited = 4000;
+// 건물의 위치에서 투입구까지의 거리보다 넉넉하다.
+constexpr double FarthestPort = 3000.0;
 
 using FPorts = TInlineComponentArray<UFGFactoryConnectionComponent*>;
 
@@ -65,6 +67,25 @@ TSet<const AActor*> Follow(const AActor& From, bool bUp)
 		}
 	}
 	return Seen;
+}
+
+FMineInlet InletAt(UFGFactoryConnectionComponent& Port)
+{
+	const FVector At = Port.GetConnectorLocation();
+	const FVector Flat = (-Port.GetConnectorNormal()).GetSafeNormal2D();
+	return {&Port, {{At.X / Centimeters, At.Y / Centimeters, At.Z / Centimeters}, Flat.X, Flat.Y}};
+}
+
+FName SlotOn(const AActor& Machine, const UFGFactoryConnectionComponent& Inlet, const TSet<const AActor*>& Reached)
+{
+	for (const UFGFactoryConnectionComponent* Port : FPorts(&Machine))
+	{
+		if (Port == &Inlet || (Port->GetDirection() == EFactoryConnectionDirection::FCD_INPUT && Reached.Contains(Beyond(Port))))
+		{
+			return Port->GetFName();
+		}
+	}
+	return NAME_None;
 }
 
 bool Gives(const AActor& Source, TSubclassOf<UFGItemDescriptor> Raw)
@@ -121,8 +142,6 @@ AFGResourceNode* NodeNear(UWorld& World, const FVector& Near, double Radius)
 
 TOptional<FMineInlet> InletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius)
 {
-	// 건물의 위치에서 투입구까지의 거리보다 넉넉하다.
-	constexpr double Largest = 3000.0;
 	// 입구는 바라본 바닥보다 위에 있어 시선이 닿은 곳보다 조금 뒤일 수 있다.
 	constexpr double Past = 200.0;
 	// 거의 수평인 투입구만 벨트로 이을 수 있다.
@@ -132,7 +151,7 @@ TOptional<FMineInlet> InletNear(UWorld& World, const FVector& Eye, const FVector
 	double Closest = Radius;
 	for (TActorIterator<AFGBuildable> One(&World); One; ++One)
 	{
-		if (FMath::PointDistToSegment(One->GetActorLocation(), Eye, Far) > Largest || One->IsActorBeingDestroyed())
+		if (FMath::PointDistToSegment(One->GetActorLocation(), Eye, Far) > FarthestPort || One->IsActorBeingDestroyed())
 		{
 			continue;
 		}
@@ -145,22 +164,54 @@ TOptional<FMineInlet> InletNear(UWorld& World, const FVector& Eye, const FVector
 			{
 				continue;
 			}
-			const FVector Flat = Into.GetSafeNormal2D();
 			Closest = Away;
-			Best = FMineInlet{Port, {{At.X / Centimeters, At.Y / Centimeters, At.Z / Centimeters}, Flat.X, Flat.Y}};
+			Best = InletAt(*Port);
 		}
 	}
 	return Best;
+}
+
+TArray<FMineInlet> InletsBeside(UWorld& World, const FMineInlet& Chosen)
+{
+	constexpr double Reach = 6000.0;
+	constexpr double Same = 10.0;
+	const double SameWay = FMath::Cos(FMath::DegreesToRadians(1.0));
+	const FVector At = Chosen.Port->GetConnectorLocation();
+	const FVector Into(Chosen.Target.IntoX, Chosen.Target.IntoY, 0.0);
+	TArray<FMineInlet> Found;
+	for (TActorIterator<AFGBuildable> One(&World); One; ++One)
+	{
+		if (FVector::Dist(One->GetActorLocation(), At) > Reach + FarthestPort || One->IsActorBeingDestroyed())
+		{
+			continue;
+		}
+		for (UFGFactoryConnectionComponent* Port : FPorts(*One))
+		{
+			const FVector Away = Port->GetConnectorLocation() - At;
+			const FVector Way = -Port->GetConnectorNormal();
+			const bool bOpen = Port != Chosen.Port && Port->GetDirection() == EFactoryConnectionDirection::FCD_INPUT && !Port->IsConnected();
+			if (bOpen && FVector::DotProduct(Way, Into) >= SameWay && FMath::Abs(Away.Z) <= Same && FMath::Abs(FVector::DotProduct(Away, Into)) <= Same && Away.Size() <= Reach)
+			{
+				Found.Add(InletAt(*Port));
+			}
+		}
+	}
+	return Found;
 }
 
 FInletUse UseOf(const UFGFactoryConnectionComponent& Inlet, TSubclassOf<UFGItemDescriptor> Raw)
 {
 	FInletUse Use;
 	const TSet<const AActor*> Reached = Follow(*Inlet.GetOwner(), false);
+	const auto Meet = [&](const AActor& Machine) {
+		Use.Slot = Use.Machines.empty() ? SlotOn(Machine, Inlet, Reached) : Use.Slot;
+		Use.Machines.push_back(&Machine);
+	};
 	for (const AActor* One : Reached)
 	{
 		if (const AFGBuildableGeneratorFuel* Generator = Cast<AFGBuildableGeneratorFuel>(One))
 		{
+			Meet(*Generator);
 			const double Energy = UFGItemDescriptor::GetEnergyValue(Raw);
 			const bool bBurns = Generator->IsValidFuel(Raw) && Energy > 0.0;
 			Use.bRefuses |= !bBurns;
@@ -173,6 +224,7 @@ FInletUse UseOf(const UFGFactoryConnectionComponent& Inlet, TSubclassOf<UFGItemD
 		{
 			continue;
 		}
+		Meet(*Machine);
 		const TArray<FItemAmount> Needed = UFGRecipe::GetIngredients(Machine->GetWorld(), Recipe);
 		const FItemAmount* Mine = Needed.FindByPredicate([&](const FItemAmount& Each) { return Each.ItemClass == Raw; });
 		const double Seconds = Machine->GetProductionCycleTimeForRecipe(Recipe) / FMath::Max(0.01, static_cast<double>(Machine->GetPendingPotential()));
@@ -198,28 +250,72 @@ FVector PointOn(const LinkBelt& Belt, double Share)
 	return FMath::CubicInterp(Scaled(Belt.From), Scaled(Belt.Leave), Scaled(Belt.To), Scaled(Belt.Arrive), Share);
 }
 
-TArray<FBeltBox> BoxesOf(const LinkRoute& Route)
+namespace
+{
+// 채굴기와 입구에 닿는 끝은 비워 둔다.
+constexpr double EndGap = 60.0;
+
+void AddBoxes(TArray<FBeltBox>& Boxes, const LinkBelt& Belt, bool bBends, bool bFromMiner, const AActor* Joined)
 {
 	constexpr double HalfWidth = 95.0;
 	constexpr double Under = 40.0;
 	constexpr double Over = 110.0;
-	constexpr int32 BendPieces = 4;
-	// 채굴기와 입구에 닿는 끝은 비워 둔다.
-	constexpr double EndGap = 60.0;
+	const int32 Pieces = bBends ? 4 : 1;
+	for (int32 Piece = 0; Piece < Pieces; ++Piece)
+	{
+		const FVector From = PointOn(Belt, static_cast<double>(Piece) / Pieces);
+		const FVector To = PointOn(Belt, static_cast<double>(Piece + 1) / Pieces);
+		const double End = FVector::Dist(From, To) - (Joined != nullptr && Piece + 1 == Pieces ? EndGap : 0.0);
+		Boxes.Add({FTransform((To - From).Rotation(), From), FBox(FVector(bFromMiner && Piece == 0 ? EndGap : 0.0, -HalfWidth, -Under), FVector(End, HalfWidth, Over)), Joined});
+	}
+}
+
+const AActor* OwnerOf(const FMineLink& Link, std::size_t Inlet)
+{
+	const UFGFactoryConnectionComponent* Port = Link.Inlets[static_cast<int32>(Inlet)].Get();
+	return Port != nullptr ? Port->GetOwner() : nullptr;
+}
+}
+
+TArray<FBeltBox> TrunkBoxes(const FMineLink& Link)
+{
 	TArray<FBeltBox> Boxes;
-	const std::vector<LinkBelt> Belts = BeltsOf(Route);
+	const ShareBranch& First = Link.Share.Branches.front();
+	const AActor* Joined = First.Splitter || First.Lift ? nullptr : OwnerOf(Link, First.Inlet);
+	const std::vector<LinkBelt> Belts = BeltsOf(Link.Route);
 	for (std::size_t Index = 0; Index < Belts.size(); ++Index)
 	{
-		const int32 Pieces = Index == Route.Bend ? BendPieces : 1;
-		for (int32 Piece = 0; Piece < Pieces; ++Piece)
+		AddBoxes(Boxes, Belts[Index], Index == Link.Route.Bend, Index == 0, Index + 1 == Belts.size() ? Joined : nullptr);
+	}
+	return Boxes;
+}
+
+TArray<FBeltBox> ShareBoxes(const FMineLink& Link)
+{
+	constexpr double HalfSplitter = 200.0;
+	constexpr double HalfLift = 100.0;
+	constexpr double Around = 100.0;
+	TArray<FBeltBox> Boxes;
+	for (const ShareBelt& One : BeltsOf(Link.Share))
+	{
+		const bool bBends = One.Belt.Leave.X * One.Belt.Arrive.Y != One.Belt.Leave.Y * One.Belt.Arrive.X;
+		AddBoxes(Boxes, One.Belt, bBends, false, One.Inlet ? OwnerOf(Link, *One.Inlet) : nullptr);
+	}
+	const FRotator Facing = FacingOf(Link.Share);
+	const auto Centimetered = [](const Vector& At) { return FVector(At.X, At.Y, At.Z) * Centimeters; };
+	for (const ShareBranch& Branch : Link.Share.Branches)
+	{
+		if (Branch.Splitter)
 		{
-			const FVector From = PointOn(Belts[Index], static_cast<double>(Piece) / Pieces);
-			const FVector To = PointOn(Belts[Index], static_cast<double>(Piece + 1) / Pieces);
-			const double Start = Index == 0 ? EndGap : 0.0;
-			const double End = FVector::Dist(From, To) - (Index + 1 == Belts.size() ? EndGap : 0.0);
-			Boxes.Add({FTransform((To - From).Rotation(), From), FBox(FVector(Start, -HalfWidth, -Under), FVector(End, HalfWidth, Over)), Index + 1 == Belts.size()});
+			Boxes.Add({FTransform(Facing, Centimetered(*Branch.Splitter)), FBox(FVector(-HalfSplitter, -HalfSplitter, -Around), FVector(HalfSplitter, HalfSplitter, Around))});
+		}
+		if (Branch.Lift)
+		{
+			Boxes.Add({FTransform(Facing, Centimetered(*Branch.Lift)), FBox(FVector(-HalfLift, -HalfLift, -Link.Share.Rise * Centimeters - Around), FVector(HalfLift, HalfLift, Around))});
 		}
 	}
 	return Boxes;
 }
+
+FRotator FacingOf(const LinkShare& Share) { return FVector(Share.Entry.IntoX, Share.Entry.IntoY, 0.0).Rotation(); }
 }

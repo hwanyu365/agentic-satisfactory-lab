@@ -166,7 +166,11 @@ private:
 	void StartMineReloaded();
 	void BuildAtMine();
 	void CheckLinking();
+	bool AreJoined(int32 Wanted) const;
 	void CheckBurner();
+	void CheckSlots();
+	void CheckCrossing();
+	void ReportPlanning();
 	void PutBarrier(const FVector& Center);
 	void GiveShards(int32 Count);
 	void CheckHeights();
@@ -202,7 +206,9 @@ private:
 	TArray<FDigger> Diggers;
 	TWeakObjectPtr<AActor> Cliff;
 	FVector MineMiddle = FVector::ZeroVector;
+	// 바라보는 입구와, 광맥을 나눠 받을 모든 입구.
 	TWeakObjectPtr<UFGFactoryConnectionComponent> MineInlet;
+	TArray<TWeakObjectPtr<UFGFactoryConnectionComponent>> MineInlets;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FedPort;
 	TWeakObjectPtr<UFGFactoryConnectionComponent> FreePortOfFed;
 	std::vector<FactoryArchitect::ItemAmount> MineCost;

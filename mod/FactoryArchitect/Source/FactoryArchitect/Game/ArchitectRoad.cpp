@@ -30,6 +30,8 @@ constexpr double ForkReach = 500.0;
 constexpr double Inset = 30.0;
 constexpr double FloorRange = 4000.0;
 constexpr double RefreshSeconds = 0.5;
+// 조준하는 동안 한 프레임에 광맥의 배선을 찾는 시간.
+constexpr double MineSeconds = 0.004;
 constexpr double TallestPost = 20.0;
 constexpr double LowStep = 1.0;
 
@@ -100,6 +102,7 @@ void AArchitectActor::StartRoad()
 	RoadFork.Reset();
 	RoadCheck = FRoadCheck();
 	MineCheck = FMineCheck();
+	MineSearch = FMineSearch();
 	bRoadOtherWay = false;
 	bAiming = false;
 	NextShortageCheck = 0.0;
@@ -126,10 +129,10 @@ void AArchitectActor::UpdateRoad()
 		NextShortageCheck = Now + ArchitectRoad::RefreshSeconds;
 		Game.UpdateUnlocks(*GetWorld());
 	}
-	if (bAiming && (bDue || !RoadCheck.bPlanned || FVector::Dist2D(Aim, RoadAim) > 50.0))
+	if (bAiming && (bDue || !RoadCheck.bPlanned || MineSearch.Next > 0 || FVector::Dist2D(Aim, RoadAim) > 50.0))
 	{
 		RoadAim = Aim;
-		OnMine() ? PlanMine() : OnYard() ? PlanYard() : OnDock() ? PlanDock() : OnLoop() ? PlanLoop() : PlanRoad();
+		OnMine() ? PlanMine(ArchitectRoad::MineSeconds) : OnYard() ? PlanYard() : OnDock() ? PlanDock() : OnLoop() ? PlanLoop() : PlanRoad();
 	}
 	DrawRoad();
 }

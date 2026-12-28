@@ -203,7 +203,7 @@ void SArchitectMenu::FillMiners()
 	Miners->AddSlot().AutoHeight()
 	[
 		SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).AutoWrapText(true)
-		.Text(Text(TEXT("입구에 필요한 양을 채우는 가장 느린 채굴기와 벨트로 짓습니다. 광맥 하나는 입구 하나에 잇습니다.")))
+		.Text(Text(TEXT("필요한 양을 채우는 가장 느린 채굴기와 벨트로 짓습니다. 광맥의 양이 남으면 같은 원료의 이웃한 입구에도 분배기로 나눕니다.")))
 	];
 }
 

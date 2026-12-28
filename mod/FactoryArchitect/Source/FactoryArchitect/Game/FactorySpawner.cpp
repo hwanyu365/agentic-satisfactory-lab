@@ -511,9 +511,9 @@ public:
 	}
 
 	// Start 는 물건이 들어오는 끝이고, 물건은 부지의 +X 쪽으로 흐른다.
-	AFGBuildableConveyorLift* Lift(const FPart& What, const FVector& Start, double Rise, TArray<FBuiltPart>& Into)
+	AFGBuildableConveyorLift* Lift(const FPart& What, const FVector& Start, double Rise, TArray<FBuiltPart>& Into, double Yaw = 0.0)
 	{
-		const FTransform Transform = WorldTransform(Start, 180.0);
+		const FTransform Transform = WorldTransform(Start, Yaw + 180.0);
 		AFGBuildableConveyorLift* Line = Cast<AFGBuildableConveyorLift>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 		if (Line == nullptr)
 		{
@@ -1782,18 +1782,17 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 	FSpawner Spawner(World, Game, FTransform::Identity, Outcome);
 	const auto Lay = [&] {
 		AFGResourceNode* Node = Link.Node.Get();
-		if (Node == nullptr || Node->IsOccupied() || Link.Route.Joints.empty())
+		if (Node == nullptr || Node->IsOccupied() || Link.Route.Joints.empty() || Link.Share.Branches.empty())
 		{
 			return Spawner.Fail(TEXT("resource node"));
 		}
 		const FPart& Miner = Game.Miners[static_cast<int32>(Link.Grades.Miner)];
-		const FPart& Belt = Game.BeltOf(Link.Grades.Belt);
 		AFGBuildable* Digger = Spawner.Spawn(Miner, MinerTransform(*Node, Link.Route), Outcome.Built, [&](AFGBuildable& One) { CastChecked<AFGBuildableResourceExtractor>(&One)->SetExtractableResource(Node); });
 		if (Digger == nullptr)
 		{
 			return false;
 		}
-		// 플레이어의 입구에 잇는 마지막 벨트보다 먼저 놓는다.
+		// 플레이어의 입구에 잇는 벨트보다 먼저 놓는다.
 		for (const FBeltPole& Pole : Link.Poles)
 		{
 			if (Spawner.Spawn(Game.BeltPole, Pole.Transform, Outcome.Built, [&](AFGBuildable& One) { CastChecked<AFGBuildablePole>(&One)->SetPoleHeight(static_cast<float>(Pole.Height)); }) == nullptr)
@@ -1801,23 +1800,70 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 				return false;
 			}
 		}
-		const std::vector<LinkBelt> Belts = BeltsOf(Link.Route);
-		UFGFactoryConnectionComponent* Out = Spawner.FindPort(*Digger, ToLocal(Belts.front().From), EFactoryConnectionDirection::FCD_OUTPUT);
-		for (std::size_t Index = 0; Out != nullptr && Index < Belts.size(); ++Index)
+		const std::vector<ShareBranch>& Branches = Link.Share.Branches;
+		const FRotator Facing = FacingOf(Link.Share);
+		const FVector Ahead = Facing.Vector() * Meter;
+		TArray<AFGBuildable*> Splitters;
+		TArray<AFGBuildableConveyorLift*> Lifts;
+		for (const ShareBranch& Branch : Branches)
 		{
-			const LinkBelt& One = Belts[Index];
-			const bool bLast = Index + 1 == Belts.size();
-			UFGFactoryConnectionComponent* In = bLast ? Link.Inlet.Get() : nullptr;
-			if (bLast && In == nullptr)
+			Splitters.Add(Branch.Splitter ? Spawner.Spawn(Game.PartOf(Part::Splitter), FTransform(Facing, ToLocal(*Branch.Splitter)), Outcome.Built) : nullptr);
+			Lifts.Add(Branch.Lift ? Spawner.Lift(Game.LiftOf(Branch.Grade), ToLocal(*Branch.Lift), -Link.Share.Rise * Meter, Outcome.Built, Facing.Yaw) : nullptr);
+			if ((Branch.Splitter && Splitters.Last() == nullptr) || (Branch.Lift && Lifts.Last() == nullptr))
+			{
+				return false;
+			}
+		}
+		const auto Follow = [&](const std::vector<LinkBelt>& Belts, std::size_t Grade, UFGFactoryConnectionComponent* Out, UFGFactoryConnectionComponent* In) {
+			if (In == nullptr)
 			{
 				return Spawner.Fail(TEXT("inlet"));
 			}
-			const AFGBuildableConveyorBelt* Line = Spawner.Lay(Belt, ToLocal(One.From), ToLocal(One.To) - ToLocal(One.From), ToLocal(One.Leave), ToLocal(One.Arrive), Out, In, Outcome.Built);
-			Out = Line != nullptr ? Line->GetConnection1() : nullptr;
+			for (std::size_t Index = 0; Out != nullptr && Index < Belts.size(); ++Index)
+			{
+				const LinkBelt& One = Belts[Index];
+				const AFGBuildableConveyorBelt* Line = Spawner.Lay(Game.BeltOf(Grade), ToLocal(One.From), ToLocal(One.To) - ToLocal(One.From), ToLocal(One.Leave), ToLocal(One.Arrive), Out, Index + 1 == Belts.size() ? In : nullptr, Outcome.Built);
+				Out = Line != nullptr ? Line->GetConnection1() : nullptr;
+			}
+			return Out != nullptr;
+		};
+		// 갈래가 끝나는 자리: 승강기가 있으면 그 위, 없으면 입구.
+		const auto Arrival = [&](int32 Index) { return Lifts[Index] != nullptr ? Lifts[Index]->GetConnection0() : Link.Inlets[static_cast<int32>(Branches[static_cast<std::size_t>(Index)].Inlet)].Get(); };
+		const auto IntoSplitter = [&](int32 Index) { return Spawner.FindPort(*Splitters[Index], ToLocal(*Branches[static_cast<std::size_t>(Index)].Splitter) - Ahead, EFactoryConnectionDirection::FCD_INPUT); };
+		const std::vector<LinkBelt> Trunk = BeltsOf(Link.Route);
+		if (!Follow(Trunk, Link.Grades.Belt, Spawner.FindPort(*Digger, ToLocal(Trunk.front().From), EFactoryConnectionDirection::FCD_OUTPUT), Splitters[0] != nullptr ? IntoSplitter(0) : Arrival(0)))
+		{
+			return false;
 		}
-		return Out != nullptr;
+		for (int32 Index = 0; Index < Splitters.Num(); ++Index)
+		{
+			const ShareBranch& Branch = Branches[static_cast<std::size_t>(Index)];
+			if (Splitters[Index] != nullptr)
+			{
+				const FVector Center = ToLocal(*Branch.Splitter);
+				if (Index + 1 < Splitters.Num())
+				{
+					const ShareBranch& Next = Branches[static_cast<std::size_t>(Index) + 1];
+					const LinkBelt Onward = StraightBelt(Moved(*Branch.Splitter, Link.Share.Entry, SplitterPort), Moved(*Next.Splitter, Link.Share.Entry, -SplitterPort));
+					if (!Follow({Onward}, Branch.Onward, Spawner.FindPort(*Splitters[Index], Center + Ahead, EFactoryConnectionDirection::FCD_OUTPUT), IntoSplitter(Index + 1)))
+					{
+						return false;
+					}
+				}
+				const std::vector<LinkBelt> Belts = BeltsOf(Branch.Route);
+				if (!Follow(Belts, Branch.Grade, Spawner.FindPort(*Splitters[Index], ToLocal(Belts.front().From), EFactoryConnectionDirection::FCD_OUTPUT), Arrival(Index)))
+				{
+					return false;
+				}
+			}
+			if (Lifts[Index] != nullptr && !Follow({StraightBelt({Branch.Lift->X, Branch.Lift->Y, Branch.End.Z}, Branch.End)}, Branch.Grade, Lifts[Index]->GetConnection1(), Link.Inlets[static_cast<int32>(Branch.Inlet)].Get()))
+			{
+				return false;
+			}
+		}
+		return true;
 	};
-	Step(FString::Printf(TEXT("mine start belts=%d poles=%d"), static_cast<int32>(Link.Route.Joints.size()) - 1, Link.Poles.Num()));
+	Step(FString::Printf(TEXT("mine start belts=%d poles=%d inlets=%d rise=%.0f"), static_cast<int32>(Link.Route.Joints.size()) - 1, Link.Poles.Num(), static_cast<int32>(Link.Share.Branches.size()), Link.Share.Rise));
 	Outcome.bSucceeded = Lay();
 	Step(FString::Printf(TEXT("mine end success=%d built=%d"), Outcome.bSucceeded, Outcome.Built.Num()));
 	return Outcome;

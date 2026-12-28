@@ -15,6 +15,10 @@ constexpr double MinerPortHeight = 1.0;
 constexpr double MaxLinkMeters = 480.0;
 // 벨트와 땅 사이의 가장 좁은 틈.
 constexpr double BeltClearance = 0.5;
+// 굽이의 양 끝에서 꺾이는 점까지, 그리고 굽이를 지나 입구까지.
+constexpr double BendMeters = 4.0;
+constexpr double RunInMeters = 2.0;
+constexpr double ShortestStraight = 1.0;
 
 struct LinkTarget
 {
@@ -62,6 +66,9 @@ struct LinkBelt
 	Vector Arrive;
 	double Meters = 0.0;
 };
+
+// start 에서 out 쪽으로 곧게 나가 corner 에서 한 번 굽어 end 로 들어간다.
+LinkRoute BentRoute(const Vector& start, double outX, double outY, const Vector& corner, const LinkTarget& end);
 
 std::variant<LinkRoute, LinkProblem> RouteLink(const Vector& node, const LinkTarget& target);
 
