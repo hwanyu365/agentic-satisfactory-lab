@@ -425,6 +425,9 @@ void ACheckActor::Start()
 		// 유체가 들거나 층수의 한도가 품목의 기본 레시피와 다른 것.
 		AskRate(Product::Concrete, 2, 0, 0, 1, {RecipeKind::WetConcrete});
 		AskRate(Product::Fabric, 1, 0, 0, 1, {RecipeKind::PolyesterFabric});
+		AskRate(Product::FicsiteIngot, 1, 0, 0, 1, {RecipeKind::AluminumFicsiteIngot});
+		AskRate(Product::FicsiteIngot, 1, 0, 0, 1, {RecipeKind::CateriumFicsiteIngot});
+		AskRate(Product::Diamond, 1, 0, 0, 1, {RecipeKind::PinkDiamond}, {RecipeKind::PinkDiamond});
 		AskRate(Product::CopperSheet, 1, 0, 0, 1, {RecipeKind::SteamedCopperSheet});
 		AskRate(Product::QuartzCrystal, 1, 0, 0, 1, {RecipeKind::PureQuartzCrystal});
 		AskRate(Product::QuartzCrystal, 2, 0, 0, 1, {RecipeKind::PurifiedQuartz});

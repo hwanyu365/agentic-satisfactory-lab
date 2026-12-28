@@ -215,6 +215,7 @@ std::optional<Box> EquipmentBox(const Placement& p)
 		return box;
 	}
 	case Part::Blender: return Around(p, 8.0, 9.0, 0.0, 14.9);
+	case Part::Converter: return Around(p, 8.0, 8.0, 0.0, 17.5);
 	case Part::OilRefinery: return Around(p, 11.0, 5.0, 0.0, 22.8);
 	case Part::QuantumEncoder: return Box{p.Position.X - 26.0, p.Position.X + 22.4, p.Position.Y - 11.0, p.Position.Y + 11.0, 0.0, 14.0};
 	case Part::ParticleAccelerator:
@@ -884,6 +885,10 @@ void CheckPipedBuilding(const Request& asked, const Catalog& catalog = FullCatal
 				const Box box = *EquipmentBox(machine);
 				// 높이를 재면 혼합기의 몸체는 차지하는 자리보다 왼쪽에서 1 m 안쪽이다.
 				bodies.push_back({machine.Position.X - 7.0, machine.Position.X + 7.9, machine.Position.Y - 8.0, machine.Position.Y + 9.0, 0.0, 14.9});
+				if (kind == Part::Converter)
+				{
+					bodies.back() = Around(machine, 7.98, 7.87, 0.0, 17.5);
+				}
 				if (kind == Part::QuantumEncoder)
 				{
 					const std::vector<Box> sections = EncoderSections(machine);
@@ -939,8 +944,8 @@ void CheckPipedBuilding(const Request& asked, const Catalog& catalog = FullCatal
 						const bool feedsMaker = wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::Constructor;
 						// 제작기의 전기 연결구는 몸체 가운데에 있다.
 						const auto inside = [&](const Box& p) { return at.X > p.MinX && at.X < p.MaxX && at.Y > p.MinY && at.Y < p.MaxY && at.Z > p.MinZ && at.Z < p.MaxZ && !(feedsMaker && b.X > p.MinX && b.X < p.MaxX && b.Y > p.MinY && b.Y < p.MaxY); };
-						// 혼합기의 전기 연결구는 몸체를 감싼 상자 안에 있다.
-						const bool isEnd = !isRefinery && step >= 88 && wire.To.Placement && plan.Placements[*wire.To.Placement].Kind == Part::Blender;
+						// 혼합기와 변환기의 전기 연결구는 몸체를 감싼 상자 안에 있다.
+						const bool isEnd = !isRefinery && step >= 88 && wire.To.Placement && (plan.Placements[*wire.To.Placement].Kind == Part::Blender || plan.Placements[*wire.To.Placement].Kind == Part::Converter);
 						CHECK(isEnd || std::none_of(bodies.begin(), bodies.end(), inside));
 					}
 				}
@@ -961,6 +966,12 @@ TEST_CASE("TC#342 유체가 함께 나오는 공장의 기계가 지붕과 조�
 	CheckPipedBuilding({Product::AiExpansionServer});
 	CheckPipedBuilding({Product::Battery});
 	CheckPipedBuilding({Product::AluminumScrap});
+}
+
+TEST_CASE("TC#366 변환기가 지붕과 조명에 닿지 않고 전선이 몸체를 지나지 않는다")
+{
+	CheckPipedBuilding({Product::TimeCrystal});
+	CheckPipedBuilding({Product::FicsiteIngot});
 }
 
 TEST_CASE("TC#352 정제소 뒤에 제작기가 이어지는 공장의 기계와 전선이 서로 닿지 않는다")

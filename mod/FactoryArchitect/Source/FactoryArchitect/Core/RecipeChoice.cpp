@@ -210,6 +210,11 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::SolidBiofuel, Part::Constructor, 1, RecipeKind::SolidBiofuel, std::nullopt},
 	{RecipeKind::IronRebar, Part::Constructor, 1, RecipeKind::IronRebar, std::nullopt},
 	{RecipeKind::PolyesterFabric, Part::OilRefinery, 2, RecipeKind::Fabric, std::nullopt, 1},
+	{RecipeKind::TimeCrystal, Part::Converter, 1, RecipeKind::TimeCrystal, std::nullopt},
+	{RecipeKind::FicsiteIngot, Part::Converter, 2, RecipeKind::FicsiteIngot, std::nullopt},
+	{RecipeKind::AluminumFicsiteIngot, Part::Converter, 2, RecipeKind::FicsiteIngot, std::nullopt},
+	{RecipeKind::CateriumFicsiteIngot, Part::Converter, 2, RecipeKind::FicsiteIngot, std::nullopt},
+	{RecipeKind::PinkDiamond, Part::Converter, 2, RecipeKind::Diamond, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -311,6 +316,8 @@ RecipeKind BaseOf(Product product)
 	case Product::NukeNobelisk: return RecipeKind::NukeNobelisk;
 	case Product::SolidBiofuel: return RecipeKind::SolidBiofuel;
 	case Product::IronRebar: return RecipeKind::IronRebar;
+	case Product::TimeCrystal: return RecipeKind::TimeCrystal;
+	case Product::FicsiteIngot: return RecipeKind::FicsiteIngot;
 	default: return RecipeKind::Concrete;
 	}
 }

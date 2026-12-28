@@ -29,6 +29,7 @@ Catalog BoostCatalog()
 	catalog.Boosts[Index(Part::Blender)] = {4, 2.0, 4.0};
 	catalog.Boosts[Index(Part::OilRefinery)] = {2, 2.0, 4.0};
 	catalog.Boosts[Index(Part::QuantumEncoder)] = {4, 2.0, 4.0};
+	catalog.Boosts[Index(Part::Converter)] = {2, 2.0, 4.0};
 	return catalog;
 }
 
@@ -77,7 +78,8 @@ double PowerOf(const Placement& machine, const Catalog& catalog)
 	case Part::Blender: return catalog.BlenderMegawatts;
 	case Part::OilRefinery: return catalog.RefineryMegawatts;
 	case Part::ParticleAccelerator:
-	case Part::QuantumEncoder: return catalog.Recipes[Index(*machine.Recipe)]->Megawatts;
+	case Part::QuantumEncoder:
+	case Part::Converter: return catalog.Recipes[Index(*machine.Recipe)]->Megawatts;
 	default: return catalog.AssemblerMegawatts;
 	}
 }

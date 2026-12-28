@@ -662,7 +662,7 @@ bool SArchitectMenu::TakesFluid() const { return State.FluidKinds > 0 && !State.
 
 TPair<const TCHAR*, int32> SArchitectMenu::BigMachine() const
 {
-	const TPair<const TCHAR*, int32> Machines[] = {{TEXT("입자 가속기"), State.Accelerators}, {TEXT("혼합기"), State.Blenders}, {TEXT("정제소"), State.Refineries}, {TEXT("양자 인코더"), State.Encoders}, {TEXT("제조기"), State.Manufacturers}};
+	const TPair<const TCHAR*, int32> Machines[] = {{TEXT("입자 가속기"), State.Accelerators}, {TEXT("혼합기"), State.Blenders}, {TEXT("정제소"), State.Refineries}, {TEXT("양자 인코더"), State.Encoders}, {TEXT("변환기"), State.Converters}, {TEXT("제조기"), State.Manufacturers}};
 	const TPair<const TCHAR*, int32>* Used = Algo::FindByPredicate(Machines, [](const TPair<const TCHAR*, int32>& One) { return One.Value > 0; });
 	return State.bPower ? TPair<const TCHAR*, int32>(TEXT("따로 놓을 물 추출기"), State.Extractors) : Used != nullptr ? *Used : TPair<const TCHAR*, int32>(TEXT("조립기"), State.Assemblers);
 }

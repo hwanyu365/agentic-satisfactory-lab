@@ -81,6 +81,7 @@ const FPartSource EquipmentSources[] = {
 	{Part::Blender, TEXT("Recipes/Buildings/Recipe_Blender")},
 	{Part::OilRefinery, TEXT("Recipes/Buildings/Recipe_OilRefinery")},
 	{Part::QuantumEncoder, TEXT("Recipes/Buildings/Recipe_QuantumEncoder")},
+	{Part::Converter, TEXT("Recipes/Buildings/Recipe_Converter")},
 	{Part::Splitter, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentSplitter")},
 	{Part::Merger, TEXT("Recipes/Buildings/Recipe_ConveyorAttachmentMerger")},
 	{Part::Belt, TEXT("Recipes/Buildings/Recipe_ConveyorBeltMk1")},
@@ -297,6 +298,11 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::SolidBiofuel, TEXT("Constructor/"), TEXT("Recipe_Biofuel")},
 	{RecipeKind::IronRebar, TEXT("Equipment/"), TEXT("Recipe_SpikedRebar")},
 	{RecipeKind::PolyesterFabric, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_PolyesterFabric")},
+	{RecipeKind::TimeCrystal, TEXT("Converter/"), TEXT("Recipe_TimeCrystal")},
+	{RecipeKind::FicsiteIngot, TEXT("Converter/"), TEXT("Recipe_FicsiteIngot_Iron")},
+	{RecipeKind::AluminumFicsiteIngot, TEXT("Converter/"), TEXT("Recipe_FicsiteIngot_AL")},
+	{RecipeKind::CateriumFicsiteIngot, TEXT("Converter/"), TEXT("Recipe_FicsiteIngot_CAT")},
+	{RecipeKind::PinkDiamond, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_Diamond_Pink")},
 };
 
 struct FFuelSource
@@ -410,6 +416,7 @@ double AssetYaw(Part Kind)
 	case Part::ParticleAccelerator:
 	case Part::Blender:
 	case Part::QuantumEncoder:
+	case Part::Converter:
 	case Part::Sign:
 	case Part::StreetLight: return -90.0;
 	case Part::GentleRoof:
@@ -1102,7 +1109,7 @@ bool FGameParts::Load(UWorld& World)
 			UsedMore[Index].Add(In[Input].ItemClass);
 		}
 		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), AmountAt(0), static_cast<double>(Out[0].Amount), AmountAt(1), {AmountAt(2), AmountAt(3)}};
-		if (const Part Machine = FactsOf(Source.Kind).Machine; Machine == Part::ParticleAccelerator || Machine == Part::QuantumEncoder)
+		if (const Part Machine = FactsOf(Source.Kind).Machine; Machine == Part::ParticleAccelerator || Machine == Part::QuantumEncoder || Machine == Part::Converter)
 		{
 			const UFGRecipe* Recipe = Recipes[Index].GetDefaultObject();
 			Production[Index].Megawatts = Recipe->GetPowerConsumptionConstant() + Recipe->GetPowerConsumptionFactor();
@@ -1320,7 +1327,7 @@ void FGameParts::LoadBoosts(UWorld& World)
 		return;
 	}
 	Catalog.BoostItem = static_cast<ItemId>(Items.AddUnique(Shard));
-	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder})
+	for (const Part Kind : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::Converter})
 	{
 		const AFGBuildableFactory* Machine = Cast<AFGBuildableFactory>(PartOf(Kind).Class.GetDefaultObject());
 		if (Machine == nullptr || !Machine->CanChangeProductionBoost())

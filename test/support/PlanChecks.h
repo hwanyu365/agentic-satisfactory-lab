@@ -145,6 +145,8 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::ExplosiveRebar)] = ProductionRecipe{12.0, 2.0, 1.0, 2.0, {2.0, 0.0}};
 	catalog.Recipes[Index(RecipeKind::NukeNobelisk)] = ProductionRecipe{120.0, 5.0, 1.0, 20.0, {10.0, 6.0}};
 	catalog.Recipes[Index(RecipeKind::SolidBiofuel)] = ProductionRecipe{4.0, 8.0, 4.0, 0.0, {0.0, 0.0}};
+	catalog.Recipes[Index(RecipeKind::TimeCrystal)] = ProductionRecipe{10.0, 2.0, 1.0, 0.0, {}, false, 0.0, 400.0};
+	catalog.Recipes[Index(RecipeKind::FicsiteIngot)] = ProductionRecipe{6.0, 4.0, 1.0, 24.0, {}, false, 0.0, 400.0};
 	catalog.Recipes[Index(RecipeKind::IronRebar)] = ProductionRecipe{4.0, 1.0, 1.0, 0.0, {0.0, 0.0}};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
@@ -215,6 +217,7 @@ inline std::vector<PortSpec> PortsOf(const Placement& p)
 	case Part::ParticleAccelerator: return {facing(-11, -16, 1, false), facing(-11, -12, 1, false), facing(11.1, -14, 1, true)};
 	case Part::Blender: return {facing(-7, -6, 1, false), facing(-7, -2, 1, false), facing(7, 2, 1, true)};
 	case Part::OilRefinery: return {facing(-9, 2, 1, false), facing(9, 2, 1, true)};
+	case Part::Converter: return {facing(-6.8, -2, 1, false), facing(-6.8, 2, 1, false), facing(6.6, -2, 1, true)};
 	case Part::QuantumEncoder: return {facing(-24.6, -2, 1, false), facing(-24.6, 2, 1, false), facing(-21, 6, 1, false), facing(21, 2, 1, true)};
 	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
@@ -262,6 +265,7 @@ inline std::optional<Solid> SolidOf(const Placement& p)
 	case Part::ParticleAccelerator: return around(12.5, 12.0, 18.6, 0.0, 32.3);
 	case Part::Blender: return around(8.0, 8.0, 9.0, 0.0, 14.9);
 	case Part::OilRefinery: return around(11.0, 11.0, 5.0, 0.0, 30.3);
+	case Part::Converter: return around(8.0, 8.0, 8.0, 0.0, 17.5);
 	case Part::QuantumEncoder: return around(26.0, 22.4, 11.0, 0.0, 14.0);
 	case Part::Splitter:
 	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
@@ -293,7 +297,7 @@ inline std::vector<Product> AllFactoryProducts()
 	return products;
 }
 
-inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder; }
+inline bool IsMachine(Part part) { return part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || part == Part::Converter; }
 
 inline bool IsBuildingPart(Part part) { return part >= Part::Floor; }
 }

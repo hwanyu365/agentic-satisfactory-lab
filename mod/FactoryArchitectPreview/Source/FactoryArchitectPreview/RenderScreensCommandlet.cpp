@@ -165,6 +165,8 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("핵 노벨리스크")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("고체 바이오 연료")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("철제 철근")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("시간 수정")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("픽사이트 주괴")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -432,7 +434,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_products"), Menu(Concrete), Full);
 	Save(TEXT("menu_products_720"), Menu(Concrete), FIntPoint(1280, 720));
 	// 카테고리마다 하나씩.
-	for (const Product Item : {Product::Silica, Product::HeavyFrame, Product::Supercomputer, Product::RadioControlUnit, Product::ThermalRocket, Product::HeatSink, Product::BallisticWarpDrive, Product::CoalPower, Product::UraniumRod, Product::GasFilter, Product::HomingAmmo, Product::PulseNobelisk})
+	for (const Product Item : {Product::Silica, Product::HeavyFrame, Product::Supercomputer, Product::RadioControlUnit, Product::ThermalRocket, Product::HeatSink, Product::BallisticWarpDrive, Product::CoalPower, Product::UraniumRod, Product::GasFilter, Product::HomingAmmo, Product::PulseNobelisk, Product::FicsiteIngot})
 	{
 		FMenuState Grouped = Concrete;
 		Grouped.Product = static_cast<int32>(Item);
@@ -595,6 +597,24 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Server.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 순서대로 번갈아 이어 주세요. 벨트: 자기장 발생기(분당 8개), 신경 양자 처리기(분당 8개), 중첩 발진기(분당 8개). 파이프: 들뜬 광자 물질(분당 200 m³).")), FText::FromString(TEXT("뒤쪽 파이프 2개로 암흑 물질 잔여물(분당 200 m³)도 나옵니다. 빼내지 않으면 기계가 멈춥니다."))};
 	Save(TEXT("menu_encoded"), Menu(Server), Full);
 	Save(TEXT("menu_encoded_720"), Menu(Server), FIntPoint(1280, 720));
+	FMenuState Ingot = Server;
+	Ingot.Product = static_cast<int32>(Product::FicsiteIngot);
+	Ingot.Raw = FText::FromString(TEXT("재생 S.A.M."));
+	Ingot.SecondRaw = FText::FromString(TEXT("철 주괴"));
+	Ingot.RawKinds = 2;
+	Ingot.FluidKinds = 0;
+	Ingot.FluidsPerMinute = 0;
+	Ingot.PerLine = 2.5;
+	Ingot.PerMinute = Ingot.MaxPerMinute = 5;
+	Ingot.OrePerMinute = 20;
+	Ingot.SecondOrePerMinute = 120;
+	Ingot.DepthTiles = 4;
+	Ingot.Belts = {2, 2, 0, 1, 0};
+	Ingot.Encoders = 0;
+	Ingot.Converters = 2;
+	Ingot.Megawatts = 802;
+	Ingot.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 재생 S.A.M., 철 주괴 순서로 번갈아 이어 주세요."))};
+	Save(TEXT("menu_converted_720"), Menu(Ingot), FIntPoint(1280, 720));
 	{
 		FMenuState Early = Control;
 		for (int32 Index = 12; Index < Early.Products.Num(); ++Index)

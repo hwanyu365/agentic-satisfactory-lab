@@ -128,7 +128,7 @@ bool Manufactures(const Production& production) { return MachineOf(production.La
 
 bool Accelerates(const Production& production) { return MachineOf(production.Lanes.front().front()) == Part::ParticleAccelerator; }
 
-// 유체를 받는 기계의 연결구는 투입구가 앞을 보게 돌린 기계의 기준점에서 잰다.
+// 파이프 연결구가 있는 기계의 연결구는 투입구가 앞을 보게 돌린 기계의 기준점에서 잰다.
 struct PipedMachine
 {
 	// 기준점에서 앞뒤와 옆으로 잰 거리.
@@ -160,16 +160,18 @@ const PipedMachine* PipedMachineOf(Part machine)
 	static const PipedMachine Blender{15.0, 16.0, 3, 4, 16.0, {{{-7.0, -6.0}, {-7.0, -2.0}, {}}}, {{{-7.0, 2.0}, {-7.0, 6.0}}}, 0.0, {7.0, 2.0}, {7.4, 6.0}, 4.0, 27.0, {30.0, 27.0, 0.0}, {-6.9, 8.81, 10.94}};
 	static const PipedMachine Refinery{21.0, 10.0, 2, 5, 24.0, {{{-9.0, 2.0}, {}, {}}}, {{{-9.0, -2.0}, {}}}, 2.0, {9.0, 2.0}, {9.0, -2.0}, -2.0, 34.0, {37.0, 9.0, 0.0}, {9.69, 0.0, 18.72}};
 	static const PipedMachine Encoder{30.0, 16.0, 3, 7, 16.0, {{{-24.6, -2.0}, {-24.6, 2.0}, {-21.0, 6.0}}}, {{{-20.9, -6.0}, {}}}, 4.0, {21.0, 2.0}, {21.6, -2.0}, 0.0, 0.0, {16.0, 4.0, 0.0}, {-20.3, -8.58, 4.79}};
+	static const PipedMachine Converter{15.0, 16.0, 3, 4, 20.0, {{{-6.8, -2.0}, {-6.8, 2.0}, {}}}, {{{}, {}}}, 0.0, {6.6, -2.0}, {7.0, 2.0}, 0.0, 27.0, {4.0, 4.0, 0.0}, {-7.67, -5.25, 5.08}};
 	switch (machine)
 	{
 	case Part::Blender: return &Blender;
 	case Part::OilRefinery: return &Refinery;
 	case Part::QuantumEncoder: return &Encoder;
+	case Part::Converter: return &Converter;
 	default: return nullptr;
 	}
 }
 
-bool TakesFluid(const Production& production) { return PipedMachineOf(MachineOf(production.Lanes.front().front())) != nullptr; }
+bool UsesPipedMachine(const Production& production) { return PipedMachineOf(MachineOf(production.Lanes.front().front())) != nullptr; }
 
 // 재료마다 벽 한 칸을 쓴다.
 std::int32_t TilesOf(const std::vector<RecipeKind>& lane)
@@ -339,7 +341,8 @@ double MegawattsOf(RecipeKind recipe, const Catalog& catalog)
 	case Part::Blender: return catalog.BlenderMegawatts;
 	case Part::OilRefinery: return catalog.RefineryMegawatts;
 	case Part::ParticleAccelerator:
-	case Part::QuantumEncoder: return catalog.Recipes[Index(recipe)]->Megawatts;
+	case Part::QuantumEncoder:
+	case Part::Converter: return catalog.Recipes[Index(recipe)]->Megawatts;
 	case Part::CoalGenerator:
 	case Part::FuelGenerator: return 0.0;
 	default: return catalog.AssemblerMegawatts;
@@ -537,7 +540,7 @@ private:
 			AddAccelerator();
 			return;
 		}
-		if (TakesFluid(mProduction))
+		if (UsesPipedMachine(mProduction))
 		{
 			AddPiped(productPerLine);
 			return;
@@ -731,6 +734,7 @@ private:
 		case Part::Blender:
 		case Part::OilRefinery:
 		case Part::QuantumEncoder:
+		case Part::Converter:
 		{
 			const PipedMachine& layout = *PipedMachineOf(mPlan.Placements[machine].Kind);
 			return At(machine, layout.Made.Along, layout.Made.Side, BeltZ);
@@ -989,7 +993,7 @@ private:
 			}
 			return {row};
 		}
-		if (TakesFluid(mProduction))
+		if (UsesPipedMachine(mProduction))
 		{
 			const PipedMachine& layout = *PipedMachineOf(MachineOf(mProduction.Lanes.front().front()));
 			const bool isRefined = machines.front().size() > 1;
@@ -1139,7 +1143,7 @@ bool MakesPower(Product product) { return product == Product::CoalPower || produ
 std::int32_t MaxStoreysOf(const Request& request)
 {
 	const Production production = ProductionOf(request);
-	return MakesPower(production) || Accelerates(production) || TakesFluid(production) ? 1 : MaxStoreys;
+	return MakesPower(production) || Accelerates(production) || UsesPipedMachine(production) ? 1 : MaxStoreys;
 }
 
 std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor) { return static_cast<std::int32_t>(std::ceil(waterPerMinute / perExtractor - 1e-9)); }
@@ -1157,7 +1161,7 @@ double StoreyMetersOf(const Request& request)
 	{
 		return AcceleratorTopMeters;
 	}
-	if (TakesFluid(production))
+	if (UsesPipedMachine(production))
 	{
 		return TopMetersOf(request);
 	}
@@ -1224,10 +1228,10 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		{
 			return MachineOf(production.Lanes.front().front()) != Part::FuelGenerator;
 		}
-		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || Generates(part);
-		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || Accelerates(production) || (OutsideInputs(production.Lanes.front()) > 1 && !TakesFluid(production) && !MakesPower(production));
+		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || part == Part::Converter || Generates(part);
+		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || Accelerates(production) || (OutsideInputs(production.Lanes.front()) > 1 && !UsesPipedMachine(production) && !MakesPower(production));
 	};
-	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::CoalGenerator, Part::FuelGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::Converter, Part::CoalGenerator, Part::FuelGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{
 		if (!catalog.Unlocked[Index(part)] && needs(part))
 		{
@@ -1479,6 +1483,7 @@ double OccupiedHeightMeters(const Plan& plan)
 		case Part::Blender:
 		case Part::QuantumEncoder:
 		case Part::Manufacturer: height = std::max(height, 15.0); break;
+		case Part::Converter: height = std::max(height, 18.0); break;
 		case Part::OilRefinery: height = std::max(height, 31.0); break;
 		case Part::ParticleAccelerator: height = std::max(height, 33.0); break;
 		case Part::CoalGenerator:
