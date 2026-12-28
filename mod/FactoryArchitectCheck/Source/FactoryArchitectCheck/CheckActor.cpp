@@ -293,6 +293,11 @@ void ACheckActor::Start()
 				Ask(Product::IronPlate, 6, 0, Shape, 3);
 			}
 		}
+		// 안의 모습이 다른 배치마다 하나씩: 제조기, 여러 층의 제조기, 레인마다 다른 원료, 부품까지 만드는 공장.
+		Ask(Product::HeavyFrame, 2, 0, 0, 1);
+		Ask(Product::AdaptiveControlUnit, 3, 0, 0, 3);
+		Ask(Product::ReinforcedPlate, 4, 0, 0, 2, {RecipeKind::IronAlloyIngot});
+		Ask(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::StitchedPlate}, {}, true);
 		Then(0.0, [this] { BuildAll(); });
 		Then(5.0, [this] {
 			for (const FFactory& Factory : Factories)
