@@ -157,6 +157,15 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::ElectrodeScrap, Part::OilRefinery, 2, RecipeKind::AluminumScrap, std::nullopt, 1, true},
 	{RecipeKind::InstantScrap, Part::Blender, 4, RecipeKind::AluminumScrap, std::nullopt, 2, true},
 	{RecipeKind::FertileUranium, Part::Blender, 4, RecipeKind::NonFissileUranium, std::nullopt, 2, true},
+	{RecipeKind::Diamond, Part::ParticleAccelerator, 1, RecipeKind::Diamond, std::nullopt},
+	{RecipeKind::DarkMatterCrystal, Part::ParticleAccelerator, 2, RecipeKind::DarkMatterCrystal, std::nullopt, 1},
+	{RecipeKind::PlutoniumPellet, Part::ParticleAccelerator, 2, RecipeKind::PlutoniumPellet, std::nullopt},
+	{RecipeKind::TurboDiamond, Part::ParticleAccelerator, 2, RecipeKind::Diamond, std::nullopt},
+	{RecipeKind::PetroleumDiamond, Part::ParticleAccelerator, 1, RecipeKind::Diamond, std::nullopt},
+	{RecipeKind::OilDiamond, Part::ParticleAccelerator, 1, RecipeKind::Diamond, std::nullopt, 1},
+	{RecipeKind::CloudyDiamond, Part::ParticleAccelerator, 2, RecipeKind::Diamond, std::nullopt},
+	{RecipeKind::DarkMatterTrap, Part::ParticleAccelerator, 2, RecipeKind::DarkMatterCrystal, std::nullopt, 1},
+	{RecipeKind::DarkMatterCrystallization, Part::ParticleAccelerator, 1, RecipeKind::DarkMatterCrystal, std::nullopt, 1},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -230,6 +239,9 @@ RecipeKind BaseOf(Product product)
 	case Product::SuperpositionOscillator: return RecipeKind::SuperpositionOscillator;
 	case Product::NeuralProcessor: return RecipeKind::NeuralProcessor;
 	case Product::AiExpansionServer: return RecipeKind::AiExpansionServer;
+	case Product::Diamond: return RecipeKind::Diamond;
+	case Product::DarkMatterCrystal: return RecipeKind::DarkMatterCrystal;
+	case Product::PlutoniumPellet: return RecipeKind::PlutoniumPellet;
 	case Product::CoalPower: return RecipeKind::CoalPower;
 	default: return RecipeKind::Concrete;
 	}

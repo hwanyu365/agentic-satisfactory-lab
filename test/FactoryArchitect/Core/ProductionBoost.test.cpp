@@ -66,18 +66,18 @@ std::int32_t Priced(const Plan& plan, const Catalog& catalog)
 	return amount;
 }
 
-double PowerOf(Part machine, const Catalog& catalog)
+double PowerOf(const Placement& machine, const Catalog& catalog)
 {
-	switch (machine)
+	switch (machine.Kind)
 	{
 	case Part::Smelter: return catalog.SmelterMegawatts;
 	case Part::Constructor: return catalog.ConstructorMegawatts;
 	case Part::Foundry: return catalog.FoundryMegawatts;
 	case Part::Manufacturer: return catalog.ManufacturerMegawatts;
-	case Part::ParticleAccelerator: return catalog.AcceleratorMegawatts;
 	case Part::Blender: return catalog.BlenderMegawatts;
 	case Part::OilRefinery: return catalog.RefineryMegawatts;
-	case Part::QuantumEncoder: return catalog.EncoderMegawatts;
+	case Part::ParticleAccelerator:
+	case Part::QuantumEncoder: return catalog.Recipes[Index(*machine.Recipe)]->Megawatts;
 	default: return catalog.AssemblerMegawatts;
 	}
 }
@@ -122,7 +122,7 @@ TEST_CASE("TC#275 켠 단계의 기계에만 소머슬룹이 들어가고 원료
 				const bool isOn = isMachine && IsBoosted(request, *one.Recipe);
 				CHECK(one.Shards == (isOn ? catalog.Boosts[Index(one.Kind)].Shards : 0));
 				shards += one.Shards;
-				megawatts += isMachine ? PowerOf(one.Kind, catalog) * (isOn ? 4.0 : 1.0) : 0.0;
+				megawatts += isMachine ? PowerOf(one, catalog) * (isOn ? 4.0 : 1.0) : 0.0;
 			}
 			CHECK(plan.Boost == BoostState::Applied && shards > 0 && plan.Shards == shards && plan.MissingShards == 0);
 			CHECK(Near(plan.MaxMegawatts, megawatts));

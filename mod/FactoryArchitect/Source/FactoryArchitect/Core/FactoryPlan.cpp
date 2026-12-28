@@ -46,6 +46,8 @@ constexpr double AcceleratorX = 19.0;
 constexpr double AcceleratorIn = 11.0;
 constexpr double AcceleratorFirstIn = 16.0;
 constexpr double AcceleratorSecondIn = 12.0;
+constexpr double AcceleratorPipeIn = 11.9;
+constexpr double AcceleratorPipeSide = 8.0;
 constexpr double AcceleratorOut = 11.1;
 constexpr double AcceleratorOutSide = 14.0;
 constexpr double AcceleratorCollectorX = 34.0;
@@ -278,7 +280,7 @@ LineRates RatesOf(const Production& production, const Catalog& catalog, double b
 	{
 		const double total = std::accumulate(made.Raws.begin(), made.Raws.end(), 0.0, [](double sum, const RawFlow& raw) { return sum + raw.PerMinute; });
 		// 레인을 모두 합친 원료가 한 줄의 입구 하나로 들어온다.
-		const double use = std::min(1.0, beltPerMinute / total);
+		const double use = std::min(1.0, (IsFluid(made.Raws.front()) ? catalog.PipePerMinute : beltPerMinute) / total);
 		made.Product *= use;
 		made.Raws = {{production.Lanes.front().front(), 0, total * use}};
 	}
@@ -301,18 +303,18 @@ std::size_t BeltGradeFor(const Production& production, const Catalog& catalog)
 	return chosen;
 }
 
-double MegawattsOf(Part machine, const Catalog& catalog)
+double MegawattsOf(RecipeKind recipe, const Catalog& catalog)
 {
-	switch (machine)
+	switch (MachineOf(recipe))
 	{
 	case Part::Smelter: return catalog.SmelterMegawatts;
 	case Part::Constructor: return catalog.ConstructorMegawatts;
 	case Part::Foundry: return catalog.FoundryMegawatts;
 	case Part::Manufacturer: return catalog.ManufacturerMegawatts;
-	case Part::ParticleAccelerator: return catalog.AcceleratorMegawatts;
 	case Part::Blender: return catalog.BlenderMegawatts;
 	case Part::OilRefinery: return catalog.RefineryMegawatts;
-	case Part::QuantumEncoder: return catalog.EncoderMegawatts;
+	case Part::ParticleAccelerator:
+	case Part::QuantumEncoder: return catalog.Recipes[Index(recipe)]->Megawatts;
 	case Part::CoalGenerator: return 0.0;
 	default: return catalog.AssemblerMegawatts;
 	}
@@ -419,14 +421,27 @@ private:
 		const std::size_t machine = Place(Part::ParticleAccelerator, {AcceleratorX, AcceleratorTiles * TileMeters / 2.0, 0.0}, Direction::Back, recipe);
 		const double firstY = CenterY(0);
 		const double aside = CenterY(1);
-		BringIn(firstY, At(machine, -AcceleratorIn, -AcceleratorFirstIn, BeltZ));
-
-		const Endpoint second = At(machine, -AcceleratorIn, -AcceleratorSecondIn, BeltZ);
-		const std::size_t turn = Place(Part::Merger, {SplitterX, aside, BeltZ}, Direction::Left);
-		const std::size_t entry = Place(Part::Merger, {SplitterX, second.Position.Y, BeltZ}, Direction::Back);
-		BringIn(aside, At(turn, -JunctionPort, 0.0, 0.0));
-		Belt(At(turn, 0.0, -JunctionPort, 0.0), At(entry, 0.0, JunctionPort, 0.0));
-		Belt(At(entry, JunctionPort, 0.0, 0.0), second);
+		const std::int32_t fluids = FactsOf(recipe).Fluids;
+		const std::int32_t solids = FactsOf(recipe).OutsideInputs - fluids;
+		if (solids > 0)
+		{
+			BringIn(firstY, At(machine, -AcceleratorIn, -AcceleratorFirstIn, BeltZ));
+		}
+		if (solids > 1)
+		{
+			const Endpoint second = At(machine, -AcceleratorIn, -AcceleratorSecondIn, BeltZ);
+			const std::size_t turn = Place(Part::Merger, {SplitterX, aside, BeltZ}, Direction::Left);
+			const std::size_t entry = Place(Part::Merger, {SplitterX, second.Position.Y, BeltZ}, Direction::Back);
+			BringIn(aside, At(turn, -JunctionPort, 0.0, 0.0));
+			Belt(At(turn, 0.0, -JunctionPort, 0.0), At(entry, 0.0, JunctionPort, 0.0));
+			Belt(At(entry, JunctionPort, 0.0, 0.0), second);
+		}
+		// 둘째 벨트와 같은 자리로 들어온다 → 고체가 하나 이하인 레시피에서만 유체를 받는다.
+		if (fluids > 0)
+		{
+			const Endpoint in = At(machine, -AcceleratorPipeIn, -AcceleratorPipeSide, PipePortZ);
+			Pipe({std::nullopt, {-BeltOverhang, in.Position.Y, PipeEntryZ}}, in);
+		}
 
 		const Endpoint made = OutOf(machine);
 		const std::size_t collector = Place(Part::Merger, {AcceleratorCollectorX, made.Position.Y, BeltZ}, Direction::Right);
@@ -1151,10 +1166,10 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		}
 		if (part == Part::Pipe)
 		{
-			return MakesPower(request.Item) || TakesFluid(production);
+			return FactsOf(production.Lanes.front().front()).Fluids > 0;
 		}
 		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || part == Part::CoalGenerator;
-		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || (OutsideInputs(production.Lanes.front()) > 1 && !TakesFluid(production) && !MakesPower(production));
+		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || Accelerates(production) || (OutsideInputs(production.Lanes.front()) > 1 && !TakesFluid(production) && !MakesPower(production));
 	};
 	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::CoalGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{
@@ -1209,7 +1224,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	plan.SecondOrePerMinute = plan.Raws.size() > 1 ? plan.Raws[1].PerMinute : 0.0;
 	for (const RecipeKind recipe : recipes)
 	{
-		plan.MaxMegawatts += lines * MegawattsOf(MachineOf(recipe), catalog) * boostOf(recipe).Power;
+		plan.MaxMegawatts += lines * MegawattsOf(recipe, catalog) * boostOf(recipe).Power;
 	}
 	const bool isStacked = storeys > 1;
 	plan.WidthTiles = static_cast<std::int32_t>(linesPerStorey) * TilesPerLine(production) + (isStacked ? 2 : 1);

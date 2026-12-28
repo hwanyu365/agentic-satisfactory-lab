@@ -80,6 +80,9 @@ enum class Product
 	SuperpositionOscillator,
 	NeuralProcessor,
 	AiExpansionServer,
+	Diamond,
+	DarkMatterCrystal,
+	PlutoniumPellet,
 	Count
 };
 
@@ -235,6 +238,15 @@ enum class RecipeKind
 	ElectrodeScrap,
 	InstantScrap,
 	FertileUranium,
+	Diamond,
+	DarkMatterCrystal,
+	PlutoniumPellet,
+	TurboDiamond,
+	PetroleumDiamond,
+	OilDiamond,
+	CloudyDiamond,
+	DarkMatterTrap,
+	DarkMatterCrystallization,
 	Count
 };
 
@@ -262,6 +274,8 @@ struct ProductionRecipe
 	bool SidePartFirst = false;
 	// 제품과 함께 나오는 유체(m³).
 	double FluidOutPerCycle = 0.0;
+	// 쓰는 전력이 레시피마다 다르고 오르내리는 기계에서 가장 클 때의 값.
+	double Megawatts = 0.0;
 };
 
 struct Request
@@ -317,11 +331,8 @@ struct Catalog
 	double AssemblerMegawatts = 0.0;
 	double FoundryMegawatts = 0.0;
 	double ManufacturerMegawatts = 0.0;
-	// 쓰는 전력이 오르내리는 기계라 가장 클 때의 값을 둔다.
-	double AcceleratorMegawatts = 0.0;
 	double BlenderMegawatts = 0.0;
 	double RefineryMegawatts = 0.0;
-	double EncoderMegawatts = 0.0;
 	double LightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	double PipePerMinute = 0.0;

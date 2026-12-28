@@ -30,6 +30,9 @@ int LanesPerLine(Product product)
 {
 	switch (product)
 	{
+	case Product::Diamond:
+	case Product::DarkMatterCrystal:
+	case Product::PlutoniumPellet:
 	case Product::NuclearPasta: return 5;
 	case Product::ModularFrame:
 	case Product::BiochemicalSculptor:
@@ -95,13 +98,13 @@ bool NeedsMerger(Product product) { return LanesPerLine(product) > 1 && !IsPiped
 
 bool JoinsTwoParts(Product product) { return (product >= Product::Stator && product <= Product::AutomatedWiring) || (product >= Product::EncasedBeam && product <= Product::AiLimiter) || product == Product::AssemblyDirector || product == Product::MagneticFieldGenerator || product == Product::ElectromagneticControlRod || product == Product::AlcladSheet || product == Product::HeatSink || product == Product::BlackPowder || product == Product::PressureCube || product == Product::PlutoniumCell; }
 
-bool IsAccelerated(Product product) { return product == Product::NuclearPasta; }
+bool IsAccelerated(Product product) { return product == Product::NuclearPasta || (product >= Product::Diamond && product <= Product::PlutoniumPellet); }
 
 bool IsManufactured(Product product) { return (product >= Product::HeavyFrame && product <= Product::AdaptiveControlUnit) || product == Product::ThermalRocket || (product >= Product::HighSpeedConnector && product <= Product::TurboMotor) || product == Product::CrystalOscillator || product == Product::SamFluctuator || product == Product::SingularityCell || product == Product::BallisticWarpDrive || product == Product::UraniumRod || product == Product::PlutoniumRod; }
 
-bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || product == Product::AluminumIngot || product == Product::AluminumCasing || IsAccelerated(product) || JoinsTwoParts(product); }
+bool TakesTwoOres(Product product) { return product == Product::SteelBeam || product == Product::SteelPipe || product == Product::AluminumIngot || product == Product::AluminumCasing || product == Product::NuclearPasta || product == Product::PlutoniumPellet || JoinsTwoParts(product); }
 
-bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product) && !IsManufactured(product) && !IsPiped(product); }
+bool IsAssembled(Product product) { return LanesPerLine(product) > 1 && !TakesTwoOres(product) && !IsManufactured(product) && !IsPiped(product) && !IsAccelerated(product); }
 
 bool StartsAtConstructor(Product product) { return product == Product::Concrete || product == Product::QuartzCrystal || product == Product::Silica || product == Product::EmptyCanister || product == Product::EmptyTank || product == Product::ReanimatedSam || product == Product::FicsiteTrigon; }
 
@@ -159,6 +162,9 @@ double LineRate(Product product)
 	case Product::UraniumRod: return 0.4;
 	case Product::PlutoniumRod: return 0.25;
 	case Product::NuclearPasta: return 0.3;
+	case Product::Diamond: return 3.0;
+	case Product::DarkMatterCrystal: return 30.0;
+	case Product::PlutoniumPellet: return 18.0;
 	case Product::BiochemicalSculptor: return 2.0;
 	case Product::FusedFrame: return 1.2;
 	case Product::CoolingSystem: return 6.0;
@@ -1130,6 +1136,101 @@ TEST_CASE("TC#341 함께 나오는 유체의 파이프가 줄마다 뒤쪽 벽 �
 	}
 }
 
+TEST_CASE("TC#346 입자 가속기는 레시피마다 다른 전력을 쓰고 유체가 드는 것만 파이프를 쓴다")
+{
+	Catalog catalog = FullCatalog();
+	catalog.Recipes[Index(RecipeKind::TurboDiamond)] = ProductionRecipe{3.0, 30.0, 3.0, 2.0, {}, false, 0.0, 750.0};
+	catalog.Recipes[Index(RecipeKind::PetroleumDiamond)] = ProductionRecipe{2.0, 24.0, 1.0, 0.0, {}, false, 0.0, 750.0};
+	catalog.Recipes[Index(RecipeKind::OilDiamond)] = ProductionRecipe{3.0, 10.0, 2.0, 0.0, {}, false, 0.0, 750.0};
+	catalog.Recipes[Index(RecipeKind::CloudyDiamond)] = ProductionRecipe{3.0, 12.0, 1.0, 24.0, {}, false, 0.0, 750.0};
+	catalog.Recipes[Index(RecipeKind::DarkMatterTrap)] = ProductionRecipe{2.0, 1.0, 2.0, 5.0, {}, false, 0.0, 1500.0};
+	catalog.Recipes[Index(RecipeKind::DarkMatterCrystallization)] = ProductionRecipe{3.0, 10.0, 1.0, 0.0, {}, false, 0.0, 1500.0};
+	Catalog quick = catalog;
+	quick.FasterBelts = WithFasterBelts({1, 2, 3}).FasterBelts;
+	struct Case
+	{
+		Product Item;
+		RecipeKind Recipe;
+		double Slow;
+		double Most;
+		std::vector<double> Raws;
+		int Belts;
+		int Pipes;
+		double Megawatts;
+	};
+	const Case cases[] = {
+		{Product::Diamond, RecipeKind::Diamond, 3.0, 24.0, {60.0}, 1, 0, 750.0},
+		{Product::DarkMatterCrystal, RecipeKind::DarkMatterCrystal, 30.0, 30.0, {30.0, 150.0}, 1, 1, 1500.0},
+		{Product::PlutoniumPellet, RecipeKind::PlutoniumPellet, 18.0, 30.0, {60.0, 15.0}, 2, 0, 750.0},
+		{Product::Diamond, RecipeKind::TurboDiamond, 6.0, 48.0, {60.0, 4.0}, 2, 0, 750.0},
+		{Product::Diamond, RecipeKind::PetroleumDiamond, 2.5, 20.0, {60.0}, 1, 0, 750.0},
+		{Product::Diamond, RecipeKind::OilDiamond, 40.0, 40.0, {200.0}, 0, 1, 750.0},
+		{Product::Diamond, RecipeKind::CloudyDiamond, 2.5, 20.0, {30.0, 60.0}, 2, 0, 750.0},
+		{Product::DarkMatterCrystal, RecipeKind::DarkMatterTrap, 60.0, 60.0, {30.0, 150.0}, 1, 1, 1500.0},
+		{Product::DarkMatterCrystal, RecipeKind::DarkMatterCrystallization, 20.0, 20.0, {200.0}, 0, 1, 1500.0},
+	};
+	for (const Case& one : cases)
+	{
+		const Request request = WithRecipe({one.Item, one.Slow}, one.Recipe);
+		const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
+		CHECK(MaxLinesOf(request) == 1 && MaxStoreysOf(one.Item) == 1 && plan.Lines == 1 && plan.Storeys == 1);
+		CHECK(Count(plan, Part::ParticleAccelerator) == 1 && plan.WidthTiles == 6 && plan.DepthTiles == 5 && Near(plan.TopMeters, 36.0));
+		CHECK(Near(plan.MaxPerMinute, one.Slow) && Near(plan.MaxMegawatts, one.Megawatts));
+		const std::vector<double> raws = RawsPerMinute(plan);
+		CHECK(std::equal(raws.begin(), raws.end(), one.Raws.begin(), one.Raws.end(), Near));
+		const OutsideBelts belts = OutsideBeltsOf(plan);
+		CHECK(Inlets(plan) == one.Belts && belts.Water == one.Pipes && belts.Product == 1 && belts.FluidOut == 0);
+		CHECK(Near(LineRateOf(request, quick).value_or(0.0), one.Most));
+		const auto missing = [&](Part part) {
+			Catalog locked = catalog;
+			locked.Unlocked[Index(part)] = false;
+			const PlanResult result = MakePlan(request, locked, Plenty());
+			const Locked* why = std::get_if<Locked>(&result);
+			return why != nullptr && why->Missing == decltype(Locked::Missing){part};
+		};
+		CHECK(missing(Part::ParticleAccelerator) && missing(Part::Merger) && missing(Part::Pipe) == (one.Pipes > 0) && !missing(Part::Splitter));
+	}
+}
+
+TEST_CASE("TC#347 입자 가속기의 파이프가 빈 벨트 자리로 곧게 들어가고 다른 것과 떨어져 있다")
+{
+	Catalog catalog = FullCatalog();
+	catalog.Recipes[Index(RecipeKind::DarkMatterCrystallization)] = ProductionRecipe{3.0, 10.0, 1.0, 0.0, {}, false, 0.0, 1500.0};
+	for (const RecipeKind recipe : {RecipeKind::DarkMatterCrystal, RecipeKind::DarkMatterCrystallization})
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			Request request = WithRecipe({Product::DarkMatterCrystal, 1.0}, recipe);
+			request.Shape = shape;
+			const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
+			CHECK(Count(plan, Part::Merger) == 2);
+			int pipes = 0;
+			for (const Connection& link : plan.Connections)
+			{
+				if (link.From.Placement || (link.Kind != Part::Pipe && link.Kind != Part::Belt))
+				{
+					continue;
+				}
+				const Placement& machine = plan.Placements[*link.To.Placement];
+				const double along = link.To.Position.X - machine.Position.X;
+				const double side = link.To.Position.Y - machine.Position.Y;
+				CHECK(machine.Kind == Part::ParticleAccelerator && Near(link.From.Position.X, -2.0) && Near(link.From.Position.Y, link.To.Position.Y));
+				if (link.Kind == Part::Belt)
+				{
+					CHECK(Near(along, -11.0) && Near(side, -16.0));
+					continue;
+				}
+				++pipes;
+				CHECK(Near(along, -11.9) && Near(side, -8.0) && Near(link.To.Position.Z, 1.75) && Near(link.From.Position.Z, 3.0));
+				CHECK(std::count_if(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::PipeWallHole && Near(p.Position.X, 0.0) && Near(p.Position.Y, link.From.Position.Y) && Near(p.Position.Z, 3.0); }) == 1);
+				CHECK(std::none_of(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& other) { return &other != &link && other.Kind != Part::PowerLine && Nearest(link, other) < 2.0; }));
+				CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::PowerPole && Nearest(link, {Part::PowerLine, {std::nullopt, p.Position}, {std::nullopt, {p.Position.X, p.Position.Y, p.Position.Z + 7.6}}}) < 1.2; }));
+			}
+			CHECK(pipes == 1 && Count(plan, Part::PipeWallHole) == 1);
+		}
+	}
+}
+
 TEST_CASE("TC#302 제조기마다 재료의 순서대로 벨트가 하나씩 들어가고 왼쪽부터 층수만큼씩 번갈아 놓인다")
 {
 	for (const Product product : {Product::HeavyFrame, Product::Computer, Product::ModularEngine, Product::AdaptiveControlUnit, Product::ThermalRocket, Product::HighSpeedConnector, Product::Supercomputer, Product::RadioControlUnit, Product::TurboMotor})
@@ -1357,9 +1458,9 @@ TEST_CASE("TC#105 원료 입구 하나가 벨트 한도를 넘겨 맡지 않는�
 		if (IsManufactured(product) || IsAccelerated(product))
 		{
 			CHECK(Count(plan, Part::Splitter) == 0);
-			for (const double raw : RawsPerMinute(plan))
+			for (const RawFlow& raw : plan.Raws)
 			{
-				CHECK(raw / OutsideBeltsOf(plan).Ore <= 60.0 + 1e-6);
+				CHECK(raw.PerMinute / std::max(1, OutsideBeltsOf(plan).Ore) <= (IsFluid(raw) ? 300.0 : 60.0) + 1e-6);
 			}
 			return;
 		}

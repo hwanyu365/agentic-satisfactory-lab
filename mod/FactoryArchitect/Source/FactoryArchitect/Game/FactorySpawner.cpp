@@ -248,6 +248,15 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::ElectrodeScrap, TEXT("AlternateRecipes/New_Update3/"), TEXT("Recipe_Alternate_ElectroAluminumScrap")},
 	{RecipeKind::InstantScrap, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_InstantScrap")},
 	{RecipeKind::FertileUranium, TEXT("AlternateRecipes/New_Update4/"), TEXT("Recipe_Alternate_FertileUranium")},
+	{RecipeKind::Diamond, TEXT("HadronCollider/"), TEXT("Recipe_Diamond")},
+	{RecipeKind::DarkMatterCrystal, TEXT("HadronCollider/"), TEXT("Recipe_DarkMatter")},
+	{RecipeKind::PlutoniumPellet, TEXT("HadronCollider/"), TEXT("Recipe_Plutonium")},
+	{RecipeKind::TurboDiamond, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_Diamond_Turbo")},
+	{RecipeKind::PetroleumDiamond, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_Diamond_Petroleum")},
+	{RecipeKind::OilDiamond, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_Diamond_OilBased")},
+	{RecipeKind::CloudyDiamond, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_Diamond_Cloudy")},
+	{RecipeKind::DarkMatterTrap, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_DarkMatter_Trap")},
+	{RecipeKind::DarkMatterCrystallization, TEXT("AlternateRecipes/Alt_Tier9/"), TEXT("Recipe_Alternate_DarkMatter_Crystallization")},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다.
 static_assert(UE_ARRAY_COUNT(RecipeSources) + 1 == RecipeCount);
@@ -1038,6 +1047,11 @@ bool FGameParts::Load(UWorld& World)
 			UsedMore[Index].Add(In[Input].ItemClass);
 		}
 		Production[Index] = ProductionRecipe{UFGRecipe::GetManufacturingDuration(Recipes[Index]), AmountAt(0), static_cast<double>(Out[0].Amount), AmountAt(1), {AmountAt(2), AmountAt(3)}};
+		if (const Part Machine = FactsOf(Source.Kind).Machine; Machine == Part::ParticleAccelerator || Machine == Part::QuantumEncoder)
+		{
+			const UFGRecipe* Recipe = Recipes[Index].GetDefaultObject();
+			Production[Index].Megawatts = Recipe->GetPowerConsumptionConstant() + Recipe->GetPowerConsumptionFactor();
+		}
 		if (bGivesFluid)
 		{
 			FluidOut[Index] = Out[1].ItemClass;
@@ -1064,12 +1078,6 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.ManufacturerMegawatts = MegawattsOf(Part::Manufacturer);
 	Catalog.BlenderMegawatts = MegawattsOf(Part::Blender);
 	Catalog.RefineryMegawatts = MegawattsOf(Part::OilRefinery);
-	const auto MostMegawatts = [&](RecipeKind Kind) {
-		const UFGRecipe* Recipe = Recipes[static_cast<std::size_t>(Kind)].GetDefaultObject();
-		return Recipe->GetPowerConsumptionConstant() + Recipe->GetPowerConsumptionFactor();
-	};
-	Catalog.AcceleratorMegawatts = MostMegawatts(RecipeKind::NuclearPasta);
-	Catalog.EncoderMegawatts = FMath::Max3(MostMegawatts(RecipeKind::SuperpositionOscillator), MostMegawatts(RecipeKind::NeuralProcessor), MostMegawatts(RecipeKind::AiExpansionServer));
 	LoadBoosts(World);
 	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
 	{
