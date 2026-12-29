@@ -53,6 +53,8 @@ void ACheckActor::StartPower()
 	{
 		Ask(Product::CoalPower, Generators, RecipeKind::CoalPower);
 	}
+	Ask(Product::CoalPower, 1, RecipeKind::CompactedCoalPower);
+	Ask(Product::CoalPower, MaxLinesOf({Product::CoalPower}), RecipeKind::PetroleumCokePower);
 	Ask(Product::FuelPower, 1, RecipeKind::FuelPower);
 	Ask(Product::FuelPower, 2, RecipeKind::FuelPower);
 	for (const RecipeKind Fuel : {RecipeKind::BiofuelPower, RecipeKind::TurboFuelPower, RecipeKind::RocketFuelPower, RecipeKind::IonizedFuelPower})
@@ -189,6 +191,19 @@ void ACheckActor::MeasurePower(const FFactory& Factory)
 	const double Slack = Planned * 0.05 + (bFuel ? Burners.Num() * 60.0 / PowerCheck::MeasureSeconds : 0.0);
 	const bool bRight = Burners.Num() == Factory.Plan.Lines && FMath::IsNearlyEqual(Megawatts, Factory.Plan.MaxPerMinute, 0.1) && FMath::IsNearlyEqual(Need, bFuel ? 0.0 : Planned, 0.1) && Planned > 0.0 && FMath::Abs(Water - Planned) <= Slack;
 	bRight && Factory.IdleSamples == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
+	if (Factory.Request.Item == Product::CoalPower)
+	{
+		// 처음에 한 묶음을 넣었다. 벨트로 받지 못하면 재는 동안 절반 아래로 준다.
+		const TSubclassOf<UFGItemDescriptor> Solid = Game.RawsOf(Factory.Request)[0];
+		int32 Least = MAX_int32;
+		for (const AFGBuildableGeneratorFuel* Burner : Burners)
+		{
+			Least = FMath::Min(Least, Burner->GetFuelInventory()->GetNumItems(Solid));
+		}
+		const int32 Half = UFGItemDescriptor::GetStackSize(Solid) / 2;
+		const FString Held = FString::Printf(TEXT("%s %s planned %.2f/min, belt grade %d, least held %d of %d"), *Factory.Name, *Solid->GetName(), Factory.Plan.OrePerMinute, static_cast<int32>(Factory.Plan.BeltGrade), Least, Half * 2);
+		Least >= Half ? Report(TEXT("ok ") + Held) : Fail(Held);
+	}
 	if (Factory.Request.Item == Product::NuclearPower)
 	{
 		const int32 Out = MadeBy(Factory) - Factory.MadeBefore;

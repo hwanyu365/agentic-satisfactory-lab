@@ -1156,7 +1156,8 @@ void AArchitectActor::BuildHere()
 	}
 	if (MakesPower(Request.Item))
 	{
-		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(분당 %s개)와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute), *Game.SecondRawNameOf(Request).ToString(), *Tidy(Chosen.SecondOrePerMinute)) + (Request.Item == Product::NuclearPower ? TEXT(" ") + NuclearAdvice(Game, Request, Chosen) : FString()));
+		const FString FuelBelts = Belts.Ore > 1 ? FString::Printf(TEXT(" %d개(합계 분당 %s개)"), Belts.Ore, *Tidy(Chosen.OrePerMinute)) : FString::Printf(TEXT("(분당 %s개)"), *Tidy(Chosen.OrePerMinute));
+		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트%s와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *FuelBelts, *Game.SecondRawNameOf(Request).ToString(), *Tidy(Chosen.SecondOrePerMinute)) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString()) + (Request.Item == Product::NuclearPower ? TEXT(" ") + NuclearAdvice(Game, Request, Chosen) : FString()));
 		return;
 	}
 	const FString Unboosted = WhyNotBoosted(Chosen);
@@ -1427,6 +1428,20 @@ FMenuState AArchitectActor::MenuState() const
 	State.Raw = Game.RawNameOf(Request);
 	State.SecondRaw = Game.SecondRawNameOf(Request);
 	State.LockedRecipes = AddRecipeRows(Request, State.Parts, State.Recipes);
+	if (MakesPower(Request.Item))
+	{
+		TArray<FString> Fuels;
+		for (std::size_t Index = 0; Index < RecipeCount; ++Index)
+		{
+			const RecipeKind Fuel = static_cast<RecipeKind>(Index);
+			if (IsAlternate(Fuel) && FactsOf(Fuel).Base == FactsOf(RecipeOf(Request)).Base && !Game.Catalog.Recipes[Index] && Game.Used[Index])
+			{
+				const FString Where = Game.Guide.Where({Game.Recipes[Index]});
+				Fuels.Add(Game.NameOf(Fuel).ToString() + (Where.IsEmpty() ? FString() : FString::Printf(TEXT(" (%s)"), *Where)));
+			}
+		}
+		State.LockedFuels = Fuels.IsEmpty() ? FText::GetEmpty() : FText::FromString(FString::Printf(TEXT("해제하면 고를 수 있는 연료: %s"), *FString::Join(Fuels, TEXT(", "))));
+	}
 	State.bBoostLocked = !Game.Catalog.BoostUnlocked;
 	for (const RecipeKind Step : BoostStepsOf(Request, Game.Catalog))
 	{
@@ -1533,6 +1548,10 @@ FMenuState AArchitectActor::MenuState() const
 		{
 			State.Extractors = ExtractorsFor(Chosen->SecondOrePerMinute, Game.ExtractorPerMinute);
 			Note(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."));
+			if (State.Belts.Ore > 1)
+			{
+				Note(FString::Printf(TEXT("%s 벨트 %d개를 건물 앞의 입구마다 이어 주세요."), *State.Raw.ToString(), State.Belts.Ore));
+			}
 			if (State.bNuclearPower)
 			{
 				State.WastePerMinute = Chosen->WastePerMinute;

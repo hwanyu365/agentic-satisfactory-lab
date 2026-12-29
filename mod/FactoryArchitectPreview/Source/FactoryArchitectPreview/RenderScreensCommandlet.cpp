@@ -800,6 +800,17 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_power"), Menu(Power), Full);
 	Save(TEXT("menu_power_720"), Menu(Power), FIntPoint(1280, 720));
 
+	FMenuState Coke = Power;
+	Coke.Supplies.Empty();
+	Coke.Raw = FText::FromString(TEXT("석유 코크스"));
+	Coke.OrePerMinute = 100;
+	Coke.Belts.Ore = 2;
+	Coke.LockedRecipes = 1;
+	Coke.LockedFuels = FText::FromString(TEXT("해제하면 고를 수 있는 연료: 압축 석탄 (MAM: 압축 석탄)"));
+	Coke.Recipes = {{FText::FromString(TEXT("석탄 발전기")), nullptr, 1, {Card(0, TEXT("석탄"), TEXT("한 대에 75 MW"), TEXT("석탄 15개, 물 45 m³")), Card(1, TEXT("석유 코크스"), TEXT("한 대에 75 MW"), TEXT("석유 코크스 25개, 물 45 m³"))}}};
+	Coke.Notes.Add(FText::FromString(TEXT("석유 코크스 벨트 2개를 건물 앞의 입구마다 이어 주세요.")));
+	Save(TEXT("menu_coke_power_720"), Menu(Coke), FIntPoint(1280, 720));
+
 	FMenuState Fuel = Power;
 	Fuel.bFuelPower = true;
 	Fuel.Product = static_cast<int32>(FactoryArchitect::Product::FuelPower);

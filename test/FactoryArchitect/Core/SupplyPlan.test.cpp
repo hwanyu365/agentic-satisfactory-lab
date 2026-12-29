@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -28,6 +29,8 @@ Catalog PowerCatalog()
 {
 	Catalog catalog = GameCatalog();
 	catalog.Items[Index(RecipeKind::CoalPower)] = {{IdOf("Coal"), IdOf("Water"), NoItem, NoItem}, IdOf("GeneratorCoal"), NoItem};
+	catalog.Items[Index(RecipeKind::CompactedCoalPower)] = {{IdOf("CompactedCoal"), IdOf("Water"), NoItem, NoItem}, IdOf("GeneratorCoal"), NoItem};
+	catalog.Items[Index(RecipeKind::PetroleumCokePower)] = {{IdOf("PetroleumCoke"), IdOf("Water"), NoItem, NoItem}, IdOf("GeneratorCoal"), NoItem};
 	catalog.Items[Index(RecipeKind::FuelPower)] = {{IdOf("LiquidFuel"), NoItem, NoItem, NoItem}, IdOf("GeneratorFuel"), NoItem};
 	catalog.Items[Index(RecipeKind::TurboFuelPower)] = {{IdOf("LiquidTurboFuel"), NoItem, NoItem, NoItem}, IdOf("GeneratorFuel"), NoItem};
 	catalog.Items[Index(RecipeKind::NuclearPower)] = {{IdOf("NuclearFuelRod"), IdOf("Water"), NoItem, NoItem}, IdOf("GeneratorNuclear"), IdOf("NuclearWaste")};
@@ -554,6 +557,32 @@ TEST_CASE("TC#454 a power plant goal brings its fuel down to what comes from out
 	const SupplyPlan blocked = PlanSupply(wanted, Bare(), locked);
 	CHECK(blocked.Factories.empty() && blocked.Outside.size() == 1 && blocked.Outside.front().Why == OutsideReason::Locked && blocked.Outside.front().Maker == Product::FuelPower && Near(blocked.Outside.front().PerMinute, 500.0));
 	CHECK(Near(blocked.GeneratedMegawatts, 0.0));
+}
+
+TEST_CASE("TC#485 a coal plant goal brings in the factory of the fuel that was picked")
+{
+	const Catalog catalog = PowerCatalog();
+	const std::tuple<RecipeKind, Product, double> fuels[] = {{RecipeKind::CompactedCoalPower, Product::CompactedCoal, 200.0 / 7.0}, {RecipeKind::PetroleumCokePower, Product::PetroleumCoke, 100.0}};
+	for (const auto& [fuel, maker, perMinute] : fuels)
+	{
+		SupplyRequest wanted;
+		wanted.Power = {{Product::CoalPower, 300.0}};
+		PinRecipe(wanted, Product::CoalPower, fuel);
+		for (const bool saves : {false, true})
+		{
+			wanted.SavesRaw = saves;
+			const SupplyPlan plan = PlanSupply(ReadSupply(WriteSupply(wanted)), Bare(), catalog);
+			const SupplyFactory* plant = Find(plan, Product::CoalPower);
+			const SupplyFactory* made = Find(plan, maker);
+			CHECK(plant && plant->Factories == 1 && Near(plant->MaxPerMinute, 300.0) && Near(plan.GeneratedMegawatts, 300.0));
+			CHECK(made && Near(made->NeedPerMinute, perMinute));
+			CHECK(OutsideOf(plan, "Water", OutsideReason::Water) >= 180.0 - 1e-6);
+		}
+		Catalog locked = catalog;
+		locked.Recipes[Index(fuel)].reset();
+		const SupplyPlan coal = PlanSupply(wanted, Bare(), locked);
+		CHECK(coal.Factories.size() == 1 && Near(OutsideOf(coal, "Coal", OutsideReason::Mined), 60.0));
+	}
 }
 
 TEST_CASE("TC#455 nuclear waste is given, and feeds the factories that use it")

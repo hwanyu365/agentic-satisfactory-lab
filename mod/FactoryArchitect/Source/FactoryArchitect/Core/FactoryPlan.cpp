@@ -2,6 +2,7 @@
 
 #include "BuildingShell.h"
 #include "ProductionBoost.h"
+#include "RawSupply.h"
 #include "RecipeChoice.h"
 
 #include <algorithm>
@@ -1369,7 +1370,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	Plan plan;
 	plan.Lines = static_cast<std::int32_t>(lines);
 	plan.Storeys = storeys;
-	plan.BeltGrade = beltGrade;
+	plan.BeltGrade = MakesPower(request.Item) && !IsFluid(rates.Raws.front()) ? SlowestBelt(rates.Raws.front().PerMinute * lines, catalog) : beltGrade;
 	plan.StoreyMeters = StoreyMetersOf(request);
 	plan.TopMeters = TopMetersOf(request);
 	plan.MaxPerMinute = rates.Product * lines;

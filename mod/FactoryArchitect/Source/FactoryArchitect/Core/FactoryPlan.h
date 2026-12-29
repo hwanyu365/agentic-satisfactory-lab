@@ -444,6 +444,8 @@ enum class RecipeKind
 	HatcherProtein,
 	StingerProtein,
 	AlienDnaCapsule,
+	CompactedCoalPower,
+	PetroleumCokePower,
 	Count
 };
 

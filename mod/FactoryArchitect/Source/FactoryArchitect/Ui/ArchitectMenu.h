@@ -171,6 +171,8 @@ struct FMenuState
 	TArray<FRecipeRow> Recipes;
 	// 이 공장에 쓸 수 있지만 해제하지 않은 대체 레시피의 수.
 	int32 LockedRecipes = 0;
+	// 발전소에서 해제하지 않은 연료와 해제하는 곳.
+	FText LockedFuels;
 	TArray<FBoostCard> Boosts;
 	bool bBoostLocked = false;
 	FText BoostOwned;
