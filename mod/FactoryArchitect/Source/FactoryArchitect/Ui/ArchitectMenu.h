@@ -170,7 +170,10 @@ struct FPlanMenu
 struct FMenuState
 {
 	TArray<FProductCard> Products;
+	// 보관함과 산업용 보관함.
+	TArray<FProductCard> Storages;
 	int32 Product = 0;
+	const FProductCard& CardOf(int32 Item) const { return FactoryArchitect::Stores(static_cast<FactoryArchitect::Product>(Item)) ? Storages[Item - static_cast<int32>(FactoryArchitect::Product::SmallStorage)] : Products[Item]; }
 	// 두 부품을 밖에서 받거나(0) 만드는(1) 선택. 고를 수 없으면 카드가 없다.
 	FRecipeRow Parts;
 	TArray<FRecipeRow> Recipes;
@@ -196,6 +199,8 @@ struct FMenuState
 	bool bNuclearPower = false;
 	// 바이오매스 발전은 물 없이 벨트 하나만 받는다.
 	bool bBiomassPower = false;
+	// 물건을 쌓아 둔다. 생산량의 단위가 줄이다.
+	bool bStore = false;
 	bool bWithBuilding = true;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
@@ -230,6 +235,10 @@ struct FMenuState
 	int32 Packagers = 0;
 	int32 Generators = 0;
 	int32 Extractors = 0;
+	// 보관함의 칸을 모두 더한 수.
+	int32 Slots = 0;
+	// 창고의 벨트 하나가 나르는 양.
+	double BeltPerMinute = 0.0;
 	double MaxPerMinute = 0.0;
 	double OrePerMinute = 0.0;
 	double SecondOrePerMinute = 0.0;

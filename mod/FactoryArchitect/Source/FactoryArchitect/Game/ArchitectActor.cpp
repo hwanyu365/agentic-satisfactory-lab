@@ -147,7 +147,7 @@ FString Duration(int32 Minutes)
 
 const TCHAR* UnitOf(bool bFluid) { return bFluid ? TEXT(" m³") : TEXT("개"); }
 
-FString AmountText(Product Item, double PerMinute) { return MakesPower(Item) ? Tidy(PerMinute) + TEXT(" MW") : FString::Printf(TEXT("분당 %s%s"), *Tidy(PerMinute), UnitOf(MakesFluid(Item))); }
+FString AmountText(Product Item, double PerMinute) { return Stores(Item) ? Tidy(PerMinute) + TEXT("줄") : MakesPower(Item) ? Tidy(PerMinute) + TEXT(" MW") : FString::Printf(TEXT("분당 %s%s"), *Tidy(PerMinute), UnitOf(MakesFluid(Item))); }
 
 struct FRawNeed
 {
@@ -1165,6 +1165,12 @@ void AArchitectActor::BuildHere()
 		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트%s와 %s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *FuelBelts, *Game.SecondRawNameOf(Request).ToString(), *Tidy(Chosen.SecondOrePerMinute)) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString()) + (Request.Item == Product::NuclearPower ? TEXT(" ") + NuclearAdvice(Game, Request, Chosen) : FString()));
 		return;
 	}
+	if (Stores(Request.Item))
+	{
+		const FString Each = Belts.Ore > 1 ? FString::Printf(TEXT("앞쪽 벨트 %d개에 저마다 다른 물건을 이을 수 있습니다. 같은 줄의 뒤쪽 벨트로 나옵니다."), Belts.Ore) : FString(TEXT("앞쪽 벨트에 물건을 이으면 뒤쪽 벨트로 나옵니다."));
+		Notify(NoticeKind::Success, TEXT("창고를 지었습니다"), Each + TEXT(" ") + StorageBeltAdvice(Chosen.BeltGrade));
+		return;
+	}
 	const FString Unboosted = WhyNotBoosted(Chosen);
 	const FString Byproduct = ByproductAdvice(Game, Request, Chosen);
 	const FString ProductBelts = (MakesFluid(Request.Item) ? FString::Printf(TEXT(" 제품은 뒤쪽 파이프 %d개로 나옵니다."), Belts.FluidOut) : Belts.Product > 1 ? FString::Printf(TEXT(" 제품은 벨트 %d개로 나옵니다."), Belts.Product) : FString()) + (Chosen.BeltGrade > 0 ? TEXT(" ") + FasterBeltAdvice(Chosen.BeltGrade) : FString()) + (Unboosted.IsEmpty() ? FString() : TEXT(" ") + Unboosted) + (Byproduct.IsEmpty() ? FString() : TEXT(" ") + Byproduct);
@@ -1200,6 +1206,10 @@ void AArchitectActor::BuildHere()
 }
 
 FString AArchitectActor::FasterBeltAdvice(std::size_t Grade) const { return FString::Printf(TEXT("%s(분당 %s개) 이상으로 이어 주세요."), *Game.BeltOf(Grade).Name.ToString(), *Tidy(Game.Catalog.FasterBelts[Grade - 1].PerMinute)); }
+
+FString AArchitectActor::StorageBeltAdvice(std::size_t Grade) const { return FString::Printf(TEXT("한 줄에 분당 %s개까지 지나갑니다."), *Tidy(BeltPerMinuteOf(Grade))); }
+
+double AArchitectActor::BeltPerMinuteOf(std::size_t Grade) const { return Grade == 0 ? Game.Catalog.BeltPerMinute : Game.Catalog.FasterBelts[Grade - 1].PerMinute; }
 
 void AArchitectActor::UndoBuild(const FBuildOutcome& Outcome)
 {
@@ -1412,23 +1422,26 @@ FString AArchitectActor::WhyBlocked() const
 		const FString Text = Others < 0 ? Game.LockedText(*Missing) : Game.NameOf(Missing->Missing).ToString() + TEXT(", ") + Game.NameOf(Missing->Rest[0]).ToString() + (Others > 0 ? FString::Printf(TEXT(" 외 %d가지"), Others) : FString());
 		return FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Text);
 	}
-	return std::holds_alternative<InvalidRate>(Result) ? FString(MakesPower(Request.Item) ? TEXT("올바른 발전량을 넣어 주세요.") : TEXT("올바른 생산량을 넣어 주세요.")) : FString();
+	return std::holds_alternative<InvalidRate>(Result) ? FString(Stores(Request.Item) ? TEXT("올바른 줄 수를 넣어 주세요.") : MakesPower(Request.Item) ? TEXT("올바른 발전량을 넣어 주세요.") : TEXT("올바른 생산량을 넣어 주세요.")) : FString();
 }
 
 FMenuState AArchitectActor::MenuState() const
 {
 	FMenuState State;
-	for (std::size_t Index = 0; Index < ProductCount; ++Index)
-	{
-		const Product Item = static_cast<Product>(Index);
+	const auto ProductCardOf = [&](Product Item) {
 		FactoryArchitect::Request One = Request;
 		One.Item = Item;
 		One.PerMinute = SmallestRate;
 		One.Storeys = 1;
 		One.MakesParts = false;
 		const TSubclassOf<UFGItemDescriptor> Descriptor = Game.ProductOf(Item);
-		State.Products.Add({Game.NameOf(Item), Descriptor ? UFGItemDescriptor::GetSmallIcon(Descriptor) : nullptr, std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))});
+		return FProductCard{Game.NameOf(Item), Descriptor ? UFGItemDescriptor::GetSmallIcon(Descriptor) : nullptr, std::holds_alternative<Locked>(MakePlan(One, Game.Catalog, {}))};
+	};
+	for (std::size_t Index = 0; Index < ProductCount; ++Index)
+	{
+		State.Products.Add(ProductCardOf(static_cast<Product>(Index)));
 	}
+	State.Storages = {ProductCardOf(Product::SmallStorage), ProductCardOf(Product::LargeStorage)};
 	State.Product = static_cast<int32>(Request.Item);
 	State.Raw = Game.RawNameOf(Request);
 	State.SecondRaw = Game.SecondRawNameOf(Request);
@@ -1467,6 +1480,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.Storeys = StoreysToBuild();
 	State.MaxStoreys = MaxStoreysOf(Request);
 	State.bPower = MakesPower(Request.Item);
+	State.bStore = Stores(Request.Item);
 	State.bFuelPower = Request.Item == Product::FuelPower;
 	State.bNuclearPower = Request.Item == Product::NuclearPower;
 	State.bBiomassPower = Request.Item == Product::BiomassPower;
@@ -1529,7 +1543,15 @@ FMenuState AArchitectActor::MenuState() const
 	State.RawsPerMinute = TotalOf(OnlyOf(Raws, false));
 	State.FluidsPerMinute = TotalOf(OnlyOf(Raws, true));
 	State.Belts = OutsideBeltsOf(*Chosen);
-	State.Belts.Ore = Raws.IsEmpty() || Raws[0].bFluid ? 0 : Raws[0].Belts;
+	if (State.bStore)
+	{
+		State.Slots = Chosen->Lines * Game.SlotsOf(Request.Item);
+		State.BeltPerMinute = BeltPerMinuteOf(Chosen->BeltGrade);
+	}
+	else
+	{
+		State.Belts.Ore = Raws.IsEmpty() || Raws[0].bFluid ? 0 : Raws[0].Belts;
+	}
 	State.UnevenBelts = UnevenBeltsOf(OnlyOf(Raws, false));
 	State.Megawatts = Chosen->MaxMegawatts;
 	State.WidthTiles = Chosen->WidthTiles;
@@ -1573,6 +1595,10 @@ FMenuState AArchitectActor::MenuState() const
 			}
 		}
 	}
+	else if (State.bStore)
+	{
+		Note(TEXT("줄끼리 이어지지 않아 줄마다 다른 물건을 넣을 수 있습니다."));
+	}
 	else if (State.Belts.Water > 0)
 	{
 		Note(PipedOrder(Inlets));
@@ -1591,7 +1617,7 @@ FMenuState AArchitectActor::MenuState() const
 	{
 		Note(Text);
 	}
-	if (Chosen->BeltGrade > 0)
+	if (Chosen->BeltGrade > 0 && !State.bStore)
 	{
 		Note(FasterBeltAdvice(Chosen->BeltGrade));
 	}
@@ -1758,7 +1784,10 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 			Self->ToggleBoost(static_cast<RecipeKind>(Recipe));
 		}
 	};
-	Actions.SetRate = Change([](AArchitectActor& Actor, double Rate) { Actor.Request.PerMinute = Rate; });
+	Actions.SetRate = Change([](AArchitectActor& Actor, double Rate) {
+		Actor.Request.PerMinute = Rate;
+		Actor.Request.PerMinute = WholeRate(Actor.Request);
+	});
 	Actions.SetBuilding = Change([](AArchitectActor& Actor, bool bBuilding) {
 		Actor.Request.WithBuilding = bBuilding;
 		Actor.LimitRate();

@@ -68,7 +68,7 @@ public:
 	SupplyPlanner(const SupplyRequest& wanted, const Request& look, const Catalog& catalog)
 		: mWanted(wanted), mLook(look), mCatalog(catalog), mOwned(EnoughFor(catalog))
 	{
-		std::copy_if(wanted.Goals.begin(), wanted.Goals.end(), std::back_inserter(mGoals), [](const SupplyAmount& goal) { return !MakesPower(goal.Item) && goal.PerMinute > 0.0; });
+		std::copy_if(wanted.Goals.begin(), wanted.Goals.end(), std::back_inserter(mGoals), [](const SupplyAmount& goal) { return !MakesPower(goal.Item) && !Stores(goal.Item) && goal.PerMinute > 0.0; });
 		std::copy_if(wanted.Power.begin(), wanted.Power.end(), std::back_inserter(mGoals), [](const SupplyAmount& goal) { return MakesPower(goal.Item) && goal.PerMinute > 0.0; });
 		if (MeetsPower())
 		{
@@ -692,7 +692,7 @@ double AmountOf(const std::vector<SupplyAmount>& amounts, Product item)
 void SetAmount(std::vector<SupplyAmount>& amounts, Product item, double perMinute)
 {
 	const auto found = std::find_if(amounts.begin(), amounts.end(), [&](const SupplyAmount& one) { return one.Item == item; });
-	const double kept = std::min(perMinute, MaxSupplyPerMinute);
+	const double kept = Stores(item) ? 0.0 : std::min(perMinute, MaxSupplyPerMinute);
 	if (!(kept > 0.0))
 	{
 		if (found != amounts.end())
@@ -728,6 +728,10 @@ void Unpin(SupplyRequest& wanted, Product item)
 
 void AddGoal(SupplyRequest& wanted, const Request& factory)
 {
+	if (Stores(factory.Item))
+	{
+		return;
+	}
 	SetGoal(wanted, factory.Item, factory.PerMinute);
 	Unpin(wanted, factory.Item);
 	const std::vector<RecipeKind> used = RecipesIn(ProductionOf(factory));

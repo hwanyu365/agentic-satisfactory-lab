@@ -154,6 +154,8 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::TimeCrystal)] = ProductionRecipe{10.0, 2.0, 1.0, 0.0, {}, false, 0.0, 400.0};
 	catalog.Recipes[Index(RecipeKind::FicsiteIngot)] = ProductionRecipe{6.0, 4.0, 1.0, 24.0, {}, false, 0.0, 400.0};
 	catalog.Recipes[Index(RecipeKind::IronRebar)] = ProductionRecipe{4.0, 1.0, 1.0, 0.0, {0.0, 0.0}};
+	catalog.Recipes[Index(RecipeKind::SmallStorage)] = ProductionRecipe{60.0, 1.0, 1.0};
+	catalog.Recipes[Index(RecipeKind::LargeStorage)] = ProductionRecipe{60.0, 1.0, 1.0};
 	catalog.SmelterMegawatts = 4.0;
 	catalog.ConstructorMegawatts = 4.0;
 	catalog.AssemblerMegawatts = 15.0;
@@ -178,9 +180,9 @@ bool TellsAllLocked(const Catalog& open, Make make)
 	std::fill(none.Unlocked.begin(), none.Unlocked.end(), false);
 	for (std::size_t index = 0; index < RecipeCount; ++index)
 	{
-		// 게임에 레시피가 없는 발전은 잠기지 않는다.
+		// 게임에 레시피가 없는 발전과 보관은 잠기지 않는다.
 		const Part machine = FactsOf(static_cast<RecipeKind>(index)).Machine;
-		if (machine != Part::CoalGenerator && machine != Part::FuelGenerator && machine != Part::BiomassGenerator)
+		if (machine != Part::CoalGenerator && machine != Part::FuelGenerator && machine != Part::BiomassGenerator && !Stores(machine))
 		{
 			none.Recipes[index].reset();
 		}
@@ -280,6 +282,8 @@ inline std::vector<PortSpec> PortsOf(const Placement& p)
 	case Part::Converter: return {facing(-6.8, -2, 1, false), facing(-6.8, 2, 1, false), facing(6.6, -2, 1, true)};
 	case Part::QuantumEncoder: return {facing(-24.6, -2, 1, false), facing(-24.6, 2, 1, false), facing(-21, 6, 1, false), facing(21, 2, 1, true)};
 	case Part::Packager: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
+	case Part::SmallStorage:
+	case Part::LargeStorage: return {port(-4, 0, 1, false), port(4, 0, 1, true)};
 	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
 	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
@@ -329,6 +333,8 @@ inline std::optional<Solid> SolidOf(const Placement& p)
 	case Part::Converter: return around(8.0, 8.0, 8.0, 0.0, 17.5);
 	case Part::QuantumEncoder: return around(26.0, 22.4, 11.0, 0.0, 14.0);
 	case Part::Packager: return around(4.5, 4.5, 4.05, 0.0, 12.0);
+	case Part::SmallStorage: return around(5.5, 5.5, 2.5, 0.0, 4.0);
+	case Part::LargeStorage: return around(5.5, 5.5, 2.5, 0.0, 8.0);
 	case Part::Splitter:
 	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);

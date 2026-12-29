@@ -120,6 +120,17 @@ private:
 		TArray<ArchitectGame::FBuiltPart> Built;
 	};
 
+	// 창고의 한 줄. 입구에 넣은 물건이 보관함을 지나 출구로 나온다.
+	struct FStoreLine
+	{
+		FString Factory;
+		TWeakObjectPtr<UFGFactoryConnectionComponent> Inlet;
+		TWeakObjectPtr<UFGFactoryConnectionComponent> Outlet;
+		TWeakObjectPtr<AFGBuildableStorage> Box;
+		TWeakObjectPtr<AFGBuildableStorage> Sink;
+		TSubclassOf<UFGItemDescriptor> Item;
+	};
+
 	struct FStep
 	{
 		double Wait = 0.0;
@@ -141,6 +152,7 @@ private:
 	void BuildAll();
 	TSubclassOf<UFGItemDescriptor> RawInto(const FFactory& Factory, const class AFGBuildableConveyorBelt& Belt) const;
 	void Supply(FFactory& Factory);
+	void PowerUp(const FFactory& Factory);
 	void Refill(const FFactory& Factory) const;
 	int32 MadeBy(const FFactory& Factory) const;
 	void Look(const FFactory& Factory, const FString& View, const FVector& From, const FVector& To);
@@ -221,6 +233,11 @@ private:
 	void ResetFuses();
 	void StartPipeReloaded();
 	void StartReuse();
+	void StartStore();
+	void FindStoreLines(const FFactory& Factory);
+	void LinkStore();
+	void FeedStore();
+	void TakeStoreDown();
 	void StartFacades();
 	void CheckFacadeBeams(const FFactory& Factory);
 	void PlaceFacade(std::size_t Facade, const FVector& Aim);
@@ -413,6 +430,7 @@ private:
 
 	ArchitectGame::FGameParts Game;
 	TArray<FFactory> Factories;
+	TArray<FStoreLine> StoreLines;
 	TArray<FRoad> Roads;
 	int32 OpenedBarriers = 0;
 	TArray<ArchitectGame::FRailFork> Forks;

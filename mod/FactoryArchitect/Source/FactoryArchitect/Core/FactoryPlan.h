@@ -155,7 +155,10 @@ enum class Product
 	AlienProtein,
 	AlienDnaCapsule,
 	BiomassPower,
-	Count
+	Count,
+	// 만드는 것이 없어 품목을 모두 도는 자리에 들지 않는다. 저장에 쓰는 번호라 품목이 늘어도 그대로여야 한다.
+	SmallStorage = 1000,
+	LargeStorage
 };
 
 constexpr std::size_t ProductCount = static_cast<std::size_t>(Product::Count);
@@ -449,6 +452,8 @@ enum class RecipeKind
 	PetroleumCokePower,
 	BiomassPower,
 	SolidBiofuelPower,
+	SmallStorage,
+	LargeStorage,
 	Count
 };
 
@@ -811,6 +816,9 @@ constexpr std::int32_t MaxStoreys = 3;
 
 // 물건 대신 전력을 만드는 품목. 생산량의 단위가 MW 다.
 bool MakesPower(Product product);
+// 물건을 만들지 않고 쌓아 두는 창고. 생산량의 단위가 줄이다.
+bool Stores(Product product);
+bool Stores(Part machine);
 std::int32_t MaxStoreysOf(const Request& request);
 std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor);
 
@@ -821,6 +829,8 @@ std::int32_t MaxLinesOf(const Request& request);
 constexpr double WindowStepMeters(double topMeters) { return topMeters > 36.0 ? 20.0 : topMeters > 20.0 ? 12.0 : topMeters; }
 // 줄 하나의 생산량. 해제하지 않은 품목은 알 수 없다.
 std::optional<double> LineRateOf(const Request& request, const Catalog& catalog);
+// 창고면 층마다 같은 수의 줄이 되게 올린다.
+double WholeRate(const Request& request);
 // 고른 층수의 최대 생산량으로 줄인 값.
 double LimitedRate(const Request& request, const Catalog& catalog);
 

@@ -308,6 +308,8 @@ private:
 
 	FString WhyBlocked() const;
 	FString FasterBeltAdvice(std::size_t Grade) const;
+	FString StorageBeltAdvice(std::size_t Grade) const;
+	double BeltPerMinuteOf(std::size_t Grade) const;
 	ArchitectUi::FMenuState MenuState() const;
 	ArchitectUi::FHudState HudState() const;
 	void RefreshMenu();

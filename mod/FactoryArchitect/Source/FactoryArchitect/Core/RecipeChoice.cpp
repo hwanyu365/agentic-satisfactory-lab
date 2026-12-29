@@ -296,6 +296,8 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::PetroleumCokePower, Part::CoalGenerator, 2, RecipeKind::CoalPower, std::nullopt, 1},
 	{RecipeKind::BiomassPower, Part::BiomassGenerator, 1, RecipeKind::BiomassPower, std::nullopt},
 	{RecipeKind::SolidBiofuelPower, Part::BiomassGenerator, 1, RecipeKind::BiomassPower, std::nullopt},
+	{RecipeKind::SmallStorage, Part::SmallStorage, 0, RecipeKind::SmallStorage, std::nullopt},
+	{RecipeKind::LargeStorage, Part::LargeStorage, 0, RecipeKind::LargeStorage, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -445,6 +447,8 @@ RecipeKind BaseOf(Product product)
 	case Product::AlienProtein: return RecipeKind::HogProtein;
 	case Product::AlienDnaCapsule: return RecipeKind::AlienDnaCapsule;
 	case Product::BiomassPower: return RecipeKind::BiomassPower;
+	case Product::SmallStorage: return RecipeKind::SmallStorage;
+	case Product::LargeStorage: return RecipeKind::LargeStorage;
 	default: return RecipeKind::Concrete;
 	}
 }

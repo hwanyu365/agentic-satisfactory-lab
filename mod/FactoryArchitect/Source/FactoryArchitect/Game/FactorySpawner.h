@@ -113,6 +113,8 @@ struct FGameParts
 	FString MinerHint() const { return Miners.IsEmpty() ? FString() : Guide.Hint({Miners[0].Recipe}); }
 	TSubclassOf<UFGItemDescriptor> ProductOf(FactoryArchitect::Product Item) const;
 	FText NameOf(FactoryArchitect::Product Item) const;
+	// 보관함 하나의 칸 수. 모르면 0 이다.
+	int32 SlotsOf(FactoryArchitect::Product Storage) const;
 	FText RawNameOf(const FactoryArchitect::Request& Wanted) const;
 	// 원료가 하나면 비어 있다.
 	FText SecondRawNameOf(const FactoryArchitect::Request& Wanted) const;
@@ -138,6 +140,7 @@ private:
 	void LoadFuelPower();
 	void LoadNuclearPower();
 	void LoadBiomassPower();
+	void LoadStorage();
 	void LoadRecipeItems();
 	void LoadBoosts(UWorld& World);
 	void LoadStation(bool bUsable);
