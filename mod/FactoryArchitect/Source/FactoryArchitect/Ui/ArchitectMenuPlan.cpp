@@ -64,6 +64,21 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanChoices()
 	const TSharedRef<SWidget> Options = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[Toggle(TEXT("부산물 재사용"), TEXT("함께 나오는 것을 계획 안의 다른 공장에 재료로 씁니다. 두 공장을 이어 주셔야 합니다."), [this] { return State.Plan.bReuses; }, [this] { Actions.SetReuses(!State.Plan.bReuses); })]
 		+ SHorizontalBox::Slot().AutoWidth()[Toggle(TEXT("원료 절약"), TEXT("해제한 대체 레시피 가운데 원료를 가장 적게 쓰는 것을 고릅니다."), [this] { return State.Plan.bSavesRaw; }, [this] { Actions.SetSavesRaw(!State.Plan.bSavesRaw); })];
+	const TSharedRef<SHorizontalBox> Power = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth()[Toggle(TEXT("전력 맞추기"), TEXT("계획의 공장이 쓰는 전력만큼 발전소와 연료 공장을 넣습니다. 채굴기와 추출기의 전력은 세지 않습니다."), [this] { return State.Plan.bMeetsPower; }, [this] { Actions.SetMeetsPower(!State.Plan.bMeetsPower); })];
+	const auto AddPlant = [this, &Power, &Toggle](const TCHAR* Name, const TCHAR* Tip, Product Plant) {
+		Power->AddSlot().AutoWidth().Padding(8, 0, 0, 0)
+		[
+			SNew(SBox).Visibility_Lambda([this] { return State.Plan.bMeetsPower ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				Toggle(Name, Tip, [this, Plant] { return State.Plan.Plant == static_cast<int32>(Plant); }, [this, Plant] { Actions.PickPlant(static_cast<int32>(Plant)); })
+			]
+		];
+	};
+	AddPlant(TEXT("석탄"), TEXT("석탄 발전으로 맞춥니다. 연료는 공장 목록에서 발전소를 골라 바꿉니다."), Product::CoalPower);
+	AddPlant(TEXT("연료"), TEXT("연료 발전으로 맞춥니다. 연료는 공장 목록에서 발전소를 골라 바꿉니다."), Product::FuelPower);
+	AddPlant(TEXT("원자력"), TEXT("원자력 발전으로 맞춥니다. 연료봉은 공장 목록에서 발전소를 골라 바꿉니다."), Product::NuclearPower);
+	Power->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12, 0, 0, 0)[Label(Text(TEXT("분당")), 12, Color::Muted)];
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()
 		[
@@ -79,7 +94,18 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanChoices()
 			SNew(SBox).Visibility(When(false))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[Section(Text(TEXT("목표")), Label(Text(TEXT("분당")), 12, Color::Muted), SAssignNew(PlanGoals, SVerticalBox))]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					Section(Text(TEXT("목표")), Power,
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()[SAssignNew(PlanGoals, SVerticalBox)]
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Warning).AutoWrapText(true)
+							.Visibility_Lambda([this] { return State.Plan.PowerNote.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+							.Text_Lambda([this] { return State.Plan.PowerNote; })
+						])
+				]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					Section(TAttribute<FText>::CreateLambda([this] { return Text(FString::Printf(TEXT("공장 %d채 · 분당"), State.Plan.Factories)); }), Options,

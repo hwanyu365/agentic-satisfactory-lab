@@ -1189,6 +1189,20 @@ void ACheckActor::CheckPlannedPower()
 	Expect(RowOf(Nuclear, Product::UraniumRod) != nullptr && Waste == TEXT("분당 10개") && FMath::IsNearlyEqual(Nuclear.Plan.Generated, 2500.0), TEXT("a nuclear plant gives waste: ") + Waste);
 	Do.SetGoal(static_cast<int32>(Product::NuclearPower), 0.0);
 	Expect(Play->MenuState().Plan.Goals.Num() == 1 && Play->MenuState().Plan.Generated == 0.0, TEXT("the plants leave the plan"));
+
+	Do.PickPlant(static_cast<int32>(Product::CoalPower));
+	Do.SetMeetsPower(true);
+	const FMenuState Coal = Play->MenuState();
+	Expect(Coal.Plan.bMeetsPower && Coal.Plan.PowerNote.IsEmpty() && Coal.Plan.Goals.Num() == 1 && RowOf(Coal, Product::CoalPower) != nullptr && Coal.Plan.Generated >= Coal.Plan.Megawatts, FString::Printf(TEXT("coal meets the power: %.1f MW made, %.1f MW used"), Coal.Plan.Generated, Coal.Plan.Megawatts));
+	Do.PickPlant(static_cast<int32>(Product::FuelPower));
+	const FMenuState Met = Play->MenuState();
+	Expect(RowOf(Met, Product::CoalPower) == nullptr && RowOf(Met, Product::FuelPower) != nullptr && RowOf(Met, Product::LiquidFuel) != nullptr && Met.Plan.Generated >= Met.Plan.Megawatts && Met.Plan.Megawatts > Coal.Plan.Megawatts, FString::Printf(TEXT("fuel meets the power of its refineries too: %.1f MW made, %.1f MW used"), Met.Plan.Generated, Met.Plan.Megawatts));
+	Do.PickPlanRecipe(static_cast<int32>(RecipeKind::TurboFuelPower));
+	const FMenuState Swapped = Play->MenuState();
+	Expect(RowOf(Swapped, Product::TurboFuel) != nullptr && Swapped.Plan.Generated >= Swapped.Plan.Megawatts, FString::Printf(TEXT("another fuel meets it: %.1f MW made, %.1f MW used"), Swapped.Plan.Generated, Swapped.Plan.Megawatts));
+	Do.UnpinPlanned();
+	Do.SetMeetsPower(false);
+	Expect(Play->MenuState().Plan.Generated == 0.0 && RowOf(Play->MenuState(), Product::FuelPower) == nullptr, TEXT("the plant leaves when the power is not met"));
 }
 
 // 지은 양이 목록에 남고, 파일에서 다시 읽어도 같다.

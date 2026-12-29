@@ -70,6 +70,19 @@ public:
 	{
 		std::copy_if(wanted.Goals.begin(), wanted.Goals.end(), std::back_inserter(mGoals), [](const SupplyAmount& goal) { return !MakesPower(goal.Item) && goal.PerMinute > 0.0; });
 		std::copy_if(wanted.Power.begin(), wanted.Power.end(), std::back_inserter(mGoals), [](const SupplyAmount& goal) { return MakesPower(goal.Item) && goal.PerMinute > 0.0; });
+		if (MeetsPower())
+		{
+			for (const SupplyAmount& stock : wanted.Stock)
+			{
+				const double unasked = stock.PerMinute - AmountOf(wanted.Power, stock.Item);
+				if (MakesPower(stock.Item) && stock.Item != wanted.Plant && unasked > 0.0)
+				{
+					mGoals.push_back({stock.Item, unasked});
+				}
+			}
+			// 전력을 맞출 때 이 양만 바꾼다.
+			mGoals.push_back({wanted.Plant, 0.0});
+		}
 		for (std::size_t index = 0; index < ProductCount; ++index)
 		{
 			const Product item = static_cast<Product>(index);
@@ -96,10 +109,10 @@ public:
 		{
 			mPlaces[mOrder[place]] = place;
 		}
-		BuildAll({});
-		if (mWanted.ReusesByproducts)
+		Settle();
+		if (MeetsPower())
 		{
-			Reuse();
+			mPlan.Matched = MeetPower();
 		}
 		for (const auto& [item, amount] : mCost)
 		{
@@ -111,9 +124,84 @@ public:
 private:
 	using Amounts = std::map<ItemId, double>;
 
+	bool MeetsPower() const { return mWanted.MeetsPower && MakesPower(mWanted.Plant); }
+
+	void Settle()
+	{
+		BuildAll({});
+		if (mWanted.ReusesByproducts)
+		{
+			Reuse();
+		}
+	}
+
+	bool HasPower() const { return mPlan.GeneratedMegawatts >= mPlan.Megawatts * (1.0 - Trace); }
+
+	// 연료의 공장도 전력을 써서 발전소를 늘리면 드는 전력도 는다.
+	PowerMatch MeetPower()
+	{
+		constexpr int mostRounds = 16;
+		constexpr double mostGrowth = 1000.0;
+		// 채수를 올림한 차이가 묻힐 만큼 큰 발전량(MW).
+		constexpr double probe = 1e8;
+		double& added = mGoals.back().PerMinute;
+		const double planned = AmountOf(mWanted.Power, mWanted.Plant);
+		double first = 0.0;
+		for (int round = 0; !HasPower() && round < mostRounds && added <= first * mostGrowth; ++round)
+		{
+			added = std::max(added, mPlan.Megawatts - (mPlan.GeneratedMegawatts - mPlantMegawatts) - planned);
+			first = round == 0 ? added : first;
+			Settle();
+			if (!HasPower() && mPlantMegawatts < (added + planned) * (1.0 - Trace))
+			{
+				return PowerMatch::Locked;
+			}
+		}
+		if (HasPower())
+		{
+			return PowerMatch::Met;
+		}
+
+		const double reached = added;
+		const auto settleAt = [&](double amount) {
+			added = amount;
+			Settle();
+			return std::pair(mPlan.Megawatts, mPlan.GeneratedMegawatts);
+		};
+		const auto [usedNear, givenNear] = settleAt(probe);
+		const auto [usedFar, givenFar] = settleAt(probe * 2.0);
+		const double rate = (usedFar - usedNear) / (givenFar - givenNear);
+		if (rate < 1.0 - Trace)
+		{
+			// 채수를 올림하지 않을 때의 양에서 시작해, 올림한 몫만 더 찾는다.
+			settleAt(std::max(reached, first / (1.0 - rate)));
+			for (double stride = mPlan.Megawatts - mPlan.GeneratedMegawatts; !HasPower() && added <= first * mostGrowth; stride *= 2.0)
+			{
+				settleAt(added + stride);
+			}
+			if (HasPower())
+			{
+				return PowerMatch::Met;
+			}
+		}
+		// 목록에서 연료를 바꿀 수 있게 발전소를 남긴다.
+		settleAt(first);
+		return PowerMatch::Endless;
+	}
+
+	void Generate(Product item, double megawatts)
+	{
+		if (MakesPower(item))
+		{
+			mPlan.GeneratedMegawatts += megawatts;
+			mPlantMegawatts += item == mWanted.Plant ? megawatts : 0.0;
+		}
+	}
+
 	void BuildAll(const Amounts& offered)
 	{
 		mPlan = {};
+		mPlantMegawatts = 0.0;
 		mNeeds.clear();
 		mFlows.clear();
 		mGiven.clear();
@@ -469,7 +557,7 @@ private:
 		const double reused = TakeOffered(OutOf(item), need);
 		const double stocked = std::min(need - reused, AmountOf(mWanted.Stock, item));
 		const double rest = need - reused - stocked;
-		mPlan.GeneratedMegawatts += MakesPower(item) ? stocked : 0.0;
+		Generate(item, stocked);
 		if (!RawsFor(ChosenFor(item)))
 		{
 			if (rest > need * Trace)
@@ -499,7 +587,7 @@ private:
 			}
 		}
 		mPlan.Megawatts += row.Megawatts;
-		mPlan.GeneratedMegawatts += MakesPower(item) ? row.MaxPerMinute : 0.0;
+		Generate(item, row.MaxPerMinute);
 		mPlan.Factories.push_back(std::move(row));
 	}
 
@@ -546,6 +634,8 @@ private:
 	Amounts mReused;
 	std::map<ItemId, std::int64_t> mCost;
 	SupplyPlan mPlan;
+	// 전력을 맞추는 발전소가 내는 전력.
+	double mPlantMegawatts = 0.0;
 };
 
 void AddAmounts(std::string& text, std::string_view name, const std::vector<SupplyAmount>& amounts)
@@ -658,6 +748,8 @@ std::string WriteSupply(const SupplyRequest& wanted)
 {
 	std::string text = wanted.SavesRaw ? "saves=1\n" : "saves=0\n";
 	text.append(wanted.ReusesByproducts ? "reuses=1\n" : "reuses=0\n");
+	text.append(wanted.MeetsPower ? "meets=1\n" : "meets=0\n");
+	text.append("plant=").append(std::to_string(static_cast<std::size_t>(wanted.Plant))).append("\n");
 	AddAmounts(text, "goal", wanted.Goals);
 	AddAmounts(text, "power", wanted.Power);
 	AddAmounts(text, "stock", wanted.Stock);
@@ -692,6 +784,15 @@ SupplyRequest ReadSupply(std::string_view text)
 		else if (name == "reuses")
 		{
 			wanted.ReusesByproducts = value != "0";
+		}
+		else if (name == "meets")
+		{
+			wanted.MeetsPower = value == "1";
+		}
+		else if (name == "plant")
+		{
+			const std::optional<std::size_t> plant = IndexIn(value, ProductCount);
+			wanted.Plant = plant && MakesPower(static_cast<Product>(*plant)) ? static_cast<Product>(*plant) : wanted.Plant;
 		}
 		else if (name == "goal")
 		{

@@ -145,6 +145,11 @@ struct FPlanMenu
 	TArray<FPlanGoal> Goals;
 	bool bSavesRaw = false;
 	bool bReuses = true;
+	bool bMeetsPower = false;
+	// 전력을 맞출 발전소의 품목.
+	int32 Plant = static_cast<int32>(FactoryArchitect::Product::CoalPower);
+	// 전력을 맞출 수 없는 이유. 맞췄으면 비어 있다.
+	FText PowerNote;
 	TArray<FPlanRow> Rows;
 	// Rows 의 자리. 고른 것이 없으면 INDEX_NONE 이다.
 	int32 Picked = INDEX_NONE;
@@ -302,6 +307,8 @@ struct FMenuActions
 	TFunction<void(int32)> ForgetBuilt;
 	TFunction<void(bool)> SetSavesRaw;
 	TFunction<void(bool)> SetReuses;
+	TFunction<void(bool)> SetMeetsPower;
+	TFunction<void(int32)> PickPlant;
 	TFunction<void(int32)> PickPlanned;
 	TFunction<void(int32)> PickPlanRecipe;
 	TFunction<void(bool)> SetPlanParts;
