@@ -231,22 +231,30 @@ void ACheckActor::JoinChain()
 			}
 			Expect(&Factory == &Factories[0] ? !Factory.Outlets.IsEmpty() : Factory.Outlets.IsEmpty(), FString::Printf(TEXT("%s has %d open outlets"), *Factory.Name, Factory.Outlets.Num()));
 		}
-		// 조준하는 동안 되풀이하는 일이라, 놓인 벨트가 많아도 한 프레임의 몫을 넘지 않아야 한다.
+		// 조준하는 동안 되풀이하는 일이라, 큰 공장의 벨트 수로 늘려 셈해도 한 프레임의 몫을 넘지 않아야 한다.
 		int32 Belts = 0;
 		for (TActorIterator<AFGBuildableConveyorBelt> One(GetWorld()); One; ++One)
 		{
 			++Belts;
 		}
 		constexpr int32 Tries = 50;
+		constexpr double ManyBelts = 3000.0;
+		constexpr double FrameShare = 4.0;
 		const TArray<FBeltBox> Long{{FTransform(SlabAt), FBox(FVector(-10000.0, -100.0, 300.0), FVector(10000.0, 100.0, 400.0))}};
+		LinkRoute Through;
+		const FVector Middle = SlabAt / 100.0;
+		Through.Joints = {{Middle.X - 100.0, Middle.Y - 50.0, Middle.Z + 1.0}, {Middle.X + 100.0, Middle.Y + 50.0, Middle.Z + 1.0}};
+		std::size_t Near = 0;
 		const double Before = FPlatformTime::Seconds();
 		int32 Hits = 0;
 		for (int32 Try = 0; Try < Tries; ++Try)
 		{
 			Hits += HitsBelt(*GetWorld(), Long) ? 1 : 0;
+			Near = HurdlesNear(*GetWorld(), Through, {}).size();
 		}
 		const double Milliseconds = (FPlatformTime::Seconds() - Before) * 1000.0 / Tries;
-		Expect(Belts > 0 && Milliseconds < 1.0, FString::Printf(TEXT("looking for crossed belts among %d takes %.3f ms, %d hits"), Belts, Milliseconds, Hits));
+		const double Scaled = Milliseconds * FMath::Max(1.0, ManyBelts / FMath::Max(1, Belts));
+		Expect(Near > 0 && Scaled < FrameShare, FString::Printf(TEXT("looking for crossed belts among %d takes %.3f ms, %.2f ms among %.0f, %d hits, %d spots"), Belts, Milliseconds, Scaled, ManyBelts, Hits, static_cast<int32>(Near)));
 		SnapFrom(TEXT("chain"), SlabAt + FVector(6500.0, -6500.0, 2200.0), SlabAt + FVector(10300.0, -900.0, 200.0));
 		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp);
 		Then(WarmSeconds, [this] {
