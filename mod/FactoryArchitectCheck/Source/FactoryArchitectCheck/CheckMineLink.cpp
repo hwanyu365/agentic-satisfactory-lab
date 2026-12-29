@@ -156,11 +156,10 @@ void ACheckActor::StartMine()
 	AimYaw = Heading;
 	APawn* Pawn = GetWorld()->GetFirstPlayerController()->GetPawn();
 	Pawn->SetCanBeDamaged(false);
-	Pawn->TeleportTo(WaitAt, FRotator::ZeroRotator);
+	WaitFor(WaitAt);
 	Play = GetWorld()->SpawnActor<APlayActor>();
 	Until(LoadSeconds, [this] {
-		// 땅이 없는 동안에는 떨어진다.
-		GetWorld()->GetFirstPlayerController()->GetPawn()->TeleportTo(WaitAt, FRotator::ZeroRotator);
+		WaitFor(WaitAt);
 		return HasGround(*GetWorld());
 	}, [this] {
 		Expect(HasGround(*GetWorld()), TEXT("ground is loaded"));

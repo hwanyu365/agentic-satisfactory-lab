@@ -147,6 +147,8 @@ private:
 	bool HasDocked(const FStation& Station, bool bLoads) const;
 	bool HasWater();
 	void Finish();
+	// 실제 땅이 있는 자리에서 땅이 불러와지기를 기다린다.
+	void WaitFor(const FVector& At);
 	void Report(const FString& Line);
 	void Fail(const FString& Line);
 	void Add(const FString& Name, const FactoryArchitect::Request& Request);
