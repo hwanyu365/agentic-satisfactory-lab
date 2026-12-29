@@ -1307,6 +1307,211 @@ TEST_CASE("TC#428 외벽만 빠지고 이유가 적힌다")
 	CHECK(open.Beams.empty() && open.Decorations.empty());
 }
 
+namespace
+{
+constexpr double FloodPower = 6.0;
+constexpr double OutletPort = 0.7;
+
+std::size_t LitFacade()
+{
+	const std::vector<FacadeDefinition>& all = Facades();
+	return static_cast<std::size_t>(std::find_if(all.begin(), all.end(), [](const FacadeDefinition& one) { return one.HasLights; }) - all.begin());
+}
+
+Catalog LitCatalog()
+{
+	Catalog catalog = FullCatalog();
+	catalog.FloodlightMegawatts = FloodPower;
+	return catalog;
+}
+
+std::vector<Request> LitRequests()
+{
+	std::vector<Request> requests;
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+	{
+		for (const Product product : Products)
+		{
+			for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
+			{
+				for (int storeys = 1; storeys <= (lines == 3 ? MaxStoreysOf({product}) : 1); ++storeys)
+				{
+					Request request = Ask(product, lines * storeys, shape % Styles().size(), shape);
+					request.Storeys = storeys;
+					request.Facade = LitFacade();
+					requests.push_back(request);
+				}
+			}
+		}
+	}
+	return requests;
+}
+
+void CheckFloodWires(const Plan& plan, std::size_t before)
+{
+	const double width = plan.WidthTiles * TileMeters;
+	std::map<std::pair<std::size_t, bool>, int> links;
+	std::set<std::size_t> powered(plan.LightPoles.begin(), plan.LightPoles.end());
+	for (const Connection& wire : plan.Connections)
+	{
+		if (wire.Kind == Part::PowerLine)
+		{
+			++links[{*wire.From.Placement, false}];
+			++links[{*wire.To.Placement, false}];
+		}
+	}
+	for (std::size_t index = 0; index < plan.LightWires.size(); ++index)
+	{
+		const Connection& wire = plan.LightWires[index];
+		CHECK(powered.contains(*wire.From.Placement) && powered.insert(*wire.To.Placement).second);
+		const auto isOutside = [&](const Endpoint& end) { return end.Position.Y < 0.0 || end.Position.Y > width; };
+		CHECK(isOutside(wire.From) == isOutside(wire.To));
+		for (const Endpoint& end : {wire.From, wire.To})
+		{
+			const Placement& part = plan.Placements[*end.Placement];
+			const bool isOutlet = part.Kind == Part::WallOutlet;
+			++links[{*end.Placement, isOutlet && isOutside(end)}];
+			if (isOutlet)
+			{
+				CHECK(Near(std::abs(end.Position.Y - part.Position.Y), OutletPort) && Near(end.Position.X, part.Position.X) && Near(end.Position.Z, part.Position.Z));
+			}
+		}
+		if (index < before || isOutside(wire.From))
+		{
+			continue;
+		}
+		for (int step = 0; step <= 40; ++step)
+		{
+			const double share = step / 40.0;
+			const double y = wire.From.Position.Y + (wire.To.Position.Y - wire.From.Position.Y) * share;
+			const double z = wire.From.Position.Z + (wire.To.Position.Z - wire.From.Position.Z) * share;
+			const double x = wire.From.Position.X + (wire.To.Position.X - wire.From.Position.X) * share;
+			CHECK(z < LowestRoof(plan, x - 0.1, x + 0.1, std::max(0.0, y - 0.1), std::min(width, y + 0.1)));
+			for (const RoofOpening& hole : plan.Openings)
+			{
+				CHECK(std::hypot(x - (hole.X + 0.5) * TileMeters, y - hole.Chimney) > 2.0);
+			}
+		}
+	}
+	for (const auto& [end, count] : links)
+	{
+		const Part kind = plan.Placements[end.first].Kind;
+		CHECK(count <= (kind == Part::PowerPole || kind == Part::WallOutlet ? 4 : kind == Part::CeilingLight || kind == Part::Floodlight ? 2 : 1));
+	}
+	const int external = links[{plan.ExternalPowerPole, false}];
+	CHECK(external <= 3);
+	for (std::size_t index = 0; index < plan.Placements.size(); ++index)
+	{
+		const Part kind = plan.Placements[index].Kind;
+		CHECK((kind != Part::Floodlight && kind != Part::WallOutlet) || powered.contains(index));
+	}
+}
+}
+
+TEST_CASE("TC#433 처마 아래에만 옆벽을 비추는 조명이 두 칸마다 달린다")
+{
+	CHECK(LitFacade() < Facades().size());
+	for (Request request : LitRequests())
+	{
+		const Plan plan = Make(request, LitCatalog());
+		CHECK(StateOf(plan, Decor::Facade) == DecorState::Placed && StateOf(plan, Decor::Floodlights) == DecorState::Placed);
+		const double width = plan.WidthTiles * TileMeters;
+		const std::vector<RoofColumn> columns = Shapes()[request.Shape].Columns(plan.WidthTiles);
+		for (const bool isRight : {false, true})
+		{
+			const double top = SideMeters(columns, isRight, EavesOf(plan));
+			std::vector<double> spots;
+			for (const Placement& light : Of(plan, Part::Floodlight))
+			{
+				if ((light.Position.Y > width / 2.0) != isRight)
+				{
+					continue;
+				}
+				spots.push_back(light.Position.X);
+				CHECK(light.Facing == (isRight ? Direction::Right : Direction::Left));
+				CHECK(Near(light.Position.Y, isRight ? width + 0.15 : -0.15));
+				CHECK(light.Position.Z + 0.73 <= top - 1.0 + 1e-6 && light.Position.Z > 4.0);
+			}
+			std::sort(spots.begin(), spots.end());
+			CHECK(spots.size() == static_cast<std::size_t>(plan.DepthTiles / 2));
+			for (std::size_t index = 0; index < spots.size(); ++index)
+			{
+				CHECK(Near(spots[index], 12.0 + 16.0 * static_cast<double>(index)));
+			}
+		}
+		const std::vector<Placement> outlets = Of(plan, Part::WallOutlet);
+		CHECK(outlets.size() == 2 && Near(std::abs(outlets[0].Position.Y - outlets[1].Position.Y), width));
+		for (const Placement& outlet : outlets)
+		{
+			CHECK(Near(outlet.Position.Y, outlet.Facing == Direction::Right ? width : 0.0));
+			// 세로 빔과 조명을 피한다.
+			CHECK(Near(std::fmod(outlet.Position.X, 16.0), 4.0) && outlet.Position.X < plan.DepthTiles * TileMeters);
+		}
+	}
+	for (std::size_t facade = 0; facade < Facades().size(); ++facade)
+	{
+		Request request = Ask(Product::IronPlate, 3);
+		request.Facade = facade;
+		const Plan plan = Make(request, LitCatalog());
+		CHECK((Count(plan, Part::Floodlight) > 0) == Facades()[facade].HasLights && StateOf(plan, Decor::Floodlights).has_value() == Facades()[facade].HasLights);
+		CHECK((Count(plan, Part::WallOutlet) > 0) == Facades()[facade].HasLights);
+	}
+}
+
+TEST_CASE("TC#434 외벽 조명은 콘센트를 지나 공장의 전력에 이어진다")
+{
+	Catalog dark = LitCatalog();
+	dark.Unlocked[SlotOf(0, Part::CeilingLight)] = false;
+	for (const Request& request : LitRequests())
+	{
+		for (const Catalog& catalog : {LitCatalog(), dark})
+		{
+			const Plan plan = Make(request, catalog);
+			Catalog without = catalog;
+			without.FloodlightMegawatts = 0.0;
+			const Plan plain = Make(request, without);
+			CHECK(StateOf(plain, Decor::Floodlights) == DecorState::Locked && Count(plain, Part::Floodlight) == 0);
+			CHECK(Count(plan, Part::Floodlight) > 0 && Near(plan.MaxMegawatts, plain.MaxMegawatts + FloodPower * Count(plan, Part::Floodlight)));
+			CHECK(plan.LightWires.size() == plain.LightWires.size() + 2 + static_cast<std::size_t>(Count(plan, Part::Floodlight)));
+			CheckFloodWires(plan, plain.LightWires.size());
+		}
+	}
+}
+
+TEST_CASE("TC#435 외벽 조명만 빠지고 이유가 적힌다")
+{
+	constexpr ItemId lamp = 501;
+	constexpr ItemId outlet = 502;
+	Request request = Ask(Product::IronPlate, 3, 2);
+	request.Facade = LitFacade();
+	Catalog catalog = LitCatalog();
+	catalog.Cost[SlotOf(0, Part::Floodlight)] = {{lamp, 5}};
+	catalog.Cost[SlotOf(0, Part::WallOutlet)] = {{outlet, 1}};
+	std::vector<ItemAmount> owned = Plenty();
+	owned.push_back({lamp, 1000});
+	owned.push_back({outlet, 1000});
+	const Plan whole = Make(request, catalog, owned);
+	const int lamps = Count(whole, Part::Floodlight) * 5;
+	CHECK(lamps > 0 && AmountOf(TotalCost(whole, catalog, 0), lamp) == lamps && AmountOf(TotalCost(whole, catalog, 0), outlet) == 2);
+	const auto checkDropped = [&](const Plan& plan, DecorState why) {
+		CHECK(StateOf(plan, Decor::Floodlights) == why && Count(plan, Part::Floodlight) == 0 && Count(plan, Part::WallOutlet) == 0);
+		CHECK(StateOf(plan, Decor::Facade) == DecorState::Placed && plan.Beams.size() == whole.Beams.size());
+		CHECK(StateOf(plan, Decor::Lights) == DecorState::Placed && Count(plan, Part::CeilingLight) == Count(whole, Part::CeilingLight));
+	};
+	CHECK(StateOf(Make(request, catalog, With(owned, lamp, lamps)), Decor::Floodlights) == DecorState::Placed);
+	checkDropped(Make(request, catalog, With(owned, lamp, lamps - 1)), DecorState::Short);
+	checkDropped(Make(request, catalog, With(owned, outlet, 1)), DecorState::Short);
+	checkDropped(Decorate(Bare(request, catalog, owned), request, catalog, owned, 0, {Decor::Floodlights}), DecorState::Blocked);
+	for (const Part part : {Part::Floodlight, Part::WallOutlet})
+	{
+		Catalog locked = catalog;
+		locked.Unlocked[SlotOf(0, part)] = false;
+		checkDropped(Make(request, locked, owned), DecorState::Locked);
+	}
+	const Plan bare = Decorate(Bare(request, catalog, owned), request, catalog, owned, 0, {Decor::Facade});
+	CHECK(StateOf(bare, Decor::Facade) == DecorState::Blocked && !StateOf(bare, Decor::Floodlights) && Count(bare, Part::Floodlight) == 0);
+}
+
 TEST_CASE("TC#429 외벽이 기본이면 옆면에 아무것도 없다")
 {
 	ForEveryBuilding([](const Plan& plan, std::size_t, std::size_t) { CHECK(plan.Beams.empty() && !StateOf(plan, Decor::Facade)); });

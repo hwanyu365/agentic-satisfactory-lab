@@ -7,9 +7,10 @@ namespace FactoryArchitect
 namespace
 {
 constexpr double BeamHalf = 0.5;
-constexpr double WallHalf = 0.25;
 constexpr double SheetOut = WallHalf + BeamHalf;
 constexpr double LegOut = 2.25;
+constexpr double EavesOut = SheetOut + 2.0 * BeamHalf;
+constexpr double BracketDrop = 3.5;
 // 토대의 두께만큼 내려 바닥 옆면까지 가린다.
 constexpr double FootZ = -1.0;
 
@@ -108,6 +109,18 @@ void RaiseBraces(const Side& side)
 	}
 }
 
+void RaiseEaves(const Side& side)
+{
+	side.AddPosts();
+	side.AddRail(side.Top);
+	const double z = side.Top - BeamHalf;
+	side.Add(side.At(0.0, EavesOut, z), side.At(side.Whole.DepthTiles * TileMeters, EavesOut, z));
+	for (std::int32_t joint = 0; joint <= side.Whole.DepthTiles; ++joint)
+	{
+		side.Add(side.At(side.Joint(joint), SheetOut, side.Top - BracketDrop), side.At(side.Joint(joint), EavesOut, z - BeamHalf));
+	}
+}
+
 template <void (*Raise)(const Side&)>
 std::vector<BeamLine> OnBothSides(const Plan& plan, const std::vector<RoofColumn>& columns)
 {
@@ -129,6 +142,7 @@ const std::vector<FacadeDefinition>& Facades()
 		{L"골조", SheetOut + BeamHalf, OnBothSides<RaiseFrame>},
 		{L"버팀대", LegOut + BeamHalf, OnBothSides<RaiseButtress>},
 		{L"사선", SheetOut + BeamHalf, OnBothSides<RaiseBraces>},
+		{L"처마", EavesOut + BeamHalf, OnBothSides<RaiseEaves>, true},
 	};
 	return facades;
 }

@@ -1,6 +1,7 @@
 #include "Buildables/FGBuildableGeneratorFuel.h"
 #include "Buildables/FGBuildablePipeline.h"
 #include "CheckActor.h"
+#include "Core/Facade.h"
 #include "Engine/World.h"
 #include "FGInventoryComponent.h"
 #include "FGPipeConnectionComponent.h"
@@ -45,6 +46,7 @@ void ACheckActor::StartPower()
 		One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * Generators;
 		One.Style = (Generators - 1) % Styles().size();
 		One.Shape = (Generators - 1) * 3 % Shapes().size();
+		One.Facade = Facades().size() - 1;
 		Add(FString::Printf(TEXT("%s%d-style%d-shape%d"), *Game.NameOf(Fuel).ToString(), Generators, static_cast<int32>(One.Style), static_cast<int32>(One.Shape)), One);
 	};
 	for (int32 Generators = 1; Generators <= MaxLinesOf({Product::CoalPower}); ++Generators)
@@ -61,6 +63,8 @@ void ACheckActor::StartPower()
 	{
 		Ask(Product::NuclearPower, 1, Rod);
 	}
+	// 외벽 조명은 밤에만 전력을 쓴다.
+	bNight = true;
 	Then(0.0, [this] {
 		BuildAll();
 		for (FFactory& Factory : Factories)

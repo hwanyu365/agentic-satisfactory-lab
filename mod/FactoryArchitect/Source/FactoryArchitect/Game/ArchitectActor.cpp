@@ -88,6 +88,7 @@ const TCHAR* NameOf(Decor Kind)
 	case Decor::Sign: return TEXT("품목 간판");
 	case Decor::Spires: return TEXT("첨탑");
 	case Decor::Facade: return TEXT("외벽");
+	case Decor::Floodlights: return TEXT("외벽 조명");
 	default: return TEXT("천장 조명");
 	}
 }
@@ -101,6 +102,7 @@ Part PartOf(Decor Kind)
 	case Decor::Sign: return Part::Sign;
 	case Decor::Spires: return Part::Spire;
 	case Decor::Facade: return Part::Brace;
+	case Decor::Floodlights: return Part::Floodlight;
 	default: return Part::CeilingLight;
 	}
 }
@@ -120,7 +122,15 @@ FString DroppedDecor(const FGameParts& Game, const Plan& Chosen, DecorState Why)
 		if (One.State == Why)
 		{
 			Names.Add(NameOf(One.Kind));
-			Recipes.Add(Game.PartOf(PartOf(One.Kind)).Recipe);
+			const bool bNeedsOutlet = One.Kind == Decor::Floodlights && !Game.Catalog.Unlocked[SlotOf(0, Part::WallOutlet)];
+			if (bNeedsOutlet)
+			{
+				Recipes.Add(Game.PartOf(Part::WallOutlet).Recipe);
+			}
+			if (!bNeedsOutlet || !Game.Catalog.Unlocked[SlotOf(0, Part::Floodlight)])
+			{
+				Recipes.Add(Game.PartOf(PartOf(One.Kind)).Recipe);
+			}
 		}
 	}
 	const TCHAR* Reason = Why == DecorState::Locked ? TEXT("해제하지 않아") : Why == DecorState::Short ? TEXT("재료가 부족해") : TEXT("자리가 막혀");
@@ -904,10 +914,17 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		Check.BlockedDecor.push_back(Decor::Sign);
 	}
 	const double FacadeReach = Facades()[Request.Facade].Reach * 100.0;
-	const auto IsSideBlocked = [&](double FromY, double ToY) { return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(0.0, FromY, 0.0), FVector(Depth, ToY, HeightOf(Chosen)))); };
-	if (FacadeReach > 0.0 && (IsSideBlocked(-FacadeReach - EdgeInset, 0.0) || IsSideBlocked(Width, Width + FacadeReach + EdgeInset)))
+	const auto AreSidesBlocked = [&](double Reach, double FromZ) {
+		const auto IsBlocked = [&](double FromY, double ToY) { return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(0.0, FromY, FromZ), FVector(Depth, ToY, HeightOf(Chosen)))); };
+		return IsBlocked(-Reach - EdgeInset, 0.0) || IsBlocked(Width, Width + Reach + EdgeInset);
+	};
+	if (FacadeReach > 0.0 && AreSidesBlocked(FacadeReach, 0.0))
 	{
 		Check.BlockedDecor.push_back(Decor::Facade);
+	}
+	if (Facades()[Request.Facade].HasLights && AreSidesBlocked(FloodlightReach * 100.0, (EavesOf(Chosen) - FloodlightDrop) * 100.0))
+	{
+		Check.BlockedDecor.push_back(Decor::Floodlights);
 	}
 	const double CanopyLeft = CanopyY(static_cast<std::size_t>(FMath::RoundToInt(Width / SiteTile))) * 100.0 - SiteTile / 2.0;
 	if (OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(-CanopyReach - EdgeInset, CanopyLeft, CanopyBottom), FVector(0.0, CanopyLeft + SiteTile, CanopyTop))))

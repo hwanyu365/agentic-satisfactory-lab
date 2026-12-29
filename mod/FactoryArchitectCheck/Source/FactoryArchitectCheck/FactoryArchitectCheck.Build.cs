@@ -21,6 +21,7 @@ public class FactoryArchitectCheck : ModuleRules
 			"ChaosVehicles",
 			"DummyHeaders",
 			"FactoryGame",
+			"GameplayTags",
 			"InputCore",
 			"Slate",
 			"SlateCore",

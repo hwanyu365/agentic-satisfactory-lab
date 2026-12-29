@@ -74,6 +74,8 @@ enum class Part
 	CeilingLight,
 	Spire,
 	Brace,
+	Floodlight,
+	WallOutlet,
 	Count
 };
 

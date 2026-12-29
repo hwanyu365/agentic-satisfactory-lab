@@ -3,6 +3,7 @@
 #include "Buildables/FGBuildableConveyorBelt.h"
 #include "Buildables/FGBuildableConveyorLift.h"
 #include "Buildables/FGBuildableGenerator.h"
+#include "Buildables/FGBuildableFloodlight.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildableManufacturerVariablePower.h"
@@ -777,7 +778,10 @@ void ACheckActor::StartMeasuring(double Warm, double Measure)
 // 배율이 걸리지 않으면 뒤의 생산량은 보통 게임과 같아 아무것도 가리지 못한다.
 void ACheckActor::CheckCosts()
 {
+	// 게임은 이 태그가 붙은 레시피에만 배율을 건다. 포장과 포장 풀기에는 없다.
+	const FGameplayTag Dear = FGameplayTag::RequestGameplayTag(TEXT("Recipe.Part"), false);
 	int32 Seen = 0;
+	int32 Doubled = 0;
 	int32 Wrong = 0;
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
@@ -789,14 +793,16 @@ void ACheckActor::CheckCosts()
 		const TArray<FItemAmount> In = Game.Recipes[Index].GetDefaultObject()->GetIngredients();
 		const FItemAmount* Solid = In.FindByPredicate([](const FItemAmount& One) { return UFGItemDescriptor::GetForm(One.ItemClass) == EResourceForm::RF_SOLID; });
 		const double Plain = Solid != nullptr ? Solid->Amount : In.IsEmpty() ? 0.0 : In[0].Amount / 1000.0;
-		if (Game.Production[Index].InputPerCycle != Plain * DearParts)
+		const double Times = UFGRecipe::GetAllGameplayTags(Game.Recipes[Index]).HasTag(Dear) ? DearParts : 1.0;
+		Doubled += Times > 1.0 ? 1 : 0;
+		if (Game.Production[Index].InputPerCycle != Plain * Times)
 		{
 			++Wrong;
-			Report(FString::Printf(TEXT("  %s takes %.1f, not twice %.1f"), *Game.Recipes[Index]->GetName(), Game.Production[Index].InputPerCycle, Plain));
+			Report(FString::Printf(TEXT("  %s takes %.1f, not %.1f"), *Game.Recipes[Index]->GetName(), Game.Production[Index].InputPerCycle, Plain * Times));
 		}
 	}
-	const FString Line = FString::Printf(TEXT("%d recipes take twice as much, %d off"), Seen, Wrong);
-	Seen > 0 && Wrong == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
+	const FString Line = FString::Printf(TEXT("%d of %d recipes take twice as much, %d off"), Doubled, Seen, Wrong);
+	Doubled > 0 && Wrong == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
 }
 
 void ACheckActor::MeasureRates()
@@ -910,7 +916,7 @@ void ACheckActor::CheckBoost(const FFactory& Factory)
 	int32 Machines = 0;
 	for (const Placement& One : Factory.Plan.Placements)
 	{
-		Wanted -= One.Kind == Part::CeilingLight ? Game.Catalog.LightMegawatts : 0.0;
+		Wanted -= One.Kind == Part::CeilingLight ? Game.Catalog.LightMegawatts : One.Kind == Part::Floodlight ? Game.Catalog.FloodlightMegawatts : 0.0;
 		Machines += One.Shards > 0 ? 1 : 0;
 	}
 	const bool bAsked = !Factory.Request.Boosted.empty();
@@ -1016,7 +1022,9 @@ void ACheckActor::CheckPower(const FFactory& Factory)
 		if (const AFGBuildableLightSource* Light = Cast<AFGBuildableLightSource>(Part.Actor.Get()))
 		{
 			++Lights;
-			Dark += Light->HasPower() ? 0 : 1;
+			// 외벽 조명은 밤에만 전력을 쓴다.
+			const bool bResting = Light->IsA<AFGBuildableFloodlight>() && !Light->ShouldLightBeOn();
+			Dark += Light->HasPower() || bResting ? 0 : 1;
 		}
 	}
 	const FString Line = FString::Printf(TEXT("%s lights %d dark %d"), *Factory.Name, Lights, Dark);
