@@ -1,6 +1,7 @@
 #include "Buildables/FGBuildableDockingStation.h"
 #include "Camera/CameraActor.h"
 #include "CheckActor.h"
+#include "Core/Facade.h"
 #include "Core/StationPlan.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -65,7 +66,7 @@ void ACheckActor::StartYards()
 		PutYard(TEXT("narrow-1"), {{1, false, false, true, 0}, 12, 0.0, 50.0, 6.0, 1});
 		PutYard(TEXT("far-end-3"), {{2, false, false, true, 0}, 16, 200.0, 127.0, 14.0, 3});
 		PutYard(TEXT("glass"), {{2, false, false, true, 2}, 12, 0.0, 50.0, 6.0, 1, true});
-		PutYard(TEXT("hall-2"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {true, 1, 0}});
+		PutYard(TEXT("hall-2"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {true, 1, 0, false, Facades().size() - 1}});
 		PutYard(TEXT("shed-2"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {true, 1, 6, true}});
 		PutYard(TEXT("fluid-2"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {}, true});
 		PipeStops(6);
@@ -81,6 +82,14 @@ void ACheckActor::StartYards()
 		const FVector Eye = Site.TransformPosition(FVector(6500.0, -1500.0, 2200.0));
 		Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(1800.0, 4000.0, 300.0)) - Eye).Rotation());
 	});
+	for (const bool bRoad : {false, true})
+	{
+		Snap(bRoad ? TEXT("faced yard road") : TEXT("faced yard"), [this, bRoad] {
+			const FTransform& Site = Yards[4].Site;
+			const FVector Eye = Site.TransformPosition(FVector(bRoad ? -3000.0 : 6500.0, -2500.0, 1400.0));
+			Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(1600.0, 3500.0, 900.0)) - Eye).Rotation());
+		});
+	}
 	Snap(TEXT("shed yard"), [this] {
 		const FTransform& Site = Yards[5].Site;
 		const FVector Eye = Site.TransformPosition(FVector(-3000.0, -2500.0, 1400.0));

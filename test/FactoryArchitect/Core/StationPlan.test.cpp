@@ -1,9 +1,11 @@
+#include "Facade.h"
 #include "PlanChecks.h"
 #include "RailPlan.h"
 #include "StationPlan.h"
 #include "TestRunner.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <iterator>
@@ -905,6 +907,182 @@ TEST_CASE("TC#445 지붕만 덮을 때 기둥을 해제하지 않았으면 건�
 		CHECK(plan.Missing == std::vector<Part>{Part::Beam});
 		CHECK(plan.Substituted.empty() && plan.Beams.empty() && plan.HeightMeters == bare.HeightMeters);
 		CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [](const Placement& item) { return IsWall(item.Kind) || IsRoof(item.Kind); }));
+	}
+}
+
+namespace
+{
+constexpr double ArcadeTop = 8.0;
+
+std::vector<BeamLine> FacadeOf(const Plan& plan)
+{
+	std::vector<BeamLine> beams;
+	std::copy_if(plan.Beams.begin(), plan.Beams.end(), std::back_inserter(beams), [](const BeamLine& beam) { return beam.Kind == Part::Brace; });
+	return beams;
+}
+
+// 빔의 끝은 방향에 수직인 면으로 잘린다.
+Box BodyOf(const BeamLine& beam)
+{
+	const Vector along{beam.To.X - beam.From.X, beam.To.Y - beam.From.Y, beam.To.Z - beam.From.Z};
+	const double length = std::hypot(along.X, along.Y, along.Z);
+	const auto half = [&](double part) { return 0.5 * std::sqrt(std::max(0.0, 1.0 - part / length * (part / length))); };
+	return {{std::min(beam.From.X, beam.To.X) - half(along.X), std::min(beam.From.Y, beam.To.Y) - half(along.Y), std::min(beam.From.Z, beam.To.Z) - half(along.Z)},
+		{std::max(beam.From.X, beam.To.X) + half(along.X), std::max(beam.From.Y, beam.To.Y) + half(along.Y), std::max(beam.From.Z, beam.To.Z) + half(along.Z)}};
+}
+
+std::vector<Box> FacadeSolids(const Plan& plan)
+{
+	std::vector<Box> solids;
+	for (const BeamLine& beam : FacadeOf(plan))
+	{
+		solids.push_back(BodyOf(beam));
+	}
+	return solids;
+}
+
+template <typename Check>
+void EveryFacade(const Check& check)
+{
+	EveryHall([&](std::size_t style, std::size_t shape) {
+		for (std::size_t facade = 0; facade < Facades().size(); ++facade)
+		{
+			check(HallRequest{true, style, shape, false, facade});
+		}
+	});
+}
+}
+
+TEST_CASE("TC#461 외벽이 긴 양옆의 벽에만 붙어 선다")
+{
+	const auto check = [](const Plan& plan, const Plan& plain, const HallRequest& hall, std::int32_t across, double eaves, bool isYard) {
+		CHECK(plan.Placements.size() == plain.Placements.size() && plan.HeightMeters == plain.HeightMeters && plan.Missing.empty() && plan.Substituted.empty());
+		CHECK(plan.Beams.size() - FacadeOf(plan).size() == plain.Beams.size());
+		const double reach = Facades()[hall.Facade].Reach;
+		const double width = across * TileMeters;
+		const double length = isYard ? plain.Beams[1].From.Y : plain.Beams.back().From.X;
+		const std::vector<RoofColumn> columns = Shapes()[hall.Shape].Columns(across);
+		std::array<int, 2> counts{};
+		std::array<double, 2> furthest{};
+		std::array<double, 2> highest{};
+		std::array<double, 2> lowest{1000.0, 1000.0};
+		bool isBeside = true;
+		for (const BeamLine& beam : FacadeOf(plan))
+		{
+			const Box body = BodyOf(beam);
+			CHECK(beam.Style == hall.Style && std::hypot(beam.To.X - beam.From.X, beam.To.Y - beam.From.Y, beam.To.Z - beam.From.Z) <= 40.0 + 1e-6);
+			const double low = isYard ? body.From.X - TileMeters : body.From.Y;
+			const double high = isYard ? body.To.X - TileMeters : body.To.Y;
+			const bool isFar = low > width / 2.0;
+			const std::size_t side = isFar ? 1 : 0;
+			isBeside = isBeside && (isFar ? low - width : -high) >= WallHalf - 1e-6;
+			isBeside = isBeside && (isYard ? body.From.Y : body.From.X) >= -1e-6 && (isYard ? body.To.Y : body.To.X) <= length + 1e-6;
+			++counts[side];
+			furthest[side] = std::max(furthest[side], isFar ? high - width : -low);
+			highest[side] = std::max(highest[side], body.To.Z);
+			lowest[side] = std::min(lowest[side], body.From.Z);
+		}
+		CHECK(isBeside && (counts[0] > 0) == (hall.Facade > 0) && (counts[1] > 0) == (hall.Facade > 0));
+		for (std::size_t side = 0; hall.Facade > 0 && side < 2; ++side)
+		{
+			// 비스듬한 빔은 끝이 기울어 잘려 조금 덜 나온다.
+			CHECK(furthest[side] <= reach + 1e-6 && furthest[side] > reach - 0.1);
+			CHECK(lowest[side] >= ArcadeTop - 1e-6 && lowest[side] < ArcadeTop + 0.6);
+			const double top = SideMeters(columns, side == 1, eaves);
+			CHECK(highest[side] <= top + 1e-6 && highest[side] >= top - 0.6);
+		}
+	};
+	EveryFacade([&](const HallRequest& hall) {
+		HallRequest bare = hall;
+		bare.Facade = 0;
+		for (std::int32_t cars = 1; cars <= MaxStationCars; ++cars)
+		{
+			check(std::get<Plan>(MakeStation({cars, false, hall}, true, Everything())), std::get<Plan>(MakeStation({cars, false, bare}, true, Everything())), hall, StationLayout(cars, true).WidthTiles, 24.0, false);
+		}
+		for (std::int32_t stops = 1; stops <= MaxYardStops; ++stops)
+		{
+			check(std::get<Plan>(MakeYard({stops, false, hall}, Everything())), std::get<Plan>(MakeYard({stops, false, bare}, Everything())), hall, 3, 16.0, true);
+		}
+	});
+}
+
+TEST_CASE("TC#462 외벽이 기차, 트럭, 벨트, 전력선이 지나는 자리를 비킨다")
+{
+	const auto reaches = [](const Plan& plan, double width, bool isYard) {
+		const std::vector<Box> solids = FacadeSolids(plan);
+		int ports = 0;
+		for (const Placement& item : plan.Placements)
+		{
+			for (const StationPort& port : PortsOf(item))
+			{
+				++ports;
+				const bool isPower = port.Kind == StationPort::Use::Power;
+				const double z = isPower ? 1.0 : port.At.Z;
+				const double aside = isPower ? 3.0 : 0.0;
+				const double edge = isPower ? 1.5 : 4.0;
+				const Vector away = isYard ? Vector{YardLayout(1).Slices.size() * TileMeters + edge, port.At.Y + aside, z} : Vector{port.At.X + aside, port.At.Y > width / 2.0 ? width + edge : -edge, z};
+				CHECK(!IsBlocked(solids, port.At, away, isPower ? 0.1 : 1.0, isPower ? 0.2 : 1.5));
+			}
+		}
+		CHECK(ports > 0);
+	};
+	EveryFacade([&](const HallRequest& hall) {
+		if (hall.Facade == 0 || hall.Style > 0)
+		{
+			return;
+		}
+		for (const bool right : {false, true})
+		{
+			const Plan plan = std::get<Plan>(MakeStation({2, false, hall}, right, Everything()));
+			const double width = StationLayout(2, true).WidthTiles * TileMeters;
+			CHECK(!AnyTouches(FacadeSolids(plan), {{-8.0, 0.0, 0.0}, {56.0, width, 100.0}}));
+			reaches(plan, width, false);
+		}
+		const Plan plan = std::get<Plan>(MakeYard({2, false, hall}, Everything()));
+		CHECK(!AnyTouches(FacadeSolids(plan), {{-8.0, -8.0, 0.0}, {5.0, 200.0, 100.0}}));
+		CHECK(!AnyTouches(FacadeSolids(plan), {{-8.0, -8.0, 0.0}, {60.0, 200.0, ArcadeTop}}));
+		reaches(plan, 0.0, true);
+	});
+}
+
+TEST_CASE("TC#463 외벽을 해제하지 않았거나 벽이 없으면 외벽 없이 짓는다")
+{
+	const std::size_t last = Facades().size() - 1;
+	const auto make = [](bool isYard, const HallRequest& hall, const Catalog& catalog) { return isYard ? std::get<Plan>(MakeYard({2, false, hall}, catalog)) : std::get<Plan>(MakeStation({2, false, hall}, false, catalog)); };
+	for (const bool isYard : {false, true})
+	{
+		Catalog locked = Priced();
+		for (std::size_t style = 0; style < Styles().size(); ++style)
+		{
+			locked.Unlocked[SlotOf(style, Part::Brace)] = false;
+		}
+		const Plan without = make(isYard, {true, 0, 0, false, last}, locked);
+		CHECK(FacadeOf(without).empty() && without.Missing == std::vector<Part>{Part::Brace});
+		CHECK(make(isYard, {true, 0, 0}, locked).Missing.empty());
+		for (const HallRequest& hall : {HallRequest{true, 0, 0, true, last}, HallRequest{false, 0, 0, false, last}})
+		{
+			const Plan plan = make(isYard, hall, locked);
+			CHECK(FacadeOf(plan).empty() && plan.Missing.empty());
+			CHECK(FacadeOf(make(isYard, hall, Everything())).empty());
+		}
+		Catalog postless = Priced();
+		postless.Unlocked[SlotOf(0, Part::Beam)] = false;
+		const Plan hung = make(isYard, {true, 0, 0, false, last}, postless);
+		CHECK(!FacadeOf(hung).empty() && hung.Missing == std::vector<Part>{Part::Beam});
+
+		const Catalog catalog = Priced();
+		const Plan plan = make(isYard, {true, 0, 0, false, last}, catalog);
+		std::int32_t wanted = 0;
+		for (const BeamLine& beam : FacadeOf(plan))
+		{
+			wanted += BeamUnits(std::hypot(beam.To.X - beam.From.X, beam.To.Y - beam.From.Y, beam.To.Z - beam.From.Z), catalog.BeamMetersPerCost);
+		}
+		std::int32_t found = 0;
+		for (const ItemAmount& item : TotalCost(plan, catalog, 0))
+		{
+			found += item.Item == static_cast<ItemId>(SlotOf(0, Part::Brace) + 1) ? item.Amount : 0;
+		}
+		CHECK(wanted > 0 && found == wanted);
 	}
 }
 

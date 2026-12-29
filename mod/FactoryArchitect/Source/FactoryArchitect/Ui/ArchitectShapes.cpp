@@ -226,7 +226,7 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 		Whole.TopMeters = Now.TopMeters;
 		Whole.WidthTiles = Now.WidthTiles;
 		Whole.DepthTiles = 1;
-		for (const BeamLine& Beam : Facades()[Now.Facade].Raise(Whole, Columns))
+		for (const BeamLine& Beam : Facades()[Now.Facade].Raise(Whole, Columns, GroundFoot))
 		{
 			const auto Point = [&](const Vector& End) { return At(static_cast<float>(End.Y), FMath::Max(0.0f, static_cast<float>(End.Z))); };
 			Stroke(Out, Layer + 4, Geometry, {Point(Beam.From), Point(Beam.To)}, Tint(Colors.Roof, 0.8f), FMath::Max(1.0f, Scale));
@@ -372,6 +372,17 @@ int32 PaintHall(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 L
 		Result.A = Alpha;
 		return Result;
 	};
+	if (const FacadeDefinition& Facade = Facades()[Hall.Facade]; !Hall.Open && Facade.Raise != nullptr)
+	{
+		for (const BeamLine& Beam : HallFacade(Hall, LengthTiles, static_cast<int32>(Tops.size() / 2), Eaves))
+		{
+			const auto Point = [&](const Vector& End) { return At(static_cast<float>(End.X), static_cast<float>(End.Y), static_cast<float>(End.Z)); };
+			if (Beam.From.Y < 0.0)
+			{
+				Stroke(Out, Layer + 4, Geometry, {Point(Beam.From), Point(Beam.To)}, Ink(Colors.Roof, 0.8f, 1.0f), 1.5f);
+			}
+		}
+	}
 	OpenTo = Hall.Open ? Eaves : OpenTo;
 	const int32 Tiles = static_cast<int32>(Tops.size() / 2);
 	constexpr float Tile = static_cast<float>(TileMeters);
@@ -403,7 +414,7 @@ int32 PaintHall(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 L
 		Stroke(Out, Layer + 2, Geometry, {At(Joint * Tile, 0.0f, 0.0f), At(Joint * Tile, 0.0f, OpenTo)}, Ink(Colors.Wall, 0.8f, 1.0f), 2.0f);
 	}
 	Stroke(Out, Layer + 3, Geometry, {At(0.0f, 0.0f, OpenTo), At(0.0f, 0.0f, Eaves), At(0.0f, Width, Eaves)}, Ink(Colors.Wall, 1.2f, 1.0f), 1.5f);
-	return Layer + 4;
+	return Layer + 5;
 }
 
 // 칸마다 앞쪽과 뒤쪽 가장자리의 처마 위 높이.

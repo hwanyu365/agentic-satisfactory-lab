@@ -321,6 +321,8 @@ struct FLookChoice
 	// 지붕만 덮는 선택지가 없으면 비워 둔다.
 	TFunction<bool()> IsOpen;
 	TFunction<void(bool)> SetOpen;
+	TFunction<std::size_t()> Facade;
+	TFunction<void(std::size_t)> PickFacade;
 	const TCHAR* Toggle = TEXT("");
 	bool bHasStoreys = false;
 	bool bHasSpires = false;
@@ -354,7 +356,7 @@ private:
 	FLookChoice DockLook() const;
 	TSharedRef<SWidget> MakeStyles(const FLookChoice& Look) const;
 	TSharedRef<SWidget> MakeShapes(const FLookChoice& Look);
-	TSharedRef<SWidget> MakeFacades() const;
+	TSharedRef<SWidget> MakeFacades(const FLookChoice& Look) const;
 	TSharedRef<SWidget> MakeShapeCards(const FLookChoice& Look, bool bLandmark) const;
 	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;

@@ -163,7 +163,7 @@ public:
 			return;
 		}
 		Add(Decor::Facade, Part::Brace, true, [this](Plan& plan, std::size_t style) {
-			plan.Beams = SplitBeams(Facades()[mRequest.Facade].Raise(plan, mColumns));
+			plan.Beams = SplitBeams(Facades()[mRequest.Facade].Raise(plan, mColumns, GroundFoot));
 			for (BeamLine& beam : plan.Beams)
 			{
 				beam.Style = style;

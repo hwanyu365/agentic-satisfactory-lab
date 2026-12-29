@@ -116,7 +116,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[MakeBoosts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeStyles(FactoryLook())]
 									+ SVerticalBox::Slot().AutoHeight()[MakeShapes(FactoryLook())]
-									+ SVerticalBox::Slot().AutoHeight()[MakeFacades()]]]
+									+ SVerticalBox::Slot().AutoHeight()[MakeFacades(FactoryLook())]]]
 								]
 							]
 						]
@@ -513,6 +513,8 @@ FLookChoice SArchitectMenu::FactoryLook() const
 	Look.SetBuilt = [this](bool bBuilt) { Actions.SetBuilding(bBuilt); };
 	Look.PickStyle = [this](std::size_t Style) { Actions.PickStyle(Style); };
 	Look.PickShape = [this](std::size_t Shape) { Actions.PickShape(Shape); };
+	Look.Facade = [this] { return State.Facade; };
+	Look.PickFacade = [this](std::size_t Facade) { Actions.PickFacade(Facade); };
 	Look.Toggle = TEXT("건물도 짓기");
 	Look.bHasStoreys = true;
 	Look.bHasSpires = true;
@@ -635,17 +637,17 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapes(const FLookChoice& Look)
 		+ SWidgetSwitcher::Slot()[MakeShapeCards(Look, true)]);
 }
 
-TSharedRef<SWidget> SArchitectMenu::MakeFacades() const
+TSharedRef<SWidget> SArchitectMenu::MakeFacades(const FLookChoice& Look) const
 {
 	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
-	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	const TAttribute<bool> HasWalls = TAttribute<bool>::CreateLambda([Look] { return Look.IsBuilt() && !(Look.IsOpen && Look.IsOpen()); });
 	for (std::size_t Index = 0; Index < Facades().size(); ++Index)
 	{
 		Row->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
 		[
 			SNew(SBox).WidthOverride(80)
 			[
-				Card([this, Index] { return State.Facade == Index; }, HasBuilding, [this, Index] { Actions.PickFacade(Index); },
+				Card([Facade = Look.Facade, Index] { return Facade() == Index; }, HasWalls, [Pick = Look.PickFacade, Index] { Pick(Index); },
 					SNew(SBox).HAlign(HAlign_Center)[Label(Say(Facades()[Index].Name), 12, Color::Ink)])
 			]
 		];
