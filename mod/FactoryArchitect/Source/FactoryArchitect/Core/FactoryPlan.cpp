@@ -1520,7 +1520,7 @@ std::vector<ItemAmount> TotalCost(const Plan& plan, const Catalog& catalog, std:
 	}
 	for (const BeamLine& beam : plan.Beams)
 	{
-		AddCost(total, catalog.Cost[Index(beam.Kind)], BeamUnits(Length({Part::Beam, {{}, beam.From}, {{}, beam.To}}), catalog.BeamMetersPerCost));
+		AddCost(total, catalog.Cost[SlotOf(beam.Style, beam.Kind)], BeamUnits(Length({Part::Beam, {{}, beam.From}, {{}, beam.To}}), catalog.BeamMetersPerCost));
 	}
 	for (const Connection& wire : plan.LightWires)
 	{
@@ -1590,6 +1590,26 @@ double OccupiedHeightMeters(const Plan& plan)
 		}
 	}
 	return height;
+}
+
+std::vector<BeamLine> SplitBeams(const std::vector<BeamLine>& beams)
+{
+	constexpr double MaxMeters = 40.0;
+	std::vector<BeamLine> pieces;
+	for (const BeamLine& beam : beams)
+	{
+		const Vector way{beam.To.X - beam.From.X, beam.To.Y - beam.From.Y, beam.To.Z - beam.From.Z};
+		const auto count = static_cast<std::int32_t>(std::ceil(std::hypot(way.X, way.Y, way.Z) / MaxMeters));
+		const auto at = [&](std::int32_t piece) {
+			const double part = static_cast<double>(piece) / count;
+			return Vector{beam.From.X + way.X * part, beam.From.Y + way.Y * part, beam.From.Z + way.Z * part};
+		};
+		for (std::int32_t piece = 0; piece < count; ++piece)
+		{
+			pieces.push_back({beam.Kind, at(piece), at(piece + 1), beam.Style});
+		}
+	}
+	return pieces;
 }
 
 std::int32_t BeamUnits(double meters, double metersPerCost)

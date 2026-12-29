@@ -1,5 +1,6 @@
 #include "SavedChoice.h"
 
+#include "Facade.h"
 #include "RecipeChoice.h"
 #include "TextValue.h"
 
@@ -58,6 +59,7 @@ std::string WriteChoice(const Request& request)
 	AddLine(text, "style", request.Style);
 	AddLine(text, "shape", request.Shape);
 	AddLine(text, "storeys", request.Storeys);
+	AddLine(text, "facade", request.Facade);
 	AddLine(text, "parts", request.MakesParts ? 1 : 0);
 	AddRecipes(text, "recipes", request.Recipes);
 	AddRecipes(text, "boosted", request.Boosted);
@@ -109,6 +111,10 @@ Request ReadChoice(std::string_view text, const Request& fallback)
 		else if (name == "shape")
 		{
 			request.Shape = IndexIn(value, Shapes().size()).value_or(fallback.Shape);
+		}
+		else if (name == "facade")
+		{
+			request.Facade = IndexIn(value, Facades().size()).value_or(fallback.Facade);
 		}
 		else if (name == "recipes")
 		{

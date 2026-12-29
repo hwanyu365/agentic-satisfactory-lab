@@ -120,6 +120,7 @@ struct FBuildingLook
 	int32 DepthTiles = 5;
 	bool bSpires = false;
 	double TopMeters = FactoryArchitect::EavesMeters;
+	std::size_t Facade = 0;
 };
 
 // 건물을 앞에서 본 그림. 형태 정의의 높이를 그대로 그린다.

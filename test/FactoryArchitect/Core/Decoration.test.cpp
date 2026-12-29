@@ -1,4 +1,5 @@
 #include "Decoration.h"
+#include "Facade.h"
 #include "GameRecipes.h"
 #include "PlanChecks.h"
 #include "RecipeChoice.h"
@@ -1178,6 +1179,137 @@ TEST_CASE("TC#155 첨탑은 탑의 지붕 위에 이어 서고 랜드마크형�
 			}
 		}
 	}
+}
+
+TEST_CASE("TC#427 외벽은 두 옆벽의 바깥에만 서고 꼭대기를 넘지 않는다")
+{
+	const auto check = [](Request request) {
+		const Plan plain = Make(request);
+		for (std::size_t facade = 1; facade < Facades().size(); ++facade)
+		{
+			request.Facade = facade;
+			const Plan plan = Make(request);
+			CHECK(StateOf(plan, Decor::Facade) == DecorState::Placed);
+			CHECK(plan.Placements.size() == plain.Placements.size() && plan.Connections.size() == plain.Connections.size() && plan.LightWires.size() == plain.LightWires.size());
+			CHECK(Facades()[facade].Reach > 0.0 && Facades()[facade].Reach <= 3.0);
+			const std::vector<RoofColumn> columns = Shapes()[request.Shape].Columns(plan.WidthTiles);
+			const double width = plan.WidthTiles * TileMeters;
+			const double depth = plan.DepthTiles * TileMeters;
+			for (const bool isRight : {false, true})
+			{
+				const double top = SideMeters(columns, isRight, EavesOf(plan));
+				CHECK(Near(top, EavesOf(plan) + (isRight ? columns.back().Right : columns.front().Left)));
+				std::map<int, std::pair<double, double>> spans;
+				double furthest = 0.0;
+				int count = 0;
+				for (const BeamLine& beam : plan.Beams)
+				{
+					if ((beam.From.Y > width / 2.0) != isRight)
+					{
+						continue;
+					}
+					++count;
+					CHECK(beam.Kind == Part::Brace && beam.Style == request.Style);
+					const double length = std::hypot(beam.To.X - beam.From.X, beam.To.Y - beam.From.Y, beam.To.Z - beam.From.Z);
+					CHECK(length > 0.5 && length <= 40.0 + 1e-6);
+					// 빔의 끝은 방향에 수직인 면으로 잘린다.
+					const auto halfOf = [&](double along) { return 0.5 * std::sqrt(std::max(0.0, 1.0 - along / length * (along / length))); };
+					const double halfX = halfOf(beam.To.X - beam.From.X);
+					const double halfY = halfOf(beam.To.Y - beam.From.Y);
+					const double halfZ = halfOf(beam.To.Z - beam.From.Z);
+					for (const Vector& end : {beam.From, beam.To})
+					{
+						const double out = isRight ? end.Y - width : -end.Y;
+						CHECK(out - halfY >= 0.25 - 1e-6 && out + halfY <= Facades()[facade].Reach + 1e-6);
+						CHECK(end.X - halfX >= -1e-6 && end.X + halfX <= depth + 1e-6);
+						CHECK(end.Z - halfZ >= -1.0 - 1e-6 && end.Z + halfZ <= top + 1e-6);
+						furthest = std::max(furthest, out + halfY);
+						const double joint = std::round(end.X / TileMeters);
+						if (std::abs(end.X - std::clamp(joint * TileMeters, 0.5, depth - 0.5)) < 1e-6)
+						{
+							auto& [low, high] = spans.try_emplace(static_cast<int>(joint), end.Z, end.Z).first->second;
+							low = std::min(low, end.Z);
+							high = std::max(high, end.Z);
+						}
+					}
+				}
+				CHECK(count > 0 && Near(furthest, Facades()[facade].Reach));
+				CHECK(spans.size() == static_cast<std::size_t>(plan.DepthTiles) + 1);
+				for (const auto& [joint, span] : spans)
+				{
+					CHECK(Near(span.first, -1.0) && span.second >= top - 0.5 - 1e-6);
+				}
+			}
+		}
+	};
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+	{
+		for (std::size_t style = 0; style < Styles().size(); ++style)
+		{
+			for (const Product product : {Product::IronPlate, Product::ReinforcedPlate, Product::Computer})
+			{
+				for (int lines = 1; lines <= MaxLinesOf({product}); ++lines)
+				{
+					check(Ask(product, lines, style, shape));
+				}
+			}
+		}
+		for (int storeys = 2; storeys <= MaxStoreys; ++storeys)
+		{
+			Request request = Ask(Product::IronPlate, 3 * storeys, 0, shape);
+			request.Storeys = storeys;
+			check(request);
+		}
+		check(Ask(Product::NuclearPasta, 1, 0, shape));
+		check(Ask(Product::Plastic, 2, 0, shape));
+	}
+}
+
+TEST_CASE("TC#428 외벽만 빠지고 이유가 적힌다")
+{
+	constexpr std::size_t glass = 2;
+	constexpr ItemId steel = 500;
+	Request request = Ask(Product::IronPlate, 3, glass);
+	request.Facade = 1;
+	Catalog catalog = FullCatalog();
+	catalog.BeamMetersPerCost = 4.0;
+	catalog.Cost[SlotOf(glass, Part::Brace)] = {{steel, 2}};
+	const auto checkDropped = [&](const Plan& plan, DecorState why) {
+		CHECK(StateOf(plan, Decor::Facade) == why && plan.Beams.empty());
+		for (const Decor decor : Decors)
+		{
+			CHECK(StateOf(plan, decor) == DecorState::Placed);
+		}
+	};
+
+	std::vector<ItemAmount> owned = Plenty();
+	owned.push_back({steel, 100000});
+	const Plan whole = Make(request, catalog, owned);
+	int units = 0;
+	for (const BeamLine& beam : whole.Beams)
+	{
+		units += BeamUnits(std::hypot(beam.To.X - beam.From.X, beam.To.Y - beam.From.Y, beam.To.Z - beam.From.Z), 4.0);
+	}
+	CHECK(units > 0 && AmountOf(TotalCost(whole, catalog, 0), steel) == units * 2);
+	CHECK(StateOf(Make(request, catalog, With(owned, steel, units * 2)), Decor::Facade) == DecorState::Placed);
+	checkDropped(Make(request, catalog, With(owned, steel, units * 2 - 1)), DecorState::Short);
+	checkDropped(Decorate(Bare(request, catalog, owned), request, catalog, owned, 0, {Decor::Facade}), DecorState::Blocked);
+
+	catalog.Unlocked[SlotOf(glass, Part::Brace)] = false;
+	const Plan replaced = Make(request, catalog, owned);
+	CHECK(StateOf(replaced, Decor::Facade) == DecorState::Placed && replaced.Substituted == std::vector<Part>{Part::Brace});
+	CHECK(std::all_of(replaced.Beams.begin(), replaced.Beams.end(), [](const BeamLine& beam) { return beam.Style == 0; }));
+	catalog.Unlocked[SlotOf(0, Part::Brace)] = false;
+	checkDropped(Make(request, catalog, owned), DecorState::Locked);
+
+	request.WithBuilding = false;
+	const Plan open = Make(request);
+	CHECK(open.Beams.empty() && open.Decorations.empty());
+}
+
+TEST_CASE("TC#429 외벽이 기본이면 옆면에 아무것도 없다")
+{
+	ForEveryBuilding([](const Plan& plan, std::size_t, std::size_t) { CHECK(plan.Beams.empty() && !StateOf(plan, Decor::Facade)); });
 }
 
 int main(int argc, char** argv)

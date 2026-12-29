@@ -1,5 +1,6 @@
 #include "ArchitectMenu.h"
 
+#include "../Core/Facade.h"
 #include "../Core/FactoryPlan.h"
 #include "../Core/ProductGroup.h"
 #include "Algo/Find.h"
@@ -100,7 +101,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 							SNew(SBox).WidthOverride(ChoicesWidth)
 							[
 								SNew(SScrollBox).Style(&Theme->Scroll).ScrollBarStyle(&Theme->ScrollBar)
-								+ SScrollBox::Slot().Padding(28, 20, 24, 12)
+								+ SScrollBox::Slot().Padding(28, 14, 24, 4)
 								[
 									SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Road))[MakeRoadChoices()]]
@@ -114,7 +115,8 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[MakeRecipes()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeBoosts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeStyles(FactoryLook())]
-									+ SVerticalBox::Slot().AutoHeight()[MakeShapes(FactoryLook())]]]
+									+ SVerticalBox::Slot().AutoHeight()[MakeShapes(FactoryLook())]
+									+ SVerticalBox::Slot().AutoHeight()[MakeFacades()]]]
 								]
 							]
 						]
@@ -182,13 +184,13 @@ TSharedRef<SWidget> SArchitectMenu::MakeModeTab(const TCHAR* Name, EMenuPage Pag
 TSharedRef<SWidget> SArchitectMenu::Section(const TAttribute<FText>& Title, const TSharedRef<SWidget>& Aside, const TSharedRef<SWidget>& Body) const
 {
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(Title, 12, Color::Muted)]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Aside]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 20)[Body];
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)[Body];
 }
 
 TSharedRef<SWidget> SArchitectMenu::Card(TFunction<bool()> IsChosen, TAttribute<bool> IsEnabled, TFunction<void()> Pick, const TSharedRef<SWidget>& Body) const
@@ -529,15 +531,19 @@ TSharedRef<SWidget> SArchitectMenu::MakeStyles(const FLookChoice& Look) const
 		{
 			Swatches->AddSlot().FillWidth(1.0f).Padding(0, 0, 2, 0)
 			[
-				SNew(SBox).HeightOverride(24)[SNew(SImage).Image(&Theme->Bar).ColorAndOpacity_Lambda([IsBuilt = Look.IsBuilt, Hex] { return Color::Rgb(Hex).CopyWithNewOpacity(IsBuilt() ? 1.0f : 0.35f); })]
+				SNew(SBox).HeightOverride(18)[SNew(SImage).Image(&Theme->Bar).ColorAndOpacity_Lambda([IsBuilt = Look.IsBuilt, Hex] { return Color::Rgb(Hex).CopyWithNewOpacity(IsBuilt() ? 1.0f : 0.35f); })]
 			];
 		}
 		Grid->AddSlot(static_cast<int32>(Index) % CardsPerRow, static_cast<int32>(Index) / CardsPerRow)
 		[
 			Card([Style = Look.Style, Index] { return Style() == Index; }, HasBuilding, [Pick = Look.PickStyle, Index] { Pick(Index); },
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[Swatches]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Styles()[Index].Name), 12, Color::Ink)]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0, 0, 6, 0)[Swatches]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Say(Styles()[Index].Name), 12, Color::Ink)]
+				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
 					SNew(STextBlock).Text(Say(TEXT("일부 잠김"))).Font(Theme->Font(10)).ColorAndOpacity(Color::Warning)
@@ -618,6 +624,24 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapes(const FLookChoice& Look)
 		SNew(SWidgetSwitcher).WidgetIndex_Lambda([bLandmarks] { return *bLandmarks ? 1 : 0; })
 		+ SWidgetSwitcher::Slot()[MakeShapeCards(Look, false)]
 		+ SWidgetSwitcher::Slot()[MakeShapeCards(Look, true)]);
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeFacades() const
+{
+	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	const TAttribute<bool> HasBuilding = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	for (std::size_t Index = 0; Index < Facades().size(); ++Index)
+	{
+		Row->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
+		[
+			SNew(SBox).WidthOverride(80)
+			[
+				Card([this, Index] { return State.Facade == Index; }, HasBuilding, [this, Index] { Actions.PickFacade(Index); },
+					SNew(SBox).HAlign(HAlign_Center)[Label(Say(Facades()[Index].Name), 12, Color::Ink)])
+			]
+		];
+	}
+	return Section(Say(TEXT("외벽")), Row, SNullWidget::NullWidget);
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
@@ -737,7 +761,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 				+ SOverlay::Slot()
 				[
 					SNew(SBuildingView).bDetailed(true).DesiredSize(FVector2D(420, 150))
-					.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters, FMath::Max(4, State.DepthTiles), State.bSpires, State.TopMeters}; })
+					.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters, FMath::Max(4, State.DepthTiles), State.bSpires, State.TopMeters, State.bFacade || !CanPlace() ? State.Facade : 0}; })
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
 				[

@@ -852,6 +852,17 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		Save(FString::Printf(TEXT("menu_landmark_%d_720"), static_cast<int32>(Shape)), Menu(Landmark), FIntPoint(1280, 720));
 	}
 
+	for (std::size_t Facade = 1; Facade < 4; ++Facade)
+	{
+		FMenuState Dressed = Sample;
+		Dressed.Facade = Facade;
+		Dressed.bFacade = true;
+		Dressed.Shape = Facade;
+		Dressed.Style = Facade;
+		Save(FString::Printf(TEXT("menu_facade_%d"), static_cast<int32>(Facade)), Menu(Dressed), Full);
+		Save(FString::Printf(TEXT("menu_facade_%d_720"), static_cast<int32>(Facade)), Menu(Dressed), FIntPoint(1280, 720));
+	}
+
 	FMenuState Stacked = Sample;
 	Stacked.Shape = 3;
 	Stacked.Storeys = 3;

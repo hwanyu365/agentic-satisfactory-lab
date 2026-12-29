@@ -1008,7 +1008,7 @@ public:
 	{
 		const FVector From = ToLocal(Item.From);
 		const FVector Along = ToLocal(Item.To) - From;
-		const FPart& What = Game.PartOf(Item.Kind);
+		const FPart& What = Game.PartOf(Item.Kind, Item.Style);
 		const FTransform Transform = FTransform(BeamRotation(Along), From) * Site;
 		AFGBuildableBeam* Line = Cast<AFGBuildableBeam>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 		if (Line == nullptr)
@@ -1172,7 +1172,7 @@ bool FGameParts::Load(UWorld& World)
 	const bool bUseSignal = bUseRail && SizeMatches<AFGBuildableRailroadSignal>();
 	const bool bUseBeam = SizeMatches<AFGBuildableBeam>() && StructMatches(*FBuildableBeamLightweightData::StaticStruct(), static_cast<int32>(sizeof(FBuildableBeamLightweightData)));
 	const bool bUseStation = bUseRail && SizeMatches<AFGBuildableTrainPlatform>() && SizeMatches<UFGTrainPlatformConnection>();
-	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam; };
+	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam || Kind == Part::Brace; };
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
@@ -1360,9 +1360,14 @@ bool FGameParts::Load(UWorld& World)
 		}
 	}
 	LoadStation(bUseStation);
-	for (const Part Kind : {Part::Beam, Part::ConcreteBeam, Part::CableBeam})
+	std::vector<std::size_t> BeamSlots = {SlotOf(0, Part::Beam), SlotOf(0, Part::ConcreteBeam), SlotOf(0, Part::CableBeam)};
+	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
-		FPart& Beam = Parts[static_cast<int32>(SlotOf(0, Kind))];
+		BeamSlots.push_back(SlotOf(Style, Part::Brace));
+	}
+	for (const std::size_t Slot : BeamSlots)
+	{
+		FPart& Beam = Parts[static_cast<int32>(Slot)];
 		const FFloatProperty* Unit = Beam.IsValid() && Beam.Class->IsChildOf<AFGBuildableBeam>() ? FindFProperty<FFloatProperty>(Beam.Class, TEXT("mLengthPerCost")) : nullptr;
 		const double Meters = Unit != nullptr ? Unit->GetPropertyValue_InContainer(Beam.Class.GetDefaultObject()) / Meter : 0.0;
 		// 재료는 한 단위 길이로 세므로 단위가 다른 빔은 쓰지 않는다.

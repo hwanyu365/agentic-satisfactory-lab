@@ -391,6 +391,7 @@ private:
 	FString ShortageText;
 	FString DecorText;
 	bool bHasCanopy = false;
+	std::vector<FactoryArchitect::BeamLine> FacadeBeams;
 	double NextShortageCheck = 0.0;
 	FactoryArchitect::NoticeQueue Notices;
 	TSharedPtr<ArchitectUi::FTheme> Theme;

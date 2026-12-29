@@ -1,5 +1,6 @@
 #include "ArchitectActor.h"
 
+#include "../Core/Facade.h"
 #include "../Core/RawSupply.h"
 #include "../Core/SavedChoice.h"
 #include "../Ui/ArchitectHud.h"
@@ -86,6 +87,7 @@ const TCHAR* NameOf(Decor Kind)
 	case Decor::Canopy: return TEXT("입구 지붕");
 	case Decor::Sign: return TEXT("품목 간판");
 	case Decor::Spires: return TEXT("첨탑");
+	case Decor::Facade: return TEXT("외벽");
 	default: return TEXT("천장 조명");
 	}
 }
@@ -98,6 +100,7 @@ Part PartOf(Decor Kind)
 	case Decor::Canopy: return Part::Canopy;
 	case Decor::Sign: return Part::Sign;
 	case Decor::Spires: return Part::Spire;
+	case Decor::Facade: return Part::Brace;
 	default: return Part::CeilingLight;
 	}
 }
@@ -900,6 +903,12 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	{
 		Check.BlockedDecor.push_back(Decor::Sign);
 	}
+	const double FacadeReach = Facades()[Request.Facade].Reach * 100.0;
+	const auto IsSideBlocked = [&](double FromY, double ToY) { return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(0.0, FromY, 0.0), FVector(Depth, ToY, HeightOf(Chosen)))); };
+	if (FacadeReach > 0.0 && (IsSideBlocked(-FacadeReach - EdgeInset, 0.0) || IsSideBlocked(Width, Width + FacadeReach + EdgeInset)))
+	{
+		Check.BlockedDecor.push_back(Decor::Facade);
+	}
 	const double CanopyLeft = CanopyY(static_cast<std::size_t>(FMath::RoundToInt(Width / SiteTile))) * 100.0 - SiteTile / 2.0;
 	if (OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(-CanopyReach - EdgeInset, CanopyLeft, CanopyBottom), FVector(0.0, CanopyLeft + SiteTile, CanopyTop))))
 	{
@@ -1036,6 +1045,7 @@ bool AArchitectActor::RefreshPreview()
 	Dropped.RemoveAll([](const FString& Line) { return Line.IsEmpty(); });
 	DecorText = FString::Join(Dropped, TEXT("\n"));
 	bHasCanopy = Has(Chosen, Decor::Canopy);
+	FacadeBeams = Chosen.Beams;
 	return true;
 }
 
@@ -1080,6 +1090,13 @@ void AArchitectActor::DrawPreview()
 	{
 		const FVector Center(-CanopyReach / 2.0, CanopyY(static_cast<std::size_t>(FMath::RoundToInt(Size.Y / SiteTile))) * 100.0, (CanopyBottom + CanopyTop) / 2.0);
 		Lines->DrawBox(Site.TransformPosition(Center), FVector(CanopyReach / 2.0, SiteTile / 2.0, 25.0), Site.GetRotation(), Color, Life, SDPG_World, Thick / 3);
+	}
+	for (const BeamLine& Beam : FacadeBeams)
+	{
+		if (std::find(Blocked.begin(), Blocked.end(), Decor::Facade) == Blocked.end())
+		{
+			Lines->DrawLine(Site.TransformPosition(FVector(Beam.From.X, Beam.From.Y, Beam.From.Z) * 100.0), Site.TransformPosition(FVector(Beam.To.X, Beam.To.Y, Beam.To.Z) * 100.0), Color, SDPG_World, Thick / 3, Life);
+		}
 	}
 	for (const FVector& Pillar : Current.Pillars)
 	{
@@ -1418,6 +1435,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.TopMeters = TopMetersOf(Request);
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
+	State.Facade = Request.Facade;
 	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || (State.bPower && !State.bFuelPower) || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder || FactsOf(RecipeOf(Request)).Machine == Part::Converter || FactsOf(RecipeOf(Request)).Machine == Part::Packager))); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
@@ -1446,6 +1464,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.bCanopy = Has(Decorated, Decor::Canopy);
 	State.bSign = Has(Decorated, Decor::Sign);
 	State.bSpires = Has(Decorated, Decor::Spires);
+	State.bFacade = Has(Decorated, Decor::Facade);
 	for (const Placement& Item : Chosen->Placements)
 	{
 		State.Smelters += Item.Kind == Part::Smelter ? 1 : 0;
@@ -1695,6 +1714,7 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	});
 	Actions.PickStyle = Change([](AArchitectActor& Actor, std::size_t Style) { Actor.Request.Style = Style; });
 	Actions.PickShape = Change([](AArchitectActor& Actor, std::size_t Shape) { Actor.Request.Shape = Shape; });
+	Actions.PickFacade = Change([](AArchitectActor& Actor, std::size_t Facade) { Actor.Request.Facade = Facade; });
 	Actions.PickStoreys = Change([](AArchitectActor& Actor, int32 Storeys) {
 		Actor.Request.Storeys = Storeys;
 		Actor.LimitRate();

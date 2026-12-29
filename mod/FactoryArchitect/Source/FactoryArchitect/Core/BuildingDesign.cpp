@@ -260,6 +260,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Portrait"},
 				{Part::CeilingLight, BUILDINGS L"Recipe_CeilingLight"},
 				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Metal"},
+				{Part::Brace, BEAMS L"Recipe_Beam_Painted"},
 			}},
 		{L"강철", {0x8E98A4, 0xA9D3E6, 0x3B4149},
 			{
@@ -280,6 +281,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Tar_04"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Frame"},
 				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Frame"},
+				{Part::Brace, BEAMS L"Recipe_Beam_H"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Tar_01"},
 			}},
 		{L"유리", {0x9CCFE6, 0xC4E6F4, 0x6FA9C6},
@@ -301,6 +303,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SteepRoof, ROOF L"Recipe_Roof_Window_04"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Frame"},
 				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Frame"},
+				{Part::Brace, BEAMS L"Recipe_Beam_H"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Window_01"},
 			}},
 		{L"콘크리트", {0xB7B3A9, 0xA9D3E6, 0x737A82},
@@ -322,6 +325,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::SteepRoof, ROOF L"Recipe_Roof_A_04"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Concrete"},
 				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Concrete"},
+				{Part::Brace, BEAMS L"Recipe_Beam_Concrete"},
 				{Part::Canopy, ROOF L"Recipe_Roof_A_01"},
 			}},
 	};

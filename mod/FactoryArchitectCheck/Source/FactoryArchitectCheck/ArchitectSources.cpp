@@ -1,6 +1,7 @@
 #include "Core/BuildingDesign.cpp"
 #include "Core/BuildingShell.cpp"
 #include "Core/Decoration.cpp"
+#include "Core/Facade.cpp"
 #include "Core/FactoryPlan.cpp"
 #include "Core/LinkShare.cpp"
 #include "Core/LinkSplice.cpp"
