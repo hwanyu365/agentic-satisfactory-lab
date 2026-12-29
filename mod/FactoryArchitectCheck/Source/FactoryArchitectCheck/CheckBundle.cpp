@@ -1,5 +1,8 @@
 #include "Buildables/FGBuildable.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
+#include "Buildables/FGBuildableRailroadSignal.h"
+#include "Buildables/FGBuildableRailroadSwitchControl.h"
+#include "Buildables/FGBuildableRailroadTrack.h"
 #include "Camera/CameraActor.h"
 #include "CheckActor.h"
 #include "Engine/World.h"
@@ -24,6 +27,8 @@ namespace BundleCheck
 const TCHAR* const SaveName = TEXT("fa_autotest_reload");
 constexpr double HoldSeconds = 3.0;
 constexpr double SettleSeconds = 5.0;
+const FTransform RailAt(FRotator::ZeroRotator, FVector(-140000.0, -170000.0, 60000.0));
+const FTransform RoadAt(FRotator::ZeroRotator, FVector(-140000.0, -190000.0, 60000.0));
 
 AFGBlueprintProxy* Find(UWorld& World, const FString& Name)
 {
@@ -66,6 +71,16 @@ TMap<UClass*, int32> Standing(UWorld& World)
 		}
 	}
 	return Parts;
+}
+
+int32 CountTracks(UWorld& World)
+{
+	int32 Tracks = 0;
+	for (TActorIterator<AFGBuildableRailroadTrack> Track(&World); Track; ++Track)
+	{
+		Tracks += Track->IsActorBeingDestroyed() ? 0 : 1;
+	}
+	return Tracks;
 }
 
 AFGCharacterPlayer* Pioneer(UWorld& World) { return Cast<AFGCharacterPlayer>(World.GetFirstPlayerController()->GetPawn()); }
@@ -203,8 +218,39 @@ void ACheckActor::StartBundles()
 		Pioneer->SetCanBeDamaged(false);
 		Pioneer->TeleportTo(Factories[0].Site.TransformPosition(FVector(300.0, 300.0, 250.0)), FRotator::ZeroRotator);
 	});
-	Then(BundleCheck::SettleSeconds, [this] { BuildStation(Stations[0]); });
+	Then(0.0, [this] {
+		const auto Lay = [this](const TCHAR* Name, const FTransform& Site, double Meters, int32 Tiles, bool bRail) {
+			FRoad Way;
+			Way.Place.Name = Name;
+			Way.Place.Site = Site;
+			Way.Layout.WidthTiles = Tiles;
+			Way.Layout.Slices = RailSlices(Meters, 0.0, Tiles);
+			Way.Layout.Levels.assign(Way.Layout.Slices.size() + 1, 0);
+			Way.Place.Plan = std::get<Plan>(bRail ? MakeRail(Way.Layout, {true, false, 0, 12}, Game.Catalog) : MakeRoad(Way.Layout, {Tiles, false, false, true, 1}, Game.Catalog));
+			const FBuildOutcome Outcome = Build(*GetWorld(), Game, Way.Place.Plan, Site, {}, Name);
+			Way.Place.Built = Outcome.Built;
+			Expect(Outcome.bSucceeded, Way.Place.Name + TEXT(" built ") + Outcome.Problem);
+			Roads.Add(Way);
+		};
+		Lay(TEXT("bundle-road"), BundleCheck::RoadAt, 120.0, 2, false);
+		Lay(TEXT("bundle-rail"), BundleCheck::RailAt, 240.0, 3, true);
+	});
 	Then(BundleCheck::SettleSeconds, [this] {
+		BuildStation(Stations[0]);
+		SplitTracks = -BundleCheck::CountTracks(*GetWorld());
+		ForkFrom(BundleCheck::RailAt.TransformPosition(FVector(12800.0, 1600.0, 20.0)), 0.0, 90.0, true, TEXT("bundle-fork"), 12);
+	});
+	// 나뉜 원래 선로는 나눈 프레임이 끝나야 사라진다.
+	Then(BundleCheck::SettleSeconds, [this] {
+		if (Roads.Num() == 4)
+		{
+			SplitTracks += BundleCheck::CountTracks(*GetWorld());
+			for (const FBuiltPart& Part : Roads[3].Place.Built)
+			{
+				SplitTracks -= Cast<AFGBuildableRailroadTrack>(Part.Actor.Get()) != nullptr ? 1 : 0;
+			}
+		}
+		Expect(SplitTracks > 0, FString::Printf(TEXT("the branch splits %d tracks of the rail"), SplitTracks));
 		for (const FFactory& Factory : Factories)
 		{
 			CheckBundle(Factory.Name, TEXT("built"), Factory.Built.Num());
@@ -212,6 +258,13 @@ void ACheckActor::StartBundles()
 		// 플랫폼마다 딸린 선로 하나는 묶음 밖에 있다.
 		CheckBundle(Stations[0].Name, TEXT("built"), Stations[0].Built.Num() - Stations[0].Cars - 1);
 		CheckBundle(Yards[0].Name, TEXT("built"), Yards[0].Built.Num());
+		Expect(Roads.Num() == 4, FString::Printf(TEXT("%d ways are built"), Roads.Num()));
+		if (Roads.Num() == 4)
+		{
+			CheckBundle(Roads[1].Place.Name, TEXT("built"), Roads[1].Place.Built.Num());
+			CheckBundle(Roads[2].Place.Name, TEXT("divided"), Roads[2].Place.Built.Num() + SplitTracks);
+			CheckBundle(Roads[3].Place.Name, TEXT("built"), Roads[3].Place.Built.Num());
+		}
 		Remove(*GetWorld(), Factories[3].Built);
 		CutLink = CutBeltOf(Factories[2].Name);
 	});
@@ -253,6 +306,32 @@ void ACheckActor::StartBundles()
 		Note(Factories[2].Name, Factories[2].Site, Left, nullptr);
 		Note(Stations[0].Name, Stations[0].Site, Stations[0].Built.Num() - Stations[0].Cars - 1, &Stations[0].Plan);
 		Note(Yards[0].Name, Yards[0].Site, Yards[0].Built.Num(), &Yards[0].Plan);
+		const auto NoteWay = [this](const FRoad& Way, int32 Parts) {
+			const RoadSlice& Last = Way.Layout.Slices.back();
+			const FVector At = Way.Place.Site.TransformPosition(FVector(Last.X * 100.0, Last.Y * 100.0, 250.0));
+			Report(FString::Printf(TEXT("way %s %d %.0f %.0f %.0f"), *Way.Place.Name, Parts, At.X, At.Y, At.Z));
+			// 게임은 토막마다 반올림해 돌려주므로, 분기가 나눈 뒤의 토막으로 센다.
+			Plan Standing = Way.Place.Plan;
+			Standing.Tracks.clear();
+			const AFGBlueprintProxy* Bundle = BundleCheck::Find(*GetWorld(), Way.Place.Name);
+			for (TActorIterator<AFGBuildableRailroadTrack> Track(GetWorld()); Track; ++Track)
+			{
+				if (Bundle != nullptr && Track->GetBlueprintProxy() == Bundle)
+				{
+					Standing.Tracks.emplace_back().Length = Track->GetLength() / 100.0;
+				}
+			}
+			for (const ItemAmount& One : TotalCost(Standing, Game.Catalog, 0))
+			{
+				Report(FString::Printf(TEXT("paid %s %s %d"), *Way.Place.Name, *Game.Items[static_cast<int32>(One.Item)]->GetName(), One.Amount));
+			}
+		};
+		if (Roads.Num() == 4)
+		{
+			NoteWay(Roads[1], Roads[1].Place.Built.Num());
+			NoteWay(Roads[3], Roads[3].Place.Built.Num());
+			NoteWay(Roads[2], Roads[2].Place.Built.Num() + SplitTracks);
+		}
 		UFGSaveSession::Get(GetWorld())->SaveGame(BundleCheck::SaveName, FOnSaveGameComplete::CreateWeakLambda(this, [this](bool bSaved, const FText& Why, void*) { bWasSaved = bSaved; }), nullptr);
 	});
 	Then(10.0, [this] { Expect(bWasSaved, TEXT("game saved")); });
@@ -268,20 +347,27 @@ void ACheckActor::StartBundlesReloaded()
 		TMap<FString, int32> Paid;
 	};
 	TArray<FBundled> Bundles;
-	for (const FString& Line : Lines)
-	{
+	TArray<FBundled> Ways;
+	const auto Read = [](const FString& Line, const TCHAR* Word, TArray<FBundled>& Found) {
 		TArray<FString> Words;
 		Line.ParseIntoArray(Words, TEXT(" "));
-		if (Words.Num() == 6 && Words[0] == TEXT("bundle"))
+		if (Words.Num() == 6 && Words[0] == Word)
 		{
-			Bundles.Add({Words[1], FCString::Atoi(*Words[2]), FVector(FCString::Atod(*Words[3]), FCString::Atod(*Words[4]), FCString::Atod(*Words[5]))});
+			Found.Add({Words[1], FCString::Atoi(*Words[2]), FVector(FCString::Atod(*Words[3]), FCString::Atod(*Words[4]), FCString::Atod(*Words[5]))});
 		}
-		else if (Words.Num() == 4 && Words[0] == TEXT("paid") && !Bundles.IsEmpty())
+		else if (Words.Num() == 4 && Words[0] == TEXT("paid") && !Found.IsEmpty() && Found.Last().Name == Words[1])
 		{
-			Bundles.Last().Paid.Add(Words[2], FCString::Atoi(*Words[3]));
+			Found.Last().Paid.Add(Words[2], FCString::Atoi(*Words[3]));
 		}
+	};
+	for (const FString& Line : Lines)
+	{
+		Read(Line, TEXT("bundle"), Bundles);
+		Read(Line, TEXT("way"), Ways);
 	}
 	Expect(Bundles.Num() == 5, FString::Printf(TEXT("%d bundles were saved"), Bundles.Num()));
+	Expect(Ways.Num() == 3, FString::Printf(TEXT("%d ways were saved"), Ways.Num()));
+	Bundles.Append(Ways);
 	Then(BundleCheck::SettleSeconds, [this, Bundles] {
 		for (const FBundled& One : Bundles)
 		{
@@ -303,6 +389,11 @@ void ACheckActor::StartBundlesReloaded()
 				if (One.Name == TEXT("bundle-station"))
 				{
 					PartsBefore.FindOrAdd(Game.PlatformTrack.Class) = 0;
+				}
+				// 분기 제어기는 게임이 가지와 함께 치운다.
+				for (TPair<UClass*, int32>& Part : PartsBefore)
+				{
+					Part.Value = One.Name == TEXT("bundle-fork") && Part.Key->IsChildOf<AFGBuildableRailroadSwitchControl>() ? 0 : Part.Value;
 				}
 			}
 			Pioneer->SetCanBeDamaged(false);
@@ -351,6 +442,12 @@ void ACheckActor::StartBundlesReloaded()
 				}
 			}
 			Expect(Wrong == 0 && BundleCheck::Find(*GetWorld(), One.Name) == nullptr, FString::Printf(TEXT("%s: one click takes away exactly the building, %d kinds off"), *One.Name, Wrong));
+			int32 Blind = 0;
+			for (TActorIterator<AFGBuildableRailroadSignal> Signal(GetWorld()); Signal; ++Signal)
+			{
+				Blind += !Signal->IsActorBeingDestroyed() && !Signal->GetObservedBlock().IsValid() ? 1 : 0;
+			}
+			Expect(Blind == 0, FString::Printf(TEXT("%s: %d signals see no block"), *One.Name, Blind));
 			TArray<FInventoryStack> Bag;
 			BundleCheck::Pioneer(*GetWorld())->GetInventory()->GetInventoryStacks(Bag);
 			const TMap<UClass*, int32> Got = BundleCheck::Sum(Bag);

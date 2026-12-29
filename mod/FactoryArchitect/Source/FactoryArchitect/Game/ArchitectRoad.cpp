@@ -560,7 +560,7 @@ void AArchitectActor::ClickRoad()
 		return;
 	}
 	const FRoadCheck Done = RoadCheck;
-	FBuildOutcome Outcome = Build(*GetWorld(), Game, Done.Chosen, Done.Site, Done.Pillars);
+	FBuildOutcome Outcome = Build(*GetWorld(), Game, Done.Chosen, Done.Site, Done.Pillars, BuildingBundle);
 	Outcome.bSucceeded = Outcome.bSucceeded && (!RoadFork || (JoinFork(*GetWorld(), *RoadFork, Outcome) && SignalFork(*GetWorld(), Game, Done.Site, Done.Chosen.Signals, Outcome)));
 	if (!Outcome.bSucceeded)
 	{

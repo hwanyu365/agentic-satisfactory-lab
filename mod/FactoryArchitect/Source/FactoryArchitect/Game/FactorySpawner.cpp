@@ -870,7 +870,7 @@ public:
 			return Fail(TEXT("signal is not between two tracks"));
 		}
 		UFGRailroadTrackConnectionComponent* End = Start->GetConnection();
-		return PlaceSignal(World, Game, Post.Path, WorldTransform(ToLocal(Post.At), YawOf(Post.Facing)), Post.Ahead ? *End : *Start, Post.Ahead ? *Start : *End, Into) ? true : Fail(TEXT("spawn signal"));
+		return PlaceSignal(World, Game, Post.Path, WorldTransform(ToLocal(Post.At), YawOf(Post.Facing)), Post.Ahead ? *End : *Start, Post.Ahead ? *Start : *End, Bundle, Into) ? true : Fail(TEXT("spawn signal"));
 	}
 
 	// 배치 도구가 하는 일을 대신한다: 플랫폼의 첫 연결구에서 둘째 연결구로 선로를 깔아 플랫폼에 맡긴다.
@@ -965,16 +965,6 @@ public:
 		}
 		From.SetConnection(&To);
 		return From.IsConnected() && To.IsConnected() ? true : Fail(TEXT("belt connection did not hold"));
-	}
-
-	// 게임은 벨트와 파이프를 나누거나 합칠 때 묶음을 물려주지 않는다.
-	static void Rebundle(AFGBlueprintProxy* Owner, AFGBuildable* Line)
-	{
-		if (Owner != nullptr && Line != nullptr && Line->GetBlueprintProxy() != Owner)
-		{
-			Line->SetBlueprintProxy(Owner);
-			Owner->RegisterBuildable(Line);
-		}
 	}
 
 	// 갈라진 채 저장하면 불러올 때 게임이 멈춘다.
@@ -2325,6 +2315,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	FBuildOutcome Outcome;
 	FSpawner Spawner(World, Game, Site, Outcome);
 	Spawner.Bundle = BundleName.IsEmpty() ? nullptr : MakeBundle(World, BundleName, Site, BoundsOf(Plan));
+	Outcome.Bundle = Spawner.Bundle;
 	if (!BundleName.IsEmpty() && Spawner.Bundle == nullptr)
 	{
 		Step(TEXT("MISSING BUNDLE the building cannot be dismantled at once"));
@@ -2661,9 +2652,9 @@ int32 RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Ou
 			++Broken;
 			continue;
 		}
-		Spawner.Rebundle(Owner, Parts[1]);
+		Rebundle(Owner, Parts[1]);
 		AFGBuildableConveyorBelt* Whole = AFGBuildableConveyorBelt::Merge(Parts);
-		Spawner.Rebundle(Owner, Whole);
+		Rebundle(Owner, Whole);
 		Step(FString::Printf(TEXT("rejoined a belt from %d parts, merged=%d"), Parts.Num(), Whole != nullptr));
 		if (Whole != nullptr)
 		{
@@ -2709,9 +2700,9 @@ int32 RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Ou
 			++Broken;
 			continue;
 		}
-		Spawner.Rebundle(Owner, Parts[1]);
+		Rebundle(Owner, Parts[1]);
 		AFGBuildablePipeline* Whole = AFGBuildablePipeline::Merge(Parts);
-		Spawner.Rebundle(Owner, Whole);
+		Rebundle(Owner, Whole);
 		Step(FString::Printf(TEXT("rejoined a pipe from %d parts, merged=%d"), Parts.Num(), Whole != nullptr));
 	}
 	return Broken;
@@ -2823,13 +2814,26 @@ void RenewSignalBlocks(UWorld& World, int32 Tries)
 	}), LookSeconds, false);
 }
 
-bool PlaceSignal(UWorld& World, const FGameParts& Game, bool bPath, const FTransform& Transform, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After, TArray<FBuiltPart>& Into)
+void Rebundle(AFGBlueprintProxy* Owner, AFGBuildable* Line)
+{
+	if (Owner != nullptr && Line != nullptr && Line->GetBlueprintProxy() != Owner)
+	{
+		Line->SetBlueprintProxy(Owner);
+		Owner->RegisterBuildable(Line);
+	}
+}
+
+bool PlaceSignal(UWorld& World, const FGameParts& Game, bool bPath, const FTransform& Transform, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After, AFGBlueprintProxy* Bundle, TArray<FBuiltPart>& Into)
 {
 	const FPart& What = Game.PartOf(bPath ? Part::PathSignal : Part::RailSignal);
 	AFGBuildableRailroadSignal* Building = Cast<AFGBuildableRailroadSignal>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 	if (Building == nullptr)
 	{
 		return false;
+	}
+	if (Bundle != nullptr)
+	{
+		Building->SetBlueprintProxy(Bundle);
 	}
 	Building->SetBuiltWithRecipe(What.Recipe);
 	Into.Add({Building, What.Class, What.Recipe, Transform});

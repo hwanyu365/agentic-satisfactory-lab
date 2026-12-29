@@ -11,6 +11,7 @@
 #include "Templates/SubclassOf.h"
 #include "UnlockGuide.h"
 
+class AFGBlueprintProxy;
 class AFGBuildable;
 class AFGBuildableConveyorBelt;
 class AFGBuildablePipeline;
@@ -174,7 +175,11 @@ struct FBuildOutcome
 	TArray<const AActor*> Divided;
 	TArray<FCutBelt> Cuts;
 	TArray<FCutPipe> CutPipes;
+	TWeakObjectPtr<AFGBlueprintProxy> Bundle;
 };
+
+// 게임은 벨트, 파이프, 선로를 나누거나 합칠 때 묶음을 물려주지 않는다.
+void Rebundle(AFGBlueprintProxy* Owner, AFGBuildable* Line);
 
 bool IsBuilding(const AActor* Actor);
 
@@ -220,7 +225,7 @@ int32 MendBeltChains(UWorld& World);
 void RenewSignalBlocks(UWorld& World, int32 Tries = 5);
 
 // 기차는 Before 에서 After 로 지난다.
-bool PlaceSignal(UWorld& World, const FGameParts& Game, bool bPath, const FTransform& Transform, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After, TArray<FBuiltPart>& Into);
+bool PlaceSignal(UWorld& World, const FGameParts& Game, bool bPath, const FTransform& Transform, UFGRailroadTrackConnectionComponent& Before, UFGRailroadTrackConnectionComponent& After, AFGBlueprintProxy* Bundle, TArray<FBuiltPart>& Into);
 
 void Remove(UWorld& World, const TArray<FBuiltPart>& Built);
 int32 CountRemaining(UWorld& World, const TArray<FBuiltPart>& Built);

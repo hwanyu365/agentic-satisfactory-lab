@@ -304,6 +304,7 @@ private:
 	int32 CheckBundle(const FString& Name, const TCHAR* When, int32 Wanted);
 	ArchitectGame::FBuildOutcome CutBeltOf(const FString& Name);
 	ArchitectGame::FBuildOutcome CutLink;
+	int32 SplitTracks = 0;
 	void StartBundles();
 	void StartBundlesReloaded();
 	TMap<UClass*, int32> PartsBefore;
