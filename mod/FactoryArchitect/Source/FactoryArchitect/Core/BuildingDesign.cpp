@@ -261,6 +261,8 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::CeilingLight, BUILDINGS L"Recipe_CeilingLight"},
 				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Metal"},
 				{Part::Brace, BEAMS L"Recipe_Beam_Painted"},
+				{Part::Floodlight, L"Recipes/Buildings/Recipe_FloodlightWall"},
+				{Part::WallOutlet, L"Recipes/Buildings/Recipe_PowerPoleWallDouble"},
 			}},
 		{L"강철", {0x8E98A4, 0xA9D3E6, 0x3B4149},
 			{

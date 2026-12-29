@@ -1,4 +1,5 @@
 #include "Decoration.h"
+#include "Facade.h"
 #include "FactoryPlan.h"
 #include "ProductionBoost.h"
 #include "RecipeChoice.h"
@@ -877,6 +878,84 @@ TEST_CASE("TC#378 원자력 발전기와 조명을 한 전력망으로 묶고 �
 		CHECK((kind != Part::NuclearGenerator && kind != Part::CeilingLight) || joined.count(index) == 1);
 		CHECK(kind != Part::PowerPole || wires[index] <= 4);
 		CHECK(kind != Part::NuclearGenerator || wires[index] == 1);
+	}
+}
+
+TEST_CASE("TC#434 발전소의 외벽 조명 전선은 기계와 굴뚝을 지나지 않는다")
+{
+	const std::vector<FacadeDefinition>& facades = Facades();
+	const std::size_t lit = static_cast<std::size_t>(std::find_if(facades.begin(), facades.end(), [](const FacadeDefinition& one) { return one.HasLights; }) - facades.begin());
+	const auto check = [&](Request request, Catalog catalog) {
+		request.Facade = lit;
+		catalog.FloodlightMegawatts = 6.0;
+		for (const bool isDark : {false, true})
+		{
+			catalog.Unlocked[SlotOf(0, Part::CeilingLight)] = !isDark;
+			const Plan plan = Decorate(FuelPlan(request, catalog), request, catalog, {}, 0);
+			CHECK(Count(plan, Part::Floodlight) == plan.DepthTiles / 2 * 2 && Count(plan, Part::WallOutlet) == 2);
+			std::vector<Box> bodies;
+			for (const Placement& part : plan.Placements)
+			{
+				if (part.Kind == Part::CoalGenerator)
+				{
+					bodies.push_back(BodyOf(part.Position));
+					bodies.push_back(ChimneyOf(part.Position));
+				}
+				else if (part.Kind == Part::FuelGenerator)
+				{
+					const std::vector<Box> boxes = FuelBodyOf(part.Position);
+					bodies.insert(bodies.end(), boxes.begin(), boxes.end());
+				}
+				else if (part.Kind == Part::NuclearGenerator)
+				{
+					bodies.push_back(ReactorOf(part.Position));
+				}
+			}
+			CHECK(!bodies.empty());
+			std::map<std::size_t, int> links;
+			for (const Connection& wire : plan.Connections)
+			{
+				if (wire.Kind == Part::PowerLine)
+				{
+					++links[*wire.From.Placement];
+					++links[*wire.To.Placement];
+				}
+			}
+			for (const Connection& wire : plan.LightWires)
+			{
+				++links[*wire.From.Placement];
+				++links[*wire.To.Placement];
+				if (plan.Placements[*wire.To.Placement].Kind != Part::WallOutlet)
+				{
+					continue;
+				}
+				const Vector& from = wire.From.Position;
+				const Vector& to = wire.To.Position;
+				for (int step = 0; step <= 200; ++step)
+				{
+					const double share = step / 200.0;
+					const Vector at{from.X + (to.X - from.X) * share, from.Y + (to.Y - from.Y) * share, from.Z + (to.Z - from.Z) * share};
+					for (const Box& body : bodies)
+					{
+						const bool isInside = at.X > body.FromX && at.X < body.ToX && at.Y > body.FromY && at.Y < body.ToY && at.Z > body.FromZ && at.Z < body.ToZ;
+						CHECK(!isInside);
+					}
+				}
+			}
+			CHECK(std::all_of(links.begin(), links.end(), [&](const auto& one) { return plan.Placements[one.first].Kind != Part::PowerPole || one.second <= 4; }));
+		}
+	};
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+	{
+		for (int generators = 1; generators <= 4; ++generators)
+		{
+			check(PowerRequest(generators, 0, shape), PowerCatalog());
+		}
+		for (int generators = 1; generators <= MaxLinesOf({Product::FuelPower}); ++generators)
+		{
+			check(FuelRequest(generators, 0, shape), FuelCatalog());
+		}
+		check(NuclearRequest(RecipeKind::NuclearPower, 0, shape), NuclearCatalog());
 	}
 }
 

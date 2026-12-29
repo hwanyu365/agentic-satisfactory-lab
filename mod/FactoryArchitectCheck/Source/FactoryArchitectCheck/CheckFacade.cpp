@@ -1,10 +1,12 @@
 #include "Camera/CameraActor.h"
+#include "Buildables/FGBuildableFloodlight.h"
 #include "CheckActor.h"
 #include "FGBuildableBeam.h"
 #include "FGRecipeManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Play/PlayActor.h"
 #include "PlayInput.h"
+#include "Core/Facade.h"
 #include "Ui/ArchitectHud.h"
 
 #include <algorithm>
@@ -25,6 +27,7 @@ constexpr double PlateSize = 40000.0;
 constexpr double Settle = 0.7;
 constexpr double Rate = 60.0;
 const FVector FirstAim = Plate + FVector(-12000.0, -12000.0, 0.0);
+const FVector LitAim = Plate + FVector(-12000.0, 6000.0, 0.0);
 const FVector PlainAim = Plate + FVector(6000.0, -12000.0, 0.0);
 
 struct FSeen
@@ -102,6 +105,8 @@ void ACheckActor::StartFacades()
 	Ask(Product::IronPlate, 4, 2, 0, 1, 1);
 	Ask(Product::IronPlate, 4, 2, 3, 8, 1);
 	Ask(Product::IronPlate, 6, 3, 1, 0, 2);
+	Ask(Product::IronPlate, 4, 4, 2, 0, 1);
+	Ask(Product::Rotor, 4, 4, 3, 1, 2);
 	ShowAll();
 	Then(0.0, [this] {
 		for (const FFactory& Factory : Factories)
@@ -115,6 +120,43 @@ void ACheckActor::StartFacades()
 			Look(Factory, TEXT("side-close"), FVector(-5.0, -7.0, 2.0), FVector(8.0, 0.0, 5.0));
 		}
 	});
+
+	const auto CheckFloodlights = [this](bool bShouldGlow) {
+		for (const FFactory& Factory : Factories)
+		{
+			int32 Seen = 0;
+			int32 Glowing = 0;
+			for (const FBuiltPart& One : Factory.Built)
+			{
+				if (const AFGBuildableFloodlight* Light = Cast<AFGBuildableFloodlight>(One.Actor.Get()))
+				{
+					++Seen;
+					Glowing += Light->HasPower() && Light->ShouldLightBeOn() ? 1 : 0;
+				}
+			}
+			const int32 Wanted = static_cast<int32>(std::count_if(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [](const Placement& One) { return One.Kind == Part::Floodlight; }));
+			Expect(Seen == Wanted && (Wanted > 0) == Facades()[Factory.Request.Facade].HasLights && Glowing == (bShouldGlow ? Wanted : 0), FString::Printf(TEXT("%s floodlights %d/%d, %d glow %s"), *Factory.Name, Seen, Wanted, Glowing, bShouldGlow ? TEXT("at night") : TEXT("at noon")));
+		}
+	};
+	constexpr double Dusk = 3.0;
+	Then(0.0, [this, CheckFloodlights] {
+		CheckFloodlights(false);
+		bNight = true;
+	});
+	Then(Dusk, [CheckFloodlights] { CheckFloodlights(true); });
+	for (const FFactory& Factory : Factories)
+	{
+		if (Facades()[Factory.Request.Facade].HasLights)
+		{
+			const double Width = Factory.Plan.WidthTiles * TileMeters;
+			const double Depth = Factory.Plan.DepthTiles * TileMeters;
+			const double Height = Factory.Plan.HeightMeters;
+			Look(Factory, TEXT("night-left"), FVector(-10.0, -Depth * 0.7, Height * 0.6), FVector(Depth * 0.55, 0.0, Height * 0.45));
+			Look(Factory, TEXT("night-close"), FVector(-5.0, -7.0, 2.0), FVector(8.0, 0.0, 5.0));
+			Look(Factory, TEXT("night-outlet"), FVector(Depth * 0.5, Width - 9.0, Height * 0.6), FVector(Depth * 0.4, Width, Height * 0.75));
+		}
+	}
+	Then(0.0, [this] { bNight = false; });
 
 	Ground(Plate - FVector(0.0, 0.0, 100.0), FVector(PlateSize, PlateSize, 200.0));
 	Then(1.0, [this] {
@@ -184,4 +226,31 @@ void ACheckActor::StartFacades()
 		Expect(Play->Current.Problem.IsEmpty() && IsFacadeBlocked(*Play) && Play->ChosenPlan().Beams.empty() && Advice.Contains(TEXT("외벽")), TEXT("touching a plain factory drops only the facade: ") + Play->Current.Problem + Advice);
 		ClickBuild(TEXT("beside plain"));
 	});
+
+	PlaceFacade(4, LitAim);
+	Then(0.0, [this] {
+		Expect(Play->Current.BlockedDecor.empty(), TEXT("open ground takes the floodlights"));
+		Last = {Play->Current.Site.GetLocation(), Play->SizeOfSite().Width * 100.0};
+		ClickBuild(TEXT("eaves"));
+		Give(FullBag);
+	});
+	// 버팀대가 가장 멀리 나온다.
+	for (const std::size_t Facade : {std::size_t{2}, std::size_t{4}})
+	{
+		PlaceFacade(Facade, LitAim);
+		Then(0.0, Beside);
+		Then(Settle, [this] {
+			Hold(true, false);
+			Play->HandleKey(EKeys::Right, false);
+			Hold(false, false);
+		});
+		Then(Settle * 3.0, [this, Facade] {
+			const double Gap = Play->Current.Site.GetLocation().Y - Last.At.Y - Last.Width;
+			const std::vector<Decor>& Blocked = Play->Current.BlockedDecor;
+			const FString Advice = Play->HudState().Advice.ToString();
+			const bool bDropsLights = Blocked == std::vector<Decor>{Decor::Floodlights} && Advice.Contains(TEXT("외벽 조명"));
+			Expect(FMath::IsNearlyEqual(Gap, 800.0, 1.0) && Play->Current.Problem.IsEmpty() && !Play->ChosenPlan().Beams.empty() && (Facade == 4 ? bDropsLights : Blocked.empty()), FString::Printf(TEXT("facade %d one tile from floodlights: "), static_cast<int32>(Facade)) + Play->Current.Problem + Advice);
+			Play->HandleKey(EKeys::Escape, false);
+		});
+	}
 }

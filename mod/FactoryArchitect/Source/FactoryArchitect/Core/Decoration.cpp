@@ -31,6 +31,15 @@ constexpr double FrontPoleX = 3.5;
 constexpr double LightPortZ = -0.6;
 constexpr double RelayAside = 1.25;
 constexpr std::int32_t SpireLevels = 4;
+constexpr double EavesThickness = 1.0;
+// 외벽 조명의 기준점에서 몸체의 윗면과 연결구까지.
+constexpr double FloodlightTop = 0.75;
+constexpr double FloodlightPortOut = 0.275;
+// 받침을 벽에 조금 묻어 한 칸 떨어진 공장의 외벽에 닿지 않게 한다.
+constexpr double FloodlightOut = 0.15;
+constexpr double FloodlightPortZ = -0.94;
+constexpr double OutletPort = 0.7;
+constexpr double OutletDrop = 1.25;
 
 double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double toY, double eaves)
 {
@@ -244,9 +253,82 @@ public:
 		});
 	}
 
+	void AddFloodlights()
+	{
+		const bool isRaised = std::any_of(mPlan.Decorations.begin(), mPlan.Decorations.end(), [](const DecorResult& one) { return one.Kind == Decor::Facade && one.State == DecorState::Placed; });
+		if (!isRaised || !Facades()[mRequest.Facade].HasLights)
+		{
+			return;
+		}
+		const std::optional<std::size_t> outletStyle = UsableStyle(mCatalog, mRequest.Style, Part::WallOutlet);
+		Add(Decor::Floodlights, Part::Floodlight, outletStyle && mCatalog.FloodlightMegawatts > 0.0, [&](Plan& plan, std::size_t style) {
+			const std::size_t pole = plan.LightPoles.back();
+			const Vector& foot = plan.Placements[pole].Position;
+			const Endpoint source = plan.LightWires.empty() ? Endpoint{pole, {foot.X, foot.Y, foot.Z + PoleTop}} : plan.LightWires.back().To;
+			const double x = OutletX(plan, source.Position.X);
+			double z = EavesOf(plan) - OutletDrop;
+			while (z > OutletDrop && !IsUnderRoof(source.Position, {x, mWidth - OutletPort, z}))
+			{
+				z -= 1.0;
+			}
+			Endpoint inside = source;
+			for (const bool isRight : {true, false})
+			{
+				const double wall = isRight ? mWidth : 0.0;
+				const double out = isRight ? 1.0 : -1.0;
+				const Direction facing = isRight ? Direction::Right : Direction::Left;
+				plan.Placements.push_back({Part::WallOutlet, {x, wall, z}, facing, std::nullopt, *outletStyle});
+				const std::size_t outlet = plan.Placements.size() - 1;
+				const Endpoint entry{outlet, {x, wall - out * OutletPort, z}};
+				plan.LightWires.push_back({Part::PowerLine, inside, entry});
+				inside = entry;
+
+				const double top = SideMeters(mColumns, isRight, EavesOf(plan)) - EavesThickness - FloodlightTop;
+				const auto hang = [&](const Endpoint& from, std::int32_t tile) {
+					const double along = (tile + 0.5) * TileMeters;
+					plan.Placements.push_back({Part::Floodlight, {along, wall + out * FloodlightOut, top}, facing, std::nullopt, style});
+					const Endpoint light{plan.Placements.size() - 1, {along, wall + out * (FloodlightOut + FloodlightPortOut), top + FloodlightPortZ}};
+					plan.LightWires.push_back({Part::PowerLine, from, light});
+					plan.MaxMegawatts += mCatalog.FloodlightMegawatts;
+					return light;
+				};
+				const Endpoint exit{outlet, {x, wall + out * OutletPort, z}};
+				const std::int32_t middle = static_cast<std::int32_t>(x / TileMeters);
+				Endpoint previous = exit;
+				for (std::int32_t tile = middle - 1; tile > 0; tile -= 2)
+				{
+					previous = hang(previous, tile);
+				}
+				previous = exit;
+				for (std::int32_t tile = middle + 1; tile < plan.DepthTiles; tile += 2)
+				{
+					previous = hang(previous, tile);
+				}
+			}
+		});
+	}
+
 	Plan Take() { return std::move(mPlan); }
 
 private:
+	// 조명이 없는 칸 가운데 굴뚝을 비켜 가는 가장 가까운 칸.
+	double OutletX(const Plan& plan, double near) const
+	{
+		double best = TileMeters / 2.0;
+		double shortest = std::numeric_limits<double>::max();
+		for (std::int32_t tile = 0; tile < plan.DepthTiles; tile += 2)
+		{
+			const double x = (tile + 0.5) * TileMeters;
+			const bool isOpen = std::any_of(plan.Openings.begin(), plan.Openings.end(), [&](const RoofOpening& hole) { return hole.X == tile; });
+			if (!isOpen && std::abs(x - near) < shortest)
+			{
+				best = x;
+				shortest = std::abs(x - near);
+			}
+		}
+		return best;
+	}
+
 	// 지붕은 칸 안에서 곧으므로 칸 경계만 보면 된다.
 	bool IsUnderRoof(const Vector& from, const Vector& to) const
 	{
@@ -361,6 +443,7 @@ Plan Decorate(const Plan& plan, const Request& request, const Catalog& catalog, 
 	decorator.AddLights();
 	decorator.AddSpires();
 	decorator.AddFacade();
+	decorator.AddFloodlights();
 	return decorator.Take();
 }
 }

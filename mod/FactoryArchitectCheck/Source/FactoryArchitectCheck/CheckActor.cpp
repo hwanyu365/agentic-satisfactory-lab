@@ -910,7 +910,7 @@ void ACheckActor::CheckBoost(const FFactory& Factory)
 	int32 Machines = 0;
 	for (const Placement& One : Factory.Plan.Placements)
 	{
-		Wanted -= One.Kind == Part::CeilingLight ? Game.Catalog.LightMegawatts : 0.0;
+		Wanted -= One.Kind == Part::CeilingLight ? Game.Catalog.LightMegawatts : One.Kind == Part::Floodlight ? Game.Catalog.FloodlightMegawatts : 0.0;
 		Machines += One.Shards > 0 ? 1 : 0;
 	}
 	const bool bAsked = !Factory.Request.Boosted.empty();
@@ -1016,7 +1016,7 @@ void ACheckActor::CheckPower(const FFactory& Factory)
 		if (const AFGBuildableLightSource* Light = Cast<AFGBuildableLightSource>(Part.Actor.Get()))
 		{
 			++Lights;
-			Dark += Light->HasPower() ? 0 : 1;
+			Dark += Light->HasPower() || !Light->ShouldLightBeOn() ? 0 : 1;
 		}
 	}
 	const FString Line = FString::Printf(TEXT("%s lights %d dark %d"), *Factory.Name, Lights, Dark);

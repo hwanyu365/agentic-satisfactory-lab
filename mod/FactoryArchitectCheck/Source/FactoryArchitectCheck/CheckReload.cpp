@@ -421,7 +421,9 @@ void ACheckActor::CheckInside(const FFactory& Factory)
 				}
 			}
 			const FBox Local = Bounds.IsValid ? Bounds.InverseTransformBy(Factory.Site) : FBox(ForceInit);
-			if (!Local.IsValid || !Walls.ExpandBy(1.0).IsInside(Local))
+			// 외벽 조명은 옆벽 밖에 걸리고 앞뒤와 위아래로는 건물을 벗어나지 않는다.
+			const double Beside = One.Class == Game.PartOf(Part::Floodlight).Class ? FloodlightReach * 100.0 : 0.0;
+			if (!Local.IsValid || !Walls.ExpandBy(FVector(1.0, 1.0 + Beside, 1.0)).IsInside(Local))
 			{
 				++Outside;
 				Step(FString::Printf(TEXT("outside %s %s"), *One.Class->GetName(), *Local.ToString()));

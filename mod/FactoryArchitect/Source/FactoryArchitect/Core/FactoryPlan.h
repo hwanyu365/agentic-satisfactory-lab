@@ -545,6 +545,8 @@ struct Catalog
 	double RefineryMegawatts = 0.0;
 	double PackagerMegawatts = 0.0;
 	double LightMegawatts = 0.0;
+	// 0 이면 외벽 조명을 달지 않는다.
+	double FloodlightMegawatts = 0.0;
 	double BeltPerMinute = 0.0;
 	double PipePerMinute = 0.0;
 	// 느린 것부터. 재료를 세는 길이는 기본 벨트와 같다.
@@ -615,7 +617,8 @@ enum class Decor
 	Sign,
 	Lights,
 	Spires,
-	Facade
+	Facade,
+	Floodlights
 };
 
 enum class DecorState

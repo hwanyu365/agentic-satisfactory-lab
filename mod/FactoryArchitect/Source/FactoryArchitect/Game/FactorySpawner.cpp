@@ -13,6 +13,7 @@
 #include "Buildables/FGBuildableDockingStation.h"
 #include "Buildables/FGBuildableFoundation.h"
 #include "Buildables/FGBuildableGeneratorFuel.h"
+#include "Buildables/FGBuildableFloodlight.h"
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildablePipeline.h"
@@ -1022,10 +1023,22 @@ public:
 		return true;
 	}
 
-	bool Wire(const AActor& From, const AActor& To, TArray<FBuiltPart>& Into)
+	// 양면 콘센트에는 연결구가 둘이다.
+	static UFGPowerConnectionComponent* PowerPortOf(const AActor& Building, const FVector& Near)
 	{
-		UFGPowerConnectionComponent* First = From.FindComponentByClass<UFGPowerConnectionComponent>();
-		UFGPowerConnectionComponent* Second = To.FindComponentByClass<UFGPowerConnectionComponent>();
+		TInlineComponentArray<UFGPowerConnectionComponent*> Ports(&Building);
+		UFGPowerConnectionComponent* Best = nullptr;
+		for (UFGPowerConnectionComponent* Port : Ports)
+		{
+			Best = Best == nullptr || FVector::DistSquared(Port->GetComponentLocation(), Near) < FVector::DistSquared(Best->GetComponentLocation(), Near) ? Port : Best;
+		}
+		return Best;
+	}
+
+	bool Wire(const AActor& From, const AActor& To, const FVector& Start, const FVector& End, TArray<FBuiltPart>& Into)
+	{
+		UFGPowerConnectionComponent* First = PowerPortOf(From, Start);
+		UFGPowerConnectionComponent* Second = PowerPortOf(To, End);
 		if (First == nullptr || Second == nullptr || First->GetNumFreeConnections() < 1 || Second->GetNumFreeConnections() < 1)
 		{
 			return Fail(FString::Printf(TEXT("no free power connection %s -> %s"), *From.GetName(), *To.GetName()));
@@ -1166,6 +1179,7 @@ bool FGameParts::Load(UWorld& World)
 	Parts.SetNum(static_cast<int32>(Styles().size() * PartCount));
 	const bool bUseSign = SignLayoutMatches();
 	const bool bUseLight = SizeMatches<AFGBuildableLightSource>();
+	const bool bUseFloodlight = bUseLight && SizeMatches<AFGBuildableFloodlight>();
 	const bool bUseLift = SizeMatches<AFGBuildableConveyorLift>();
 	const bool bUsePower = SizeMatches<AFGBuildableGeneratorFuel>() && SizeMatches<AFGBuildablePipeline>() && SizeMatches<UFGPipeConnectionComponent>();
 	const bool bUseRail = SizeMatches<AFGBuildableRailroadTrack>() && SizeMatches<UFGRailroadTrackConnectionComponent>();
@@ -1176,7 +1190,7 @@ bool FGameParts::Load(UWorld& World)
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
+		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Floodlight || bUseFloodlight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -1316,11 +1330,16 @@ bool FGameParts::Load(UWorld& World)
 	Catalog.RefineryMegawatts = MegawattsOf(Part::OilRefinery);
 	Catalog.PackagerMegawatts = MegawattsOf(Part::Packager);
 	LoadBoosts(World);
-	if (FPart& Light = Parts[static_cast<int32>(SlotOf(0, Part::CeilingLight))]; Light.IsValid())
+	for (const auto& [Kind, Megawatts] : {std::pair(Part::CeilingLight, &Catalog.LightMegawatts), std::pair(Part::Floodlight, &Catalog.FloodlightMegawatts)})
 	{
+		FPart& Light = Parts[static_cast<int32>(SlotOf(0, Kind))];
+		if (!Light.IsValid())
+		{
+			continue;
+		}
 		if (const FFloatProperty* Power = FindFProperty<FFloatProperty>(Light.Class, TEXT("mPowerConsumption")))
 		{
-			Catalog.LightMegawatts = Power->GetPropertyValue_InContainer(Light.Class.GetDefaultObject());
+			*Megawatts = Power->GetPropertyValue_InContainer(Light.Class.GetDefaultObject());
 		}
 		else
 		{
@@ -2230,6 +2249,15 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 
 	std::vector<AFGBuildable*> Actors(Plan.Placements.size(), nullptr);
 	TArray<AFGBuildable*> Platforms;
+	const auto AimAtWall = [](AFGBuildable& Building) {
+		if (AFGBuildableFloodlight* Light = Cast<AFGBuildableFloodlight>(&Building))
+		{
+			Light->SetFixtureAngle(0);
+			FLightSourceControlData Data = Light->GetLightControlData();
+			Data.IsTimeOfDayAware = true;
+			Light->SetLightControlData(Data);
+		}
+	};
 	const auto PlaceAll = [&](bool bShell) {
 		for (std::size_t Index = 0; Index < Plan.Placements.size(); ++Index)
 		{
@@ -2238,7 +2266,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			{
 				continue;
 			}
-			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(Game.LiftOf(Plan.BeltGrade), ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built) : IsPlatform(Item.Kind) ? Spawner.Platform(Game.PartOf(Item.Kind), LocalTransform(Item) * Site, Item.Facing == Direction::Right, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built);
+			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(Game.LiftOf(Plan.BeltGrade), ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built) : IsPlatform(Item.Kind) ? Spawner.Platform(Game.PartOf(Item.Kind), LocalTransform(Item) * Site, Item.Facing == Direction::Right, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built, AimAtWall);
 			if (Building == nullptr)
 			{
 				return false;
@@ -2279,7 +2307,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			const FVector End = Site.TransformPosition(ToLocal(Link.To.Position));
 			const bool bConnected = Kind == Part::Belt ? Spawner.Belt(Game.BeltOf(Plan.BeltGrade), Start, End, ActorOf(Link.From), ActorOf(Link.To), Outcome.Built) != nullptr
 				: Kind == Part::Pipe ? Spawner.Pipe(Start, End, ActorOf(Link.From), ActorOf(Link.To), Outcome.Built) != nullptr
-				: Spawner.Wire(*ActorOf(Link.From), *ActorOf(Link.To), Outcome.Built);
+				: Spawner.Wire(*ActorOf(Link.From), *ActorOf(Link.To), Start, End, Outcome.Built);
 			if (!bConnected)
 			{
 				return false;

@@ -4,12 +4,18 @@
 
 namespace FactoryArchitect
 {
+constexpr double WallHalf = 0.25;
+// 외벽 조명이 옆선에서 밖으로 나오는 거리와, 처마에서 그 아랫면까지.
+constexpr double FloodlightReach = 5.2;
+constexpr double FloodlightDrop = 3.0;
+
 struct FacadeDefinition
 {
 	const wchar_t* Name;
 	// 옆선에서 밖으로 나오는 거리.
 	double Reach = 0.0;
 	std::vector<BeamLine> (*Raise)(const Plan& plan, const std::vector<RoofColumn>& columns) = nullptr;
+	bool HasLights = false;
 };
 
 // 첫 외벽은 아무것도 세우지 않는다.

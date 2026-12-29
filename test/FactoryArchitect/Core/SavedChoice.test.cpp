@@ -157,7 +157,7 @@ TEST_CASE("TC#280 소머슬룹을 넣을 단계를 저장하고, 읽을 수 없�
 
 TEST_CASE("TC#430 고른 외벽을 저장하고, 읽을 수 없으면 처음 값으로 둔다")
 {
-	const std::wstring names[] = {L"기본", L"골조", L"버팀대", L"사선"};
+	const std::wstring names[] = {L"기본", L"골조", L"버팀대", L"사선", L"처마"};
 	CHECK(Facades().size() == std::size(names));
 	for (std::size_t facade = 0; facade < std::size(names); ++facade)
 	{
@@ -169,7 +169,7 @@ TEST_CASE("TC#430 고른 외벽을 저장하고, 읽을 수 없으면 처음 값
 	Request first = Fallback;
 	first.Facade = 2;
 	const std::string saved = WriteChoice(Chosen);
-	for (const char* line : {"", "facade=\n", "facade=4\n", "facade=-1\n", "facade=a\n"})
+	for (const char* line : {"", "facade=\n", "facade=5\n", "facade=-1\n", "facade=a\n"})
 	{
 		CHECK(ReadChoice(Replaced(saved, "facade=0\n", line), first).Facade == 2);
 	}
