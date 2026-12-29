@@ -1,7 +1,9 @@
 #include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildableStorage.h"
 #include "CheckActor.h"
 #include "Core/SupplyPlan.h"
 #include "EngineUtils.h"
+#include "FGInventoryComponent.h"
 #include "FGPipeConnectionComponent.h"
 #include "FGRecipeManager.h"
 #include "FGWaterVolume.h"
@@ -9,6 +11,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Play/PlayActor.h"
+#include "Ui/ArchitectHud.h"
 
 using namespace FactoryArchitect;
 using namespace ArchitectGame;
@@ -20,12 +23,16 @@ namespace ReuseCheck
 const FVector SlabAt(-51134.0, 292406.0, 60000.0);
 constexpr double SlabMeters = 400.0;
 constexpr double GapMeters = 32.0;
-constexpr double ScrapPerMinute = 180.0;
-constexpr double PumpPerMinute = 120.0;
+constexpr double ScrapPerMinute = 360.0;
+// 추출기 두 대가 내는 양.
+constexpr double NewWaterPerMinute = 240.0;
 constexpr double LoadSeconds = 1800.0;
 constexpr double WarmSeconds = 1800.0;
 constexpr double MeasureSeconds = 1800.0;
+constexpr double LookSeconds = 300.0;
+constexpr double BlockSeconds = 900.0;
 constexpr double PumpAside = 1500.0;
+constexpr double PumpApart = 3000.0;
 constexpr double Rounding = 0.01;
 constexpr float SpeedUp = 4.0f;
 
@@ -74,7 +81,7 @@ void ACheckActor::BuildReuse()
 	{
 		const TSubclassOf<UFGItemDescriptor> Item = Game.Items[static_cast<int32>(Need.Item)];
 		Report(FString::Printf(TEXT("  outside %s %.1f"), *UFGItemDescriptor::GetItemName(Item).ToString(), Need.PerMinute));
-		Expect(Item != Game.ProductOf(Product::Water) || FMath::IsNearlyEqual(Need.PerMinute, PumpPerMinute, 0.1), TEXT("one pump gives the new water"));
+		Expect(Item != Game.ProductOf(Product::Water) || FMath::IsNearlyEqual(Need.PerMinute, NewWaterPerMinute, 0.1), TEXT("two pumps give the new water"));
 	}
 	for (const Product Item : {Product::AluminumScrap, Product::AluminaSolution})
 	{
@@ -170,20 +177,36 @@ void ACheckActor::JoinReuse()
 	JoinAll(TEXT("solution"), SolutionOut, SolutionIn);
 	JoinAll(TEXT("used water"), WaterOut, WaterIn);
 
-	UFGPipeConnectionComponent* Pump = PumpBelow(*WaterIn.Last().Port, 0.0, PumpAside);
-	if (Pump == nullptr)
+	const UFGPipeConnectionComponent& Last = *WaterIn.Last().Port;
+	// 돌아오는 물의 반대쪽으로 늘어놓아야 파이프가 서로 가로지르지 않는다.
+	const double Apart = FVector::CrossProduct(FVector::UpVector, Last.GetConnectorNormal()).Y < 0.0 ? 1.0 : -1.0;
+	UFGPipeConnectionComponent* Pump = PumpBelow(Last, 0.0, PumpAside * Apart);
+	UFGPipeConnectionComponent* Second = PumpBelow(Last, 0.0, (PumpAside + PumpApart) * Apart);
+	UFGPipeConnectionComponent* Third = PumpBelow(Last, 0.0, (PumpAside + PumpApart * 2.0) * Apart);
+	if (Pump == nullptr || Second == nullptr || Third == nullptr)
 	{
 		return;
 	}
 	const FVector PumpAt = Pump->GetConnectorLocation();
 	const FVector PumpNormal = Pump->GetConnectorNormal();
-	bool bFirst = true;
 	for (int32 Index = WaterIn.Num() - 1; Index >= 0; --Index)
 	{
 		const UFGPipeConnectionComponent& Port = *WaterIn[Index].Port;
-		Join(TEXT("new water"), PumpAt, PumpNormal, Port.GetConnectorLocation(), Port.GetConnectorNormal(), bFirst ? TEXT("공장이 멈출 수 있습니다") : TEXT(""));
-		bFirst = false;
+		Join(TEXT("new water"), PumpAt, PumpNormal, Port.GetConnectorLocation(), Port.GetConnectorNormal(), TEXT(""));
 	}
+	const FVector LastAt = Last.GetConnectorLocation();
+	const FVector LastNormal = Last.GetConnectorNormal();
+	Join(TEXT("second water"), Second->GetConnectorLocation(), Second->GetConnectorNormal(), LastAt, LastNormal, TEXT(""));
+	OpenWay(EMenuPage::Mine, 0.0, TEXT("spare water"));
+	Then(0.0, [this, PumpNormal] { AimYaw = (-PumpNormal).Rotation().Yaw; });
+	ClickWay(TEXT("spare water"), Third->GetConnectorLocation(), false);
+	Then(0.0, [this, LastNormal] { AimYaw = (-LastNormal).Rotation().Yaw; });
+	Then(0.0, [this, LastAt] { AimAt(LastAt); });
+	Then(1.0, [this] {
+		const FHudState Hud = Play->HudState();
+		Expect(Hud.Placing == EPlacing::Ready && Hud.Advice.ToString().Contains(TEXT("공장이 멈출 수 있습니다")), FString::Printf(TEXT("spare water shows %s, %s"), *Hud.Advice.ToString(), *Hud.Reason.ToString()));
+	});
+	CloseWay();
 	const TWeakObjectPtr<UFGPipeConnectionComponent> Mouth = Pump;
 	Then(0.0, [this, Mouth] {
 		const FPipeSide Side = SideOf(*Mouth, Play->Game.PipeLift);
@@ -191,27 +214,85 @@ void ACheckActor::JoinReuse()
 		Expect(Supply.Items.Num() == 1 && FMath::IsNearlyEqual(Supply.Made, Supply.Used, 0.1), FString::Printf(TEXT("%d outlets give %.1f, %d inlets use %.1f"), Side.Makers.Num(), Supply.Made, Side.Takers.Num(), Supply.Used));
 	});
 	SnapFrom(TEXT("reuse"), SlabAt + FVector(-9000.0, 4000.0, 6000.0), SlabAt + FVector(1000.0, 4000.0, 0.0));
+	const auto Watch = [this](double Seconds) {
+		for (double At = 0.0; At < Seconds; At += LookSeconds)
+		{
+			Then(LookSeconds, [this] { EmptyBoxes(); });
+		}
+	};
+	const auto Measure = [this, Watch](const TCHAR* When) {
+		Then(0.0, [this] {
+			EmptyBoxes();
+			Carried = 0.0;
+			MeasuredFrom = GetWorld()->GetTimeSeconds();
+		});
+		Watch(MeasureSeconds);
+		Then(0.0, [this, When] {
+			ReportStocks();
+			const double Rate = Carried * 60.0 / (GetWorld()->GetTimeSeconds() - MeasuredFrom);
+			Expect(FMath::Abs(Rate - ScrapPerMinute) <= ScrapPerMinute * 0.03, FString::Printf(TEXT("scrap runs at %.1f of %.1f %s"), Rate, ScrapPerMinute, When));
+		});
+	};
 	Then(0.0, [this] { UGameplayStatics::SetGlobalTimeDilation(GetWorld(), SpeedUp); });
-	Then(WarmSeconds, [this] {
-		MeasuredFrom = GetWorld()->GetTimeSeconds();
-		Factories[0].MadeBefore = MadeBy(Factories[0]);
+	Watch(WarmSeconds);
+	Measure(TEXT("on its own water"));
+	Then(0.0, [this] {
+		for (const TWeakObjectPtr<AFGBuildableStorage>& Box : Factories[0].Outlets)
+		{
+			UFGInventoryComponent* Held = Box->GetStorageInventory();
+			for (int32 Slot = 0; Slot < Held->GetSizeLinear(); ++Slot)
+			{
+				Held->AddStackToIndex(Slot, FInventoryStack(UFGItemDescriptor::GetStackSize(Game.ProductOf(Product::AluminumScrap)), Game.ProductOf(Product::AluminumScrap)), true);
+			}
+		}
 	});
-	Then(MeasureSeconds, [this] { MeasureReuse(); });
+	Then(BlockSeconds, [this] {
+		const bool bRuns = Factories[0].Built.ContainsByPredicate([](const FBuiltPart& Part) {
+			const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Part.Actor.Get());
+			return Machine != nullptr && Machine->IsProducing();
+		});
+		Expect(!bRuns, TEXT("scrap stands while its box is full"));
+		EmptyBoxes();
+	});
+	Watch(LookSeconds);
+	Measure(TEXT("after its box was full"));
 }
 
-void ACheckActor::MeasureReuse()
+void ACheckActor::EmptyBoxes()
 {
-	const double Minutes = (GetWorld()->GetTimeSeconds() - MeasuredFrom) / 60.0;
-	const double Rate = (MadeBy(Factories[0]) - Factories[0].MadeBefore) / Minutes;
+	for (int32 Index = 0; Index < Factories.Num(); ++Index)
+	{
+		Carried += Index == 0 ? MadeBy(Factories[Index]) : 0;
+		for (const TWeakObjectPtr<AFGBuildableStorage>& Box : Factories[Index].Outlets)
+		{
+			Box->GetStorageInventory()->Empty();
+		}
+	}
+}
+
+void ACheckActor::ReportStocks()
+{
 	for (const FFactory& Factory : Factories)
 	{
 		for (const FBuiltPart& Part : Factory.Built)
 		{
-			if (const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Part.Actor.Get()))
+			const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Part.Actor.Get());
+			if (Machine == nullptr)
 			{
-				Report(FString::Printf(TEXT("  %s: busy %.0f%%"), *Factory.Name, Machine->GetProductivity() * 100.0));
+				continue;
 			}
+			FString Line = FString::Printf(TEXT("  %.0f s %s running %d power %d in"), GetWorld()->GetTimeSeconds(), *Factory.Name, Machine->IsProducing(), Machine->HasPower());
+			for (const UFGInventoryComponent* Stock : {Machine->GetInputInventory(), Machine->GetOutputInventory()})
+			{
+				TArray<FInventoryStack> Stacks;
+				Stock->GetInventoryStacks(Stacks);
+				for (const FInventoryStack& One : Stacks)
+				{
+					Line += FString::Printf(TEXT(" %s %d"), *UFGItemDescriptor::GetItemName(One.Item.GetItemClass()).ToString(), One.NumItems);
+				}
+				Line += Stock == Machine->GetInputInventory() ? TEXT(" out") : TEXT("");
+			}
+			Report(Line);
 		}
 	}
-	Expect(FMath::Abs(Rate - ReuseCheck::ScrapPerMinute) <= ReuseCheck::ScrapPerMinute * 0.03, FString::Printf(TEXT("scrap runs at %.1f of %.1f on its own water"), Rate, ReuseCheck::ScrapPerMinute));
 }

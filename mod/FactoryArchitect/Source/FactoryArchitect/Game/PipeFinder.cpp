@@ -192,7 +192,9 @@ LinkTarget FPipeSplice::Inlet() const { return Port.IsValid() ? LinkTarget{Line.
 
 const AActor* FPipeSplice::Owner() const { return Port.IsValid() ? Port->GetOwner() : Pipe.Get(); }
 
-FTransform FPipeSplice::Site() const { return FTransform(FVector(Line.OutX, Line.OutY, 0.0).Rotation(), FVector(Line.At.X, Line.At.Y, Line.At.Z) * PipePorts::Centimetres); }
+FVector FPipeSplice::Along() const { return FVector(Line.OutX, Line.OutY, Slope).GetSafeNormal(); }
+
+FTransform FPipeSplice::Site() const { return FTransform((Side > 0.0 ? -Along() : Along()).Rotation(), FVector(Line.At.X, Line.At.Y, Line.At.Z) * PipePorts::Centimetres); }
 
 TArray<FPipeSplice> PipeSplicesAt(const UFGPipeConnectionComponent& Port)
 {
@@ -200,6 +202,9 @@ TArray<FPipeSplice> PipeSplicesAt(const UFGPipeConnectionComponent& Port)
 	constexpr double Straight = 0.9995;
 	constexpr double Reach = 200.0;
 	constexpr int32 MostSplices = 12;
+	constexpr double Steepest = 1.0;
+	// 큰 파이프망에서 화면이 멈추지 않게 한다.
+	constexpr int32 EnoughSplices = 96;
 	TArray<FPipeSplice> Splices;
 	TSet<const AActor*> Seen;
 	const auto AddPipe = [&](const AFGBuildablePipeline& Pipe, TArray<FPipeSplice>& Into) {
@@ -217,13 +222,14 @@ TArray<FPipeSplice> PipeSplicesAt(const UFGPipeConnectionComponent& Port)
 				bStraight = bStraight && (Beside.GetSafeNormal() | Along.GetSafeNormal()) >= Straight;
 			}
 			const FVector Flat = Along.GetSafeNormal2D();
-			if (bStraight && FMath::Abs(Along.Z) <= MaxSpliceSlope * Along.Size2D())
+			if (bStraight && FMath::Abs(Along.Z) <= Steepest * Along.Size2D())
 			{
 				const FVector Middle = At / PipePorts::Centimetres;
-				Into.Add({const_cast<AFGBuildablePipeline*>(&Pipe), Offset, nullptr, {{Middle.X, Middle.Y, Middle.Z}, Flat.X, Flat.Y}});
+				Into.Add({const_cast<AFGBuildablePipeline*>(&Pipe), Offset, nullptr, {{Middle.X, Middle.Y, Middle.Z}, Flat.X, Flat.Y}, 1.0, Along.Z / Along.Size2D()});
 			}
 		}
 	};
+	TArray<const UFGPipeConnectionComponent*> Branches;
 	const auto Walk = [&](const UFGPipeConnectionComponent* Enter) {
 		TArray<FPipeSplice> Found;
 		while (Enter != nullptr && !Seen.Contains(Enter->GetOwner()))
@@ -252,18 +258,33 @@ TArray<FPipeSplice> PipeSplicesAt(const UFGPipeConnectionComponent& Port)
 			Seen.Add(Cross);
 			for (UFGPipeConnectionComponent* Free : TInlineComponentArray<UFGPipeConnectionComponent*>(Cross))
 			{
-				if (PipePorts::Carries(*Free) && !Free->IsConnected() && FMath::Abs(Free->GetConnectorNormal().Z) <= Level)
+				if (!PipePorts::Carries(*Free))
+				{
+					continue;
+				}
+				if (Free->IsConnected())
+				{
+					Branches.Add(Cast<UFGPipeConnectionComponent>(Free->GetPipeConnection()));
+				}
+				else if (FMath::Abs(Free->GetConnectorNormal().Z) <= Level)
 				{
 					Splices.Add({nullptr, 0.0, Free, OutletOf(*Free)});
 				}
 			}
 		}
 	};
+	const auto WalkAll = [&](const UFGPipeConnectionComponent* Enter) {
+		Branches = {Enter};
+		for (int32 Index = 0; Index < Branches.Num() && Splices.Num() < EnoughSplices; ++Index)
+		{
+			Walk(Branches[Index]);
+		}
+	};
 	// 공장의 출구와 입구는 뒤쪽이 건물 안이다 → 바깥쪽을 먼저 본다.
-	Walk(Port.IsConnected() ? Cast<UFGPipeConnectionComponent>(Port.GetPipeConnection()) : nullptr);
+	WalkAll(Port.IsConnected() ? Cast<UFGPipeConnectionComponent>(Port.GetPipeConnection()) : nullptr);
 	if (Splices.IsEmpty())
 	{
-		Walk(&Port);
+		WalkAll(&Port);
 	}
 	return Splices;
 }

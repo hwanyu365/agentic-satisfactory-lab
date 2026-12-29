@@ -19,11 +19,16 @@ struct FPipeSplice
 	// 접합부의 가운데와 파이프의 방향. Port 가 있으면 그 연결구의 자리와 바깥 방향이다.
 	FactoryArchitect::LinkOutlet Line;
 	double Side = 1.0;
+	// 수평으로 1 갈 때 오르는 높이. 접합부를 이만큼 기울여도 양옆의 연결구는 수평이다.
+	double Slope = 0.0;
 
 	FactoryArchitect::LinkOutlet Outlet() const;
 	FactoryArchitect::LinkTarget Inlet() const;
 	const AActor* Owner() const;
+	// 접합부의 옆 연결구가 하나라 갈라지는 쪽을 보게 놓는다.
 	FTransform Site() const;
+	// 파이프가 나아가는 방향.
+	FVector Along() const;
 };
 
 struct FPipeLink
@@ -81,7 +86,7 @@ TOptional<FPipeNear> PipeOutletNear(UWorld& World, const FVector& Eye, const FVe
 // 유체가 들어갈 수 있는 자리.
 TOptional<FPipeNear> PipeInletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, const UFGPipeConnectionComponent& Outlet, bool bJoined = false);
 
-// 이어진 연결구에서 다음 접합부나 기계까지의 파이프에 끼울 수 있는 자리. 양쪽 옆을 따로 낸다.
+// 이어진 연결구에서 접합부를 지나 펌프나 기계까지의 파이프에 끼울 수 있는 자리. 양쪽 옆을 따로 낸다.
 TArray<FPipeSplice> PipeSplicesAt(const UFGPipeConnectionComponent& Port);
 
 // Lift 는 기계가 액체를 밀어 올리는 높이다(m).

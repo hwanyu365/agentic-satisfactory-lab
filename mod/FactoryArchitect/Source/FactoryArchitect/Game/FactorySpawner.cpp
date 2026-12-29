@@ -998,7 +998,7 @@ public:
 		}
 		Outcome.CutPipes[Index].After = Rest[1];
 		IFGDismantleInterface::Execute_Dismantle(Rest[0]);
-		const FVector Ahead = Splice.Site().GetRotation().GetForwardVector() * SplitterPort * Meter;
+		const FVector Ahead = Splice.Along() * SplitterPort * Meter;
 		const FVector Center = Splice.Site().GetLocation();
 		UFGPipeConnectionComponent* First = FindPipePort(Junction, Center - Ahead);
 		UFGPipeConnectionComponent* Second = FindPipePort(Junction, Center + Ahead);

@@ -208,7 +208,9 @@ private:
 	void StartReuse();
 	void BuildReuse();
 	void JoinReuse();
-	void MeasureReuse();
+	void ReportStocks();
+	void EmptyBoxes();
+	double Carried = 0.0;
 	class UFGPipeConnectionComponent* PumpBelow(const UFGPipeConnectionComponent& Inlet, double Below, double Side);
 	void BuildAtMine();
 	void CheckLinking();
