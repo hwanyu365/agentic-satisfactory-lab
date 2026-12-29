@@ -569,7 +569,7 @@ TEST_CASE("TC#78 등록된 정의가 규칙을 지킨다")
 		}
 		CHECK(style != 0 || kinds.size() == PartCount - static_cast<std::size_t>(Part::Floor));
 	}
-	CHECK(names.size() == 4);
+	CHECK(names.size() == 5);
 
 	names.clear();
 	for (const ShapeDefinition& shape : Shapes())
@@ -587,7 +587,7 @@ TEST_CASE("TC#78 등록된 정의가 규칙을 지킨다")
 			}
 		}
 	}
-	CHECK(names.size() == 12);
+	CHECK(names.size() == 13);
 }
 
 TEST_CASE("TC#133 외지붕과 톱니지붕이 아닌 형태는 좌우가 같다")
@@ -665,6 +665,73 @@ TEST_CASE("TC#153 랜드마크형의 탑은 좌우와 앞뒤가 같고 두 단 �
 						}
 					}
 				}
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#467 혼합 스타일은 콘크리트 벽, 유리 창, 강철 지붕을 쓴다")
+{
+	const std::size_t mixed = StyleNamed(L"혼합");
+	CHECK(mixed == 4);
+	if (mixed >= Styles().size())
+	{
+		return;
+	}
+	const auto recipe = [](std::size_t style, Part kind) -> std::wstring {
+		const auto& parts = Styles()[style].Parts;
+		const auto found = std::find_if(parts.begin(), parts.end(), [&](const StylePart& part) { return part.Kind == kind; });
+		return found != parts.end() ? found->Recipe : L"";
+	};
+	const auto same = [&](const wchar_t* from, std::initializer_list<Part> kinds) {
+		for (const Part kind : kinds)
+		{
+			CHECK(!recipe(mixed, kind).empty() && recipe(mixed, kind) == recipe(StyleNamed(from), kind));
+		}
+	};
+	same(L"콘크리트", {Part::Wall, Part::BeltWall, Part::WideBeltWall, Part::LowWall, Part::GentleTriangleHighLeft, Part::GentleTriangleHighRight, Part::TriangleHighLeft, Part::TriangleHighRight, Part::SteepTriangleHighLeft, Part::SteepTriangleHighRight});
+	same(L"유리", {Part::WindowWall, Part::Canopy});
+	same(L"강철", {Part::FlatRoof, Part::GentleRoof, Part::SlopedRoof, Part::SteepRoof, Part::Pier, Part::Spire, Part::Brace});
+}
+
+TEST_CASE("TC#468 층계탑은 세 덩어리가 한쪽 구석으로 물러나며 오른다")
+{
+	const std::size_t shape = ShapeNamed(L"층계탑");
+	CHECK(shape == 12);
+	if (shape >= Shapes().size() || Shapes()[shape].CrownOf == nullptr)
+	{
+		CHECK(false);
+		return;
+	}
+	const std::set<int> tiers = {4, 8, 12};
+	for (int width = 2; width <= MaxLanes + 2; ++width)
+	{
+		for (int depth = 4; depth <= 14; ++depth)
+		{
+			const Crown crown = Shapes()[shape].CrownOf(width, depth);
+			CHECK(crown.Rows.size() == static_cast<std::size_t>(width));
+			std::set<int> heights;
+			std::set<int> front;
+			for (std::size_t y = 0; y < crown.Rows.size(); ++y)
+			{
+				CHECK(crown.Rows[y].size() == static_cast<std::size_t>(depth));
+				front.insert(crown.Rows[y].back());
+				for (std::size_t x = 0; x < crown.Rows[y].size(); ++x)
+				{
+					heights.insert(crown.Rows[y][x]);
+					CHECK(x == 0 || crown.Rows[y][x] >= crown.Rows[y][x - 1]);
+					CHECK(y == 0 || crown.Rows[y][x] >= crown.Rows[y - 1][x]);
+				}
+			}
+			CHECK(heights == tiers);
+			CHECK(crown.Rows.front().front() == 4 && crown.Rows.back().back() == 12);
+			CHECK(width < 3 || front == tiers);
+			CHECK(crown.Spires.size() == 1);
+			const SpireSpot& spire = crown.Spires.front();
+			CHECK(spire.Row == 12);
+			for (const double aside : {-0.125, 0.125})
+			{
+				CHECK(crown.Rows[static_cast<std::size_t>(spire.Y + aside)][static_cast<std::size_t>(spire.X + aside)] == 12);
 			}
 		}
 	}
