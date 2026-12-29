@@ -10,6 +10,9 @@ struct WayRun
 	const RoadLayout* Layout = nullptr;
 	std::size_t First = 0;
 	std::int32_t Tiles = 0;
+	// 시작이나 끝이 구조물이 선 굽이에 닿는다.
+	bool JoinsBefore = false;
+	bool JoinsAfter = false;
 
 	double Meters() const { return Tiles * TileMeters; }
 	double Half() const;

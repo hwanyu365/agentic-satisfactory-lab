@@ -13,7 +13,7 @@ namespace WayGeometry
 {
 // 이어 지을 길에 닿지 않게 양 끝에서 띄운다.
 constexpr double MouthInset = 0.8;
-constexpr double SideInset = 0.9;
+constexpr double SideInset = 0.5;
 constexpr double RoofMeters = 8.0;
 constexpr std::size_t GlassStyle = 2;
 constexpr std::int32_t LampTiles = 4;
@@ -233,8 +233,18 @@ void RaiseTruss(const WayRun& run, WayFrame& frame)
 	{
 		const auto low = [&](std::int32_t joint) { return run.At(Mouth(run, joint * TileMeters), side, 0.0); };
 		const auto high = [&](std::int32_t joint) { return run.At(joint * TileMeters, side, RoofMeters); };
-		frame.Beams.push_back({Part::Beam, low(0), high(1)});
-		frame.Beams.push_back({Part::Beam, low(run.Tiles), high(run.Tiles - 1)});
+		// 굽이에 닿은 끝의 빗재는 크게 돌아 나온 트럭이 타고 오른다.
+		const auto finish = [&](bool joins, std::int32_t end, std::int32_t next, double beyond) {
+			Vector from = low(end);
+			if (joins)
+			{
+				from = run.At(end * TileMeters + beyond, side, 0.0);
+				from.Z = high(end).Z;
+			}
+			frame.Beams.push_back({Part::Beam, from, high(next)});
+		};
+		finish(run.JoinsBefore, 0, 1, -MouthInset);
+		finish(run.JoinsAfter, run.Tiles, run.Tiles - 1, MouthInset);
 		for (std::int32_t joint = 1; joint < run.Tiles; ++joint)
 		{
 			frame.Beams.push_back({Part::Beam, low(joint), high(joint)});
@@ -422,9 +432,14 @@ WayFrame FrameOf(const RoadLayout& layout, std::size_t design)
 		return frame;
 	}
 	const WayDesign& chosen = WayDesigns()[design];
-	const std::vector<WayRun> runs = RunsOf(layout);
+	std::vector<WayRun> runs = RunsOf(layout);
 	const auto stands = [&](const WayRun& run) { return run.Tiles >= chosen.MinTiles; };
 	const std::optional<WayTurn> turn = std::all_of(runs.begin(), runs.end(), stands) ? BendOf(layout) : std::nullopt;
+	for (WayRun& run : runs)
+	{
+		run.JoinsBefore = turn && run.First > 0;
+		run.JoinsAfter = turn && run.First == 0;
+	}
 	// 가로등의 전력선이 길을 따라가도록 지나는 순서대로 세운다.
 	for (const WayRun& run : runs)
 	{

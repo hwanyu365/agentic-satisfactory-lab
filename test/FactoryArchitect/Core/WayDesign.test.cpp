@@ -431,6 +431,51 @@ TEST_CASE("TC#442 아치 길은 길 양옆을 따라 건너는 아치와 바닥�
 	}
 }
 
+TEST_CASE("TC#443 가장자리의 구조물은 난간의 줄에 서고 굽이에 닿은 트러스는 위에서 이어진다")
+{
+	for (std::size_t design = 1; design < WayDesigns().size(); ++design)
+	{
+		const bool isTruss = std::wstring(WayDesigns()[design].Name) == L"트러스 다리";
+		for (const std::int32_t width : {1, 2, 3})
+		{
+			for (const double way : {1.0, -1.0})
+			{
+				const double half = width * TileMeters / 2.0;
+				const Way bent = RoadOf(8.0 * TileMeters + half, way * (8.0 * TileMeters + half), width, false);
+				const auto turn = TurnOf(bent.Layout);
+				CHECK(turn.has_value());
+				const WayFrame frame = FrameOf(bent.Layout, design);
+				bool isAside = true;
+				bool isOpen = true;
+				for (const Vector& at : PointsOf(frame))
+				{
+					if (turn->Holds(at) || at.Z >= 5.0)
+					{
+						continue;
+					}
+					const bool isIn = std::abs(at.Y - turn->Y) <= half;
+					isAside = isAside && std::abs(isIn ? at.Y - turn->Y : at.X - turn->X) >= half - 0.5 - 1e-6;
+					isOpen = isOpen && std::abs(isIn ? at.X - turn->X : at.Y - turn->Y) > half + 5.0;
+				}
+				CHECK(isAside);
+				if (!isTruss)
+				{
+					continue;
+				}
+				CHECK(isOpen);
+				int joined = 0;
+				for (const BeamLine& beam : frame.Beams)
+				{
+					const bool isChord = std::abs(beam.From.Z - 8.0) < 1e-6 && std::abs(beam.To.Z - 8.0) < 1e-6;
+					const bool isHeld = turn->Holds(beam.From) != turn->Holds(beam.To);
+					joined += isChord && isHeld ? 1 : 0;
+				}
+				CHECK(joined == 4);
+			}
+		}
+	}
+}
+
 TEST_CASE("TC#198 짧은 구간에는 서지 않고 모두 짧으면 알린다")
 {
 	const Catalog catalog = Everything();
