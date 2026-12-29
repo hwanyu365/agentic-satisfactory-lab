@@ -1,6 +1,8 @@
 #include "../Ui/ArchitectHud.h"
 #include "ArchitectActor.h"
 #include "Buildables/FGBuildableGenerator.h"
+#include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildablePipeline.h"
 #include "Components/LineBatchComponent.h"
 #include "Engine/World.h"
 #include "FGCharacterPlayer.h"
@@ -14,6 +16,7 @@ namespace ArchitectPipe
 {
 constexpr double InletReach = 250.0;
 constexpr double SmallestFlow = 0.05;
+constexpr std::size_t MostPairs = 24;
 
 FString NameOf(TSubclassOf<UFGItemDescriptor> Item) { return UFGItemDescriptor::GetItemName(Item).ToString(); }
 
@@ -30,8 +33,10 @@ const TCHAR* Why(LinkProblem Problem)
 
 bool AArchitectActor::OnPipe() const { return OnMine() && (RoadStart ? PipeOutlet.IsValid() : PipeCheck.Link.Outlet.IsValid()); }
 
-void AArchitectActor::PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& Outlet)
+void AArchitectActor::PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& Outlet, double Until, TFunctionRef<void(const UFGPipeConnectionComponent&, const UFGPipeConnectionComponent&)> Hold)
 {
+	FPipeSearch Search = MoveTemp(PipeSearch);
+	PipeSearch = FPipeSearch();
 	using namespace ArchitectPipe;
 	PipeCheck.Link.Outlet = &Outlet;
 	const FPipeSide From = SideOf(Outlet, Game.PipeLift);
@@ -40,7 +45,11 @@ void AArchitectActor::PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& O
 	{
 		return;
 	}
-	const TOptional<FPipeNear> Near = PipeInletNear(*GetWorld(), Eye, RoadAim, InletReach, Outlet);
+	TOptional<FPipeNear> Near = PipeInletNear(*GetWorld(), Eye, RoadAim, InletReach, Outlet);
+	if (!Near)
+	{
+		Near = PipeInletNear(*GetWorld(), Eye, RoadAim, InletReach, Outlet, true);
+	}
 	if (!Near)
 	{
 		return;
@@ -61,8 +70,107 @@ void AArchitectActor::PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& O
 	}
 	PipeCheck.Need = Need.PerMinute;
 	PipeCheck.bFeedsGenerator = Into.Takers.ContainsByPredicate([](const UFGPipeConnectionComponent* One) { return One->GetOwner()->IsA<AFGBuildableGenerator>(); });
-	PipeCheck.Flow = FlowThrough(PipeCheck.Given, Need.PerMinute, Game.Catalog.PipePerMinute);
-	RoadCheck.Problem = FitPipe();
+	const bool bForks = Outlet.IsConnected();
+	const bool bJoins = Inlet.IsConnected();
+	if (bJoins && !Game.Catalog.Unlocked[SlotOf(0, Part::PipeJunction)])
+	{
+		RoadCheck.Problem = FString::Printf(TEXT("이미 이어진 입구입니다. 모아 이으려면 먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Part::PipeJunction}));
+		return;
+	}
+	if (bForks)
+	{
+		const FPipeSupply Supply = SupplyOf(From);
+		SpliceLoad Load;
+		Load.Made = Supply.Made;
+		Load.Used = Supply.Used;
+		Load.Need = Need.PerMinute;
+		Load.FromRate = Load.IntoRate = Game.Catalog.PipePerMinute;
+		const SpliceFlow Split = FlowThrough(Load);
+		PipeCheck.Flow = {Split.PerMinute, Split.Missing, 0.0};
+	}
+	else
+	{
+		PipeCheck.Flow = FlowThrough(PipeCheck.Given, Need.PerMinute, Game.Catalog.PipePerMinute);
+	}
+	const auto Makes = [](const UFGPipeConnectionComponent* One) { return One->GetOwner()->IsA<AFGBuildableManufacturer>(); };
+	PipeCheck.bBacksUp = bJoins && PipeCheck.Flow.Spare > SmallestFlow && (From.Makers.ContainsByPredicate(Makes) || Into.Makers.ContainsByPredicate(Makes));
+	if (!bForks && !bJoins)
+	{
+		RoadCheck.Problem = FitPipe();
+		PricePipe(From, Into);
+		return;
+	}
+	const TArray<FPipeSplice> Forks = bForks ? PipeSplicesAt(Outlet) : TArray<FPipeSplice>();
+	const TArray<FPipeSplice> Joins = bJoins ? PipeSplicesAt(Inlet) : TArray<FPipeSplice>();
+	if ((bForks && Forks.IsEmpty()) || (bJoins && Joins.IsEmpty()))
+	{
+		RoadCheck.Problem = bForks && Forks.IsEmpty() ? TEXT("이 출구에서 나가는 파이프에 접합부를 끼울 곧은 자리가 없습니다. 다른 출구를 골라 주세요.") : TEXT("이 입구로 오는 파이프에 접합부를 끼울 곧은 자리가 없습니다. 다른 입구를 골라 주세요.");
+		return;
+	}
+	std::vector<LinkSource> Sources;
+	std::vector<LinkTarget> Entries;
+	for (const FPipeSplice& One : Forks)
+	{
+		Sources.push_back(One.Outlet());
+	}
+	for (const FPipeSplice& One : Joins)
+	{
+		Entries.push_back(One.Inlet());
+	}
+	if (!bForks)
+	{
+		Sources.push_back(OutletOf(Outlet));
+	}
+	if (!bJoins)
+	{
+		Entries.push_back(TargetOf(Inlet));
+	}
+	const auto Pairs = RankSplices(Sources, Entries, MostPairs);
+	if (Pairs.empty())
+	{
+		RoadCheck.Problem = TEXT("이어진 파이프에서 이 입구까지 갈 길이 없습니다. 다른 입구를 고르거나 더 가까운 파이프에서 시작해 주세요.");
+		return;
+	}
+	const int32 Count = static_cast<int32>(Pairs.size());
+	if (Search.Outlet != &Outlet || Search.Inlet != &Inlet || Search.Candidates != Count)
+	{
+		Search = FPipeSearch{&Outlet, &Inlet, Count};
+	}
+	const FPipeCheck Blank = PipeCheck;
+	for (int32 Index = Search.Next; Index < Count; ++Index)
+	{
+		if (Index > Search.Next && FPlatformTime::Seconds() >= Until)
+		{
+			Search.Next = Index;
+			PipeSearch = MoveTemp(Search);
+			PipeCheck = Blank;
+			PipeCheck.Link.Inlet.Reset();
+			RoadCheck.Problem.Empty();
+			Hold(Outlet, Inlet);
+			return;
+		}
+		const auto& [Source, Entry] = Pairs[static_cast<std::size_t>(Index)];
+		PipeCheck = Blank;
+		PipeCheck.Link.Fork = bForks ? Forks[static_cast<int32>(Source)] : TOptional<FPipeSplice>();
+		PipeCheck.Link.Join = bJoins ? Joins[static_cast<int32>(Entry)] : TOptional<FPipeSplice>();
+		RoadCheck.Problem = FitPipe();
+		if (RoadCheck.Problem.IsEmpty())
+		{
+			PricePipe(From, Into);
+			return;
+		}
+		if (Index == 0)
+		{
+			Search.First = RoadCheck.Problem;
+			Search.Shown = PipeCheck;
+		}
+	}
+	RoadCheck.Problem = Search.First;
+	PipeCheck = Search.Shown;
+}
+
+void AArchitectActor::PricePipe(const FPipeSide& From, const FPipeSide& Into)
+{
 	if (!RoadCheck.Problem.IsEmpty())
 	{
 		return;
@@ -74,6 +182,14 @@ void AArchitectActor::PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& O
 		PlacePoles(PipeCheck.Link.Route, Game.PipePoleHeights, PipeCheck.Link.Poles);
 	}
 	RoadCheck.Cost = PipeCost(PipeCheck.Link.Route, PipeCheck.Link.Poles.Num(), Game.Catalog);
+	for (const TOptional<FPipeSplice>* One : {&PipeCheck.Link.Fork, &PipeCheck.Link.Join})
+	{
+		if (const AFGBuildablePipeline* Pipe = One->IsSet() ? (*One)->Pipe.Get() : nullptr)
+		{
+			AddCost(RoadCheck.Cost, Game.Catalog.Cost[SlotOf(0, Part::PipeJunction)], 1);
+			AddCost(RoadCheck.Cost, Game.Catalog.Cost[SlotOf(0, Part::Pipe)], SpliceUnits(Pipe->GetLength() / 100.0, (*One)->Offset, Game.Catalog.PipeMetersPerCost));
+		}
+	}
 	CheckShortage();
 }
 
@@ -83,9 +199,9 @@ FString AArchitectActor::AimAtPipe(const UFGPipeConnectionComponent& Outlet, con
 	{
 		return FString::Printf(TEXT("먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Part::Pipe}));
 	}
-	if (Outlet.IsConnected())
+	if (Outlet.IsConnected() && !Game.Catalog.Unlocked[SlotOf(0, Part::PipeJunction)])
 	{
-		return TEXT("이미 이어진 출구입니다. 오른쪽 클릭으로 다시 골라 주세요.");
+		return FString::Printf(TEXT("이미 이어진 출구입니다. 나누어 이으려면 먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Part::PipeJunction}));
 	}
 	if (From.Makers.IsEmpty())
 	{
@@ -108,7 +224,11 @@ FString AArchitectActor::AimAtPipe(const UFGPipeConnectionComponent& Outlet, con
 FString AArchitectActor::FitPipe()
 {
 	const FPipeLink& Link = PipeCheck.Link;
-	const auto Routed = RouteLink(OutletOf(*Link.Outlet), TargetOf(*Link.Inlet));
+	if (IsTaken(PipeSpliceBoxes(Link)))
+	{
+		return TEXT("접합부를 끼울 자리에 다른 건물이나 벨트가 있습니다.");
+	}
+	const auto Routed = RouteLink(Link.Fork ? Link.Fork->Outlet() : OutletOf(*Link.Outlet), Link.Join ? Link.Join->Inlet() : TargetOf(*Link.Inlet));
 	if (const LinkProblem* Problem = std::get_if<LinkProblem>(&Routed))
 	{
 		return ArchitectPipe::Why(*Problem);
@@ -137,6 +257,10 @@ void AArchitectActor::DrawPipe()
 	{
 		DrawBelts(BeltsOf(Link.Route), bGood ? FLinearColor::White : Ink);
 		DrawPoles(Link.Poles, Ink);
+		for (const FBeltBox& One : PipeSpliceBoxes(Link))
+		{
+			DrawRing(One.Site.GetLocation(), Ring, Ink);
+		}
 	}
 }
 
@@ -166,6 +290,7 @@ void AArchitectActor::ClickPipe()
 	if (!Outcome.bSucceeded)
 	{
 		StopPreview();
+		RejoinPipes(*GetWorld(), Game, Outcome);
 		UndoBuild(Outcome);
 		return;
 	}
@@ -216,19 +341,30 @@ FHudState AArchitectActor::PipeHudState() const
 	}
 	const PipeFlow& Flow = PipeCheck.Flow;
 	State.Title = FText::FromString(FString::Printf(TEXT("%s · %s"), *Raw, *Game.PartOf(Part::Pipe).Name.ToString()));
-	State.Snap = FText::FromString(FString::Printf(TEXT("분당 %s m³"), *Tidy(Flow.PerMinute)));
+	State.Snap = FText::FromString(FString::Printf(TEXT("분당 %s m³%s"), *Tidy(Flow.PerMinute), PipeCheck.Link.Fork || PipeCheck.Link.Join ? TEXT(" · 접합부") : TEXT("")));
 	TArray<FString> Notes;
 	if (PipeCheck.LiftShort > 0.0)
 	{
 		Notes.Add(PumpText(PipeCheck.LiftShort));
 	}
-	if (PipeCheck.Given - Flow.PerMinute > SmallestFlow)
+	if (!PipeCheck.Link.Fork && PipeCheck.Given - Flow.PerMinute > SmallestFlow)
 	{
 		Notes.Add(FString::Printf(TEXT("출구에서는 분당 %s m³가 나오지만 이 파이프로는 %s m³까지 나릅니다."), *Tidy(PipeCheck.Given), *Tidy(Flow.PerMinute)));
 	}
-	if (PipeCheck.Need && FMath::Max(Flow.Missing, Flow.Spare) > SmallestFlow)
+	if (PipeCheck.Link.Fork)
+	{
+		if (Flow.Missing > SmallestFlow)
+		{
+			Notes.Add(FString::Printf(TEXT("이미 이어진 곳까지 모두 채우려면 분당 %s m³까지 모자랄 수 있습니다."), *Tidy(Flow.Missing)));
+		}
+	}
+	else if (PipeCheck.Need && FMath::Max(Flow.Missing, Flow.Spare) > SmallestFlow)
 	{
 		Notes.Add(FString::Printf(TEXT("입구에는 분당 %s m³가 들어 %s m³가 %s."), *Tidy(*PipeCheck.Need), *Tidy(FMath::Max(Flow.Missing, Flow.Spare)), Flow.Spare > SmallestFlow ? TEXT("남습니다") : TEXT("모자랍니다")));
+	}
+	if (PipeCheck.bBacksUp)
+	{
+		Notes.Add(TEXT("남는 만큼 파이프가 차서, 이 유체를 내는 공장이 멈출 수 있습니다."));
 	}
 	State.Advice = FText::FromString(FString::Join(Notes, TEXT(" ")));
 	return State;

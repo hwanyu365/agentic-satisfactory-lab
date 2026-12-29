@@ -2,6 +2,8 @@
 
 #include "Buildables/FGBuildableGeneratorFuel.h"
 #include "Buildables/FGBuildableManufacturer.h"
+#include "Buildables/FGBuildablePipeline.h"
+#include "Buildables/FGBuildablePipelineJunction.h"
 #include "Buildables/FGBuildablePipelinePump.h"
 #include "Buildables/FGBuildablePole.h"
 #include "Buildables/FGBuildableResourceExtractor.h"
@@ -28,8 +30,6 @@ bool IsFluidItem(TSubclassOf<UFGItemDescriptor> Item)
 	const EResourceForm Form = UFGItemDescriptor::GetForm(Item);
 	return Form == EResourceForm::RF_LIQUID || Form == EResourceForm::RF_GAS;
 }
-
-TOptional<FPipeNear> Found(const TNearPort<UFGPipeConnectionComponent>& Near) { return Near.Port != nullptr ? FPipeNear{Near.Port, Near.Away} : TOptional<FPipeNear>(); }
 
 // 받침대와 벽 구멍의 연결구에는 유체가 흐르지 않는다.
 bool Carries(const UFGPipeConnectionComponent& Port) { return Port.GetPipeConnectionType() != EPipeConnectionType::PCT_SNAP_ONLY && !Port.GetOwner()->IsA<AFGBuildablePole>(); }
@@ -95,17 +95,9 @@ FPipeNeed UsedAt(const UFGPipeConnectionComponent& Port, TSubclassOf<UFGItemDesc
 }
 }
 
-TOptional<FPipeNear> PipeOutletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius)
+namespace PipePorts
 {
-	return PipePorts::Found(PortNear<UFGPipeConnectionComponent>(World, Eye, Aim, Radius, [](const UFGPipeConnectionComponent& Port) { return PipePorts::Carries(Port) && Port.GetPipeConnectionType() != EPipeConnectionType::PCT_CONSUMER; }));
-}
-
-TOptional<FPipeNear> PipeInletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, const UFGPipeConnectionComponent& Outlet)
-{
-	return PipePorts::Found(PortNear<UFGPipeConnectionComponent>(World, Eye, Aim, Radius, [&](const UFGPipeConnectionComponent& Port) { return &Port != &Outlet && PipePorts::Carries(Port) && Port.GetPipeConnectionType() != EPipeConnectionType::PCT_PRODUCER; }));
-}
-
-FPipeSide SideOf(const UFGPipeConnectionComponent& Start, double Lift)
+FPipeSide Follow(const UFGPipeConnectionComponent& Start, bool bBothWays, double Lift)
 {
 	struct FStep
 	{
@@ -117,6 +109,10 @@ FPipeSide SideOf(const UFGPipeConnectionComponent& Start, double Lift)
 	Side.Top = Start.GetConnectorLocation().Z / PipePorts::Centimetres;
 	TSet<const AActor*> Seen;
 	TArray<FStep> Open{{&Start, false}};
+	if (bBothWays && Start.IsConnected() && Start.GetPipeConnection() != nullptr)
+	{
+		Open.Add({Start.GetPipeConnection(), false});
+	}
 	while (!Open.IsEmpty() && Seen.Num() < PipePorts::MostPipes)
 	{
 		const FStep Step = Open.Pop();
@@ -160,6 +156,120 @@ FPipeSide SideOf(const UFGPipeConnectionComponent& Start, double Lift)
 	return Side;
 }
 
+// 이음매에는 연결구 둘이 겹쳐 있다. 고른 공장이나 기계 쪽의 것을 낸다.
+UFGPipeConnectionComponent* InnerOf(UFGPipeConnectionComponent& Port, bool bOutlet)
+{
+	UFGPipeConnectionComponent* Other = Port.IsConnected() ? Cast<UFGPipeConnectionComponent>(Port.GetPipeConnection()) : nullptr;
+	const auto Score = [bOutlet](const UFGPipeConnectionComponent& One) {
+		const FPipeSide Side = Follow(One, false, 0.0);
+		return ((bOutlet ? Side.Makers : Side.Takers).IsEmpty() ? 0 : 1) + ((bOutlet ? Side.Takers : Side.Makers).IsEmpty() ? 2 : 0);
+	};
+	if (Other == nullptr)
+	{
+		return &Port;
+	}
+	const int32 Mine = Score(Port);
+	const int32 Theirs = Score(*Other);
+	return Theirs > Mine || (Theirs == Mine && Other->GetUniqueID() < Port.GetUniqueID()) ? Other : &Port;
+}
+
+TOptional<FPipeNear> FoundJoint(const TNearPort<UFGPipeConnectionComponent>& Near, bool bOutlet) { return Near.Port != nullptr ? FPipeNear{InnerOf(*Near.Port, bOutlet), Near.Away} : TOptional<FPipeNear>(); }
+}
+
+TOptional<FPipeNear> PipeOutletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, bool bJoined)
+{
+	return PipePorts::FoundJoint(PortNear<UFGPipeConnectionComponent>(World, Eye, Aim, Radius, [](const UFGPipeConnectionComponent& Port) { return PipePorts::Carries(Port) && Port.GetPipeConnectionType() != EPipeConnectionType::PCT_CONSUMER; }, bJoined), true);
+}
+
+TOptional<FPipeNear> PipeInletNear(UWorld& World, const FVector& Eye, const FVector& Aim, double Radius, const UFGPipeConnectionComponent& Outlet, bool bJoined)
+{
+	return PipePorts::FoundJoint(PortNear<UFGPipeConnectionComponent>(World, Eye, Aim, Radius, [&](const UFGPipeConnectionComponent& Port) { return &Port != &Outlet && PipePorts::Carries(Port) && Port.GetPipeConnectionType() != EPipeConnectionType::PCT_PRODUCER; }, bJoined), false);
+}
+
+LinkOutlet FPipeSplice::Outlet() const { return Port.IsValid() ? Line : SideOutlet(Line, Side); }
+
+LinkTarget FPipeSplice::Inlet() const { return Port.IsValid() ? LinkTarget{Line.At, -Line.OutX, -Line.OutY} : SideInlet(Line, Side); }
+
+const AActor* FPipeSplice::Owner() const { return Port.IsValid() ? Port->GetOwner() : Pipe.Get(); }
+
+FTransform FPipeSplice::Site() const { return FTransform(FVector(Line.OutX, Line.OutY, 0.0).Rotation(), FVector(Line.At.X, Line.At.Y, Line.At.Z) * PipePorts::Centimetres); }
+
+TArray<FPipeSplice> PipeSplicesAt(const UFGPipeConnectionComponent& Port)
+{
+	constexpr double Level = 0.2;
+	constexpr double Straight = 0.9995;
+	constexpr double Reach = 200.0;
+	constexpr int32 MostSplices = 12;
+	TArray<FPipeSplice> Splices;
+	TSet<const AActor*> Seen;
+	const auto AddPipe = [&](const AFGBuildablePipeline& Pipe, TArray<FPipeSplice>& Into) {
+		for (const double Offset : SpliceOffsets(Pipe.GetLength() / PipePorts::Centimetres))
+		{
+			FVector At;
+			FVector Along;
+			bool bStraight = true;
+			Pipe.GetLocationAndDirectionAtOffset(Offset * PipePorts::Centimetres, At, Along);
+			for (const double Away : {-Reach, Reach})
+			{
+				FVector Unused;
+				FVector Beside;
+				Pipe.GetLocationAndDirectionAtOffset(Offset * PipePorts::Centimetres + Away, Unused, Beside);
+				bStraight = bStraight && (Beside.GetSafeNormal() | Along.GetSafeNormal()) >= Straight;
+			}
+			const FVector Flat = Along.GetSafeNormal2D();
+			if (bStraight && FMath::Abs(Along.Z) <= MaxSpliceSlope * Along.Size2D())
+			{
+				const FVector Middle = At / PipePorts::Centimetres;
+				Into.Add({const_cast<AFGBuildablePipeline*>(&Pipe), Offset, nullptr, {{Middle.X, Middle.Y, Middle.Z}, Flat.X, Flat.Y}});
+			}
+		}
+	};
+	const auto Walk = [&](const UFGPipeConnectionComponent* Enter) {
+		TArray<FPipeSplice> Found;
+		while (Enter != nullptr && !Seen.Contains(Enter->GetOwner()))
+		{
+			const AFGBuildablePipeline* Pipe = Cast<AFGBuildablePipeline>(Enter->GetOwner());
+			if (Pipe == nullptr)
+			{
+				break;
+			}
+			Seen.Add(Pipe);
+			AddPipe(*Pipe, Found);
+			const UFGPipeConnectionComponent* Leave = Enter == Pipe->GetPipeConnection0() ? Pipe->GetPipeConnection1() : Pipe->GetPipeConnection0();
+			Enter = Leave->IsConnected() ? Cast<UFGPipeConnectionComponent>(Leave->GetPipeConnection()) : nullptr;
+		}
+		const int32 Kept = FMath::Min(Found.Num(), MostSplices);
+		for (int32 Index = 0; Index < Kept; ++Index)
+		{
+			for (const double Side : {1.0, -1.0})
+			{
+				Splices.Add_GetRef(Found[Found.Num() <= MostSplices ? Index : Index * (Found.Num() - 1) / (MostSplices - 1)]).Side = Side;
+			}
+		}
+		const AFGBuildablePipelineJunction* Cross = Enter != nullptr ? Cast<AFGBuildablePipelineJunction>(Enter->GetOwner()) : nullptr;
+		if (Cross != nullptr && !Seen.Contains(Cross))
+		{
+			Seen.Add(Cross);
+			for (UFGPipeConnectionComponent* Free : TInlineComponentArray<UFGPipeConnectionComponent*>(Cross))
+			{
+				if (PipePorts::Carries(*Free) && !Free->IsConnected() && FMath::Abs(Free->GetConnectorNormal().Z) <= Level)
+				{
+					Splices.Add({nullptr, 0.0, Free, OutletOf(*Free)});
+				}
+			}
+		}
+	};
+	// 공장의 출구와 입구는 뒤쪽이 건물 안이다 → 바깥쪽을 먼저 본다.
+	Walk(Port.IsConnected() ? Cast<UFGPipeConnectionComponent>(Port.GetPipeConnection()) : nullptr);
+	if (Splices.IsEmpty())
+	{
+		Walk(&Port);
+	}
+	return Splices;
+}
+
+FPipeSide SideOf(const UFGPipeConnectionComponent& Start, double Lift) { return PipePorts::Follow(Start, true, Lift); }
+
 FPipeSupply SupplyOf(const FPipeSide& Side)
 {
 	FPipeSupply Supply;
@@ -170,14 +280,14 @@ FPipeSupply SupplyOf(const FPipeSide& Side)
 		for (const TPair<TSubclassOf<UFGItemDescriptor>, double>& One : Flows)
 		{
 			Supply.Items.AddUnique(One.Key);
-			Supply.PerMinute += One.Value;
+			Supply.Made += One.Value;
 		}
 	}
 	for (const UFGPipeConnectionComponent* Port : Side.Takers)
 	{
-		Supply.PerMinute -= Supply.Items.Num() == 1 ? PipePorts::UsedAt(*Port, Supply.Items[0]).PerMinute.value_or(0.0) : 0.0;
+		Supply.Used += Supply.Items.Num() == 1 ? PipePorts::UsedAt(*Port, Supply.Items[0]).PerMinute.value_or(0.0) : 0.0;
 	}
-	Supply.PerMinute = FMath::Max(0.0, Supply.PerMinute);
+	Supply.PerMinute = FMath::Max(0.0, Supply.Made - Supply.Used);
 	return Supply;
 }
 
@@ -216,9 +326,23 @@ LinkTarget TargetOf(const UFGPipeConnectionComponent& Port)
 	return {Out.At, -Out.OutX, -Out.OutY};
 }
 
+TArray<FBeltBox> PipeSpliceBoxes(const FPipeLink& Link)
+{
+	const FBox Body(FVector(-90.0, -90.0, -60.0), FVector(90.0, 90.0, 60.0));
+	TArray<FBeltBox> Boxes;
+	for (const TOptional<FPipeSplice>* One : {&Link.Fork, &Link.Join})
+	{
+		if (One->IsSet() && (*One)->Pipe.IsValid())
+		{
+			Boxes.Add({(*One)->Site(), Body, (*One)->Pipe.Get()});
+		}
+	}
+	return Boxes;
+}
+
 TArray<FBeltBox> PipeBoxes(const FPipeLink& Link)
 {
-	const auto OwnerOf = [](const TWeakObjectPtr<UFGPipeConnectionComponent>& Port) { return Port.IsValid() ? Port->GetOwner() : nullptr; };
-	return RouteBoxes(Link.Route, OwnerOf(Link.Outlet), OwnerOf(Link.Inlet));
+	const auto OwnerOf = [](const TOptional<FPipeSplice>& Splice, const TWeakObjectPtr<UFGPipeConnectionComponent>& Port) { return Splice ? Splice->Owner() : Port.IsValid() ? Port->GetOwner() : nullptr; };
+	return RouteBoxes(Link.Route, OwnerOf(Link.Fork, Link.Outlet), OwnerOf(Link.Join, Link.Inlet));
 }
 }

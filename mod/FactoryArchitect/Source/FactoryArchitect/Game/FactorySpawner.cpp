@@ -978,6 +978,33 @@ public:
 		return true;
 	}
 
+	bool Cut(const FPipeSplice& Splice, AFGBuildable& Junction)
+	{
+		AFGBuildablePipeline* Pipe = Splice.Pipe.Get();
+		if (Pipe == nullptr)
+		{
+			return Fail(TEXT("pipe to cut is gone"));
+		}
+		const TArray<AFGBuildablePipeline*> Halves = AFGBuildablePipeline::Split(Pipe, static_cast<float>((Splice.Offset - SpliceGap / 2.0) * Meter), false);
+		if (Halves.Num() != 2 || Halves[0] == nullptr || Halves[1] == nullptr)
+		{
+			return Fail(TEXT("pipe does not split"));
+		}
+		const int32 Index = Outcome.CutPipes.Add({Halves[0], Halves[1]});
+		const TArray<AFGBuildablePipeline*> Rest = AFGBuildablePipeline::Split(Halves[1], static_cast<float>(SpliceGap * Meter), false);
+		if (Rest.Num() != 2 || Rest[0] == nullptr || Rest[1] == nullptr)
+		{
+			return Fail(TEXT("pipe does not split twice"));
+		}
+		Outcome.CutPipes[Index].After = Rest[1];
+		IFGDismantleInterface::Execute_Dismantle(Rest[0]);
+		const FVector Ahead = Splice.Site().GetRotation().GetForwardVector() * SplitterPort * Meter;
+		const FVector Center = Splice.Site().GetLocation();
+		UFGPipeConnectionComponent* First = FindPipePort(Junction, Center - Ahead);
+		UFGPipeConnectionComponent* Second = FindPipePort(Junction, Center + Ahead);
+		return First != nullptr && Second != nullptr && JoinPipes(*Halves[0]->GetPipeConnection1(), *First) && JoinPipes(*Rest[1]->GetPipeConnection0(), *Second);
+	}
+
 	bool Beam(const BeamLine& Item, TArray<FBuiltPart>& Into)
 	{
 		const FVector From = ToLocal(Item.From);
@@ -2517,6 +2544,42 @@ void RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Out
 	}
 }
 
+void RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome)
+{
+	for (int32 Index = Outcome.CutPipes.Num() - 1; Index >= 0; --Index)
+	{
+		AFGBuildablePipeline* Before = Outcome.CutPipes[Index].Before.Get();
+		AFGBuildablePipeline* After = Outcome.CutPipes[Index].After.Get();
+		if (Before == nullptr || After == nullptr)
+		{
+			Step(TEXT("FAIL a half of a cut pipe is gone"));
+			continue;
+		}
+		Before->GetPipeConnection1()->ClearConnection();
+		After->GetPipeConnection0()->ClearConnection();
+		FBuildOutcome Mended;
+		FSpawner Spawner(World, Game, FTransform::Identity, Mended);
+		const FVector From = Before->GetPipeConnection1()->GetConnectorLocation();
+		const FVector Span = After->GetPipeConnection0()->GetConnectorLocation() - From;
+		TArray<AFGBuildablePipeline*> Parts{Before, After};
+		if (Span.Size() > PortTolerance)
+		{
+			AFGBuildablePipeline* Middle = Spawner.LayPipe(From, Span, Span, Span, Before->GetPipeConnection1(), After->GetPipeConnection0(), Mended.Built);
+			if (Middle == nullptr)
+			{
+				continue;
+			}
+			Parts.Insert(Middle, 1);
+		}
+		else if (!Spawner.JoinPipes(*Before->GetPipeConnection1(), *After->GetPipeConnection0()))
+		{
+			continue;
+		}
+		const AFGBuildablePipeline* Whole = AFGBuildablePipeline::Merge(Parts);
+		Step(FString::Printf(TEXT("rejoined a pipe from %d parts, merged=%d"), Parts.Num(), Whole != nullptr));
+	}
+}
+
 FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& Link)
 {
 	FBuildOutcome Outcome;
@@ -2524,6 +2587,18 @@ FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& L
 	const auto Lay = [&] {
 		UFGPipeConnectionComponent* Out = Link.Outlet.Get();
 		UFGPipeConnectionComponent* In = Link.Inlet.Get();
+		// 접합부를 먼저 놓고, 새 파이프를 모두 이은 뒤에 기존 파이프를 나눈다.
+		AFGBuildable* Junctions[2] = {};
+		const auto SidePort = [&](const FPipeSplice& Splice, int32 Index) -> UFGPipeConnectionComponent* {
+			if (Splice.Port.IsValid())
+			{
+				return Splice.Port.Get();
+			}
+			Junctions[Index] = Spawner.Spawn(Game.PartOf(Part::PipeJunction), Splice.Site(), Outcome.Built);
+			return Junctions[Index] != nullptr ? Spawner.FindPipePort(*Junctions[Index], ToLocal(Splice.Outlet().At)) : nullptr;
+		};
+		Out = Link.Fork ? SidePort(*Link.Fork, 0) : Out;
+		In = Link.Join ? SidePort(*Link.Join, 1) : In;
 		if (Out == nullptr || In == nullptr || Out->IsConnected() || In->IsConnected() || Link.Route.Joints.empty())
 		{
 			return Spawner.Fail(TEXT("pipe ends"));
@@ -2546,7 +2621,7 @@ FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& L
 			}
 			Out = Line->GetPipeConnection1();
 		}
-		return true;
+		return (Junctions[0] == nullptr || Spawner.Cut(*Link.Fork, *Junctions[0])) && (Junctions[1] == nullptr || Spawner.Cut(*Link.Join, *Junctions[1]));
 	};
 	Outcome.bSucceeded = Lay();
 	Step(FString::Printf(TEXT("pipe link pipes=%d poles=%d success=%d built=%d"), static_cast<int32>(Link.Route.Joints.size()) - 1, Link.Poles.Num(), Outcome.bSucceeded, Outcome.Built.Num()));

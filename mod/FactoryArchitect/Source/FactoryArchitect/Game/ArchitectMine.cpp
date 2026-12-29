@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "FGCharacterPlayer.h"
 #include "FGFactoryConnectionComponent.h"
+#include "FGPipeConnectionComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Resources/FGResourceNode.h"
 
@@ -62,6 +63,7 @@ void AArchitectActor::PlanMine(double Seconds)
 	const double Until = FPlatformTime::Seconds() + Seconds;
 	const FRoadCheck HeldRoad = MoveTemp(RoadCheck);
 	const FMineCheck HeldMine = MoveTemp(MineCheck);
+	const FPipeCheck HeldPipe = MoveTemp(PipeCheck);
 	const FString HeldShortage = MoveTemp(ShortageText);
 	FMineSearch Search = MoveTemp(MineSearch);
 	MineSearch = FMineSearch();
@@ -71,6 +73,14 @@ void AArchitectActor::PlanMine(double Seconds)
 	PipeCheck = FPipeCheck();
 	WireCheck = FWireCheck();
 	ShortageText.Empty();
+	const auto HoldPipe = [&](const UFGPipeConnectionComponent& Outlet, const UFGPipeConnectionComponent& Inlet) {
+		if (HeldPipe.Link.Outlet.Get() == &Outlet && HeldPipe.Link.Inlet.Get() == &Inlet)
+		{
+			RoadCheck = HeldRoad;
+			PipeCheck = HeldPipe;
+			ShortageText = HeldShortage;
+		}
+	};
 	FVector Eye;
 	FRotator Look;
 	GetController()->GetPlayerViewPoint(Eye, Look);
@@ -79,8 +89,9 @@ void AArchitectActor::PlanMine(double Seconds)
 	const TOptional<FSocketNear> Socket = RoadStart ? TOptional<FSocketNear>() : SocketNear(*GetWorld(), Eye, RoadAim, SocketReach, nullptr);
 	// 벨트의 이음매는 모두 이어진 출구다 → 비어 있는 자리가 닿지 않을 때만 고른다.
 	const TOptional<FLinkOutlet> Joined = RoadStart || Near ? TOptional<FLinkOutlet>() : OutletNear(*GetWorld(), Eye, RoadAim, InletReach, true);
+	const TOptional<FPipeNear> JoinedPipe = RoadStart || Near || Pipe || !Game.bPipeLinks ? TOptional<FPipeNear>() : PipeOutletNear(*GetWorld(), Eye, RoadAim, InletReach, true);
 	// 전력이 없는 기계의 출구를 고르려 할 때 그 기계의 전력 자리가 먼저 잡히지 않게 한다.
-	const bool bSocketFirst = Socket && (Socket->bPole ? (!Near || Socket->Away < Near->Away) && (!Pipe || Socket->Away < Pipe->Away) && (!Joined || Socket->Away < Joined->Away) : !Near && !Pipe);
+	const bool bSocketFirst = Socket && (Socket->bPole ? (!Near || Socket->Away < Near->Away) && (!Pipe || Socket->Away < Pipe->Away) && (!Joined || Socket->Away < Joined->Away) && (!JoinedPipe || Socket->Away < JoinedPipe->Away) : !Near && !Pipe);
 	if (UFGPowerConnectionComponent* Power = RoadStart ? PowerFrom.Get() : bSocketFirst ? Socket->Port.Get() : nullptr)
 	{
 		PlanWire(Eye, *Power);
@@ -88,11 +99,16 @@ void AArchitectActor::PlanMine(double Seconds)
 	}
 	if (UFGPipeConnectionComponent* Mouth = RoadStart ? PipeOutlet.Get() : Pipe && (!Near || Pipe->Away < Near->Away) ? Pipe->Port.Get() : nullptr)
 	{
-		PlanPipe(Eye, *Mouth);
+		PlanPipe(Eye, *Mouth, Until, HoldPipe);
 		return;
 	}
 	UFGFactoryConnectionComponent* Outlet = Near ? Near->Port.Get() : RoadStart ? MineOutlet.Get() : nullptr;
 	AFGResourceNode* Node = Outlet != nullptr ? nullptr : RoadStart ? MineNode.Get() : NodeNear(*GetWorld(), RoadAim, NodeReach);
+	if (Outlet == nullptr && JoinedPipe && (Node == nullptr || Node->IsOccupied()) && (!Joined || JoinedPipe->Away < Joined->Away))
+	{
+		PlanPipe(Eye, *JoinedPipe->Port, Until, HoldPipe);
+		return;
+	}
 	if (Outlet == nullptr && Joined && (Node == nullptr || Node->IsOccupied()))
 	{
 		Outlet = Joined->Port.Get();
