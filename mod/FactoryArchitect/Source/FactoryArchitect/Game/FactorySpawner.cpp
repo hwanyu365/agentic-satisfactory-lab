@@ -2325,6 +2325,10 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 	FBuildOutcome Outcome;
 	FSpawner Spawner(World, Game, Site, Outcome);
 	Spawner.Bundle = BundleName.IsEmpty() ? nullptr : MakeBundle(World, BundleName, Site, BoundsOf(Plan));
+	if (!BundleName.IsEmpty() && Spawner.Bundle == nullptr)
+	{
+		Step(TEXT("MISSING BUNDLE the building cannot be dismantled at once"));
+	}
 	Step(FString::Printf(TEXT("build start lines=%d storeys=%d placements=%d connections=%d pillars=%d site=%s"), Plan.Lines, Plan.Storeys, static_cast<int32>(Plan.Placements.size()), static_cast<int32>(Plan.Connections.size()), Pillars.Num(), *Site.ToString()));
 
 	std::vector<AFGBuildable*> Actors(Plan.Placements.size(), nullptr);
