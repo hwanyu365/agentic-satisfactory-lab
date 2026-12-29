@@ -544,8 +544,8 @@ const AActor* OwnerOf(const FMineLink& Link, std::size_t Inlet)
 
 namespace
 {
-// 벨트와 파이프를 따라가며 잰 자리를 낸다. Visit 가 참을 내면 멈춘다.
-bool AlongBelts(const UWorld& World, const FBox& Area, TFunctionRef<bool(const AActor&, const FVector&)> Visit)
+// 벨트와 파이프를 따라가며 잰 자리를 낸다. Visit 는 찾는 곳까지 적어도 남은 거리를 내고, 음수면 멈춘다.
+bool AlongBelts(const UWorld& World, const FBox& Area, TFunctionRef<double(const AActor&, const FVector&)> Visit)
 {
 	constexpr double Step = 50.0;
 	const auto Runs = [&](const auto& Line) {
@@ -554,15 +554,19 @@ bool AlongBelts(const UWorld& World, const FBox& Area, TFunctionRef<bool(const A
 		{
 			return false;
 		}
-		for (double Offset = 0.0; Offset <= Length; Offset += Step)
+		for (double Offset = 0.0; Offset <= Length;)
 		{
 			FVector At;
 			FVector Along;
 			Line.GetLocationAndDirectionAtOffset(Offset, At, Along);
-			if (Area.IsInsideOrOn(At) && Visit(Line, At))
+			const double Outside = FMath::Sqrt(Area.ComputeSquaredDistanceToPoint(At));
+			const double Left = Outside > 0.0 ? Outside : Visit(Line, At);
+			if (Left < 0.0)
 			{
 				return true;
 			}
+			// 남은 거리 안에서는 벨트가 닿을 수 없다. 재는 눈금은 지킨다.
+			Offset += Step * FMath::Max(1.0, FMath::FloorToDouble(Left / Step) - 1.0);
 		}
 		return false;
 	};
@@ -595,7 +599,20 @@ bool HitsBelt(const UWorld& World, const TArray<FBeltBox>& Boxes)
 	}
 	// 플레이어에게서 먼 벨트는 충돌 검사에 닿지 않는다 → 벨트의 자리로 견준다.
 	return !Boxes.IsEmpty() && AlongBelts(World, Area, [&](const AActor& Belt, const FVector& At) {
-		return Boxes.ContainsByPredicate([&](const FBeltBox& Box) { return Box.Joined != &Belt && Wide(Box).IsInside(Box.Site.InverseTransformPosition(At)); });
+		double Left = MAX_dbl;
+		for (const FBeltBox& Box : Boxes)
+		{
+			if (Box.Joined != &Belt)
+			{
+				const FVector Local = Box.Site.InverseTransformPosition(At);
+				if (Wide(Box).IsInside(Local))
+				{
+					return -1.0;
+				}
+				Left = FMath::Min(Left, FMath::Sqrt(Wide(Box).ComputeSquaredDistanceToPoint(Local)));
+			}
+		}
+		return Left;
 	});
 }
 
@@ -612,11 +629,23 @@ std::vector<Vector> HurdlesNear(const UWorld& World, const LinkRoute& Route, con
 	Area = FBox(Area.Min - FVector(Beside), Area.Max + FVector(Beside, Beside, Above));
 	std::vector<Vector> Hurdles;
 	AlongBelts(World, Area, [&](const AActor& Belt, const FVector& At) {
-		if (!Mine.ContainsByPredicate([&](const FBeltBox& Box) { return Box.Joined == &Belt; }))
+		if (Mine.ContainsByPredicate([&](const FBeltBox& Box) { return Box.Joined == &Belt; }))
+		{
+			return MAX_dbl;
+		}
+		double Left = MAX_dbl;
+		for (std::size_t Index = 0; Index + 1 < Route.Joints.size(); ++Index)
+		{
+			const Vector& From = Route.Joints[Index];
+			const Vector& To = Route.Joints[Index + 1];
+			Left = FMath::Min(Left, FMath::PointDistToSegment(FVector(At.X, At.Y, 0.0), FVector(From.X, From.Y, 0.0) * Centimeters, FVector(To.X, To.Y, 0.0) * Centimeters));
+		}
+		Left -= Beside * 2.0;
+		if (Left <= 0.0)
 		{
 			Hurdles.push_back({At.X / Centimeters, At.Y / Centimeters, At.Z / Centimeters});
 		}
-		return false;
+		return FMath::Max(0.0, Left);
 	});
 	return Hurdles;
 }
