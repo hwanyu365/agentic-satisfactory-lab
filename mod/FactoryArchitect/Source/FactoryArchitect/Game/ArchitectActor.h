@@ -127,6 +127,8 @@ private:
 		std::optional<FactoryArchitect::SpliceFlow> Flow;
 		// 고른 입구의 앞 벨트에 이미 지나는 양.
 		double Passing = 0.0;
+		// 하역장의 출구라 얼마나 나올지 알 수 없다. Most 는 벨트의 한도다.
+		bool bDock = false;
 	};
 
 	struct FPipeCheck
@@ -141,6 +143,10 @@ private:
 		bool bFeedsGenerator = false;
 		// 남는 만큼 파이프가 차면 이 유체를 함께 내는 기계가 멈춘다.
 		bool bBacksUp = false;
+		// 하역장의 출구라 얼마나 나올지 알 수 없다. Given 은 입구에 필요한 양이다.
+		bool bDock = false;
+		// 출구에 이미 이어진 곳이 쓰는 양.
+		double Used = 0.0;
 	};
 
 	// 여러 프레임에 나누어 보는 접합부 자리.

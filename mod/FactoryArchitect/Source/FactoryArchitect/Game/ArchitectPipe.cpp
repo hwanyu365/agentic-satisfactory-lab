@@ -62,7 +62,21 @@ void AArchitectActor::PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& O
 		return;
 	}
 	const FPipeSide Into = SideOf(Inlet, Game.PipeLift);
+	if (PipeCheck.bDock && !PipeCheck.Item)
+	{
+		TArray<TSubclassOf<UFGItemDescriptor>> Wanted = WantedAt(Into);
+		Wanted.RemoveAll([&](const TSubclassOf<UFGItemDescriptor>& One) { return NeedOf(From, One).bRefuses; });
+		RoadCheck.Problem = ChooseDocked({}, Wanted, PipeCheck.Item);
+		if (!RoadCheck.Problem.IsEmpty())
+		{
+			return;
+		}
+	}
 	const FPipeNeed Need = NeedOf(Into, PipeCheck.Item);
+	if (PipeCheck.bDock)
+	{
+		PipeCheck.Given = Need.PerMinute.value_or(Game.Catalog.PipePerMinute);
+	}
 	if (Need.bRefuses)
 	{
 		RoadCheck.Problem = FString::Printf(TEXT("이 입구에는 다른 유체가 들어 있거나, 기계가 쓰지 않는 유체입니다 (%s). 다른 입구를 골라 주세요."), *NameOf(PipeCheck.Item));
@@ -79,10 +93,10 @@ void AArchitectActor::PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& O
 	}
 	if (bForks)
 	{
-		const FPipeSupply Supply = SupplyOf(From);
+		const FPipeSupply Supply = SupplyOf(From, PipeCheck.bDock ? PipeCheck.Item : nullptr);
 		SpliceLoad Load;
-		Load.Made = Supply.Made;
-		Load.Used = Supply.Used;
+		Load.Made = PipeCheck.bDock ? Game.Catalog.PipePerMinute : Supply.Made;
+		Load.Used = PipeCheck.Used = Supply.Used;
 		Load.Need = Need.PerMinute;
 		Load.FromRate = Load.IntoRate = Game.Catalog.PipePerMinute;
 		const SpliceFlow Split = FlowThrough(Load);
@@ -208,6 +222,11 @@ FString AArchitectActor::AimAtPipe(const UFGPipeConnectionComponent& Outlet, con
 		return TEXT("유체가 나오지 않는 파이프입니다. 추출기나 유체를 만드는 기계의 출구를 먼저 골라 주세요.");
 	}
 	const FPipeSupply Supply = SupplyOf(From);
+	if (Supply.bDock)
+	{
+		PipeCheck.bDock = true;
+		return Supply.Held.IsEmpty() ? FString() : ChooseDocked(Supply.Held, {}, PipeCheck.Item);
+	}
 	if (Supply.bUnknown || Supply.Items.IsEmpty())
 	{
 		return TEXT("무엇이 나올지 알 수 없는 출구입니다. 제품이 정해진 기계의 출구를 골라 주세요.");
@@ -319,17 +338,17 @@ FHudState AArchitectActor::PipeHudState() const
 	State.bOutlet = true;
 	State.bPipe = true;
 	State.bHasStart = RoadStart.IsSet();
-	const FString Raw = PipeCheck.Item ? NameOf(PipeCheck.Item) : FString(TEXT("파이프"));
+	const FString Raw = PipeCheck.Item ? NameOf(PipeCheck.Item) : FString(PipeCheck.bDock ? TEXT("하역장") : TEXT("파이프"));
 	State.Title = FText::FromString(Raw);
 	if (!RoadCheck.bPlanned)
 	{
 		return State;
 	}
 	const bool bHasInlet = PipeCheck.Link.Inlet.IsValid();
-	const FString Given = FString::Printf(TEXT("분당 %s m³"), *Tidy(PipeCheck.Given));
+	const FString Given = PipeCheck.bDock ? FString(PipeCheck.Item ? TEXT("내린 유체를 보냅니다") : TEXT("입구가 쓰는 유체를 보냅니다")) : FString::Printf(TEXT("분당 %s m³"), *Tidy(PipeCheck.Given));
 	if (!bAiming || (RoadStart && !bHasInlet && RoadCheck.Problem.IsEmpty()))
 	{
-		State.Snap = FText::FromString(PipeCheck.Item ? Given : FString());
+		State.Snap = FText::FromString(PipeCheck.Item || PipeCheck.bDock ? Given : FString());
 		return State;
 	}
 	State.Placing = !RoadCheck.Problem.IsEmpty() ? EPlacing::Blocked : !ShortageText.IsEmpty() ? EPlacing::Short : EPlacing::Ready;
@@ -351,7 +370,11 @@ FHudState AArchitectActor::PipeHudState() const
 	{
 		Notes.Add(PumpText(PipeCheck.LiftShort));
 	}
-	if (!PipeCheck.Link.Fork && PipeCheck.Given - Flow.PerMinute > SmallestFlow)
+	if (PipeCheck.bDock && PipeCheck.Need && Flow.Missing <= SmallestFlow)
+	{
+		Notes.Add(FString::Printf(TEXT("기계가 쉬지 않으려면 하역장에 분당 %s m³를 내려야 합니다."), *Tidy(*PipeCheck.Need + PipeCheck.Used)));
+	}
+	if (!PipeCheck.bDock && !PipeCheck.Link.Fork && PipeCheck.Given - Flow.PerMinute > SmallestFlow)
 	{
 		Notes.Add(FString::Printf(TEXT("출구에서는 분당 %s m³가 나오지만 이 파이프로는 %s m³까지 나릅니다."), *Tidy(PipeCheck.Given), *Tidy(Flow.PerMinute)));
 	}

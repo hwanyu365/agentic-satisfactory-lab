@@ -31,6 +31,9 @@ struct FOutletFlow
 	double PerMinute = 0.0;
 	// 무엇을 내보낼지 알 수 없는 건물이 닿는다.
 	bool bUnknown = false;
+	// 닿는 것이 하역장뿐이다. 하역장에 실린 고체는 Held 다.
+	bool bDock = false;
+	TArray<TSubclassOf<UFGItemDescriptor>> Held;
 };
 
 struct FInletUse
@@ -112,6 +115,12 @@ FLinkOutlet OutletAt(UFGFactoryConnectionComponent& Port);
 
 FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet);
 
+// 하역장이면 실린 것을 Held 에 더한다. 하역장이 아니면 false 다.
+bool HeldAt(const AActor& One, bool bFluid, TArray<TSubclassOf<UFGItemDescriptor>>& Held);
+
+// 하역장에서 보낼 것을 Item 에 정한다. 정하지 못하면 그 이유를 낸다.
+FString ChooseDocked(const TArray<TSubclassOf<UFGItemDescriptor>>& Held, const TArray<TSubclassOf<UFGItemDescriptor>>& Wanted, TSubclassOf<UFGItemDescriptor>& Item);
+
 // 이 출구의 물건을 만드는 곳에 이미 이어진 기계들이 쓰는 양.
 double UsedFrom(const UFGFactoryConnectionComponent& Outlet, TSubclassOf<UFGItemDescriptor> Item);
 
@@ -128,6 +137,9 @@ bool SharesLine(const UFGFactoryConnectionComponent& Outlet, const UFGFactoryCon
 TArray<FMineInlet> InletsBeside(UWorld& World, const FMineInlet& Chosen);
 
 FInletUse UseOf(const UFGFactoryConnectionComponent& Inlet, TSubclassOf<UFGItemDescriptor> Raw);
+
+// 입구에 닿는 기계가 모두 받고 아직 들어오지 않는 재료.
+TArray<TSubclassOf<UFGItemDescriptor>> WantedAt(const UFGFactoryConnectionComponent& Inlet);
 
 // 로컬 X 는 벨트가 나아가는 방향이고 단위는 cm 다.
 struct FBeltBox

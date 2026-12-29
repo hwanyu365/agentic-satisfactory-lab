@@ -90,7 +90,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
 - 검증 명령은 핵심 로직만 확인한다. 게임 연동부나 `.uplugin` 을 바꿨으면 PR 전에 로컬에서 모드도 빌드하고 결과를 PR 본문에 적는다 → CI 에는 언리얼 엔진과 게임 자료가 없다.
   - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-mod.ps1` (배포용은 `-Package`) → 언리얼 프로젝트의 모드 연결을 이 워크트리로 바꾼 뒤 빌드한다.
   - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 바뀐 화면만 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. `-NoGpu` 를 붙이면 CPU 로 그린다 → 다른 작업이 GPU 를 쓰는 동안에도 볼 수 있다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
-  - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|machines|rates|slow|costs|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|first|ways|reload|mine|chain|reuse|pipe|wire|facades|nomod` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
+  - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|machines|rates|slow|costs|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|first|ways|reload|mine|chain|reuse|pipe|dock|wire|facades|nomod` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
     - 게임 안 동작이나 시험을 바꿨으면 바뀐 동작을 직접 확인하는 시나리오 1~2개를 최종 소스로 돌려 실패 0건일 때만 merge 한다 → 시험 범위를 목적에 맞춰 개발 속도를 지킨다.
       - 건설과 해체의 공통 코드나 저장되는 형식을 바꿨을 때만 `nomod` 를 뺀 전부를 돌린다.
       - 돌린 시나리오를 PR 본문에 적는다.
@@ -102,6 +102,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
         - 광맥 잇기와 채굴기: `mine` `rates` `play` `ways`
         - 공장끼리 잇기: `chain` `mine`
         - 파이프 잇기: `pipe` `reuse`
+        - 하역장에서 공장으로 잇기: `dock`
         - 전력 잇기: `wire`
         - 외벽: `facades`
         - 철도, 역, 신호: `rails` `fork` `station` `signals` `forksignals` `crossing` `drive` `ways` `reload`
@@ -124,6 +125,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
       - `chain` 은 모터의 생산 계획대로 공장 다섯 채를 짓고 클릭으로 모두 이은 뒤, 밖에서 구할 것만 넣어 마지막 공장이 만든 양을 목표와 비교한다.
       - `reuse` 는 알루미늄 조각과 알루미나 용액 공장을 클릭으로 이어, 나온 물을 다시 쓰면서 조각 공장이 멈추지 않는지 잰다.
       - `pipe` 는 석탄 발전소에 물 추출기를 클릭으로 이어 발전기가 도는지, 너무 낮은 추출기에서는 안내대로 물이 닿지 않는지 재고, 접합부를 끼워 두 발전소와 두 추출기를 이은 뒤 거절하는 경우와 되돌리기, 다시 불러온 뒤를 본다.
+      - `dock` 은 트럭 정류장과 화물 플랫폼(물건, 유체)의 출구를 기계의 입구에 클릭으로 이어 기계가 도는지, 비어 있거나 다른 것이 실린 하역장에서 무엇을 보내는지 본다.
+        - `-NoGpu` 를 붙이지 않는다 → 역 가까이에서 화면을 그리지 않으면 게임이 역 이름판의 글자를 그리다 멈춘다.
       - `wire` 는 멈춘 공장과 떨어진 전봇대를 클릭으로 이어 공장이 도는지, 전력선의 길이와 전력망, 거절하는 경우와 되돌리기를 본다.
       - `facades` 는 외벽마다 공장을 지어 찍고, 외벽을 두르거나 두르지 않은 공장 옆에 놓을 때의 판정과 돌려받는 재료를 본다.
       - `nomod` 는 지어서 저장한 뒤 우리 모드를 모두 뺀 게임으로 열어 스스로 저장할 때까지 두고, 다시 시험 모드로 열어 건물과 만든 양을 비교한다.
