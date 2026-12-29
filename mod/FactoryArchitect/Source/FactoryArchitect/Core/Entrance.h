@@ -13,7 +13,7 @@ struct EntranceDefinition
 // 첫 입구는 아무것도 놓지 않는다.
 const std::vector<EntranceDefinition>& Entrances();
 
-// 문 쪽 옆벽 밖에서 컨테이너의 바닥이 차지하는 폭과, 앞벽에서 뒤로 들어간 깊이.
+// 컨테이너의 바닥은 문 쪽 옆벽에서 밖으로 ContainerYardMeters, 앞벽에서 앞뒤로 ContainerStackMeters 씩 차지한다.
 constexpr double ContainerYardMeters = 8.0;
 constexpr double ContainerStackMeters = 8.0;
 constexpr double ContainersHigh = 8.0;
