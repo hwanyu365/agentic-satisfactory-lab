@@ -1144,6 +1144,8 @@ bool IsLiveActor(const FBuiltPart& Built)
 }
 }
 
+bool FPart::IsValid() const { return Recipe && Class; }
+
 void Step(const FString& Text)
 {
 	UE_LOG(LogFactoryArchitect, Display, TEXT("%s"), *Text);

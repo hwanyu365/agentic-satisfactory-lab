@@ -178,24 +178,29 @@ void TurnTruss(const WayTurn& turn, WayFrame& frame)
 	frame.Beams.push_back({Part::Beam, corners.Beside(true, side, RoofMeters), corners.Beside(false, side, RoofMeters)});
 }
 
+// 바깥쪽 두 변에 문처럼 선다. 기차가 굽어 지나는 높이까지 곧게 선 뒤 휜다.
 void TurnArch(const WayTurn& turn, WayFrame& frame)
 {
 	constexpr std::int32_t Pieces = 8;
 	constexpr double LegMeters = 7.5;
-	constexpr double Rise = 4.0;
+	constexpr double Rise = 3.0;
 	const Corners corners(turn);
-	const auto joint = [&](std::int32_t piece) {
-		const double angle = std::numbers::pi * piece / Pieces;
-		const double share = (1.0 - std::cos(angle)) / 2.0;
-		const Vector from = corners.Inside(LegMeters + Rise * std::sin(angle));
-		const Vector to = corners.Outside(from.Z);
-		return Vector{std::lerp(from.X, to.X, share), std::lerp(from.Y, to.Y, share), from.Z};
-	};
-	frame.Beams.push_back({Part::ConcreteBeam, corners.Inside(0.0), corners.Inside(LegMeters)});
+	const double side = 2.0 * turn.Half;
 	frame.Beams.push_back({Part::ConcreteBeam, corners.Outside(0.0), corners.Outside(LegMeters)});
-	for (std::int32_t piece = 0; piece < Pieces; ++piece)
+	for (const bool isFirst : {true, false})
 	{
-		frame.Beams.push_back({Part::ConcreteBeam, joint(piece), joint(piece + 1)});
+		const Vector far = corners.Beside(isFirst, side, LegMeters);
+		const auto joint = [&](std::int32_t piece) {
+			const double angle = std::numbers::pi * piece / Pieces;
+			const double share = (1.0 - std::cos(angle)) / 2.0;
+			const Vector near = corners.Outside(LegMeters);
+			return Vector{std::lerp(near.X, far.X, share), std::lerp(near.Y, far.Y, share), far.Z + Rise * std::sin(angle)};
+		};
+		frame.Beams.push_back({Part::ConcreteBeam, corners.Beside(isFirst, side, 0.0), far});
+		for (std::int32_t piece = 0; piece < Pieces; ++piece)
+		{
+			frame.Beams.push_back({Part::ConcreteBeam, joint(piece), joint(piece + 1)});
+		}
 	}
 }
 
@@ -248,31 +253,39 @@ void RaiseTruss(const WayRun& run, WayFrame& frame)
 
 void RaiseArches(const WayRun& run, WayFrame& frame)
 {
-	constexpr std::int32_t Pieces = 8;
-	constexpr double Spacing = 2.0 * TileMeters;
-	constexpr double LegMeters = 5.5;
-	constexpr double Rise = 6.0;
-	const std::int32_t count = run.Tiles / 2;
-	const double start = (run.Meters() - (count - 1) * Spacing) / 2.0;
+	constexpr double SpanTiles = 8.0;
+	constexpr double LowestCrown = 8.5;
+	constexpr double HighestCrown = 14.0;
+	constexpr double LowestBrace = 7.6;
+	constexpr std::int32_t BraceEvery = 4;
+	const std::int32_t spans = std::max(1, static_cast<std::int32_t>(std::lround(run.Tiles / SpanTiles)));
+	const double length = run.Meters() / spans;
+	const std::int32_t half = static_cast<std::int32_t>(std::lround(length / TileMeters));
+	const double crown = std::clamp(length / 4.0, LowestCrown, HighestCrown);
 	const double edge = EdgeOf(run);
-	for (std::int32_t arch = 0; arch < count; ++arch)
+	for (std::int32_t span = 0; span < spans; ++span)
 	{
-		const double along = start + arch * Spacing;
-		const auto joint = [&](std::int32_t piece) {
-			const double turn = std::numbers::pi * piece / Pieces;
-			return run.At(along, -edge * std::cos(turn), LegMeters + Rise * std::sin(turn));
-		};
+		const double start = Mouth(run, span * length);
+		const double end = Mouth(run, (span + 1) * length);
+		const auto along = [&](std::int32_t piece) { return std::lerp(start, end, piece / (2.0 * half)); };
+		const auto height = [&](std::int32_t piece) { return crown * piece * (2 * half - piece) / (half * half); };
 		for (const double side : {-edge, edge})
 		{
-			frame.Beams.push_back({Part::ConcreteBeam, run.At(along, side, 0.0), run.At(along, side, LegMeters)});
+			for (std::int32_t piece = 0; piece < 2 * half; ++piece)
+			{
+				frame.Beams.push_back({Part::ConcreteBeam, run.At(along(piece), side, height(piece)), run.At(along(piece + 1), side, height(piece + 1))});
+			}
+			for (std::int32_t piece = 2; piece < 2 * half; piece += 2)
+			{
+				frame.Beams.push_back({Part::CableBeam, run.At(along(piece), side, height(piece)), run.At(along(piece), side, 0.0)});
+			}
 		}
-		for (std::int32_t piece = 0; piece < Pieces; ++piece)
+		for (std::int32_t piece = half % BraceEvery; piece < 2 * half; piece += BraceEvery)
 		{
-			frame.Beams.push_back({Part::ConcreteBeam, joint(piece), joint(piece + 1)});
-		}
-		if (arch > 0)
-		{
-			frame.Beams.push_back({Part::ConcreteBeam, run.At(along - Spacing, 0.0, LegMeters + Rise), run.At(along, 0.0, LegMeters + Rise)});
+			if (height(piece) >= LowestBrace)
+			{
+				frame.Beams.push_back({Part::ConcreteBeam, run.At(along(piece), -edge, height(piece)), run.At(along(piece), edge, height(piece))});
+			}
 		}
 	}
 }
@@ -344,7 +357,7 @@ const std::vector<WayDesign>& WayDesigns()
 		{L"가로등 길", L"밤길을 밝힘", 11.0, 1, RaiseLamps, TurnLamps},
 		{L"유리 지붕 길", L"덮인 통로", 9.0, 1, RaiseGlass, TurnGlass},
 		{L"트러스 다리", L"강철 뼈대", 9.0, 3, RaiseTruss, TurnTruss},
-		{L"아치 길", L"콘크리트 아치", 14.0, 2, RaiseArches, TurnArch},
+		{L"아치 길", L"바닥을 매단 아치교", 16.0, 3, RaiseArches, TurnArch},
 		{L"사장교", L"높은 주탑과 케이블", 29.0, 5, RaiseCables, TurnCables},
 	};
 	return designs;
