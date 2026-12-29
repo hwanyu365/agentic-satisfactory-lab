@@ -1,5 +1,6 @@
 #include "SavedChoice.h"
 
+#include "Entrance.h"
 #include "Facade.h"
 #include "Interior.h"
 #include "RecipeChoice.h"
@@ -75,6 +76,7 @@ std::string WriteChoice(const Request& request)
 	AddLine(text, "storeys", request.Storeys);
 	AddLine(text, "facade", request.Facade);
 	AddLine(text, "interior", request.Interior);
+	AddLine(text, "entrance", request.Entrance);
 	AddLine(text, "parts", request.MakesParts ? 1 : 0);
 	AddRecipes(text, "recipes", request.Recipes);
 	AddRecipes(text, "boosted", request.Boosted);
@@ -134,6 +136,10 @@ Request ReadChoice(std::string_view text, const Request& fallback)
 		else if (name == "interior")
 		{
 			request.Interior = IndexIn(value, Interiors().size()).value_or(fallback.Interior);
+		}
+		else if (name == "entrance")
+		{
+			request.Entrance = IndexIn(value, Entrances().size()).value_or(fallback.Entrance);
 		}
 		else if (name == "recipes")
 		{

@@ -1,3 +1,4 @@
+#include "Entrance.h"
 #include "Facade.h"
 #include "Interior.h"
 #include "RecipeChoice.h"
@@ -200,6 +201,28 @@ TEST_CASE("TC#522 고른 내부를 저장하고, 읽을 수 없으면 처음 값
 	}
 	CHECK(ReadChoice(saved, first).Interior == 0);
 	CHECK(Request{}.Interior == 0);
+}
+
+TEST_CASE("TC#530 고른 입구를 저장하고, 읽을 수 없으면 처음 값으로 둔다")
+{
+	const std::wstring names[] = {L"기본", L"앞마당"};
+	CHECK(Entrances().size() == std::size(names));
+	for (std::size_t entrance = 0; entrance < std::size(names); ++entrance)
+	{
+		CHECK(Entrances().at(entrance).Name == names[entrance]);
+		Request request = Chosen;
+		request.Entrance = entrance;
+		CHECK(ReadChoice(WriteChoice(request), Fallback).Entrance == entrance);
+	}
+	Request first = Fallback;
+	first.Entrance = 1;
+	const std::string saved = WriteChoice(Chosen);
+	for (const char* line : {"", "entrance=\n", "entrance=2\n", "entrance=-1\n", "entrance=a\n"})
+	{
+		CHECK(ReadChoice(Replaced(saved, "entrance=0\n", line), first).Entrance == 1);
+	}
+	CHECK(ReadChoice(saved, first).Entrance == 0);
+	CHECK(Request{}.Entrance == 0);
 }
 
 TEST_CASE("TC#141 저장에 쓰는 번호가 가리키는 품목, 스타일, 형태는 바뀌지 않는다")

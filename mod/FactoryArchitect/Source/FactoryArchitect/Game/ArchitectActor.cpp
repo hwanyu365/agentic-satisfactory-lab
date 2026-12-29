@@ -1,5 +1,6 @@
 #include "ArchitectActor.h"
 
+#include "../Core/Entrance.h"
 #include "../Core/Facade.h"
 #include "../Core/RawSupply.h"
 #include "../Core/SavedChoice.h"
@@ -93,6 +94,9 @@ const TCHAR* NameOf(Decor Kind)
 	case Decor::AisleFloor: return TEXT("통로 바닥");
 	case Decor::AisleRails: return TEXT("난간");
 	case Decor::Gallery: return TEXT("2층 통로");
+	case Decor::Gate: return TEXT("자동문");
+	case Decor::Containers: return TEXT("컨테이너");
+	case Decor::PortSigns: return TEXT("입출구 간판");
 	default: return TEXT("천장 조명");
 	}
 }
@@ -110,6 +114,9 @@ std::vector<Part> DecorParts(Decor Kind)
 	case Decor::AisleFloor: return {Part::AisleFloor};
 	case Decor::AisleRails: return {Part::AisleRail};
 	case Decor::Gallery: return {Part::Catwalk, Part::CatwalkTurn, Part::CatwalkStairs, Part::AisleRail};
+	case Decor::Gate: return {Part::Gate};
+	case Decor::Containers: return {Part::Container, Part::ForecourtFloor};
+	case Decor::PortSigns: return {Part::InletSign, Part::OutletSign};
 	default: return {Part::CeilingLight};
 	}
 }
@@ -711,7 +718,8 @@ void AArchitectActor::Turn(int32 Quarters)
 		return;
 	}
 	FSpot Next = Spot;
-	Next.Pose = TurnInPlace(Spot.Pose, Quarters, SizeOfSite());
+	const double Forecourt = std::get<Plan>(Result).ForecourtMeters;
+	Next.Pose = MoveAhead(TurnInPlace(MoveAhead(Spot.Pose, -Forecourt), Quarters, SizeOfSite()), Forecourt);
 	MoveTo(Next);
 }
 
@@ -817,11 +825,37 @@ bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVe
 	return false;
 }
 
+bool AArchitectActor::IsYardBlocked(const FTransform& Site, double Width) const
+{
+	constexpr double Deepest = 400.0;
+	const FVector Low(-ContainerStackMeters * 100.0, Width, 0.0);
+	const FVector High(ContainerStackMeters * 100.0, Width + ContainerYardMeters * 100.0, ContainersHigh * 100.0);
+	if (OverlapsBuilding(*GetWorld(), Site, FBox(Low - FVector(0.0, 0.0, FloorThickness), High)))
+	{
+		return true;
+	}
+	for (double X = Low.X + EavesInset; X < High.X; X += (High.X - Low.X) / 2.0 - EavesInset)
+	{
+		for (double Y = Low.Y + EavesInset; Y < High.Y; Y += (High.Y - Low.Y) / 2.0 - EavesInset)
+		{
+			const FVector Point = Site.TransformPosition(FVector(X, Y, 0.0));
+			FVector Hit;
+			ESurface Surface = ESurface::Ground;
+			if (!TraceSurface(Point + FVector(0, 0, GroundSearch), Point - FVector(0, 0, GroundSearch), Hit, Surface) || Hit.Z > Point.Z || Hit.Z < Point.Z - FloorThickness - Deepest)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 {
 	const Plan& Chosen = std::get<Plan>(Result);
 	const double Depth = Chosen.DepthTiles * SiteTile;
 	const double Width = Chosen.WidthTiles * SiteTile;
+	const double Front = -Chosen.ForecourtMeters * 100.0;
 	FSiteCheck Check;
 	Check.bHasSite = true;
 	Check.Site = FTransform(FRotator(0.0, At.Pose.Yaw, 0.0), FVector(At.Pose.X * 100.0, At.Pose.Y * 100.0, At.NearZ));
@@ -845,25 +879,25 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	const bool bHasPillars = HasFloor(Chosen) && Game.Catalog.Unlocked[static_cast<std::size_t>(Part::Pillar)];
 	if (bHasPillars)
 	{
-		for (const double Offset : PillarOffsets(Chosen.DepthTiles * TileMeters))
+		for (const double Offset : PillarOffsets(Chosen.DepthTiles * TileMeters + Chosen.ForecourtMeters))
 		{
-			const double X = Offset * 100.0;
+			const double X = Front + Offset * 100.0;
 			Samples.AddUnique(FVector2D(X, PillarInset));
 			Samples.AddUnique(FVector2D(X, Width - PillarInset));
 		}
 		for (const double Offset : PillarOffsets(Chosen.WidthTiles * TileMeters))
 		{
 			const double Y = Offset * 100.0;
-			Samples.AddUnique(FVector2D(PillarInset, Y));
+			Samples.AddUnique(FVector2D(Front + PillarInset, Y));
 			Samples.AddUnique(FVector2D(Depth - PillarInset, Y));
 		}
 	}
 	const int32 PillarSpots = Samples.Num();
-	for (int32 X = 0; X <= Chosen.DepthTiles * 2; ++X)
+	for (int32 X = FMath::RoundToInt32(Front / HalfTile); X <= Chosen.DepthTiles * 2; ++X)
 	{
 		for (int32 Y = 0; Y <= Chosen.WidthTiles * 2; ++Y)
 		{
-			Samples.Add(FVector2D(FMath::Clamp(X * HalfTile, EavesInset, Depth - EavesInset), FMath::Clamp(Y * HalfTile, EavesInset, Width - EavesInset)));
+			Samples.Add(FVector2D(FMath::Clamp(X * HalfTile, Front + EavesInset, Depth - EavesInset), FMath::Clamp(Y * HalfTile, EavesInset, Width - EavesInset)));
 		}
 	}
 	TArray<double> Grounds;
@@ -889,11 +923,11 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	constexpr double Eaves = EavesInset - EdgeInset;
 	const double Allowed = MaxDropMeters(HasFloor(Chosen), bHasPillars) * 100.0;
 	const double Underside = bHasPillars ? FMath::Min(0.0, Lowest - Origin.Z) : 0.0;
-	if (bBuildingBelow || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Eaves, Eaves, Underside), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen)))))
+	if (bBuildingBelow || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Eaves, Eaves, Underside), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen)))) || (Front < 0.0 && OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Front + Eaves, Eaves, Underside), FVector(Eaves, Width - Eaves, OpeningHeight)))))
 	{
 		Check.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
-	else if (OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(-BeltReach, 0.0, 0.0), FVector(0.0, Width, OpeningHeight))) || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Depth, 0.0, 0.0), FVector(Depth + BeltReach, Width, OpeningHeight))))
+	else if (OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Front - BeltReach, 0.0, 0.0), FVector(Front, Width, OpeningHeight))) || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Depth, 0.0, 0.0), FVector(Depth + BeltReach, Width, OpeningHeight))))
 	{
 		Check.Problem = TEXT("앞이나 뒤가 막혀 벨트를 이을 수 없습니다. 옮기거나 방향을 돌려 보세요.");
 	}
@@ -936,11 +970,15 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	{
 		Check.BlockedDecor.push_back(Decor::Canopy);
 	}
+	if (Front < 0.0 && IsYardBlocked(Check.Site, Width))
+	{
+		Check.BlockedDecor.push_back(Decor::Containers);
+	}
 
 	if (HasFloor(Chosen))
 	{
 		double Z = 0.0;
-		const std::optional<double> Door = GroundAt(-DoorDistance, Width - HalfTile, Z) ? std::optional<double>(Z / 100.0) : std::nullopt;
+		const std::optional<double> Door = GroundAt(Front - DoorDistance, Width - HalfTile, Z) ? std::optional<double>(Z / 100.0) : std::nullopt;
 		if (NeedsSteps(Origin.Z / 100.0, Door))
 		{
 			Check.Advice = Door ? FString::Printf(TEXT("입구 앞이 %.1fm 낮습니다. 계단이나 경사로가 필요합니다."), Origin.Z / 100.0 - *Door) : FString(TEXT("입구 앞에 땅이 없습니다. 계단이나 경사로가 필요합니다."));
@@ -961,7 +999,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 SiteSize AArchitectActor::SizeOfSite() const
 {
 	const Plan& Chosen = std::get<Plan>(Result);
-	return {Chosen.DepthTiles * TileMeters, Chosen.WidthTiles * TileMeters};
+	return {Chosen.DepthTiles * TileMeters + Chosen.ForecourtMeters, Chosen.WidthTiles * TileMeters};
 }
 
 Plan AArchitectActor::ChosenPlan() const
@@ -979,12 +1017,13 @@ void AArchitectActor::MoveTo(const FSpot& Next)
 AArchitectActor::FSpot AArchitectActor::FindSpot(const FVector& Aim)
 {
 	const SiteSize Size = SizeOfSite();
+	const double Forecourt = std::get<Plan>(Result).ForecourtMeters;
 	FSpot Found;
 	Found.NearZ = Aim.Z;
 	Found.Pose = PoseFromFront(Aim.X / 100.0, Aim.Y / 100.0, BaseYaw + Turns * 90.0, Size);
 	if (FSlateApplication::Get().GetModifierKeys().IsControlDown())
 	{
-		Found.Pose = SnapToGrid(Found.Pose);
+		Found.Pose = MoveAhead(SnapToGrid(Found.Pose), Forecourt);
 		Found.Snap = ESnap::Grid;
 		return Found;
 	}
@@ -999,13 +1038,13 @@ AArchitectActor::FSpot AArchitectActor::FindSpot(const FVector& Aim)
 		}
 		if (const std::optional<FloorSnap> Snapped = SnapToFloors(Found.Pose, Aim.Z / 100.0, Size, Floors))
 		{
-			Found.Pose = Snapped->Pose;
+			Found.Pose = MoveAhead(Snapped->Pose, Forecourt);
 			Found.Height.Fixed = Snapped->Top;
 			Found.Snap = ESnap::Floor;
 			return Found;
 		}
 	}
-	Found.Pose = PoseFromFront(FMath::GridSnap(Aim.X, 100.0) / 100.0, FMath::GridSnap(Aim.Y, 100.0) / 100.0, Found.Pose.Yaw, Size);
+	Found.Pose = MoveAhead(PoseFromFront(FMath::GridSnap(Aim.X, 100.0) / 100.0, FMath::GridSnap(Aim.Y, 100.0) / 100.0, Found.Pose.Yaw, Size), Forecourt);
 	return Found;
 }
 
@@ -1067,6 +1106,7 @@ bool AArchitectActor::RefreshPreview()
 	Dropped.RemoveAll([](const FString& Line) { return Line.IsEmpty(); });
 	DecorText = FString::Join(Dropped, TEXT("\n"));
 	bHasCanopy = Has(Chosen, Decor::Canopy);
+	bHasContainers = Has(Chosen, Decor::Containers);
 	FacadeBeams = Chosen.Beams;
 	return true;
 }
@@ -1112,6 +1152,15 @@ void AArchitectActor::DrawPreview()
 	{
 		const FVector Center(-CanopyReach / 2.0, CanopyY(static_cast<std::size_t>(FMath::RoundToInt(Size.Y / SiteTile))) * 100.0, (CanopyBottom + CanopyTop) / 2.0);
 		Lines->DrawBox(Site.TransformPosition(Center), FVector(CanopyReach / 2.0, SiteTile / 2.0, 25.0), Site.GetRotation(), Color, Life, SDPG_World, Thick / 3);
+	}
+	const auto Outline = [&](const FVector& Low, const FVector& High) { Lines->DrawBox(Site.TransformPosition((Low + High) / 2.0), (High - Low) / 2.0, Site.GetRotation(), Color, Life, SDPG_World, Thick / 3); };
+	if (Chosen.ForecourtMeters > 0.0)
+	{
+		Outline(FVector(-Chosen.ForecourtMeters * 100.0, 0.0, -FloorThickness), FVector(0.0, Size.Y, 0.0));
+	}
+	if (bHasContainers && std::find(Blocked.begin(), Blocked.end(), Decor::Containers) == Blocked.end())
+	{
+		Outline(FVector(-ContainerStackMeters * 100.0, Size.Y, 0.0), FVector(ContainerStackMeters * 100.0, Size.Y + ContainerYardMeters * 100.0, ContainersHigh * 100.0));
 	}
 	for (const BeamLine& Beam : FacadeBeams)
 	{
@@ -1494,6 +1543,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.Shape = Request.Shape;
 	State.Facade = Request.Facade;
 	State.Interior = Request.Interior;
+	State.Entrance = Request.Entrance;
 	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || (State.bPower && !State.bFuelPower) || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder || FactsOf(RecipeOf(Request)).Machine == Part::Converter || FactsOf(RecipeOf(Request)).Machine == Part::Packager))); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
@@ -1561,6 +1611,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.Megawatts = Chosen->MaxMegawatts;
 	State.WidthTiles = Chosen->WidthTiles;
 	State.DepthTiles = Chosen->DepthTiles;
+	State.ForecourtMeters = Chosen->ForecourtMeters;
 	State.HeightMeters = Chosen->HeightMeters;
 	const AFGCharacterPlayer* Character = GetCharacter();
 	const std::vector<ItemAmount> Have = Character != nullptr ? Game.Owned(*Character) : std::vector<ItemAmount>();
@@ -1801,6 +1852,7 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	Actions.PickShape = Change([](AArchitectActor& Actor, std::size_t Shape) { Actor.Request.Shape = Shape; });
 	Actions.PickFacade = Change([](AArchitectActor& Actor, std::size_t Facade) { Actor.Request.Facade = Facade; });
 	Actions.PickInterior = Change([](AArchitectActor& Actor, std::size_t Interior) { Actor.Request.Interior = Interior; });
+	Actions.PickEntrance = Change([](AArchitectActor& Actor, std::size_t Entrance) { Actor.Request.Entrance = Entrance; });
 	Actions.PickStoreys = Change([](AArchitectActor& Actor, int32 Storeys) {
 		Actor.Request.Storeys = Storeys;
 		Actor.LimitRate();

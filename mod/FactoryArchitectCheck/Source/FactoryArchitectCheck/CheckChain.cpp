@@ -89,7 +89,10 @@ void ACheckActor::BuildChain()
 	{
 		for (int32 Copy = 0; Copy < One.Factories; ++Copy)
 		{
-			Add(FString::Printf(TEXT("chain%d-item%02d"), Factories.Num(), static_cast<int32>(One.Wanted.Item)), One.Wanted);
+			// 다른 공장의 물건을 받는 첫 공장만 앞마당을 둔다.
+			Request Asked = One.Wanted;
+			Asked.Entrance = Factories.IsEmpty() ? 1 : 0;
+			Add(FString::Printf(TEXT("chain%d-item%02d"), Factories.Num(), static_cast<int32>(Asked.Item)), Asked);
 		}
 	}
 

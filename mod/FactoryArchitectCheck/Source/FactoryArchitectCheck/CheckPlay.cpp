@@ -592,6 +592,61 @@ void ACheckActor::CheckOrder(const FString& Name, const std::vector<ItemAmount>&
 	Expect(Off == 0 && Both > 0, FString::Printf(TEXT("%s: %d kinds from both places, %d off"), *Name, Both, Off));
 }
 
+void ACheckActor::CheckForecourt()
+{
+	using namespace PlayCheck;
+	const FVector Yard = Plate + FVector(0.0, -60000.0, 0.0);
+	const FVector At = Yard + FVector(-4000.0, -5000.0, 0.0);
+	const auto IsBlocked = [this](Decor Kind) { return std::find(Play->Current.BlockedDecor.begin(), Play->Current.BlockedDecor.end(), Kind) != Play->Current.BlockedDecor.end(); };
+	Then(0.0, [this, At, Yard] {
+		Ground(Yard - FVector(0.0, 0.0, 100.0), FVector(20000.0, 20000.0, 200.0));
+		Give(FullBag);
+		Play->OpenMenu();
+		const double Plain = Play->SizeOfSite().Depth;
+		PlayInput::Actions().PickEntrance(1);
+		Expect(Play->MenuState().Entrance == 1 && FMath::IsNearlyEqual(Play->SizeOfSite().Depth - Plain, 8.0), FString::Printf(TEXT("forecourt deepens the site %.0f -> %.0f"), Plain, Play->SizeOfSite().Depth));
+		PlayInput::Actions().Place();
+		AimAt(At);
+	});
+	Snap(TEXT("forecourt preview"), [this, At] { AimAt(At, 5000.0); });
+	Then(0.0, [this, At] { AimAt(At); });
+	Then(Settle, [this, At, IsBlocked] {
+		Expect(Play->HudState().Placing == EPlacing::Ready && !IsBlocked(Decor::Containers), TEXT("forecourt is ready ") + Play->HudState().Reason.ToString());
+		const FVector Edge = Play->Current.Site.TransformPosition(FVector(-800.0, Play->SizeOfSite().Width * 50.0, 0.0));
+		Expect(FVector::Dist2D(Edge, At) < 120.0, FString::Printf(TEXT("forecourt starts at the aim, off by %.0f cm"), FVector::Dist2D(Edge, At)));
+		Play->HandleKey(EKeys::H, false);
+		const FTransform Before = Play->Current.Site;
+		const FVector Pivot(-800.0, FMath::FloorToDouble(Play->SizeOfSite().Width / 16.0) * 800.0, 0.0);
+		const FVector Held = Before.TransformPosition(Pivot);
+		Play->HandleWheel(1.0f);
+		Expect(FVector::Dist2D(Play->Current.Site.TransformPosition(Pivot), Held) < 1.0, TEXT("turning holds the outer edge of the forecourt"));
+		Play->HandleWheel(-1.0f);
+		Expect(Play->Current.Site.Equals(Before, 1.0), TEXT("turning back returns to the same place"));
+		PutFloor(Play->Current.Site.TransformPosition(FVector(300.0, Play->SizeOfSite().Width * 100.0 + 420.0, 600.0)));
+	});
+	Then(Settle, [this, Yard, IsBlocked] {
+		const FHudState Hud = Play->HudState();
+		Expect(Hud.Placing == EPlacing::Ready && IsBlocked(Decor::Containers) && Hud.Advice.ToString().Contains(TEXT("컨테이너")), TEXT("blocked container yard: ") + Hud.Reason.ToString() + Hud.Advice.ToString());
+		ClickBuild(TEXT("forecourt"));
+		Play->OpenMenu();
+		PlayInput::Actions().Place();
+		AimAt(Yard + FVector(-4000.0, 5000.0, 0.0));
+	});
+	Then(Settle, [this] {
+		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("second forecourt is ready ") + Play->HudState().Reason.ToString());
+		Play->HandleKey(EKeys::H, false);
+		PutFloor(Play->Current.Site.TransformPosition(FVector(-400.0, 1200.0, 300.0)));
+	});
+	Then(Settle, [this] {
+		Expect(Play->Current.Problem.Contains(TEXT("겹칩니다")), TEXT("building on the forecourt: ") + Play->Current.Problem);
+		Play->HandleKey(EKeys::Escape, false);
+		Play->OpenMenu();
+		PlayInput::Actions().PickEntrance(0);
+		Expect(Play->MenuState().Entrance == 0, TEXT("plain entrance again"));
+		Play->HandleKey(EKeys::Escape, false);
+	});
+}
+
 void ACheckActor::CheckHeights()
 {
 	using namespace PlayCheck;
@@ -1400,6 +1455,7 @@ void ACheckActor::StartPlay()
 			CheckClicks();
 			CheckMenu();
 			CheckPlacing();
+			CheckForecourt();
 			CheckHeights();
 			SnapFrom(TEXT("power built"), Plate + FVector(-3000.0, -21000.0, 4000.0), Plate + FVector(3000.0, -15000.0, 800.0));
 			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock, EMenuPage::Mine, EMenuPage::Plan})

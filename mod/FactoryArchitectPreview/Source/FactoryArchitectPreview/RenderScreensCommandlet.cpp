@@ -936,6 +936,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	{
 		FMenuState Dressed = Sample;
 		Dressed.Facade = Facade;
+		Dressed.Entrance = Facade % 2;
 		Dressed.bFacade = true;
 		Dressed.Shape = Facade;
 		Dressed.Style = Facade % 4;

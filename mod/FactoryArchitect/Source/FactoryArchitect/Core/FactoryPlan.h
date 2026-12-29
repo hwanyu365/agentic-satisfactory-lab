@@ -522,6 +522,7 @@ struct Request
 	std::vector<RecipeKind> Boosted;
 	std::size_t Facade = 0;
 	std::size_t Interior = 0;
+	std::size_t Entrance = 0;
 };
 
 // 증폭용 아이템을 가득 넣은 기계 한 대.
@@ -619,6 +620,8 @@ struct Placement
 	double Rise = 0.0;
 	// 기계에 넣을 증폭용 아이템의 수.
 	std::int32_t Shards = 0;
+	// 입출구 간판이 보이는 품목.
+	ItemId Shows = NoItem;
 };
 
 struct Endpoint
@@ -646,7 +649,10 @@ enum class Decor
 	Floodlights,
 	AisleFloor,
 	AisleRails,
-	Gallery
+	Gallery,
+	Gate,
+	Containers,
+	PortSigns
 };
 
 enum class DecorState
@@ -759,6 +765,8 @@ struct Plan
 	double MaxMegawatts = 0.0;
 	std::int32_t WidthTiles = 0;
 	std::int32_t DepthTiles = 0;
+	// 앞벽에서 앞으로 나온 바닥의 깊이. 없으면 0 이다.
+	double ForecourtMeters = 0.0;
 	double HeightMeters = 0.0;
 	bool WindowsReplaced = false;
 	// 고른 건물에 드는 부품 중 첫 스타일로 대신한 것과 대신할 것도 없어 빠진 것. 빠진 장식은 Decorations 에 담는다.

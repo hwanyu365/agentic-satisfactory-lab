@@ -558,7 +558,10 @@ double AssetYaw(Part Kind)
 	case Part::Packager:
 	case Part::SmallStorage:
 	case Part::LargeStorage:
+	case Part::Container:
 	case Part::Sign:
+	case Part::InletSign:
+	case Part::OutletSign:
 	case Part::StreetLight: return -90.0;
 	case Part::GentleRoof:
 	case Part::SlopedRoof:
@@ -589,7 +592,7 @@ FVector ToLocal(const Vector& Position) { return FVector(Position.X, Position.Y,
 FTransform LocalTransform(const Placement& Item)
 {
 	FVector Local = ToLocal(Item.Position);
-	if (Item.Kind == Part::Floor || Item.Kind == Part::AsphaltFloor || Item.Kind == Part::AisleFloor)
+	if (Item.Kind == Part::Floor || Item.Kind == Part::AsphaltFloor || Item.Kind == Part::AisleFloor || Item.Kind == Part::ForecourtFloor)
 	{
 		Local.Z -= FloorHalfHeight;
 	}
@@ -1165,8 +1168,14 @@ TSoftClassPtr<UFGSignPrefabWidget> LayoutWithNameAndIcon(const TArray<TSoftClass
 	return Found != nullptr ? *Found : Layouts[0];
 }
 
+struct FSignColors
+{
+	FLinearColor Text;
+	FLinearColor Back;
+};
+
 // 아이콘 번호는 세이브마다 다를 수 있어 그림으로 찾는다.
-void WriteSign(UWorld& World, AFGBuildable& Building, TSubclassOf<UFGItemDescriptor> Item)
+void WriteSign(UWorld& World, AFGBuildable& Building, TSubclassOf<UFGItemDescriptor> Item, const TOptional<FSignColors>& Colors = {})
 {
 	AFGBuildableWidgetSign* Sign = Cast<AFGBuildableWidgetSign>(&Building);
 	const AFGIconDatabaseSubsystem* Icons = AFGIconDatabaseSubsystem::Get(static_cast<const UWorld*>(&World));
@@ -1186,8 +1195,8 @@ void WriteSign(UWorld& World, AFGBuildable& Building, TSubclassOf<UFGItemDescrip
 	Data.TextElementData.Add(TEXT("Name"), UFGItemDescriptor::GetItemName(Item).ToString());
 	Data.TextElementData.Add(TEXT("Other_Text"), FString());
 	Data.IconElementData.Add(TEXT("Icon"), Icon);
-	Data.ForegroundColor = Defaults->GetDefaultForegroundColor();
-	Data.BackgroundColor = Defaults->GetDefaultBackgroundColor();
+	Data.ForegroundColor = Colors ? Colors->Text : Defaults->GetDefaultForegroundColor();
+	Data.BackgroundColor = Colors ? Colors->Back : Defaults->GetDefaultBackgroundColor();
 	Data.AuxiliaryColor = Defaults->GetDefaultAuxiliaryColor();
 	Sign->SetPrefabSignData(Data);
 	Step(FString::Printf(TEXT("sign written icon=%d layout=%s"), Icon, *Data.PrefabLayout.ToString()));
@@ -1301,7 +1310,7 @@ bool FGameParts::Load(UWorld& World)
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = (Kind != Part::Sign || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Floodlight || bUseFloodlight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::BiomassGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
+		const bool bUsable = ((Kind != Part::Sign && Kind != Part::InletSign && Kind != Part::OutletSign) || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Floodlight || bUseFloodlight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::BiomassGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -2486,6 +2495,11 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 				{
 					WriteSign(World, *Building, Game.Made[static_cast<std::size_t>(*Item.Recipe)]);
 				}
+			}
+			else if (Item.Kind == Part::InletSign || Item.Kind == Part::OutletSign)
+			{
+				const bool bInlet = Item.Kind == Part::InletSign;
+				WriteSign(World, *Building, Game.Items[static_cast<int32>(Item.Shows)], FSignColors{bInlet ? FLinearColor::White : FLinearColor::Black, bInlet ? FLinearColor(0.01f, 0.09f, 0.45f) : FLinearColor(0.9f, 0.45f, 0.0f)});
 			}
 			else if (Item.Recipe && !Generates(Item.Kind))
 			{

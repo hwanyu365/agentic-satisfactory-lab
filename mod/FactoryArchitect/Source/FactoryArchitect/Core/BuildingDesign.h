@@ -86,6 +86,11 @@ enum class Part
 	Catwalk,
 	CatwalkTurn,
 	CatwalkStairs,
+	ForecourtFloor,
+	Gate,
+	Container,
+	InletSign,
+	OutletSign,
 	Count
 };
 
