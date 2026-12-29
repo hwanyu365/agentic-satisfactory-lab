@@ -29,6 +29,7 @@
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "FGBlueprintProxy.h"
 #include "FGBuildableBeam.h"
 #include "FGBuildableSubsystem.h"
 #include "FGCentralStorageSubsystem.h"
@@ -634,6 +635,8 @@ bool IsPlatform(Part Kind) { return Kind == Part::TrainStation || IsCargoPlatfor
 class FSpawner
 {
 public:
+	AFGBlueprintProxy* Bundle = nullptr;
+
 	FSpawner(UWorld& InWorld, const FGameParts& InGame, const FTransform& InSite, FBuildOutcome& InOutcome) : World(InWorld), Game(InGame), Site(InSite), Outcome(InOutcome) {}
 
 	bool Fail(const FString& Problem)
@@ -646,9 +649,20 @@ public:
 		return false;
 	}
 
+	// 게임은 건물이 나타날 때 소속된 묶음에 등록한다 → 그 전에 정해야 한다.
+	AFGBuildable* Begin(TSubclassOf<AFGBuildable> Class, const FTransform& Transform)
+	{
+		AFGBuildable* Building = AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(Class, Transform);
+		if (Building != nullptr && Bundle != nullptr)
+		{
+			Building->SetBlueprintProxy(Bundle);
+		}
+		return Building;
+	}
+
 	AFGBuildable* Spawn(const FPart& What, const FTransform& Transform, TArray<FBuiltPart>& Into, TFunctionRef<void(AFGBuildable&)> Prepare = [](AFGBuildable&) {})
 	{
-		AFGBuildable* Building = AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform);
+		AFGBuildable* Building = Begin(What.Class, Transform);
 		if (Building == nullptr)
 		{
 			Fail(FString::Printf(TEXT("spawn %s"), *What.Class->GetName()));
@@ -698,7 +712,7 @@ public:
 	AFGBuildableConveyorBelt* Lay(const FPart& What, const FVector& Start, const FVector& Span, const FVector& Leave, const FVector& Arrive, UFGFactoryConnectionComponent* Out, UFGFactoryConnectionComponent* In, TArray<FBuiltPart>& Into)
 	{
 		const FTransform Transform(Start);
-		AFGBuildableConveyorBelt* Line = Cast<AFGBuildableConveyorBelt>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		AFGBuildableConveyorBelt* Line = Cast<AFGBuildableConveyorBelt>(Begin(What.Class, Transform));
 		if (Line == nullptr)
 		{
 			Fail(TEXT("spawn belt"));
@@ -759,7 +773,7 @@ public:
 	AFGBuildablePipeline* LayPipe(const FPart& What, const FVector& Start, const FVector& Span, const FVector& Leave, const FVector& Arrive, UFGPipeConnectionComponent* Out, UFGPipeConnectionComponent* In, TArray<FBuiltPart>& Into)
 	{
 		const FTransform Transform(Start);
-		AFGBuildablePipeline* Line = Cast<AFGBuildablePipeline>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		AFGBuildablePipeline* Line = Cast<AFGBuildablePipeline>(Begin(What.Class, Transform));
 		if (Line == nullptr)
 		{
 			Fail(TEXT("spawn pipe"));
@@ -794,7 +808,7 @@ public:
 	AFGBuildableConveyorLift* Lift(const FPart& What, const FVector& Start, double Rise, TArray<FBuiltPart>& Into, double Yaw = 0.0)
 	{
 		const FTransform Transform = WorldTransform(Start, Yaw + 180.0);
-		AFGBuildableConveyorLift* Line = Cast<AFGBuildableConveyorLift>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		AFGBuildableConveyorLift* Line = Cast<AFGBuildableConveyorLift>(Begin(What.Class, Transform));
 		if (Line == nullptr)
 		{
 			Fail(TEXT("spawn lift"));
@@ -824,7 +838,7 @@ public:
 	{
 		const FPart& What = Game.PartOf(Part::RailTrack);
 		const FTransform Transform(Site.TransformPosition(ToLocal(Plan.Points.front().At)));
-		AFGBuildableRailroadTrack* Line = Cast<AFGBuildableRailroadTrack>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		AFGBuildableRailroadTrack* Line = Cast<AFGBuildableRailroadTrack>(Begin(What.Class, Transform));
 		if (Line == nullptr)
 		{
 			Fail(TEXT("spawn track"));
@@ -864,7 +878,7 @@ public:
 	{
 		const FPart& Rail = Game.PlatformTrack;
 		const FPlatformFields Fields(What.Class);
-		AFGBuildableTrainPlatform* Building = Cast<AFGBuildableTrainPlatform>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		AFGBuildableTrainPlatform* Building = Cast<AFGBuildableTrainPlatform>(Begin(What.Class, Transform));
 		const UFGTrainPlatformConnection* First = Building != nullptr ? Fields.End(*Building, false) : nullptr;
 		const UFGTrainPlatformConnection* Second = Building != nullptr ? Fields.End(*Building, true) : nullptr;
 		if (First == nullptr || Second == nullptr)
@@ -886,6 +900,7 @@ public:
 			Fail(TEXT("spawn platform track"));
 			return nullptr;
 		}
+		// 묶음에 넣으면 해체 도구가 해체할 수 없는 조각으로 보고 남긴다. 넣지 않으면 플랫폼과 함께 치운다.
 		Line->SetBuiltWithRecipe(Rail.Recipe);
 		Line->SetIsOwnedByPlatform(true);
 		TArray<FSplinePointData>& Points = *Line->GetMutableSplinePointData();
@@ -952,6 +967,16 @@ public:
 		return From.IsConnected() && To.IsConnected() ? true : Fail(TEXT("belt connection did not hold"));
 	}
 
+	// 게임은 벨트와 파이프를 나누거나 합칠 때 묶음을 물려주지 않는다.
+	static void Rebundle(AFGBlueprintProxy* Owner, AFGBuildable* Line)
+	{
+		if (Owner != nullptr && Line != nullptr && Line->GetBlueprintProxy() != Owner)
+		{
+			Line->SetBlueprintProxy(Owner);
+			Owner->RegisterBuildable(Line);
+		}
+	}
+
 	// 갈라진 채 저장하면 불러올 때 게임이 멈춘다.
 	void Rechain(AFGBuildableConveyorBase& Line)
 	{
@@ -968,18 +993,22 @@ public:
 		{
 			return Fail(TEXT("belt to cut is gone"));
 		}
+		AFGBlueprintProxy* Owner = Belt->GetBlueprintProxy();
 		const TArray<AFGBuildableConveyorBelt*> Halves = AFGBuildableConveyorBelt::Split(Belt, static_cast<float>((Splice.Offset - SpliceGap / 2.0) * Meter), false);
 		if (Halves.Num() != 2 || Halves[0] == nullptr || Halves[1] == nullptr)
 		{
 			return Fail(TEXT("belt does not split"));
 		}
 		const int32 Index = Outcome.Cuts.Add({Halves[0], Halves[1]});
+		Rebundle(Owner, Halves[0]);
+		Rebundle(Owner, Halves[1]);
 		const TArray<AFGBuildableConveyorBelt*> Rest = AFGBuildableConveyorBelt::Split(Halves[1], static_cast<float>(SpliceGap * Meter), false);
 		if (Rest.Num() != 2 || Rest[0] == nullptr || Rest[1] == nullptr)
 		{
 			return Fail(TEXT("belt does not split twice"));
 		}
 		Outcome.Cuts[Index].After = Rest[1];
+		Rebundle(Owner, Rest[1]);
 		IFGDismantleInterface::Execute_Dismantle(Rest[0]);
 		const FVector Ahead = Splice.Site().GetRotation().GetForwardVector() * SplitterPort * Meter;
 		const FVector Center = Splice.Site().GetLocation();
@@ -1001,18 +1030,22 @@ public:
 		{
 			return Fail(TEXT("pipe to cut is gone"));
 		}
+		AFGBlueprintProxy* Owner = Pipe->GetBlueprintProxy();
 		const TArray<AFGBuildablePipeline*> Halves = AFGBuildablePipeline::Split(Pipe, static_cast<float>((Splice.Offset - SpliceGap / 2.0) * Meter), false);
 		if (Halves.Num() != 2 || Halves[0] == nullptr || Halves[1] == nullptr)
 		{
 			return Fail(TEXT("pipe does not split"));
 		}
 		const int32 Index = Outcome.CutPipes.Add({Halves[0], Halves[1]});
+		Rebundle(Owner, Halves[0]);
+		Rebundle(Owner, Halves[1]);
 		const TArray<AFGBuildablePipeline*> Rest = AFGBuildablePipeline::Split(Halves[1], static_cast<float>(SpliceGap * Meter), false);
 		if (Rest.Num() != 2 || Rest[0] == nullptr || Rest[1] == nullptr)
 		{
 			return Fail(TEXT("pipe does not split twice"));
 		}
 		Outcome.CutPipes[Index].After = Rest[1];
+		Rebundle(Owner, Rest[1]);
 		IFGDismantleInterface::Execute_Dismantle(Rest[0]);
 		const FVector Ahead = Splice.Along() * SplitterPort * Meter;
 		const FVector Center = Splice.Site().GetLocation();
@@ -1027,7 +1060,7 @@ public:
 		const FVector Along = ToLocal(Item.To) - From;
 		const FPart& What = Game.PartOf(Item.Kind, Item.Style);
 		const FTransform Transform = FTransform(BeamRotation(Along), From) * Site;
-		AFGBuildableBeam* Line = Cast<AFGBuildableBeam>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		AFGBuildableBeam* Line = Cast<AFGBuildableBeam>(Begin(What.Class, Transform));
 		if (Line == nullptr)
 		{
 			return Fail(TEXT("spawn beam"));
@@ -1061,7 +1094,7 @@ public:
 		}
 		const FPart& What = Game.PartOf(Part::PowerLine);
 		const FTransform Transform(First->GetComponentLocation());
-		AFGBuildableWire* Line = Cast<AFGBuildableWire>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
+		AFGBuildableWire* Line = Cast<AFGBuildableWire>(Begin(What.Class, Transform));
 		if (Line == nullptr)
 		{
 			return Fail(TEXT("spawn wire"));
@@ -1128,6 +1161,33 @@ void WriteSign(UWorld& World, AFGBuildable& Building, TSubclassOf<UFGItemDescrip
 	Step(FString::Printf(TEXT("sign written icon=%d layout=%s"), Icon, *Data.PrefabLayout.ToString()));
 }
 
+FBox BoundsOf(const Plan& Plan)
+{
+	FBox Bounds(ForceInit);
+	for (const Placement& One : Plan.Placements)
+	{
+		Bounds += ToLocal(One.Position);
+	}
+	const double Half = TileMeters / 2.0 * Meter;
+	Bounds = Bounds.ExpandBy(FVector(Half, Half, 0.0));
+	Bounds.Max.Z = FMath::Max(Bounds.Max.Z, Plan.HeightMeters * Meter);
+	return Bounds;
+}
+
+AFGBlueprintProxy* MakeBundle(UWorld& World, const FString& Name, const FTransform& Site, const FBox& Bounds)
+{
+	const FTextProperty* Title = FindFProperty<FTextProperty>(AFGBlueprintProxy::StaticClass(), TEXT("mBlueprintName"));
+	const FStructProperty* Size = FindFProperty<FStructProperty>(AFGBlueprintProxy::StaticClass(), TEXT("mLocalBounds"));
+	AFGBlueprintProxy* Bundle = Title != nullptr && Size != nullptr ? World.SpawnActorDeferred<AFGBlueprintProxy>(AFGBlueprintProxy::StaticClass(), Site, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn) : nullptr;
+	if (Bundle != nullptr)
+	{
+		Title->SetPropertyValue_InContainer(Bundle, FText::FromString(Name));
+		*Size->ContainerPtrToValuePtr<FBox>(Bundle) = Bounds;
+		Bundle->FinishSpawning(Site);
+	}
+	return Bundle;
+}
+
 const TArray<FRuntimeBuildableInstanceData>* LightweightsOf(UWorld& World, TSubclassOf<AFGBuildable> Class)
 {
 	const AFGLightweightBuildableSubsystem* Subsystem = AFGLightweightBuildableSubsystem::Get(&World);
@@ -1173,6 +1233,7 @@ bool LayoutMatches()
 	bMatches &= SizeMatches<AFGBuildableFactory>();
 	bMatches &= SizeMatches<AFGBuildableFoundation>();
 	bMatches &= SizeMatches<AFGBuildableSubsystem>();
+	bMatches &= SizeMatches<AFGBlueprintProxy>();
 	bMatches &= SizeMatches<AFGLightweightBuildableSubsystem>();
 	bMatches &= StructMatches(*FRuntimeBuildableInstanceData::StaticStruct(), static_cast<int32>(sizeof(FRuntimeBuildableInstanceData)));
 	bMatches &= SizeMatches<UFGFactoryConnectionComponent>();
@@ -2259,10 +2320,11 @@ bool InsertShards(AFGBuildableFactory& Machine, const TSubclassOf<UFGItemDescrip
 }
 }
 
-FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars)
+FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars, const FString& BundleName)
 {
 	FBuildOutcome Outcome;
 	FSpawner Spawner(World, Game, Site, Outcome);
+	Spawner.Bundle = BundleName.IsEmpty() ? nullptr : MakeBundle(World, BundleName, Site, BoundsOf(Plan));
 	Step(FString::Printf(TEXT("build start lines=%d storeys=%d placements=%d connections=%d pillars=%d site=%s"), Plan.Lines, Plan.Storeys, static_cast<int32>(Plan.Placements.size()), static_cast<int32>(Plan.Connections.size()), Pillars.Num(), *Site.ToString()));
 
 	std::vector<AFGBuildable*> Actors(Plan.Placements.size(), nullptr);
@@ -2431,6 +2493,11 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			bBuilt = bFilled || Spawner.Fail(TEXT("production boost"));
 		}
 	}
+	// 하나라도 놓았으면 그것이 모두 사라질 때 게임이 묶음도 지운다.
+	if (Spawner.Bundle != nullptr && Outcome.Built.IsEmpty())
+	{
+		Spawner.Bundle->Destroy();
+	}
 	Outcome.bSucceeded = bBuilt;
 	Step(FString::Printf(TEXT("build end success=%d built=%d"), bBuilt, Outcome.Built.Num()));
 	return Outcome;
@@ -2567,6 +2634,7 @@ int32 RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Ou
 			++Broken;
 			continue;
 		}
+		AFGBlueprintProxy* Owner = Before->GetBlueprintProxy();
 		Before->GetConnection1()->ClearConnection();
 		After->GetConnection0()->ClearConnection();
 		FBuildOutcome Mended;
@@ -2589,7 +2657,9 @@ int32 RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Ou
 			++Broken;
 			continue;
 		}
+		Spawner.Rebundle(Owner, Parts[1]);
 		AFGBuildableConveyorBelt* Whole = AFGBuildableConveyorBelt::Merge(Parts);
+		Spawner.Rebundle(Owner, Whole);
 		Step(FString::Printf(TEXT("rejoined a belt from %d parts, merged=%d"), Parts.Num(), Whole != nullptr));
 		if (Whole != nullptr)
 		{
@@ -2612,6 +2682,7 @@ int32 RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Ou
 			++Broken;
 			continue;
 		}
+		AFGBlueprintProxy* Owner = Before->GetBlueprintProxy();
 		Before->GetPipeConnection1()->ClearConnection();
 		After->GetPipeConnection0()->ClearConnection();
 		FBuildOutcome Mended;
@@ -2634,7 +2705,9 @@ int32 RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Ou
 			++Broken;
 			continue;
 		}
-		const AFGBuildablePipeline* Whole = AFGBuildablePipeline::Merge(Parts);
+		Spawner.Rebundle(Owner, Parts[1]);
+		AFGBuildablePipeline* Whole = AFGBuildablePipeline::Merge(Parts);
+		Spawner.Rebundle(Owner, Whole);
 		Step(FString::Printf(TEXT("rejoined a pipe from %d parts, merged=%d"), Parts.Num(), Whole != nullptr));
 	}
 	return Broken;

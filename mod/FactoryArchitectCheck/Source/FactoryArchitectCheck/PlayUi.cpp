@@ -55,12 +55,12 @@ int32& PutBeforeBreak()
 	return Put;
 }
 
-ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars)
+ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars, const FString& BundleName)
 {
 	using namespace FactoryArchitect;
 	if (!BreakNext() && !BreakShards())
 	{
-		return ArchitectGame::Build(World, Game, Plan, Site, Pillars);
+		return ArchitectGame::Build(World, Game, Plan, Site, Pillars, BundleName);
 	}
 	const bool bShards = BreakShards();
 	BreakNext() = BreakShards() = false;
@@ -102,7 +102,7 @@ ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGamePart
 			Shell->Recipe = RecipeKind();
 		}
 	}
-	const ArchitectGame::FBuildOutcome Outcome = ArchitectGame::Build(World, Game, Broken, Site, Pillars);
+	const ArchitectGame::FBuildOutcome Outcome = ArchitectGame::Build(World, Game, Broken, Site, Pillars, BundleName);
 	PutBeforeBreak() = Outcome.bSucceeded ? 0 : Outcome.Built.Num();
 	return Outcome;
 }

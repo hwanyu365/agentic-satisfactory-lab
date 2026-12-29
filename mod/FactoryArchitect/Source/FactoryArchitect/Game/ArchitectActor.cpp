@@ -1139,7 +1139,7 @@ void AArchitectActor::BuildHere()
 	{
 		Step(FString::Printf(TEXT("floor before build x=%.3f y=%.3f top=%.3f yaw=%.2f"), Before[Index].X, Before[Index].Y, Before[Index].Top, Before[Index].Yaw));
 	}
-	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Chosen, Current.Site, Current.Pillars);
+	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Chosen, Current.Site, Current.Pillars, BuildingBundle);
 	StopPreview();
 	if (!Outcome.bSucceeded)
 	{

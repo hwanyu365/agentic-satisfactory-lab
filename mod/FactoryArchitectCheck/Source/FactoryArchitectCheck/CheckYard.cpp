@@ -217,7 +217,7 @@ void ACheckActor::PutYard(const FString& Name, const FYardAsk& Ask)
 			Report(FString::Printf(TEXT("  touches %s %s from %s to %s"), *GetNameSafe(One.GetActor()), *GetNameSafe(One.GetComponent()), *Bounds.Min.ToCompactString(), *Bounds.Max.ToCompactString()));
 		}
 	}
-	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Yard.Plan, Yard.Site, {});
+	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Yard.Plan, Yard.Site, {}, Yard.Name);
 	Yard.Built = Outcome.Built;
 	Remove(*GetWorld(), Gates);
 	const bool bShut = YardOverlaps(*GetWorld(), Yard.Site, YardLayout(Ask.Stops), Height);
