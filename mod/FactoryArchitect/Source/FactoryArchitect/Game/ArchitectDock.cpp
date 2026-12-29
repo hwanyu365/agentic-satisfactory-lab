@@ -136,7 +136,7 @@ void AArchitectActor::CheckLevelSite(double Headroom)
 	{
 		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
-	PlacePillars(RoadPosts(RoadCheck.Layout));
+	PlaceSupports(RoadSupports(RoadCheck.Layout), true);
 }
 
 void AArchitectActor::PlanLoop()
@@ -222,7 +222,12 @@ void AArchitectActor::PlanYard()
 	{
 		RoadCheck.Cleared.Append(BarriersIn(*GetWorld(), Game, RoadCheck.Site, Mouth, YardMouthTiles));
 	}
-	PlacePillars(YardPosts(Dock.Yard.Stops));
+	std::vector<RoadSupport> Posts;
+	for (const RoadPost& Post : YardPosts(Dock.Yard.Stops))
+	{
+		Posts.push_back({{Post}});
+	}
+	PlaceSupports(Posts, false);
 	RoadCheck.Advice = TEXT("벨트는 흰 화살표, 연료는 주황 화살표, 전력은 노란 표시에 이어 주세요.");
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
 	if (!RoadCheck.Cleared.IsEmpty())

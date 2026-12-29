@@ -26,6 +26,17 @@ struct WayFrame
 	std::vector<std::pair<std::size_t, std::size_t>> Wires;
 };
 
+// 두 곧은 구간 사이의 정사각형. 바깥쪽 모서리는 들어온 방향으로 멀고 나가는 방향의 반대쪽이다.
+struct WayTurn
+{
+	Vector Center;
+	double Half = 0.0;
+	Direction In = Direction::Back;
+	Direction Out = Direction::Right;
+
+	Vector At(double ahead, double aside, double up) const;
+};
+
 struct WayDesign
 {
 	const wchar_t* Name;
@@ -34,14 +45,15 @@ struct WayDesign
 	double Height = 0.0;
 	std::int32_t MinTiles = 1;
 	void (*Raise)(const WayRun& run, WayFrame& frame) = nullptr;
-	// 굽이의 칸마다 부른다. 자리는 바닥의 가운데다.
-	void (*Corner)(const Vector& tile, WayFrame& frame) = nullptr;
+	void (*Turn)(const WayTurn& turn, WayFrame& frame) = nullptr;
 };
 
 // 저장한 번호가 뜻을 유지하도록 끝에만 더한다.
 const std::vector<WayDesign>& WayDesigns();
 
 std::vector<WayRun> RunsOf(const RoadLayout& layout);
+
+std::optional<WayTurn> BendOf(const RoadLayout& layout);
 
 // 해제하지 않은 부품은 보지 않는다. 화면의 그림도 이 값으로 그린다.
 WayFrame FrameOf(const RoadLayout& layout, std::size_t design);

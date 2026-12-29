@@ -247,7 +247,7 @@ private:
 	bool OnLoop() const;
 	// 시작점을 고르지 않고 한 번에 놓는다.
 	bool InOneClick() const;
-	void PlacePillars(const std::vector<FactoryArchitect::RoadPost>& Posts);
+	void PlaceSupports(const std::vector<FactoryArchitect::RoadSupport>& Supports, bool bShaped);
 	void CheckShortage();
 	void PlanDock();
 	void PlanLoop();

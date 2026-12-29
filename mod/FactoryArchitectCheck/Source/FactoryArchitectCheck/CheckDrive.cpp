@@ -5,6 +5,7 @@
 #include "Buildables/FGBuildableTrainPlatformCargo.h"
 #include "Buildables/FGBuildableWaterPump.h"
 #include "CheckActor.h"
+#include "Core/WayDesign.h"
 #include "Core/RailPlan.h"
 #include "Core/StationPlan.h"
 #include "Engine/OverlapResult.h"
@@ -32,6 +33,8 @@ using namespace ArchitectGame;
 namespace DriveCheck
 {
 const FVector RailAt(-60000.0, -330000.0, 60000.0);
+// 가로등 길의 옆. 멀리 떨어진 자리에서는 차가 깨어나지 않고 떠 있다.
+const FVector BesideLit(0.0, 15000.0, 0.0);
 constexpr double RideSeconds = 90.0;
 constexpr double DriveSeconds = 60.0;
 constexpr double PumpSeconds = 300.0;
@@ -50,6 +53,7 @@ constexpr float StillSpeed = 50.0f;
 constexpr double BrakeSeconds = 4.0;
 constexpr double FellOff = 150.0;
 constexpr double SharpTurn = 0.3;
+constexpr double SlowWithin = 2500.0;
 constexpr double StuckSeconds = 3.0;
 constexpr double BackSeconds = 2.5;
 constexpr int32 Cargo = 400;
@@ -135,6 +139,44 @@ void ACheckActor::StartDrive()
 		Then(1.0, [this, Name, Lane, Length] { Drive(Name, {Lane(Name, 6.0), Lane(Name, Length(Name) / 2.0), Lane(Name, Length(Name) - 8.0)}); });
 		Then(DriveSeconds, [this, Name] { CheckDriven(Name); });
 	}
+	Then(1.0, [this] {
+		const FRoad* Lit = Roads.FindByPredicate([](const FRoad& One) { return One.Place.Name == TEXT("lit"); });
+		if (Lit == nullptr)
+		{
+			Fail(TEXT("truss-bend has no lit road beside it"));
+			return;
+		}
+		FRoad Bent;
+		Bent.Place.Name = TEXT("truss-bend");
+		Bent.Place.Site = FTransform(Lit->Place.Site.GetRotation(), Lit->Place.Site.TransformPosition(BesideLit));
+		Bent.Layout.WidthTiles = 2;
+		Bent.Layout.Slices = RoadSlices(72.0, 72.0, 2);
+		Bent.Layout.Levels.assign(Bent.Layout.Slices.size() + 1, 0);
+		Bent.Place.Plan = std::get<Plan>(MakeRoad(Bent.Layout, {2, false, false, true, 3}, Game.Catalog));
+		const FBuildOutcome Outcome = Build(*GetWorld(), Game, Bent.Place.Plan, Bent.Place.Site, {});
+		Bent.Place.Built = Outcome.Built;
+		const std::optional<WayTurn> Turn = BendOf(Bent.Layout);
+		if (!Outcome.bSucceeded || !Turn)
+		{
+			Fail(TEXT("truss-bend build: ") + Outcome.Problem);
+			return;
+		}
+		Roads.Add(Bent);
+		CheckDesign(Bent);
+	});
+	Then(3.0, [this] {
+		const FRoad* Bent = Roads.FindByPredicate([](const FRoad& One) { return One.Place.Name == TEXT("truss-bend"); });
+		if (Bent == nullptr)
+		{
+			return;
+		}
+		const WayTurn Turn = *BendOf(Bent->Layout);
+		const RoadSlice& Last = Bent->Layout.Slices.back();
+		const auto At = [&](double X, double Y) { return Bent->Place.Site.TransformPosition(FVector(X, Y, 0.0) * 100.0); };
+		// 트럭의 회전 반경이 커서 바깥쪽에서 들어가 굽이 앞에서 꺾기 시작한다.
+		Drive(TEXT("truss-bend"), {At(6.0, Turn.Center.Y - 2.0), At(Turn.Center.X - 12.0, Turn.Center.Y - 2.0), At(Turn.Center.X - 2.0, Turn.Center.Y + 6.0), At(Last.X, Turn.Center.Y + 20.0), At(Last.X, Last.Y - 4.0)});
+	});
+	Then(DriveSeconds, [this] { CheckDriven(TEXT("truss-bend")); });
 	Then(1.0, [this] { BuildRailTrip(); });
 	Then(3.0, [this] {
 		if (Stations.IsEmpty())
@@ -177,9 +219,10 @@ void ACheckActor::BuildRailTrip()
 		Hill[Slice] = 3.0;
 	}
 	Bend.Layout.Levels = RoadLevels(Bend.Layout.Slices, Hill, 1, true);
-	Bend.Place.Plan = std::get<Plan>(MakeRail(Bend.Layout, {false, true, 0}, Game.Catalog));
+	Bend.Place.Plan = std::get<Plan>(MakeRail(Bend.Layout, {false, true, 4}, Game.Catalog));
 	BuildRail(Bend);
 	Roads.Add(Bend);
+	CheckDesign(Bend);
 
 	const TArray<AFGBuildableRailroadTrack*> Tracks = Of<AFGBuildableRailroadTrack>(Bend.Place.Built);
 	const TOptional<FTransform> Open = Tracks.IsEmpty() ? TOptional<FTransform>() : OpenRailEnd(*GetWorld(), Tracks.Last()->GetConnection(1)->GetConnectorLocation(), 1000.0, false);
@@ -452,7 +495,8 @@ void ACheckActor::Steer()
 		Wheels->SetSteeringInput(-Turned);
 		return;
 	}
-	const double Limit = FMath::Abs(Angle) > SharpTurn ? Crawl : Cruise;
+	const bool bTurnsNext = Turning.Num() > 1 && ((Turning[0] - Car->GetActorLocation()).GetSafeNormal2D() | (Turning[1] - Turning[0]).GetSafeNormal2D()) < FMath::Cos(SharpTurn);
+	const double Limit = FMath::Abs(Angle) > SharpTurn || (bTurnsNext && Way.Size2D() < SlowWithin) ? Crawl : Cruise;
 	Wheels->SetThrottleInput(Speed < Rolling ? StartThrottle : Speed < Limit ? Throttle : 0.0f);
 	Wheels->SetBrakeInput(Speed > Limit + 3.0 ? Throttle : 0.0f);
 	Wheels->SetSteeringInput(Turned);
@@ -484,6 +528,7 @@ void ACheckActor::CheckDriven(const TCHAR* Name)
 {
 	if (Car == nullptr)
 	{
+		Fail(FString::Printf(TEXT("truck %s was not driven"), Name));
 		return;
 	}
 	const FString Line = FString::Printf(TEXT("truck %s: turns left %d, backed %d, at %s, lowest %.0f over %.0f"), Name, Turning.Num(), Backed, *Car->GetActorLocation().ToCompactString(), CarFloor, RoadFloor);

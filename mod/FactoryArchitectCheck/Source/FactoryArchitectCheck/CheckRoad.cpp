@@ -22,6 +22,7 @@ constexpr double AllowedOnRampMeters = 0.07;
 constexpr double Headroom = 400.0;
 constexpr double SamePlace = 1.0;
 constexpr int32 PlainRoads = 4;
+constexpr double DropMeters = 14.0;
 
 const FBuildableBeamLightweightData* BeamAt(UWorld& World, const FBuiltPart& Built)
 {
@@ -63,16 +64,21 @@ void ACheckActor::StartRoads()
 	for (std::size_t Design = 1; Design < WayDesigns().size(); ++Design)
 	{
 		const int32 Width = Design % 2 == 0 ? 2 : 3;
-		Ask(FString::Printf(TEXT("design%d"), static_cast<int32>(Design)), {Width, false, Design % 2 == 0, true, Design}, 104.0, Design < 3 ? 96.0 : 0.0, Hill);
+		Ask(FString::Printf(TEXT("design%d"), static_cast<int32>(Design)), {Width, false, Design % 2 == 0, true, Design}, 104.0, Design % 2 == 0 ? -96.0 : 96.0, Hill);
 	}
 
 	Then(0.0, [this] {
 		for (FRoad& Road : Roads)
 		{
 			TArray<FVector> Pillars;
-			for (const RoadPost& Post : RoadPosts(Road.Layout))
+			for (const RoadSupport& Support : RoadSupports(Road.Layout))
 			{
-				Pillars.Add(FVector(Post.X, Post.Y, Post.Top - PillarMeters / 2.0) * 100.0);
+				const SupportFrame Frame = RaiseSupport(Support, std::vector<std::optional<double>>(Support.Posts.size(), RoadCheck::DropMeters), SupportBeam(Game.Catalog));
+				for (const Vector& At : Frame.Pillars)
+				{
+					Pillars.Add(FVector(At.X, At.Y, At.Z) * 100.0);
+				}
+				Road.Place.Plan.Beams.insert(Road.Place.Plan.Beams.end(), Frame.Beams.begin(), Frame.Beams.end());
 			}
 			const FBuildOutcome Outcome = Build(*GetWorld(), Game, Road.Place.Plan, Road.Place.Site, Pillars);
 			Road.Place.Built = Outcome.Built;
@@ -115,6 +121,17 @@ void ACheckActor::StartRoads()
 		const FFactory& Place = Roads[Index].Place;
 		Look(Place, TEXT("start"), FVector(-22.0, -16.0, 16.0), FVector(24.0, 8.0, 2.0));
 		const RoadSlice& Last = Roads[Index].Layout.Slices.back();
+		const double Side = Roads[Index].Layout.WidthTiles * TileMeters;
+		Look(Place, TEXT("supports"), FVector(4.0, -26.0, -7.0), FVector(28.0, Side / 2.0, -5.0));
+		if (const std::optional<WayTurn> Turn = BendOf(Roads[Index].Layout))
+		{
+			const auto At = [&](double Ahead, double Aside, double Up) {
+				const Vector Spot = Turn->At(Ahead, Aside, Up);
+				return FVector(Spot.X, Spot.Y, Spot.Z);
+			};
+			Look(Place, TEXT("bend"), At(-34.0, 30.0, 24.0), At(0.0, 0.0, 5.0));
+			Look(Place, TEXT("bend-drive"), At(-26.0, 0.0, 3.0), At(0.0, 0.0, 5.0));
+		}
 		Look(Place, TEXT("above"), FVector(Last.X / 2.0 - 45.0, Last.Y / 2.0 - 45.0, 70.0), FVector(Last.X / 2.0, Last.Y / 2.0, 0.0));
 		Look(Place, TEXT("drive"), FVector(1.0, Roads[Index].Layout.Slices.front().Y, 3.0), FVector(40.0, Roads[Index].Layout.Slices.front().Y, 2.0));
 	}
@@ -209,27 +226,56 @@ void ACheckActor::CheckClear(const FRoad& Road)
 {
 	const bool bRail = !Road.Place.Plan.Tracks.empty();
 	const int32 Width = Road.Layout.WidthTiles;
-	const double Half = bRail ? (Width == 3 ? 7.0 : 3.0) : Width == 1 ? 2.0 : Width * TileMeters / 2.0 - 1.5;
+	const double Half = Width == 1 ? 2.0 : Width * TileMeters / 2.0 - 1.5;
 	const double Tall = bRail ? 7.0 : 5.0;
 	int32 Blocked = 0;
 	FString Where;
-	for (std::size_t Index = 0; Index < Road.Layout.Slices.size(); ++Index)
+	// 선로와 바닥에 닿지 않게 1.5 m 위부터 본다.
+	constexpr double Low = 1.5;
+	constexpr double Touch = 0.3;
+	const auto Try = [&](const FVector& Floor, const FQuat& Heading, double Ahead, double Aside, const FString& Name) {
+		const FTransform Local(Heading, (Floor + FVector(0.0, 0.0, (Tall + Low) / 2.0)) * 100.0);
+		const FVector Extent(Ahead + Touch, Aside + Touch, (Tall - Low) / 2.0);
+		if (OverlapsBuilding(*GetWorld(), Local * Road.Place.Site, FBox(-Extent * 100.0, Extent * 100.0)))
+		{
+			++Blocked;
+			Where += Blocked < 5 ? TEXT(" ") + Name : TEXT("");
+		}
+	};
+	const std::optional<WayTurn> Turn = BendOf(Road.Layout);
+	if (Turn && !bRail)
+	{
+		Try(FVector(Turn->Center.X, Turn->Center.Y, Turn->Center.Z), FQuat::Identity, Half, Half, TEXT("bend"));
+	}
+	for (const RailTrack& Track : Road.Place.Plan.Tracks)
+	{
+		for (std::size_t Index = 0; Index + 1 < Track.Points.size(); ++Index)
+		{
+			const RailPoint& A = Track.Points[Index];
+			const RailPoint& B = Track.Points[Index + 1];
+			const auto Of = [](const Vector& At) { return FVector(At.X, At.Y, At.Z); };
+			constexpr int32 Pieces = 8;
+			const auto At = [&](int32 Piece) { return FMath::CubicInterp(Of(A.At), Of(A.Leave), Of(B.At), Of(B.Arrive), static_cast<double>(Piece) / Pieces); };
+			for (int32 Piece = 0; Piece < Pieces; ++Piece)
+			{
+				const FVector Along = At(Piece + 1) - At(Piece);
+				Try((At(Piece) + At(Piece + 1)) / 2.0, FVector(Along.X, Along.Y, 0.0).ToOrientationQuat(), 0.5, 3.0, FString::Printf(TEXT("track%d"), static_cast<int32>(Index)));
+			}
+		}
+	}
+	for (std::size_t Index = 0; !bRail && Index < Road.Layout.Slices.size(); ++Index)
 	{
 		const RoadSlice& Slice = Road.Layout.Slices[Index];
+		if (Turn && FMath::Max(FMath::Abs(Slice.X - Turn->Center.X), FMath::Abs(Slice.Y - Turn->Center.Y)) < Turn->Half)
+		{
+			continue;
+		}
 		const FVector Ahead = Slice.Travel == Direction::Back ? FVector(1, 0, 0) : FVector(0, Slice.Travel == Direction::Right ? 1 : -1, 0);
 		for (int32 Step = 0; Step < 8; ++Step)
 		{
 			const double Along = Step + 0.5;
 			const double Floor = FMath::Lerp(static_cast<double>(Road.Layout.Levels[Index]), static_cast<double>(Road.Layout.Levels[Index + 1]), Along / TileMeters);
-			// 선로와 바닥에 닿지 않게 1.5 m 위부터 본다.
-			const FTransform Local(Ahead.Rotation(), (FVector(Slice.X, Slice.Y, Floor + (Tall + 1.5) / 2.0) + Ahead * (Along - TileMeters / 2.0)) * 100.0);
-			constexpr double Touch = 0.3;
-			const FVector Extent(0.5 + Touch, Half + Touch, (Tall - 1.5) / 2.0);
-			if (OverlapsBuilding(*GetWorld(), Local * Road.Place.Site, FBox(-Extent * 100.0, Extent * 100.0)))
-			{
-				++Blocked;
-				Where += Blocked < 5 ? FString::Printf(TEXT(" %d.%d"), static_cast<int32>(Index), Step) : TEXT("");
-			}
+			Try(FVector(Slice.X, Slice.Y, Floor) + Ahead * (Along - TileMeters / 2.0), Ahead.ToOrientationQuat(), 0.5, Half, FString::Printf(TEXT("%d.%d"), static_cast<int32>(Index), Step));
 		}
 	}
 	const FString Line = FString::Printf(TEXT("%s blocked places %d%s"), *Road.Place.Name, Blocked, *Where);

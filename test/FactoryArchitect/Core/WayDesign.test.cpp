@@ -164,6 +164,57 @@ Vector Ahead(const Placement& placement, double meters)
 	return at;
 }
 
+struct Square
+{
+	double X = 0.0;
+	double Y = 0.0;
+	double Half = 0.0;
+	double Level = 0.0;
+	// 안쪽 모서리가 있는 쪽.
+	double InnerX = 0.0;
+	double InnerY = 0.0;
+
+	bool Holds(const Vector& at) const { return std::abs(at.X - X) < Half && std::abs(at.Y - Y) < Half; }
+};
+
+std::optional<Square> TurnOf(const RoadLayout& layout)
+{
+	const auto& slices = layout.Slices;
+	const auto after = std::find_if(slices.begin(), slices.end(), [&](const RoadSlice& slice) { return slice.Travel != slices.front().Travel; });
+	if (after == slices.end())
+	{
+		return {};
+	}
+	const double half = layout.WidthTiles * TileMeters / 2.0;
+	const double way = after->Travel == Direction::Right ? 1.0 : -1.0;
+	return Square{after->X, slices.front().Y, half, static_cast<double>(layout.Levels[static_cast<std::size_t>(after - slices.begin())]), after->X - half, slices.front().Y + way * half};
+}
+
+double DistanceToTracks(const std::vector<RailTrack>& tracks, const Vector& at)
+{
+	double nearest = 1e9;
+	for (const RailTrack& track : tracks)
+	{
+		for (std::size_t index = 0; index + 1 < track.Points.size(); ++index)
+		{
+			const RailPoint& a = track.Points[index];
+			const RailPoint& b = track.Points[index + 1];
+			constexpr int Steps = 24;
+			for (int step = 0; step <= Steps; ++step)
+			{
+				const double t = static_cast<double>(step) / Steps;
+				const auto mix = [&](double Vector::*axis) {
+					const double t2 = t * t;
+					const double t3 = t2 * t;
+					return (2.0 * t3 - 3.0 * t2 + 1.0) * a.At.*axis + (t3 - 2.0 * t2 + t) * a.Leave.*axis + (3.0 * t2 - 2.0 * t3) * b.At.*axis + (t3 - t2) * b.Arrive.*axis;
+				};
+				nearest = std::min(nearest, std::hypot(mix(&Vector::X) - at.X, mix(&Vector::Y) - at.Y));
+			}
+		}
+	}
+	return nearest;
+}
+
 bool IsGlass(const Placement& placement) { return placement.Kind == Part::FlatRoof || placement.Kind == Part::GentleRoof || placement.Kind == Part::SlopedRoof; }
 }
 
@@ -247,6 +298,68 @@ TEST_CASE("TC#197 차와 기차가 지나는 자리는 비어 있다")
 				}
 			}
 			CHECK(isClear);
+		}
+	}
+}
+
+TEST_CASE("TC#436 굽이의 모서리와 바깥쪽 변에 구조물이 선다")
+{
+	for (std::size_t design = 1; design < WayDesigns().size(); ++design)
+	{
+		const std::int32_t least = WayDesigns()[design].MinTiles;
+		for (const std::int32_t width : {1, 2, 3})
+		{
+			for (const double way : {1.0, -1.0})
+			{
+				const double half = width * TileMeters / 2.0;
+				const auto bend = [&](std::int32_t before, std::int32_t after) { return RoadOf(before * TileMeters + half, way * (after * TileMeters + half), width, false); };
+				std::vector<Way> ways{bend(std::max(least, width + 1) + 3, least)};
+				if (width > 1)
+				{
+					ways.push_back(RailOf(120.0, way * 120.0, width == 3, false));
+				}
+				for (const Way& one : ways)
+				{
+					const auto turn = TurnOf(one.Layout);
+					CHECK(turn.has_value());
+					if (!turn)
+					{
+						continue;
+					}
+					const WayFrame frame = FrameOf(one.Layout, design);
+					const std::vector<RailTrack> tracks = one.Rail ? RailTracks(one.Layout) : std::vector<RailTrack>();
+					int standing = 0;
+					double tallest = 0.0;
+					bool isAside = true;
+					for (const Vector& at : PointsOf(frame))
+					{
+						if (!turn->Holds(at))
+						{
+							continue;
+						}
+						tallest = std::max(tallest, at.Z - turn->Level);
+						standing += at.Z - turn->Level < 1e-6 ? 1 : 0;
+						isAside = isAside && (at.Z - turn->Level >= 7.5 || DistanceToTracks(tracks, at) >= 3.6);
+						if (at.Z - turn->Level < 5.0)
+						{
+							// 바깥쪽 변의 가운데는 크게 돌아 나가는 트럭의 앞이 닿는 자리다.
+							const double alongX = half - std::abs(at.X - turn->X);
+							const double alongY = half - std::abs(at.Y - turn->Y);
+							isAside = isAside && std::max(alongX, alongY) < half / 2.0 + 1.0 && std::min(alongX, alongY) < 1.0;
+						}
+					}
+					CHECK(standing > 0 && isAside);
+					CHECK(tallest > 7.5);
+				}
+				if (least > 1)
+				{
+					const Way shorter = bend(least + width + 1, least - 1);
+					const auto turn = TurnOf(shorter.Layout);
+					const std::vector<Vector> points = PointsOf(FrameOf(shorter.Layout, design));
+					CHECK(turn && !points.empty());
+					CHECK(std::none_of(points.begin(), points.end(), [&](const Vector& at) { return turn->Holds(at); }));
+				}
+			}
 		}
 	}
 }

@@ -3,6 +3,7 @@
 #include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "CheckActor.h"
+#include "Core/WayDesign.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGBuildableSubsystem.h"
@@ -77,6 +78,10 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		const std::vector<std::int32_t> Levels = Play->RoadCheck.Layout.Levels;
 		const FString Snap = Hud.Snap.ToString();
 		const int32 Pillars = Play->RoadCheck.Pillars.Num();
+		const Plan& Chosen = Play->RoadCheck.Chosen;
+		const std::size_t Design = Play->OnRail() ? Play->Rail.Design : Play->Road.Design;
+		const std::size_t Framed = Chosen.DesignLocked || Play->OnDock() || Play->RoadFork ? 0 : FrameOf(Play->RoadCheck.Layout, Design).Beams.size();
+		const int32 Braces = static_cast<int32>(Chosen.Beams.size() - Framed);
 		const bool bTaken = Play->HandleMouse(EKeys::LeftMouseButton);
 		if (!bBuilds)
 		{
@@ -95,7 +100,7 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		const int32 Highest = Levels.empty() ? 0 : *std::max_element(Levels.begin(), Levels.end());
 		const int32 Lowest = Levels.empty() ? 0 : *std::min_element(Levels.begin(), Levels.end());
 		LastRise = Highest - Lowest;
-		Expect(bTaken && Off == 0 && Spent > 0, FString::Printf(TEXT("%s built %.0f m, rise %d m, pillars %d, spent %d items, %d kinds off, %s"), *Name, Length, LastRise, Pillars, Spent, Off, *Hud.Advice.ToString()));
+		Expect(bTaken && Off == 0 && Spent > 0, FString::Printf(TEXT("%s built %.0f m, rise %d m, pillars %d, braces %d, spent %d items, %d kinds off, %s"), *Name, Length, LastRise, Pillars, Braces, Spent, Off, *Hud.Advice.ToString()));
 	});
 	if (bBuilds)
 	{

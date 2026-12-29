@@ -40,6 +40,21 @@ struct RoadPost
 	double Top = 0.0;
 };
 
+// 한 칸을 함께 받치는 기둥들. 기둥이 하나면 길의 가운데에, 둘이면 가운데에서 Reach 만큼 떨어진 양쪽에 선다.
+struct RoadSupport
+{
+	std::vector<RoadPost> Posts;
+	Direction Travel = Direction::Back;
+	double Reach = 0.0;
+};
+
+struct SupportFrame
+{
+	// 한 토막(4 m)의 가운데.
+	std::vector<Vector> Pillars;
+	std::vector<BeamLine> Beams;
+};
+
 // 차가 올라설 수 있게 도로를 땅에 붙이되 풀에 묻히지 않게 둔다.
 constexpr double RoadClearance = 0.2;
 constexpr std::int32_t MaxRoadWidth = 3;
@@ -60,5 +75,13 @@ std::vector<std::int32_t> RoadLevels(const std::vector<RoadSlice>& slices, const
 
 std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest& request, const Catalog& catalog);
 
+std::vector<RoadSupport> RoadSupports(const RoadLayout& layout);
+
 std::vector<RoadPost> RoadPosts(const RoadLayout& layout);
+
+// 받침에 쓸 빔. 해제한 것이 없으면 비운다.
+std::optional<Part> SupportBeam(const Catalog& catalog);
+
+// drops 는 기둥마다 밑면에서 땅까지의 높이고, 설 수 없는 자리는 비운다. beam 이 없으면 곧은 기둥만 세운다.
+SupportFrame RaiseSupport(const RoadSupport& support, const std::vector<std::optional<double>>& drops, std::optional<Part> beam);
 }

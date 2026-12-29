@@ -33,6 +33,9 @@ constexpr double RefreshSeconds = 0.5;
 // 조준하는 동안 한 프레임에 광맥의 배선을 찾는 시간.
 constexpr double MineSeconds = 0.004;
 constexpr double TallestPost = 20.0;
+// 받침의 팔과 가로보, 그 아래로 기차가 지나는 높이.
+constexpr double SupportRoom = 11.0;
+constexpr double ForkHalf = 3.9;
 constexpr double LowStep = 1.0;
 
 // 고른 디자인이 빠졌으면 이유를, 아니면 빈 글을 낸다.
@@ -364,7 +367,7 @@ void AArchitectActor::PlanRoad()
 		}
 	}
 
-	PlacePillars(RoadPosts(RoadCheck.Layout));
+	PlaceSupports(RoadSupports(RoadCheck.Layout), true);
 	for (const auto& [Level, Below, Name] : {std::tuple(Layout.Levels.front(), Ground.front(), TEXT("시작")), std::tuple(Layout.Levels.back(), Ground.back(), TEXT("끝"))})
 	{
 		if (!OnRail() && RoadStart && Level - Below > ArchitectRoad::LowStep && !(Fixed && Level == 0) && !(End && Level == *End))
@@ -389,29 +392,47 @@ void AArchitectActor::PlanRoad()
 	CheckShortage();
 }
 
-void AArchitectActor::PlacePillars(const std::vector<RoadPost>& Posts)
+void AArchitectActor::PlaceSupports(const std::vector<RoadSupport>& Supports, bool bShaped)
 {
 	const bool bHasPillar = Game.Catalog.Unlocked[SlotOf(0, Part::Pillar)];
-	for (const RoadPost& Post : Posts)
-	{
+	const std::optional<Part> Beam = bShaped ? SupportBeam(Game.Catalog) : std::nullopt;
+	const auto DropAt = [&](const RoadPost& Post) -> std::optional<double> {
 		const FVector Top(Post.X * 100.0, Post.Y * 100.0, Post.Top * 100.0);
 		const FVector Start = RoadCheck.Site.TransformPosition(Top);
 		FVector Hit;
 		ESurface Surface = ESurface::Ground;
 		if (!bHasPillar || !TraceSurface(Start, Start - FVector(0, 0, ArchitectRoad::TallestPost * 100.0), Hit, Surface) || Surface != ESurface::Ground)
 		{
-			continue;
+			return {};
 		}
-		const int32 Levels = PillarLevels((Start.Z - Hit.Z) / 100.0);
+		const double Drop = (Start.Z - Hit.Z) / 100.0;
+		const int32 Levels = PillarLevels(Drop);
 		const FVector Half(PillarMeters * 50.0, PillarMeters * 50.0, 0.0);
 		if (OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(Top - Half - FVector(0, 0, Levels * PillarMeters * 100.0), Top + Half)))
 		{
-			continue;
+			return {};
 		}
-		for (int32 Level = 0; Level < Levels; ++Level)
+		return Drop;
+	};
+	for (const RoadSupport& Support : Supports)
+	{
+		std::vector<std::optional<double>> Drops;
+		FVector Middle = FVector::ZeroVector;
+		for (const RoadPost& Post : Support.Posts)
 		{
-			RoadCheck.Pillars.Add(Top - FVector(0, 0, (Level + 0.5) * PillarMeters * 100.0));
+			Drops.push_back(DropAt(Post));
+			Middle += FVector(Post.X, Post.Y, Post.Top) * 100.0 / static_cast<double>(Support.Posts.size());
 		}
+		const double Across = Support.Reach > 0.0 ? Support.Reach : ArchitectRoad::ForkHalf;
+		const bool bAlongX = Support.Travel == Direction::Back || Support.Travel == Direction::Front;
+		const FVector Half = FVector(bAlongX ? PillarMeters / 2.0 : Across, bAlongX ? Across : PillarMeters / 2.0, 0.0) * 100.0;
+		const bool bOpen = Beam && !OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(Middle - Half - FVector(0, 0, ArchitectRoad::SupportRoom * 100.0), Middle + Half));
+		const SupportFrame Frame = RaiseSupport(Support, Drops, bOpen ? Beam : std::nullopt);
+		for (const Vector& At : Frame.Pillars)
+		{
+			RoadCheck.Pillars.Add(FVector(At.X, At.Y, At.Z) * 100.0);
+		}
+		RoadCheck.Chosen.Beams.insert(RoadCheck.Chosen.Beams.end(), Frame.Beams.begin(), Frame.Beams.end());
 	}
 }
 
