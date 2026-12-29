@@ -43,6 +43,26 @@ bool GroundAt(const UWorld& World, const FVector& At, FVector& Found)
 	return bHit;
 }
 
+// 두 발전소와 추출기, 그 사이의 파이프가 놓이는 범위에서 아직 땅이 없는 자리.
+TArray<FVector> BareSpots(const UWorld& World)
+{
+	const FTransform Site(FRotator(0.0, Heading, 0.0), SiteAt);
+	TArray<FVector> Bare;
+	for (double X = -7000.0; X <= 3000.0; X += 1000.0)
+	{
+		for (double Y = -7000.0; Y <= 6000.0; Y += 1000.0)
+		{
+			const FVector At = Site.TransformPosition(FVector(X, Y, 0.0));
+			FHitResult Hit;
+			if (!World.LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 10000), At - FVector(0, 0, 10000), FCollisionObjectQueryParams(ECC_WorldStatic)))
+			{
+				Bare.Add(At);
+			}
+		}
+	}
+	return Bare;
+}
+
 // 발전기마다 안에 모인 물(m³) 가운데 가장 적은 것과 가장 많은 것.
 FVector2D WaterIn(const TArray<FBuiltPart>& Built)
 {
@@ -77,15 +97,14 @@ void ACheckActor::StartPipe()
 	const FVector WaitAt = SiteAt + FVector(0.0, -4000.0, 1500.0);
 	APawn* Pawn = GetWorld()->GetFirstPlayerController()->GetPawn();
 	Pawn->SetCanBeDamaged(false);
-	Pawn->TeleportTo(WaitAt, FRotator::ZeroRotator);
+	WaitFor(WaitAt);
 	Play = GetWorld()->SpawnActor<APlayActor>();
 	Until(LoadSeconds, [this, WaitAt] {
-		// 땅이 없는 동안에는 떨어진다.
-		GetWorld()->GetFirstPlayerController()->GetPawn()->TeleportTo(WaitAt, FRotator::ZeroRotator);
-		FVector Found;
-		const FVector Out = FRotator(0.0, Heading, 0.0).Vector();
-		return GroundAt(*GetWorld(), SiteAt, Found) && GroundAt(*GetWorld(), SiteAt - Out * Ahead, Found);
+		WaitFor(WaitAt);
+		return BareSpots(*GetWorld()).IsEmpty();
 	}, [this] {
+		const TArray<FVector> Bare = BareSpots(*GetWorld());
+		Expect(Bare.IsEmpty(), FString::Printf(TEXT("ground is loaded, %d spots without it %s"), Bare.Num(), Bare.IsEmpty() ? TEXT("") : *Bare[0].ToCompactString()));
 		// 화면을 처음 열 때 게임 자료를 읽는다.
 		Play->OpenMenu();
 		Play->HandleKey(EKeys::Escape, false);

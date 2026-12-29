@@ -107,6 +107,14 @@ void ACheckActor::Then(double Wait, TFunction<void()> Run) { Steps.Add({Wait, Mo
 
 void ACheckActor::Until(double Most, TFunction<bool()> Ready, TFunction<void()> Run) { Steps.Add({Most, MoveTemp(Run), MoveTemp(Ready)}); }
 
+void ACheckActor::WaitFor(const FVector& At)
+{
+	// 땅이 없는 동안에는 떨어진다.
+	GetWorld()->GetFirstPlayerController()->GetPawn()->TeleportTo(At, FRotator::ZeroRotator);
+	// 게임은 보고 있는 카메라 주위의 땅만 불러온다.
+	Camera->SetActorLocation(At);
+}
+
 void ACheckActor::Report(const FString& Line)
 {
 	Lines.Add(Line);
