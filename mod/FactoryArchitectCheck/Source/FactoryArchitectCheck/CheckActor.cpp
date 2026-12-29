@@ -29,6 +29,7 @@
 #include "HAL/PlatformMisc.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -1099,9 +1100,16 @@ void ACheckActor::ShowAll()
 		}
 	});
 	Then(5.0, [this] {
+		FString Wanted;
+		TArray<FString> Names;
+		FParse::Value(FCommandLine::Get(), TEXT("ArchitectPhotos="), Wanted, false);
+		Wanted.ParseIntoArray(Names, TEXT(","));
 		for (const FFactory& Factory : Factories)
 		{
-			Photograph(Factory);
+			if (Names.IsEmpty() || Names.ContainsByPredicate([&](const FString& Name) { return Factory.Name.Contains(Name); }))
+			{
+				Photograph(Factory);
+			}
 		}
 		if (Scenario == TEXT("machines") && FApp::CanEverRender())
 		{
