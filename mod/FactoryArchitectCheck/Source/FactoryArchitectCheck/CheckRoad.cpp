@@ -117,11 +117,15 @@ void ACheckActor::StartRoads()
 				Pawn->TeleportTo(Roads[Index].Place.Site.TransformPosition(FVector(First.X, First.Y, 3.0) * 100.0), FRotator::ZeroRotator);
 			}
 		});
-		Then(3.0, [this, Index] { MeasureRoad(Roads[Index]); });
+		Then(3.0, [this, Index] {
+			MeasureRoad(Roads[Index]);
+			CheckBarriers(Roads[Index]);
+		});
 		const FFactory& Place = Roads[Index].Place;
 		Look(Place, TEXT("start"), FVector(-22.0, -16.0, 16.0), FVector(24.0, 8.0, 2.0));
 		const RoadSlice& Last = Roads[Index].Layout.Slices.back();
 		const double Side = Roads[Index].Layout.WidthTiles * TileMeters;
+		Look(Place, TEXT("slope"), FVector(28.0, -14.0, 5.0), FVector(48.0, 2.0, 1.0));
 		Look(Place, TEXT("supports"), FVector(4.0, -26.0, -7.0), FVector(28.0, Side / 2.0, -5.0));
 		if (const std::optional<WayTurn> Turn = BendOf(Roads[Index].Layout))
 		{
@@ -297,6 +301,47 @@ void ACheckActor::CheckSpace(const FRoad& Before, const FTransform& Next, double
 	}
 	const FString Line = FString::Printf(TEXT("%s next is free %d after %d cm, own place is taken %d"), *Before.Place.Name, bFree, Centimeters, bTaken);
 	bFree && bTaken ? Report(TEXT("ok ") + Line) : Fail(Line);
+}
+
+// 난간의 두 끝이 길 표면에 닿는지 본다.
+void ACheckActor::CheckBarriers(const FRoad& Road)
+{
+	constexpr double HalfBarrier = 1.9;
+	constexpr double Allowed = 0.1;
+	int32 Seen = 0;
+	int32 Tilted = 0;
+	int32 Off = 0;
+	double Worst = 0.0;
+	for (const FBuiltPart& Part : Road.Place.Built)
+	{
+		if (Part.Class != Game.PartOf(FactoryArchitect::Part::Barrier).Class)
+		{
+			continue;
+		}
+		++Seen;
+		const FTransform Local = Part.Transform.GetRelativeTransform(Road.Place.Site);
+		Tilted += Local.GetUnitAxis(EAxis::Z).Z < 0.9999 ? 1 : 0;
+		for (const double End : {-HalfBarrier, HalfBarrier})
+		{
+			const FVector At = Local.TransformPosition(FVector(0.0, End * 100.0, 0.0)) / 100.0;
+			double Nearest = 1e9;
+			for (std::size_t Index = 0; Index < Road.Layout.Slices.size(); ++Index)
+			{
+				const RoadSlice& Slice = Road.Layout.Slices[Index];
+				const bool bAhead = Slice.Travel == Direction::Back;
+				const double Along = bAhead ? At.X - Slice.X : Slice.Travel == Direction::Right ? At.Y - Slice.Y : Slice.Y - At.Y;
+				const double Across = bAhead ? At.Y - Slice.Y : At.X - Slice.X;
+				if (FMath::Abs(Along) <= TileMeters / 2.0 && FMath::Abs(Across) <= Road.Layout.WidthTiles * TileMeters / 2.0)
+				{
+					Nearest = FMath::Min(Nearest, FMath::Abs(FMath::Lerp(static_cast<double>(Road.Layout.Levels[Index]), static_cast<double>(Road.Layout.Levels[Index + 1]), Along / TileMeters + 0.5) - At.Z));
+				}
+			}
+			Worst = FMath::Max(Worst, Nearest);
+			Off += Nearest > Allowed ? 1 : 0;
+		}
+	}
+	const FString Line = FString::Printf(TEXT("%s barriers %d tilted %d ends off the road %d worst %.3f m"), *Road.Place.Name, Seen, Tilted, Off, Worst);
+	Seen > 0 && Off == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
 }
 
 void ACheckActor::MeasureRoad(const FRoad& Road)

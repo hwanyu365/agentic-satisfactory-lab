@@ -590,7 +590,8 @@ struct Placement
 	Direction Facing = Direction::Back;
 	std::optional<RecipeKind> Recipe;
 	std::size_t Style = 0;
-	// 승강기만 쓴다. 자리는 투입구이고, 출력구는 이만큼 위나 아래(음수)에 있다.
+	// 승강기는 자리가 투입구이고, 출력구는 이만큼 위나 아래(음수)에 있다.
+	// 난간은 바깥쪽을 볼 때 오른쪽 끝이 왼쪽 끝보다 이만큼 높다.
 	double Rise = 0.0;
 	// 기계에 넣을 증폭용 아이템의 수.
 	std::int32_t Shards = 0;

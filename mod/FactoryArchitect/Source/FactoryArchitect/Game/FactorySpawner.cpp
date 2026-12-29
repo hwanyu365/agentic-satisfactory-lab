@@ -540,7 +540,13 @@ FTransform LocalTransform(const Placement& Item)
 	{
 		Local.Z -= FloorHalfHeight;
 	}
-	return FTransform(FRotator(0.0, YawOf(Item.Facing) + AssetYaw(Item.Kind), 0.0), Local);
+	const FQuat Turned = FRotator(0.0, YawOf(Item.Facing) + AssetYaw(Item.Kind), 0.0).Quaternion();
+	if (Item.Kind == Part::Barrier)
+	{
+		constexpr double Long = 4.0;
+		return FTransform(FRotationMatrix::MakeFromXY(Turned.GetAxisX(), Turned.GetAxisY() * Long + FVector(0.0, 0.0, Item.Rise)).ToQuat(), Local);
+	}
+	return FTransform(Turned, Local);
 }
 
 FQuat BeamRotation(const FVector& Along)

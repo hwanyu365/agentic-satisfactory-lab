@@ -205,7 +205,8 @@ std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest&
 					const double edge = TileMeters / 2.0 - BarrierInset;
 					const Vector at{tile.X + out.X * edge - out.Y * along, tile.Y + out.Y * edge + out.X * along, 0.0};
 					const double progress = ((at.X - slice.X) * ahead.X + (at.Y - slice.Y) * ahead.Y) / TileMeters + 0.5;
-					plan.Placements.push_back({Part::Barrier, {at.X, at.Y, from + rise * progress}, side});
+					Placement& barrier = plan.Placements.emplace_back(Placement{Part::Barrier, {at.X, at.Y, from + rise * progress}, side});
+					barrier.Rise = (out.X * ahead.Y - out.Y * ahead.X) * rise * BarrierMeters / TileMeters;
 				}
 			}
 		}

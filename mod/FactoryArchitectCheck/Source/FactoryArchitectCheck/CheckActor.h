@@ -332,6 +332,7 @@ private:
 	void CheckJoined(const FRoad& Before, const FRoad& After);
 	void MeasureRail(const FRoad& Road);
 	void MeasureRoad(const FRoad& Road);
+	void CheckBarriers(const FRoad& Road);
 	void CheckDesign(const FRoad& Road);
 	void CheckClear(const FRoad& Road);
 	void CheckSpace(const FRoad& Before, const FTransform& Next, double Headroom, double Structure = 0.0);
