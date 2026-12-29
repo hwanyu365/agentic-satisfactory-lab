@@ -215,7 +215,7 @@ void ACheckActor::MeasureFullLoad(const FFactory& Factory)
 		Produced += Burner->GetPowerInfo()->GetRegulatedDynamicProduction();
 	}
 	const double Burned = Factory.Plan.OrePerMinute * PowerCheck::FullLoad * PowerCheck::MeasureSeconds / 2.0 / 60.0;
-	const FString Line = FString::Printf(TEXT("%s full load %.1f of %.1f MW, fuel short %d then %d, %.0f burned between"), *Factory.Name, Produced, Factory.Plan.MaxPerMinute, Factory.ShortHalfway, Short, Burned);
+	const FString Line = FString::Printf(TEXT("%s full load %.1f of %.1f MW, fuel short %d then %d, %.0f planned to burn between"), *Factory.Name, Produced, Factory.Plan.MaxPerMinute, Factory.ShortHalfway, Short, Burned);
 	// 앞 절반에는 뒤쪽 연소기까지 가는 벨트가 채워지느라 준다. 뒤 절반에는 태우기 시작한 것이 한 대에 하나씩 어긋난다.
 	const bool bFed = Factory.Load.IsValid() && Produced >= Factory.Plan.MaxPerMinute * 0.98 && Short - Factory.ShortHalfway <= Burners.Num() && Burned > Burners.Num();
 	bFed ? Report(TEXT("ok ") + Line) : Fail(Line);
