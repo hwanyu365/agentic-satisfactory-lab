@@ -1104,12 +1104,14 @@ void ACheckActor::ShowAll()
 		TArray<FString> Names;
 		FParse::Value(FCommandLine::Get(), TEXT("ArchitectPhotos="), Wanted, false);
 		Wanted.ParseIntoArray(Names, TEXT(","));
-		for (const FFactory& Factory : Factories)
+		const TArray<FFactory> Shown = Factories.FilterByPredicate([&](const FFactory& Factory) { return Names.IsEmpty() || Names.ContainsByPredicate([&](const FString& Name) { return Factory.Name.Contains(Name); }); });
+		if (!Names.IsEmpty())
 		{
-			if (Names.IsEmpty() || Names.ContainsByPredicate([&](const FString& Name) { return Factory.Name.Contains(Name); }))
-			{
-				Photograph(Factory);
-			}
+			Expect(!Shown.IsEmpty(), FString::Printf(TEXT("%d of %d factories are named %s"), Shown.Num(), Factories.Num(), *Wanted));
+		}
+		for (const FFactory& Factory : Shown)
+		{
+			Photograph(Factory);
 		}
 		if (Scenario == TEXT("machines") && FApp::CanEverRender())
 		{
@@ -1117,7 +1119,7 @@ void ACheckActor::ShowAll()
 			constexpr double Dusk = 3.0;
 			Then(0.0, [this] { bNight = true; });
 			Then(Dusk, [] {});
-			for (const FFactory& Factory : Factories)
+			for (const FFactory& Factory : Shown)
 			{
 				const double Width = Factory.Plan.WidthTiles * TileMeters;
 				const double Depth = Factory.Plan.DepthTiles * TileMeters;

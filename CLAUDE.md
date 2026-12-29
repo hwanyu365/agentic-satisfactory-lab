@@ -116,7 +116,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
         - 외벽: `facades`
         - 한 번에 해체: `bundle`
         - 철도, 역, 신호: `rails` `fork` `station` `signals` `forksignals` `crossing` `drive` `ways` `reload`
-    - `looks` 와 `machines` 의 사진은 `-Photos` 로 바뀐 건물만 찍는다 (예: `-Photos style4,shape12`) → 짓고 재는 것은 전부 하고, 사진만 이름에 그 글자가 든 건물로 줄인다.
+    - `looks` 와 `machines` 의 사진은 `-Photos` 로 바뀐 건물만 찍는다 (예: `-Photos style4,shape12`) → 짓고 재는 것은 전부 하고, 사진만 이름에 그 글자가 든 건물로 줄인다. 맞는 건물이 없으면 실패다.
     - 사진이 필요 없으면 `-NoGpu` 를 붙인다 → 화면을 그리지 않아 GPU 를 쓰지 않고, 사진 단계를 건너뛴다.
       - 이때 게임은 1/60초 간격을 지키면서 실제 시간을 기다리지 않고 진행한다 → 차와 기차의 물리 계산이 실제 게임보다 거칠어지지 않는다. 걸린 시간은 결과의 `took` 줄에 나온다.
     - 시험 모드(`mod/FactoryArchitectCheck`)는 배포용 모드의 계산·건설 소스를 함께 컴파일한다 → 같은 소스를 시험하지만 설치된 배포 파일 자체는 시험하지 않는다.
