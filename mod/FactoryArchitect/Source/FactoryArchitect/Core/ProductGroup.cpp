@@ -27,6 +27,7 @@ const std::vector<ProductGroup>& ProductGroups()
 		{L"보급", {Product::GasFilter, Product::HazmatFilter, Product::Fabric, Product::PortableMiner, Product::Biomass, Product::SolidBiofuel, Product::AlienProtein, Product::AlienDnaCapsule}},
 		{L"탄약", {Product::RifleAmmo, Product::HomingAmmo, Product::TurboAmmo, Product::IronRebar, Product::StunRebar, Product::ShatterRebar, Product::ExplosiveRebar}},
 		{L"폭약", {Product::SmokelessPowder, Product::Nobelisk, Product::GasNobelisk, Product::PulseNobelisk, Product::ClusterNobelisk, Product::NukeNobelisk}},
+		{L"보관", {Product::SmallStorage, Product::LargeStorage}},
 	};
 	return groups;
 }

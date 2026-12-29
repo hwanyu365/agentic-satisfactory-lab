@@ -513,6 +513,11 @@ void ACheckActor::Start()
 		StartReuse();
 		return;
 	}
+	if (Scenario == TEXT("store"))
+	{
+		StartStore();
+		return;
+	}
 	if (Scenario == TEXT("bundle"))
 	{
 		StartBundles();
@@ -707,11 +712,14 @@ void ACheckActor::Supply(FFactory& Factory)
 
 	Refill(Factory);
 	FindPipes(Factory);
-	if (MakesPower(Factory.Request.Item))
+	if (!MakesPower(Factory.Request.Item))
 	{
-		return;
+		PowerUp(Factory);
 	}
+}
 
+void ACheckActor::PowerUp(const FFactory& Factory)
+{
 	AFGBuildable* Pole = nullptr;
 	const FVector PoleAt = ToWorld(Factory.Site, Factory.Plan.Placements[Factory.Plan.ExternalPowerPole].Position);
 	for (const FBuiltPart& Part : Factory.Built)

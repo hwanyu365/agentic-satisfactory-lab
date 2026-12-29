@@ -46,7 +46,7 @@ Product AArchitectActor::SupplyPick = Product::Count;
 
 bool AArchitectActor::OnPlan() const { return Page == EMenuPage::Plan; }
 
-bool AArchitectActor::CanPlan() const { return std::holds_alternative<Plan>(Result) || std::holds_alternative<TooLarge>(Result); }
+bool AArchitectActor::CanPlan() const { return !Stores(Request.Item) && (std::holds_alternative<Plan>(Result) || std::holds_alternative<TooLarge>(Result)); }
 
 FString AArchitectActor::SessionName() const
 {

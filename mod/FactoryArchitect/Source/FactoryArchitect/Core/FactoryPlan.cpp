@@ -77,6 +77,9 @@ constexpr double BeltZ = 1.0;
 constexpr double MachineIn = 3.0;
 constexpr double SmelterOut = 2.0;
 constexpr double ConstructorOut = 3.0;
+// 뒤의 전봇대에서 앞쪽 조명으로 가는 전선이 산업용 보관함의 윗모서리를 지나지 않는 자리다.
+constexpr double StorageX = 11.0;
+constexpr double StoragePort = 4.0;
 constexpr double JunctionPort = 1.0;
 constexpr double BeltOverhang = 2.0;
 constexpr std::int32_t DoorRows = 2;
@@ -121,6 +124,8 @@ std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
 
 Part MachineOf(RecipeKind recipe) { return FactsOf(recipe).Machine; }
+
+bool Stores(const Production& production) { return FactoryArchitect::Stores(MachineOf(production.Lanes.front().front())); }
 
 bool MakesPower(const Production& production) { return Generates(MachineOf(production.Lanes.front().front())); }
 
@@ -370,6 +375,12 @@ LineRates RatesOf(const Production& production, const Catalog& catalog, double b
 
 std::size_t BeltGradeFor(const Production& production, const Catalog& catalog)
 {
+	if (Stores(production))
+	{
+		// 얼마나 들어올지 몰라 들어오는 벨트를 늦추지 않게 한다.
+		const auto fastest = std::find_if(catalog.FasterBelts.rbegin(), catalog.FasterBelts.rend(), [](const FasterBelt& belt) { return belt.Unlocked; });
+		return static_cast<std::size_t>(catalog.FasterBelts.rend() - fastest);
+	}
 	std::size_t chosen = 0;
 	double most = RatesOf(production, catalog, catalog.BeltPerMinute).Product;
 	for (std::size_t grade = 1; grade <= catalog.FasterBelts.size(); ++grade)
@@ -398,6 +409,8 @@ double MegawattsOf(RecipeKind recipe, const Catalog& catalog)
 	case Part::ParticleAccelerator:
 	case Part::QuantumEncoder:
 	case Part::Converter: return catalog.Recipes[Index(recipe)]->Megawatts;
+	case Part::SmallStorage:
+	case Part::LargeStorage:
 	case Part::CoalGenerator:
 	case Part::FuelGenerator:
 	case Part::NuclearGenerator:
@@ -427,7 +440,7 @@ class Builder
 {
 public:
 	Builder(Plan& plan, const Catalog& catalog, const Production& production, const Request& request)
-		: mPlan(plan), mCatalog(catalog), mProduction(production), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
+		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
 	{
 	}
 
@@ -656,6 +669,11 @@ private:
 			AddPiped(productPerLine);
 			return;
 		}
+		if (Stores(mProduction))
+		{
+			AddStorages();
+			return;
+		}
 		const std::size_t branches = mProduction.Lanes.size();
 		std::vector<std::vector<std::size_t>> machines(static_cast<std::size_t>(mPlan.Lines / mPlan.Storeys) * branches);
 		for (std::size_t lane = 0; lane < machines.size(); ++lane)
@@ -699,6 +717,24 @@ private:
 			AddOutlets(machines, LinesPerBelt(Part::Merger, productPerLine), MachineX(mProduction.Lanes.front().size() - 1) + MergerGap);
 		}
 		AddPower(machines);
+	}
+
+	void AddStorages()
+	{
+		const Part body = MachineOf(mProduction.Lanes.front().front());
+		const std::size_t lines = static_cast<std::size_t>(mPlan.Lines / mPlan.Storeys);
+		for (std::size_t line = 0; line < lines; ++line)
+		{
+			const double y = LaneY(line);
+			const std::size_t storage = Place(body, {StorageX, y, 0.0});
+			BringIn(y, At(storage, -StoragePort, 0.0, BeltZ));
+			SendOut(At(storage, StoragePort, 0.0, BeltZ), y);
+		}
+		// 전력은 건물의 조명만 쓴다.
+		if (mWithBuilding)
+		{
+			AddPower(std::vector<std::vector<std::size_t>>(lines));
+		}
 	}
 
 	void AddSolidFuel(const std::vector<std::vector<std::size_t>>& generators, std::size_t groupSize, double along, double side)
@@ -1240,6 +1276,7 @@ private:
 	Plan& mPlan;
 	const Catalog& mCatalog;
 	const Production& mProduction;
+	bool mWithBuilding;
 	Shell mShell;
 	Vector mOrigin;
 	std::vector<std::size_t> mTrunk;
@@ -1250,6 +1287,9 @@ private:
 }
 
 bool MakesPower(Product product) { return product == Product::CoalPower || product == Product::FuelPower || product == Product::NuclearPower || product == Product::BiomassPower; }
+
+bool Stores(Product product) { return product == Product::SmallStorage || product == Product::LargeStorage; }
+bool Stores(Part machine) { return machine == Part::SmallStorage || machine == Part::LargeStorage; }
 
 // 위층으로 올리는 유체에는 펌프가 든다.
 std::int32_t MaxStoreysOf(const Request& request)
@@ -1354,6 +1394,10 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		{
 			return storeys > 1;
 		}
+		if ((part == Part::PowerPole || part == Part::PowerLine) && Stores(production))
+		{
+			return request.WithBuilding;
+		}
 		if (part == Part::Pipe)
 		{
 			const RecipeKind first = production.Lanes.front().front();
@@ -1364,11 +1408,11 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 			const RecipeKind first = production.Lanes.front().front();
 			return TakesSolids(first) || (!Generates(MachineOf(first)) && SendsBelt(first));
 		}
-		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || part == Part::Converter || part == Part::Packager || Generates(part);
+		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry || part == Part::Manufacturer || part == Part::ParticleAccelerator || part == Part::Blender || part == Part::OilRefinery || part == Part::QuantumEncoder || part == Part::Converter || part == Part::Packager || Generates(part) || FactoryArchitect::Stores(part);
 		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || Accelerates(production) || (OutsideInputs(production.Lanes.front()) > 1 && !UsesPipedMachine(production) && !MakesPower(production));
 	};
 	std::vector<LockedKind> missing;
-	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::Converter, Part::Packager, Part::CoalGenerator, Part::FuelGenerator, Part::NuclearGenerator, Part::BiomassGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::Converter, Part::Packager, Part::CoalGenerator, Part::FuelGenerator, Part::NuclearGenerator, Part::BiomassGenerator, Part::SmallStorage, Part::LargeStorage, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{
 		if (!catalog.Unlocked[Index(part)] && needs(part))
 		{
@@ -1608,11 +1652,21 @@ std::optional<double> LineRateOf(const Request& request, const Catalog& catalog)
 	return line != nullptr ? std::optional<double>(line->MaxPerMinute) : std::nullopt;
 }
 
+double WholeRate(const Request& request)
+{
+	if (!Stores(request.Item))
+	{
+		return request.PerMinute;
+	}
+	const std::int32_t storeys = request.WithBuilding ? std::min(request.Storeys, MaxStoreysOf(request)) : 1;
+	return std::ceil((request.PerMinute - ShownRateSlack) / storeys) * storeys;
+}
+
 double LimitedRate(const Request& request, const Catalog& catalog)
 {
 	const std::optional<double> line = LineRateOf(request, catalog);
 	const std::int32_t storeys = request.WithBuilding ? std::min(request.Storeys, MaxStoreysOf(request)) : 1;
-	return line ? std::min(request.PerMinute, *line * MaxLinesOf(request) * storeys) : request.PerMinute;
+	return line ? std::min(WholeRate(request), *line * MaxLinesOf(request) * storeys) : WholeRate(request);
 }
 
 double EavesOf(const Plan& plan) { return (plan.Storeys - 1) * plan.StoreyMeters + plan.TopMeters; }
@@ -1624,6 +1678,8 @@ double OccupiedHeightMeters(const Plan& plan)
 	{
 		switch (placement.Kind)
 		{
+		case Part::SmallStorage: height = std::max(height, 4.0); break;
+		case Part::LargeStorage: height = std::max(height, 8.0); break;
 		case Part::Smelter:
 		case Part::Foundry:
 		case Part::Constructor: height = std::max(height, 9.0); break;

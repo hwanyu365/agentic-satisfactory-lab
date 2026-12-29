@@ -99,7 +99,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
   - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-mod.ps1` (배포용은 `-Package`) → 언리얼 프로젝트의 모드 연결을 이 워크트리로 바꾼 뒤 빌드한다.
     - `-Package` 는 게임에 설치할 버전을 준비할 때만 붙인다. 게임 시험을 돌렸으면 그 빌드로 갈음한다 → 시험 모드의 빌드가 배포용 모드도 함께 컴파일한다.
   - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 바뀐 화면만 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. `-NoGpu` 를 붙이면 CPU 로 그린다 → 다른 작업이 GPU 를 쓰는 동안에도 볼 수 있다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
-  - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|machines|rates|slow|costs|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|first|ways|reload|mine|chain|reuse|pipe|dock|wire|facades|bundle|nomod` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
+  - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|machines|rates|slow|costs|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|first|ways|reload|mine|chain|reuse|pipe|dock|wire|facades|bundle|store|nomod` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
     - 게임 안 동작이나 시험을 바꿨으면 바뀐 동작을 직접 확인하는 시나리오 1~2개를 최종 소스로 돌려 실패 0건일 때만 merge 한다 → 시험 범위를 목적에 맞춰 개발 속도를 지킨다.
       - 건설과 해체의 공통 코드나 저장되는 형식을 바꿨을 때는 대표로 `play` `ways` `reload` `pipe` 를 더 돌린다 → 공장, 길과 하역장, 불러오기, 잇기가 하나씩 들어 있다.
       - 돌린 시나리오를 PR 본문에 적는다.
@@ -115,6 +115,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
         - 전력 잇기: `wire`
         - 외벽: `facades`
         - 한 번에 해체: `bundle`
+        - 창고: `store`
         - 철도, 역, 신호: `rails` `fork` `station` `signals` `forksignals` `crossing` `drive` `ways` `reload`
     - `looks` 와 `machines` 의 사진은 `-Photos` 로 바뀐 건물만 찍는다 (예: `-Photos style4,shape12`) → 짓고 재는 것은 전부 하고, 사진만 이름에 그 글자가 든 건물로 줄인다. 맞는 건물이 없으면 실패다.
     - 사진이 필요 없으면 `-NoGpu` 를 붙인다 → 화면을 그리지 않아 GPU 를 쓰지 않고, 사진 단계를 건너뛴다.
@@ -142,6 +143,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
       - `facades` 는 외벽마다 공장을 지어 찍고, 외벽을 두르거나 두르지 않은 공장 옆에 놓을 때의 판정과 돌려받는 재료를 본다.
       - `bundle` 은 공장, 발전소, 역, 트럭 정류장을 지어 다시 불러온 뒤, 게임의 해체 도구를 청사진 방식으로 두고 클릭 한 번에 건물 하나씩 사라지는지와 돌려받은 재료를 본다.
         - `-NoGpu` 를 붙이지 않는다 → 화면을 그리지 않으면 해체 도구가 아무것도 겨누지 않는다.
+      - `store` 는 보관함마다 창고를 지어 줄마다 다른 물건이 제 보관함에 쌓이고 제 출구로 나오는지, 공장의 출구에서 잇기와 해체를 본다.
       - `nomod` 는 지어서 저장한 뒤 우리 모드를 모두 뺀 게임으로 열어 스스로 저장할 때까지 두고, 다시 시험 모드로 열어 건물과 만든 양을 비교한다.
         - 배포용 모드를 잠시 백업 폴더로 옮겼다가 되돌린다 → 소유자가 허락했을 때만 `-ParkShippedMod` 를 붙여 돌린다.
     - 세이브를 백업하고 새 세션(`fa_autotest`)에서만 돈다. 끝나면 시험 모드와 그 세션의 세이브를 지우고, 다른 세이브의 해시가 그대로인지 알린다.

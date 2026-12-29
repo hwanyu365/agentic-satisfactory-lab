@@ -32,6 +32,8 @@ enum class Part
 	Pipe,
 	PipeJunction,
 	PipeWallHole,
+	SmallStorage,
+	LargeStorage,
 	Floor,
 	Wall,
 	WindowWall,

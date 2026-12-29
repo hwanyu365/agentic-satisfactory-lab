@@ -214,6 +214,7 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("외계 DNA 캡슐")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("바이오매스 발전")), nullptr},
 	};
+	State.Storages = {{FText::FromString(TEXT("저장 컨테이너")), nullptr}, {FText::FromString(TEXT("산업용 저장 컨테이너")), nullptr}};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
 	State.PerLine = 20;
@@ -804,6 +805,27 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Power.Notes = {FText::FromString(TEXT("물 추출기와 발전소까지의 파이프는 물가에 따로 놓아 주세요."))};
 	Save(TEXT("menu_power"), Menu(Power), Full);
 	Save(TEXT("menu_power_720"), Menu(Power), FIntPoint(1280, 720));
+
+	FMenuState Store = Sample;
+	Store.bStore = true;
+	Store.bCanPlan = false;
+	Store.Product = static_cast<int32>(FactoryArchitect::Product::LargeStorage);
+	Store.Raw = FText::GetEmpty();
+	Store.Supplies.Empty();
+	Store.PerLine = 1;
+	Store.PerMinute = Store.MaxPerMinute = Store.Lines = 6;
+	Store.Storeys = 2;
+	Store.StoreyMeters = 12;
+	Store.HeightMeters = 31;
+	Store.RawKinds = 0;
+	Store.OrePerMinute = 0;
+	Store.Smelters = Store.Constructors = 0;
+	Store.Belts = {6, 6};
+	Store.Slots = 288;
+	Store.BeltPerMinute = 780;
+	Store.Megawatts = 3;
+	Store.Notes = {FText::FromString(TEXT("줄끼리 이어지지 않아 줄마다 다른 물건을 넣을 수 있습니다."))};
+	Save(TEXT("menu_store_720"), Menu(Store), FIntPoint(1280, 720));
 
 	FMenuState Coke = Power;
 	Coke.Supplies.Empty();
