@@ -107,7 +107,12 @@ R 을 누르면 기차역은 벨트를 이을 쪽이 바뀌고, 트럭 정류장
 
 ## 설치
 
-배포한 버전은 아직 없습니다. 아래 "빌드" 로 직접 만들어야 합니다.
+1. [Satisfactory Mod Manager](https://smm.ficsit.app/) 로 SML 3.12 를 설치합니다.
+2. [배포 페이지](https://github.com/hwanyu365/agentic-satisfactory-lab/releases)에서 Windows 용 압축 파일을 내려받습니다.
+3. 게임을 끄고, 게임 폴더의 `FactoryGame/Mods/FactoryArchitect` 에 압축을 풉니다. 이전 버전의 폴더가 있으면 먼저 지웁니다.
+4. 게임을 켜고 F7 을 누릅니다.
+
+모드를 바꾸기 전에 세이브를 백업하는 것을 권합니다.
 
 ## 빌드
 
