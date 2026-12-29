@@ -829,7 +829,7 @@ bool AArchitectActor::IsYardBlocked(const FTransform& Site, double Width) const
 {
 	constexpr double Deepest = 400.0;
 	const FVector Low(-ContainerStackMeters * 100.0, Width, 0.0);
-	const FVector High(ContainerStackMeters * 100.0, Width + ContainerYardMeters * 100.0, ContainersHigh * 100.0);
+	const FVector High(ContainerStackMeters * 100.0, Width + ContainerReachMeters * 100.0, ContainersHigh * 100.0);
 	if (OverlapsBuilding(*GetWorld(), Site, FBox(Low - FVector(0.0, 0.0, FloorThickness), High)))
 	{
 		return true;
@@ -1160,7 +1160,7 @@ void AArchitectActor::DrawPreview()
 	}
 	if (bHasContainers && std::find(Blocked.begin(), Blocked.end(), Decor::Containers) == Blocked.end())
 	{
-		Outline(FVector(-ContainerStackMeters * 100.0, Size.Y, 0.0), FVector(ContainerStackMeters * 100.0, Size.Y + ContainerYardMeters * 100.0, ContainersHigh * 100.0));
+		Outline(FVector(-ContainerStackMeters * 100.0, Size.Y, 0.0), FVector(ContainerStackMeters * 100.0, Size.Y + ContainerReachMeters * 100.0, ContainersHigh * 100.0));
 	}
 	for (const BeamLine& Beam : FacadeBeams)
 	{

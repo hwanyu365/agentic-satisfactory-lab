@@ -193,6 +193,19 @@ TEST_CASE("TC#525 앞면 전체에 앞마당이 깔리고 문 자리에 자동�
 	});
 }
 
+TEST_CASE("TC#543 컨테이너의 자리를 보는 범위에 컨테이너가 모두 들어간다")
+{
+	// 게임에서 잰 폭.
+	constexpr double RealHalf = 3.0;
+	ForEveryRequest([](const Request& request) {
+		const Plan plan = Make(request, Forecourt);
+		for (const Placement& container : Of(plan, Part::Container))
+		{
+			CHECK(container.Position.Y - RealHalf >= WidthOf(plan) && container.Position.Y + RealHalf <= WidthOf(plan) + ContainerReachMeters);
+		}
+	});
+}
+
 TEST_CASE("TC#526 입구의 부품은 벨트, 파이프, 기둥, 외벽, 조명과 겹치지 않는다")
 {
 	int turn = 0;

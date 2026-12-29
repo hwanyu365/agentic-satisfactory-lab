@@ -95,7 +95,7 @@ target_include_directories(entrance_tests PRIVATE test/support)
 target_link_libraries(entrance_tests PRIVATE factory_architect_core)
 
 add_test(NAME "entrance all" COMMAND entrance_tests)
-foreach(number RANGE 525 529)
+foreach(number 525 526 527 528 529 543)
   add_test(NAME "TC#${number}" COMMAND entrance_tests "TC#${number}")
 endforeach()
 
