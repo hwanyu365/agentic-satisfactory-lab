@@ -89,10 +89,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
     - 막지 못하는 범위: 명령 전체가 확장에서 오는 경우(`$CMD`·`eval "…"`), 앞 명령의 `export GIT_DIR=…`·`export GIT_CONFIG_…=…`·`cd` 로 옮긴 다른 저장소, 게이트가 모르는 감싸는 명령 뒤의 git, git 전역 옵션 값의 따옴표 밖 확장(`git -C $D …`)이 쪼개져 `commit` 이 되는 경우, 위에 적은 설정 밖의 `-c` 설정, 설정 파일에 정의된 git alias(`git ci -n`), `sh -c "git commit -n"`·스크립트 파일 안의 커밋은 명령 문자열로 판정할 수 없어 통과한다. 커밋 명령 직전 hook(`hooks-path.sh --check`)은 명령을 실행하기 전에 세션 작업 트리만 본다 → 한 명령 안에서 권한을 지우고 커밋하는 경우(`chmod -x … && git commit`), `.githooks/pre-commit` 이 없거나 실행할 수 없는 다른 워크트리의 `git -C … commit`, hook 경로가 틀린 클론에서 `env git commit`·`sh -c "git commit"` 처럼 `if` 패턴에 맞지 않는 커밋은 통과한다. rebase·cherry-pick·revert·merge 가 만드는 커밋은 pre-commit 을 거치지 않는다.
 - 검증 명령은 핵심 로직만 확인한다. 게임 연동부나 `.uplugin` 을 바꿨으면 PR 전에 로컬에서 모드도 빌드하고 결과를 PR 본문에 적는다 → CI 에는 언리얼 엔진과 게임 자료가 없다.
   - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-mod.ps1` (배포용은 `-Package`) → 언리얼 프로젝트의 모드 연결을 이 워크트리로 바꾼 뒤 빌드한다.
+    - `-Package` 는 게임에 설치할 버전을 준비할 때만 붙인다. 게임 시험을 돌렸으면 그 빌드로 갈음한다 → 시험 모드의 빌드가 배포용 모드도 함께 컴파일한다.
   - 화면(`Ui/`)을 바꿨으면 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/render-ui.ps1` 로 상태·해상도별 그림을 `build/ui/` 에 저장해 바뀐 화면만 본다 → 게임을 켜지 않고 잘림과 겹침을 찾는다. 처음 한 번은 셰이더를 준비하느라 오래 걸린다. `-NoGpu` 를 붙이면 CPU 로 그린다 → 다른 작업이 GPU 를 쓰는 동안에도 볼 수 있다. 부품 아이콘은 모드 개발용 프로젝트의 원본이 흰 그림이라 흰 사각형으로 나온다.
   - 게임 안 동작(건설·생산량·전력·조명·외관·조작)은 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-game.ps1 -Scenario looks|machines|rates|slow|costs|roads|rails|fork|station|signals|forksignals|yard|crossing|power|drive|play|first|ways|reload|mine|chain|reuse|pipe|dock|wire|facades|nomod` 로 확인한다 → 게임을 켜서 공장을 짓고 재거나 찍은 뒤 `build/game/{시나리오}/` 에 `result.txt` 와 사진을 남기고 끈다.
     - 게임 안 동작이나 시험을 바꿨으면 바뀐 동작을 직접 확인하는 시나리오 1~2개를 최종 소스로 돌려 실패 0건일 때만 merge 한다 → 시험 범위를 목적에 맞춰 개발 속도를 지킨다.
-      - 건설과 해체의 공통 코드나 저장되는 형식을 바꿨을 때만 `nomod` 를 뺀 전부를 돌린다.
+      - 건설과 해체의 공통 코드나 저장되는 형식을 바꿨을 때는 대표로 `play` `ways` `reload` `pipe` 를 더 돌린다 → 공장, 길과 하역장, 불러오기, 잇기가 하나씩 들어 있다.
       - 돌린 시나리오를 PR 본문에 적는다.
       - 결함을 일부러 넣어 보는 확인은 권한 규칙, 인증 검사, 막는 장치를 바꿨을 때만 한다.
       - 기다리는 단계는 결과가 나오면 바로 넘어가고, 정한 시간은 실패로 판정하는 한도로만 쓴다.
@@ -130,7 +131,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1
       - `wire` 는 멈춘 공장과 떨어진 전봇대를 클릭으로 이어 공장이 도는지, 전력선의 길이와 전력망, 거절하는 경우와 되돌리기를 본다.
       - `facades` 는 외벽마다 공장을 지어 찍고, 외벽을 두르거나 두르지 않은 공장 옆에 놓을 때의 판정과 돌려받는 재료를 본다.
       - `nomod` 는 지어서 저장한 뒤 우리 모드를 모두 뺀 게임으로 열어 스스로 저장할 때까지 두고, 다시 시험 모드로 열어 건물과 만든 양을 비교한다.
-        - 배포용 모드를 잠시 백업 폴더로 옮겼다가 되돌린다 → 소유자가 허락했을 때만 `-ParkShippedMod` 를 붙여 돌리고, 위의 "전부" 에 넣지 않는다.
+        - 배포용 모드를 잠시 백업 폴더로 옮겼다가 되돌린다 → 소유자가 허락했을 때만 `-ParkShippedMod` 를 붙여 돌린다.
     - 세이브를 백업하고 새 세션(`fa_autotest`)에서만 돈다. 끝나면 시험 모드와 그 세션의 세이브를 지우고, 다른 세이브의 해시가 그대로인지 알린다.
     - 소유자가 게임이나 영상 작업을 하는 동안에는 돌리지 않는다. 배포용 모드의 설치·교체는 여기에 포함되지 않는다.
   - 여러 워크트리가 연결 하나를 같이 쓴다 → 모드 빌드는 한 번에 하나만 돌린다.
