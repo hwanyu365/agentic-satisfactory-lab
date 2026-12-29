@@ -222,6 +222,7 @@ Crown SteppedTower(int widthTiles, int depthTiles)
 
 #define WALLS L"Recipes/Buildings/Walls/"
 #define BUILDINGS L"Recipes/Buildings/"
+#define CATWALKS L"Recipes/Buildings/Catwalks/"
 #define PILLARS L"Buildable/Building/Pillars/"
 #define BEAMS L"Prototype/Buildable/Beams/"
 #define ROOF L"Recipes/Buildings/Roof/"
@@ -280,6 +281,11 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::Brace, BEAMS L"Recipe_Beam_Painted"},
 				{Part::Floodlight, L"Recipes/Buildings/Recipe_FloodlightWall"},
 				{Part::WallOutlet, L"Recipes/Buildings/Recipe_PowerPoleWallDouble"},
+				{Part::AisleFloor, ASPHALT_SET L"Recipe_Foundation_Asphalt_8x1"},
+				{Part::AisleRail, BUILDINGS L"Fence/Recipe_Railing_01"},
+				{Part::Catwalk, CATWALKS L"Recipe_Catwalk_Straight"},
+				{Part::CatwalkTurn, CATWALKS L"Recipe_Catwalk_Turn"},
+				{Part::CatwalkStairs, CATWALKS L"Recipe_Catwalk_Stairs"},
 			}},
 		{L"강철", {0x8E98A4, 0xA9D3E6, 0x3B4149},
 			{

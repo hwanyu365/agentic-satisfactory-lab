@@ -3,6 +3,7 @@
 #include "Core/Decoration.cpp"
 #include "Core/Facade.cpp"
 #include "Core/FactoryPlan.cpp"
+#include "Core/Interior.cpp"
 #include "Core/LinkShare.cpp"
 #include "Core/LinkSplice.cpp"
 #include "Core/MineLink.cpp"

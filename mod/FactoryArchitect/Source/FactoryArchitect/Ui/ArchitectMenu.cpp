@@ -1,6 +1,7 @@
 #include "ArchitectMenu.h"
 
 #include "../Core/Facade.h"
+#include "../Core/Interior.h"
 #include "../Core/FactoryPlan.h"
 #include "../Core/ProductGroup.h"
 #include "Algo/Find.h"
@@ -116,7 +117,8 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[MakeBoosts()]
 									+ SVerticalBox::Slot().AutoHeight()[MakeStyles(FactoryLook())]
 									+ SVerticalBox::Slot().AutoHeight()[MakeShapes(FactoryLook())]
-									+ SVerticalBox::Slot().AutoHeight()[MakeFacades(FactoryLook())]]]
+									+ SVerticalBox::Slot().AutoHeight()[MakeFacades(FactoryLook())]
+									+ SVerticalBox::Slot().AutoHeight()[MakeInteriors()]]]
 								]
 							]
 						]
@@ -190,7 +192,7 @@ TSharedRef<SWidget> SArchitectMenu::Section(const TAttribute<FText>& Title, cons
 			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(Title, 12, Color::Muted)]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Aside]
 		]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)[Body];
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)[Body];
 }
 
 TSharedRef<SWidget> SArchitectMenu::Card(TFunction<bool()> IsChosen, TAttribute<bool> IsEnabled, TFunction<void()> Pick, const TSharedRef<SWidget>& Body) const
@@ -605,9 +607,9 @@ TSharedRef<SWidget> SArchitectMenu::MakeShapeCards(const FLookChoice& Look, bool
 		[
 			Card([Shape = Look.Shape, Index] { return Shape() == Index; }, HasBuilding, [Pick = Look.PickShape, Index] { Pick(Index); },
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0, 0, 0, 8)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Fill).Padding(0, 0, 0, 4)
 				[
-					SNew(SBuildingView).DesiredSize(FVector2D(88, 54)).Look_Lambda([Style = Look.Style, bSpires = Look.bHasSpires, Index] { FBuildingLook View{Style(), Index, 4, true}; View.bSpires = bSpires; return View; })
+					SNew(SBuildingView).DesiredSize(FVector2D(88, 42)).Look_Lambda([Style = Look.Style, bSpires = Look.bHasSpires, Index] { FBuildingLook View{Style(), Index, 4, true}; View.bSpires = bSpires; return View; })
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[Label(Say(Shapes()[Index].Name), 12, Color::Ink)])
 		];
@@ -654,6 +656,24 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacades(const FLookChoice& Look) const
 		];
 	}
 	return Section(Say(TEXT("외벽")), Row, SNullWidget::NullWidget);
+}
+
+TSharedRef<SWidget> SArchitectMenu::MakeInteriors() const
+{
+	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+	const TAttribute<bool> HasWalls = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
+	for (std::size_t Index = 0; Index < Interiors().size(); ++Index)
+	{
+		Row->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
+		[
+			SNew(SBox).WidthOverride(80)
+			[
+				Card([this, Index] { return State.Interior == Index; }, HasWalls, [this, Index] { Actions.PickInterior(Index); },
+					SNew(SBox).HAlign(HAlign_Center)[Label(Say(Interiors()[Index].Name), 12, Color::Ink)])
+			]
+		];
+	}
+	return Section(Say(TEXT("내부")), Row, SNullWidget::NullWidget);
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
