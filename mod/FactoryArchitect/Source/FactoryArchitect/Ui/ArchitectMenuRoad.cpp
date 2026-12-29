@@ -63,7 +63,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayCards(const TArray<T>& Choices, auto 
 FRoadLook SArchitectMenu::WayLook(bool bRail) const
 {
 	return bRail ? FRoadLook{BedOf(State.Rail).WidthTiles, false, State.Rail.Asphalt, false, State.Rail.Double ? 2 : 1, State.Rail.Design}
-		: FRoadLook{State.Road.WidthTiles, State.Road.Steep, State.Road.Asphalt, State.Road.Barriers && !State.bBarrierLocked, 0, State.Road.Design};
+		: FRoadLook{State.Road.WidthTiles, State.Road.Steep, State.Road.Asphalt, State.Road.Barriers && !State.bBarrierLocked, 0, State.Road.Design, State.Road.Lanes && !State.bLanesLocked};
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeDesignCards(bool bRail) const
@@ -232,12 +232,15 @@ TSharedRef<SWidget> SArchitectMenu::MakeRoadChoices() const
 	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, MakeWayCards(Choices, [this] { return State.Road; }, [this](const RoadRequest& Next) { Actions.SetRoad(Next); })); };
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[MakeDesignCards(false)]
+		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("도로 모양"), {
+			{TEXT("기본"), TEXT("바닥만"), [](RoadRequest& Road) { Road.Lanes = false; }, [](const RoadRequest& Road) { return !Road.Lanes; }, Never},
+			{TEXT("차선"), TEXT("거더, 둥근 굽이"), [](RoadRequest& Road) { Road.Lanes = Road.Asphalt = true; }, [](const RoadRequest& Road) { return Road.Lanes; }, [](const FMenuState& Now) { return Now.bLanesLocked || Now.bAsphaltLocked; }}})]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("도로 폭"), {Width(TEXT("8 m"), TEXT("한 대씩"), 1), Width(TEXT("16 m"), TEXT("두 대가 엇갈림"), 2), Width(TEXT("24 m"), TEXT("넓은 도로"), 3)})]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("오르막"), {
 			{TEXT("완만하게"), TEXT("8 m 가는 동안 1 m"), [](RoadRequest& Road) { Road.Steep = false; }, [](const RoadRequest& Road) { return !Road.Steep; }, Never},
 			{TEXT("가파르게"), TEXT("8 m 가는 동안 2 m"), [](RoadRequest& Road) { Road.Steep = true; }, [](const RoadRequest& Road) { return Road.Steep; }, Never}})]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("바닥"), {
-			{TEXT("콘크리트"), TEXT("기본 토대"), [](RoadRequest& Road) { Road.Asphalt = false; }, [](const RoadRequest& Road) { return !Road.Asphalt; }, Never},
+			{TEXT("콘크리트"), TEXT("기본 토대"), [](RoadRequest& Road) { Road.Asphalt = Road.Lanes = false; }, [](const RoadRequest& Road) { return !Road.Asphalt; }, Never},
 			{TEXT("아스팔트"), TEXT("어두운 포장"), [](RoadRequest& Road) { Road.Asphalt = true; }, [](const RoadRequest& Road) { return Road.Asphalt; }, NoAsphalt}})]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("난간"), {
 			{TEXT("세우기"), TEXT("바깥 가장자리"), [](RoadRequest& Road) { Road.Barriers = true; }, [](const RoadRequest& Road) { return Road.Barriers; }, [](const FMenuState& Now) { return Now.bBarrierLocked; }},

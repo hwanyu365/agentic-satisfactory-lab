@@ -81,6 +81,7 @@ private:
 	{
 		FFactory Place;
 		FactoryArchitect::RoadLayout Layout;
+		std::size_t Design = 0;
 	};
 
 	struct FStation
@@ -278,6 +279,8 @@ private:
 	void DriveOut(int32 Index, int32 Stop, bool bBack);
 	void BuildBend(const TCHAR* Name, std::size_t Design);
 	void DriveBend(const TCHAR* Name, TArray<FVector2D> Turns);
+	void BuildRound(const TCHAR* Name);
+	void DriveRound(const TCHAR* Name);
 	void BuildRailTrip();
 	void PowerStation(const FStation& Station);
 	void SendTrain(const FStation& Station, bool bLoads);

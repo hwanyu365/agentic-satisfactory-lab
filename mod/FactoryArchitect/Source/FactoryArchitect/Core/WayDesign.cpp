@@ -1,4 +1,5 @@
 #include "WayDesign.h"
+#include "RoadDeck.h"
 
 #include <algorithm>
 #include <array>
@@ -23,10 +24,10 @@ Vector LampPort(const Placement& lamp)
 {
 	constexpr double Reach = 1.73;
 	constexpr double Up = 9.49;
-	Vector at = lamp.Position;
-	(lamp.Facing == Direction::Back || lamp.Facing == Direction::Front ? at.X : at.Y) += lamp.Facing == Direction::Back || lamp.Facing == Direction::Right ? -Reach : Reach;
-	at.Z += Up;
-	return at;
+	const double turn = lamp.Turn * std::numbers::pi / 180.0;
+	const double x = lamp.Facing == Direction::Back ? -Reach : lamp.Facing == Direction::Front ? Reach : 0.0;
+	const double y = lamp.Facing == Direction::Right ? -Reach : lamp.Facing == Direction::Left ? Reach : 0.0;
+	return {lamp.Position.X + x * std::cos(turn) - y * std::sin(turn), lamp.Position.Y + x * std::sin(turn) + y * std::cos(turn), lamp.Position.Z + Up};
 }
 
 double Mouth(const WayRun& run, double along) { return std::clamp(along, MouthInset, run.Meters() - MouthInset); }
@@ -85,6 +86,22 @@ void RaiseLamps(const WayRun& run, WayFrame& frame)
 		{
 			frame.Placements.push_back({Part::StreetLight, run.At(along, -EdgeOf(run), 0.0), BackOf[static_cast<std::size_t>(left)]});
 		}
+	}
+}
+
+void ArcLamps(const RoadLayout& layout, const DeckArc& arc, WayFrame& frame)
+{
+	constexpr double Middle = 45.0;
+	const double edge = layout.WidthTiles * TileMeters / 2.0 - SideInset;
+	const Direction left = LeftOf[static_cast<std::size_t>(arc.In)];
+	const auto add = [&](double across, Direction facing) {
+		Placement& lamp = frame.Placements.emplace_back(Placement{Part::StreetLight, arc.At(Middle, across), facing});
+		lamp.Turn = arc.Sign * Middle;
+	};
+	add(edge, left);
+	if (layout.WidthTiles == MaxRoadWidth)
+	{
+		add(-edge, BackOf[static_cast<std::size_t>(left)]);
 	}
 }
 
@@ -375,6 +392,10 @@ const std::vector<WayDesign>& WayDesigns()
 
 std::vector<WayRun> RunsOf(const RoadLayout& layout)
 {
+	if (const std::optional<DeckArc> arc = ArcOf(layout))
+	{
+		return {{&layout, 0, static_cast<std::int32_t>(arc->First)}, {&layout, arc->End, static_cast<std::int32_t>(layout.Slices.size() - arc->End)}};
+	}
 	const std::size_t total = layout.Slices.size();
 	std::size_t bend = 1;
 	while (bend < total && layout.Slices[bend].Travel == layout.Slices[0].Travel)
@@ -415,7 +436,7 @@ std::optional<WayTurn> BendOf(const RoadLayout& layout)
 	const std::size_t width = static_cast<std::size_t>(layout.WidthTiles);
 	const auto after = std::find_if(slices.begin(), slices.end(), [&](const RoadSlice& slice) { return slice.Travel != slices.front().Travel; });
 	const std::size_t bend = static_cast<std::size_t>(after - slices.begin());
-	if (after == slices.end() || bend < width)
+	if (after == slices.end() || bend < width || layout.Round)
 	{
 		return {};
 	}
@@ -433,6 +454,7 @@ WayFrame FrameOf(const RoadLayout& layout, std::size_t design)
 	}
 	const WayDesign& chosen = WayDesigns()[design];
 	std::vector<WayRun> runs = RunsOf(layout);
+	const std::optional<DeckArc> arc = chosen.Raise == RaiseLamps ? ArcOf(layout) : std::nullopt;
 	const auto stands = [&](const WayRun& run) { return run.Tiles >= chosen.MinTiles; };
 	const std::optional<WayTurn> turn = std::all_of(runs.begin(), runs.end(), stands) ? BendOf(layout) : std::nullopt;
 	for (WayRun& run : runs)
@@ -446,6 +468,10 @@ WayFrame FrameOf(const RoadLayout& layout, std::size_t design)
 		if (turn && (run.First > 0 || runs.size() == 1))
 		{
 			chosen.Turn(*turn, frame);
+		}
+		if (arc && run.First > 0)
+		{
+			ArcLamps(layout, *arc, frame);
 		}
 		if (stands(run))
 		{

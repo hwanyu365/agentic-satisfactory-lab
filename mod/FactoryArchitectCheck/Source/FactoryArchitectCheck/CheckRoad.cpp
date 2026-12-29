@@ -1,6 +1,7 @@
 #include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildableWire.h"
 #include "CheckActor.h"
+#include "Core/RoadDeck.h"
 #include "Core/WayDesign.h"
 #include "Engine/World.h"
 #include "FGBuildableBeam.h"
@@ -40,6 +41,12 @@ void ACheckActor::StartRoads()
 		Road.Place.Site = FTransform(RoadCheck::FirstSite + FVector(0.0, Roads.Num() * RoadCheck::GapMeters * 100.0, 0.0));
 		Road.Layout.WidthTiles = Request.WidthTiles;
 		Road.Layout.Slices = RoadSlices(Forward, Right, Request.WidthTiles);
+		Road.Design = Request.Design;
+		if (Request.Lanes)
+		{
+			RoundCorner(Road.Layout);
+			Road.Layout.Raised.assign(Road.Layout.Slices.size(), true);
+		}
 		std::vector<double> Ground;
 		for (std::size_t Slice = 0; Slice < Road.Layout.Slices.size(); ++Slice)
 		{
@@ -66,6 +73,9 @@ void ACheckActor::StartRoads()
 		const int32 Width = Design % 2 == 0 ? 2 : 3;
 		Ask(FString::Printf(TEXT("design%d"), static_cast<int32>(Design)), {Width, false, Design % 2 == 0, true, Design}, 104.0, Design % 2 == 0 ? -96.0 : 96.0, Hill);
 	}
+	Ask(TEXT("lanes-two"), {2, false, true, true, 1, true}, 88.0, 88.0, Hill);
+	Ask(TEXT("lanes-wide"), {3, false, true, true, 0, true}, 100.0, -92.0, Hill);
+	Ask(TEXT("lanes-one"), {1, true, true, true, 0, true}, 84.0, 76.0, [](int32 Slice) { return Slice >= 3 && Slice <= 6 ? 6.0 : 0.0; });
 
 	Then(0.0, [this] {
 		for (FRoad& Road : Roads)
@@ -103,7 +113,7 @@ void ACheckActor::StartRoads()
 			const FVector Ahead = End.Travel == Direction::Back ? FVector(1, 0, 0) : FVector(0, End.Travel == Direction::Right ? 1 : -1, 0);
 			const FVector Across(-Ahead.Y, Ahead.X, 0.0);
 			const FVector Corner = FVector(End.X, End.Y, Road.Layout.Levels.back()) + Ahead * TileMeters / 2.0 - Across * Road.Layout.WidthTiles * TileMeters / 2.0;
-			CheckSpace(Road, FTransform(Ahead.Rotation(), Corner * 100.0) * Road.Place.Site, RoadCheck::Headroom, WayDesigns()[Index - RoadCheck::PlainRoads + 1].Height * 100.0);
+			CheckSpace(Road, FTransform(Ahead.Rotation(), Corner * 100.0) * Road.Place.Site, RoadCheck::Headroom, WayDesigns()[Road.Design].Height * 100.0);
 		}
 	});
 	for (int32 Index = 0; Index < Roads.Num(); ++Index)
@@ -135,6 +145,16 @@ void ACheckActor::StartRoads()
 			};
 			Look(Place, TEXT("bend"), At(-34.0, 30.0, 24.0), At(0.0, 0.0, 5.0));
 			Look(Place, TEXT("bend-drive"), At(-26.0, 0.0, 3.0), At(0.0, 0.0, 5.0));
+		}
+		if (const std::optional<DeckArc> Arc = ArcOf(Roads[Index].Layout))
+		{
+			const auto At = [&](double Turned, double Across, double Up) {
+				const Vector Spot = Arc->At(Turned, Across * Arc->Sign);
+				return FVector(Spot.X, Spot.Y, Spot.Z + Up);
+			};
+			Look(Place, TEXT("bend"), At(45.0, -Arc->Radius - 26.0, 26.0), At(45.0, 0.0, 0.0));
+			Look(Place, TEXT("bend-drive"), At(0.0, 0.0, 3.0), At(50.0, 0.0, 1.0));
+			Look(Place, TEXT("bend-under"), At(45.0, -Arc->Radius - 14.0, -7.0), At(45.0, 0.0, -3.0));
 		}
 		Look(Place, TEXT("above"), FVector(Last.X / 2.0 - 45.0, Last.Y / 2.0 - 45.0, 70.0), FVector(Last.X / 2.0, Last.Y / 2.0, 0.0));
 		Look(Place, TEXT("drive"), FVector(1.0, Roads[Index].Layout.Slices.front().Y, 3.0), FVector(40.0, Roads[Index].Layout.Slices.front().Y, 2.0));
@@ -246,6 +266,13 @@ void ACheckActor::CheckClear(const FRoad& Road)
 			Where += Blocked < 5 ? TEXT(" ") + Name : TEXT("");
 		}
 	};
+	const std::optional<DeckArc> Arc = ArcOf(Road.Layout);
+	for (int32 Step = 0; Arc && Step < 45; ++Step)
+	{
+		const Vector At = Arc->At(Step * 2.0 + 1.0, 0.0);
+		const Vector Next = Arc->At(Step * 2.0 + 1.5, 0.0);
+		Try(FVector(At.X, At.Y, At.Z), FVector(Next.X - At.X, Next.Y - At.Y, 0.0).ToOrientationQuat(), 0.5, Half, FString::Printf(TEXT("arc%d"), Step));
+	}
 	const std::optional<WayTurn> Turn = BendOf(Road.Layout);
 	if (Turn && !bRail)
 	{
@@ -270,6 +297,10 @@ void ACheckActor::CheckClear(const FRoad& Road)
 	for (std::size_t Index = 0; !bRail && Index < Road.Layout.Slices.size(); ++Index)
 	{
 		const RoadSlice& Slice = Road.Layout.Slices[Index];
+		if (Arc && Index >= Arc->First && Index < Arc->End)
+		{
+			continue;
+		}
 		if (Turn && FMath::Max(FMath::Abs(Slice.X - Turn->Center.X), FMath::Abs(Slice.Y - Turn->Center.Y)) < Turn->Half)
 		{
 			continue;
@@ -325,6 +356,10 @@ void ACheckActor::CheckBarriers(const FRoad& Road)
 		{
 			const FVector At = Local.TransformPosition(FVector(0.0, End * 100.0, 0.0)) / 100.0;
 			double Nearest = 1e9;
+			if (const std::optional<DeckArc> Arc = ArcOf(Road.Layout); Arc && FMath::Abs(FVector::Dist2D(At, FVector(Arc->Pivot.X, Arc->Pivot.Y, 0.0)) - Arc->Radius) <= Road.Layout.WidthTiles * TileMeters / 2.0)
+			{
+				Nearest = FMath::Abs(Arc->Pivot.Z - At.Z);
+			}
 			for (std::size_t Index = 0; Index < Road.Layout.Slices.size(); ++Index)
 			{
 				const RoadSlice& Slice = Road.Layout.Slices[Index];
@@ -350,8 +385,13 @@ void ACheckActor::MeasureRoad(const FRoad& Road)
 	FString WorstAt;
 	int32 Missing = 0;
 	int32 Far = 0;
+	const std::optional<DeckArc> Arc = ArcOf(Road.Layout);
 	for (std::size_t Index = 0; Index < Road.Layout.Slices.size(); ++Index)
 	{
+		if (Arc && Index >= Arc->First && Index < Arc->End)
+		{
+			continue;
+		}
 		const RoadSlice& Slice = Road.Layout.Slices[Index];
 		const FVector Ahead = Slice.Travel == Direction::Back ? FVector(1, 0, 0) : FVector(0, Slice.Travel == Direction::Right ? 1 : -1, 0);
 		const FVector Across(-Ahead.Y, Ahead.X, 0.0);
@@ -378,6 +418,28 @@ void ACheckActor::MeasureRoad(const FRoad& Road)
 					Worst = FMath::Abs(Error);
 					WorstAt = FString::Printf(TEXT(" at %.1f m of slice %d rising %.0f m, %+.3f m"), Along, static_cast<int32>(Index), Rise, Error);
 				}
+			}
+		}
+	}
+	const double Edge = Road.Layout.WidthTiles * TileMeters / 2.0 - 1.0;
+	for (double Turned = 1.0; Arc && Turned < 90.0; Turned += 2.0)
+	{
+		for (double Across = -Edge; Across <= Edge; Across += 1.0)
+		{
+			const Vector At = Arc->At(Turned, Across);
+			const FVector Point = Road.Place.Site.TransformPosition(FVector(At.X, At.Y, At.Z) * 100.0);
+			FHitResult Hit;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, Point + FVector(0, 0, 150.0), Point - FVector(0, 0, 400.0), ECC_WorldStatic, FCollisionQueryParams(FName(TEXT("CheckRoad")), false, GetWorld()->GetFirstPlayerController()->GetPawn())))
+			{
+				++Missing;
+				continue;
+			}
+			const double Error = (Hit.ImpactPoint.Z - Point.Z) / 100.0;
+			Far += FMath::Abs(Error) > RoadCheck::AllowedMeters ? 1 : 0;
+			if (FMath::Abs(Error) > Worst)
+			{
+				Worst = FMath::Abs(Error);
+				WorstAt = FString::Printf(TEXT(" at %.0f degrees, %.1f m aside, %+.3f m"), Turned, Across, Error);
 			}
 		}
 	}

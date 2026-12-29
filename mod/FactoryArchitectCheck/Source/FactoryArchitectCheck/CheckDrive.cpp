@@ -5,6 +5,7 @@
 #include "Buildables/FGBuildableTrainPlatformCargo.h"
 #include "Buildables/FGBuildableWaterPump.h"
 #include "CheckActor.h"
+#include "Core/RoadDeck.h"
 #include "Core/WayDesign.h"
 #include "Core/RailPlan.h"
 #include "Core/StationPlan.h"
@@ -146,6 +147,17 @@ void ACheckActor::StartDrive()
 		DriveBend(TEXT("truss-bend"), {{6.0, -2.0}, {-12.0, -2.0}, {-2.0, 6.0}});
 	});
 	Then(DriveSeconds, [this] { CheckDriven(TEXT("truss-bend")); });
+	Then(1.0, [this] {
+		Remove(*GetWorld(), Roads.Last().Place.Built);
+		Roads.Pop();
+		BuildRound(TEXT("round-bend"));
+	});
+	Then(3.0, [this] { DriveRound(TEXT("round-bend")); });
+	Then(DriveSeconds, [this] {
+		const int32 Stuck = Backed;
+		CheckDriven(TEXT("round-bend"));
+		Expect(Stuck == 0, FString::Printf(TEXT("round-bend passed without backing up (%d)"), Stuck));
+	});
 	for (std::size_t Design = 0; Design < WayDesigns().size(); ++Design)
 	{
 		// 가로등은 32 m 마다 하나뿐이라 디자인이 없는 길과 같다.
@@ -217,6 +229,53 @@ void ACheckActor::BuildBend(const TCHAR* Name, std::size_t Design)
 		return;
 	}
 	CheckDesign(Bent);
+}
+
+// 가로등 길의 옆에 둥글게 굽는 도로를 짓는다.
+void ACheckActor::BuildRound(const TCHAR* Name)
+{
+	const FRoad* Lit = Roads.FindByPredicate([](const FRoad& One) { return One.Place.Name == TEXT("lit"); });
+	if (Lit == nullptr)
+	{
+		Fail(FString::Printf(TEXT("%s has no lit road beside it"), Name));
+		return;
+	}
+	FRoad Bent;
+	Bent.Place.Name = Name;
+	Bent.Place.Site = FTransform(Lit->Place.Site.GetRotation(), Lit->Place.Site.TransformPosition(DriveCheck::BesideLit));
+	Bent.Layout.WidthTiles = 2;
+	Bent.Layout.Slices = RoadSlices(72.0, 72.0, 2);
+	const bool bRound = RoundCorner(Bent.Layout);
+	Bent.Layout.Levels.assign(Bent.Layout.Slices.size() + 1, 0);
+	Bent.Place.Plan = std::get<Plan>(MakeRoad(Bent.Layout, {2, false, true, true, 1, true}, Game.Catalog));
+	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Bent.Place.Plan, Bent.Place.Site, {});
+	Bent.Place.Built = Outcome.Built;
+	Roads.Add(Bent);
+	if (!Outcome.bSucceeded || !bRound)
+	{
+		Fail(FString::Printf(TEXT("%s build: "), Name) + Outcome.Problem);
+		return;
+	}
+	CheckDesign(Bent);
+}
+
+// 오른쪽 차로의 가운데를 따라 굽이를 돈다.
+void ACheckActor::DriveRound(const TCHAR* Name)
+{
+	constexpr double Lane = 3.0;
+	const FRoad* Bent = Roads.FindByPredicate([&](const FRoad& One) { return One.Place.Name == Name; });
+	if (Bent == nullptr)
+	{
+		return;
+	}
+	const std::vector<DeckPoint> Points = DeckLine(Bent->Layout);
+	TArray<FVector> Trip;
+	for (std::size_t Index = 1; Index + 1 < Points.size(); ++Index)
+	{
+		const DeckPoint& One = Points[Index];
+		Trip.Add(Bent->Place.Site.TransformPosition(FVector(One.At.X + One.Right.X * Lane, One.At.Y + One.Right.Y * Lane, 0.0) * 100.0));
+	}
+	Drive(Name, Trip);
 }
 
 // 첫 자리는 길의 시작에서, 나머지는 굽이의 가운데에서 잰다. 그다음에는 나가는 길의 가운데를 따라 끝까지 간다.

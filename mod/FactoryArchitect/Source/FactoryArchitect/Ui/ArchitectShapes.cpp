@@ -292,6 +292,24 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 		{
 			Stroke(Out, Layer + 3, Geometry, {At(From, Across * Tile, Low), At(To, Across * Tile, High)}, Joint, 1.0f);
 		}
+		if (Now.bLanes)
+		{
+			const FLinearColor Yellow = Color::Rgb(0xE8B023);
+			const auto Line = [&](float Across, float Begin, float End, const FLinearColor& Tint) {
+				Stroke(Out, Layer + 4, Geometry, {At(From + Begin, Across, FMath::Lerp(Low, High, Begin / Tile)), At(From + End, Across, FMath::Lerp(Low, High, End / Tile))}, Tint, FMath::Max(1.5f, 0.6f * Unit));
+			};
+			Line(1.4f, 0.0f, Tile, Color::Rgb(0xF2F2EE));
+			Line(Width - 1.4f, 0.0f, Tile, Color::Rgb(0xF2F2EE));
+			for (int32 Lane = 1; Lane < Now.WidthTiles; ++Lane)
+			{
+				Line(Width * 0.5f + (Lane - Now.WidthTiles * 0.5f) * Tile, 2.0f, 6.0f, Yellow);
+			}
+			Quad(Out, Layer + 3, Geometry, {At(From, 0.0f, Low), At(To, 0.0f, High), At(To, 0.0f, High - 0.5f), At(From, 0.0f, Low - 0.5f)}, Yellow);
+			if (Slice >= 5)
+			{
+				Quad(Out, Layer + 3, Geometry, {At(From, 1.0f, Low - 1.5f), At(To, 1.0f, High - 1.5f), At(To, 1.0f, High - 2.3f), At(From, 1.0f, Low - 2.3f)}, Color::Rgb(0x4B5560));
+			}
+		}
 	}
 	for (int32 Track = 0; Track < Now.Tracks; ++Track)
 	{

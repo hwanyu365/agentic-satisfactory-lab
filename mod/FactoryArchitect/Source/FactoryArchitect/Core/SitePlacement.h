@@ -62,6 +62,9 @@ SitePose AlignToFloor(const SitePose& pose, const SiteSize& size, const FloorTil
 SitePose MoveAhead(const SitePose& pose, double meters);
 
 // 칸이나 방향이 어긋난 바닥은 뺀다.
+// 둥근 굽이에 돌려 겹쳐 깐 칸을 뺀다.
+std::vector<FloorTile> WithoutTurned(const std::vector<FloorTile>& floors);
+
 std::vector<LocalFloor> LocalFloors(const SitePose& pose, const std::vector<FloorTile>& floors);
 
 SitePose SnapToGrid(const SitePose& pose);
