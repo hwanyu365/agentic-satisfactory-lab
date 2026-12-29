@@ -49,6 +49,18 @@ TArray<T*> PortsOf(const AActor& Building, Way Wanted)
 	return Found;
 }
 
+AFGBuildableTrainPlatformCargo* PlatformOf(const TArray<FBuiltPart>& Built)
+{
+	for (const FBuiltPart& One : Built)
+	{
+		if (AFGBuildableTrainPlatformCargo* Platform = Cast<AFGBuildableTrainPlatformCargo>(One.Actor.Get()))
+		{
+			return Platform;
+		}
+	}
+	return nullptr;
+}
+
 TArray<UFGFactoryConnectionComponent*> BeltsOut(const AActor& Building) { return PortsOf<UFGFactoryConnectionComponent>(Building, EFactoryConnectionDirection::FCD_OUTPUT); }
 TArray<UFGFactoryConnectionComponent*> BeltsIn(const AActor& Building) { return PortsOf<UFGFactoryConnectionComponent>(Building, EFactoryConnectionDirection::FCD_INPUT); }
 TArray<UFGPipeConnectionComponent*> PipesOut(const AActor& Building) { return PortsOf<UFGPipeConnectionComponent>(Building, EPipeConnectionType::PCT_PRODUCER); }
@@ -93,15 +105,22 @@ void ACheckActor::StartDocks()
 		}
 		Give(500);
 		LinkStop();
-		FStation& Station = Stations.AddDefaulted_GetRef();
-		Station.Name = TEXT("fluid-dock");
-		Station.bFluid = true;
-		Station.RailSite = FTransform(Flat + FVector(-6000.0, 20000.0, 400.0));
-		Station.Rail = LayRail(Station.Name + TEXT("-rail"), Station.RailSite);
+		for (const bool bFluid : {true, false})
+		{
+			FStation& Station = Stations.AddDefaulted_GetRef();
+			Station.Name = bFluid ? TEXT("fluid-dock") : TEXT("freight-dock");
+			Station.bFluid = bFluid;
+			Station.RailSite = FTransform(Flat + FVector(-6000.0, bFluid ? 20000.0 : -24000.0, 400.0));
+			Station.Rail = LayRail(Station.Name + TEXT("-rail"), Station.RailSite);
+		}
 		Then(2.0, [this] {
-			BuildStation(Stations[0]);
-			PowerStation(Stations[0]);
+			for (FStation& Station : Stations)
+			{
+				BuildStation(Station);
+				PowerStation(Station);
+			}
 			LinkPlatform();
+			LinkFreight();
 		});
 	});
 }
@@ -188,7 +207,7 @@ void ACheckActor::LinkStop()
 	});
 	Pick(TEXT("joined stop"));
 	RefuseWay(TEXT("joined stop into a machine that shares nothing"), Several, TEXT("무엇을 보낼지 알 수 없습니다"));
-	SplicePipe(TEXT("joined stop into a second machine"), Second, TEXT("분배기"), TEXT(""), true);
+	SplicePipe(TEXT("joined stop into a second machine"), Second, TEXT("분배기"), TEXT("하역장에 분당 20개를 내려야"), true);
 	Then(0.0, [this, More, Screws, Outlet] { Expect(SharesLine(*Outlet, *BeltsIn(*More)[0]) && SharesLine(*Outlet, *BeltsIn(*Screws)[0]), TEXT("one outlet feeds two machines")); });
 	CloseWay();
 }
@@ -196,11 +215,7 @@ void ACheckActor::LinkStop()
 void ACheckActor::LinkPlatform()
 {
 	using namespace DockCheck;
-	AFGBuildableTrainPlatformCargo* Platform = nullptr;
-	for (const FBuiltPart& One : Stations[0].Built)
-	{
-		Platform = Platform != nullptr ? Platform : Cast<AFGBuildableTrainPlatformCargo>(One.Actor.Get());
-	}
+	AFGBuildableTrainPlatformCargo* Platform = PlatformOf(Stations[0].Built);
 	const TArray<UFGPipeConnectionComponent*> Outs = Platform != nullptr ? PipesOut(*Platform) : TArray<UFGPipeConnectionComponent*>();
 	if (Outs.IsEmpty())
 	{
@@ -213,10 +228,15 @@ void ACheckActor::LinkPlatform()
 	FVector At = From + Out * Ahead;
 	At.Z = Flat.Z;
 	AFGBuildableManufacturer* Refinery = Cast<AFGBuildableManufacturer>(PutOne(Part::OilRefinery, FTransform(Out.Rotation(), At), RecipeKind::CrudePlastic));
-	if (Refinery == nullptr)
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Out) * Beside;
+	AFGBuildableManufacturer* Other = Cast<AFGBuildableManufacturer>(PutOne(Part::OilRefinery, FTransform(Out.Rotation(), At + Side), RecipeKind::CrudePlastic));
+	AFGBuildableManufacturer* Last = Cast<AFGBuildableManufacturer>(PutOne(Part::OilRefinery, FTransform(Out.Rotation(), At - Side), RecipeKind::CrudePlastic));
+	if (Refinery == nullptr || Other == nullptr || Last == nullptr)
 	{
 		return;
 	}
+	const FVector Second = PipesIn(*Other)[0]->GetConnectorLocation();
+	const FVector Third = PipesIn(*Last)[0]->GetConnectorLocation();
 	const TArray<FItemAmount> Needs = UFGRecipe::GetIngredients(GetWorld(), Refinery->GetCurrentRecipe());
 	const TSubclassOf<UFGItemDescriptor> Crude = Needs[0].ItemClass;
 	const FVector Into = PipesIn(*Refinery)[0]->GetConnectorLocation();
@@ -246,4 +266,48 @@ void ACheckActor::LinkPlatform()
 		const int32 Made = Refinery->GetOutputInventory()->GetNumItems(nullptr);
 		Expect(Made > 0, FString::Printf(TEXT("the refinery makes %d from the platform"), Made));
 	});
+	// 출구 둘이 모두 이어진 뒤에야 이어진 출구를 나눈다.
+	Pick(TEXT("other outlet"));
+	SplicePipe(TEXT("other outlet into a second refinery"), Second, TEXT("분당 30 m³"), TEXT("하역장에 분당 30 m³를 내려야"), true);
+	Then(0.0, [this, Outs] { Expect(!Outs.ContainsByPredicate([](const UFGPipeConnectionComponent* One) { return !One->IsConnected(); }), TEXT("every outlet of the platform is joined")); });
+	Pick(TEXT("joined platform"));
+	SplicePipe(TEXT("joined platform into a third refinery"), Third, TEXT("분당 30 m³ · 접합부"), TEXT("하역장에 분당 60 m³를 내려야"), true);
+	Until(FlowSeconds, [Last] { return Last->GetOutputInventory()->GetNumItems(nullptr) > 0; }, [this, Last] {
+		const int32 Made = Last->GetOutputInventory()->GetNumItems(nullptr);
+		Expect(Made > 0, FString::Printf(TEXT("the third refinery makes %d from the platform"), Made));
+	});
+	CloseWay();
+}
+
+void ACheckActor::LinkFreight()
+{
+	using namespace DockCheck;
+	AFGBuildableTrainPlatformCargo* Platform = PlatformOf(Stations[1].Built);
+	const TArray<UFGFactoryConnectionComponent*> Outs = Platform != nullptr ? BeltsOut(*Platform) : TArray<UFGFactoryConnectionComponent*>();
+	if (Outs.IsEmpty())
+	{
+		Fail(TEXT("platform has no belt out"));
+		return;
+	}
+	const FVector From = Outs.Last()->GetConnectorLocation();
+	const FVector Out = Outs.Last()->GetConnectorNormal().GetSafeNormal2D();
+	FVector At = From + Out * Ahead;
+	At.Z = Flat.Z;
+	AFGBuildableManufacturer* Plates = Cast<AFGBuildableManufacturer>(PutOne(Part::Assembler, FTransform(Out.Rotation(), At), RecipeKind::ReinforcedPlate));
+	if (Plates == nullptr)
+	{
+		return;
+	}
+	const TSubclassOf<UFGItemDescriptor> Plate = Game.ProductOf(Product::IronPlate);
+	Then(0.0, [Platform, Plate] { Platform->GetInventory()->AddStack(FInventoryStack(Rods, Plate), true); });
+	OpenWay(EMenuPage::Mine, 0.0, TEXT("freight platform with plates"));
+	Then(0.0, [this, Out] { AimYaw = (-Out).Rotation().Yaw; });
+	ClickWay(TEXT("freight platform with plates"), From, false);
+	Then(0.0, [this, Out] { AimYaw = Out.Rotation().Yaw; });
+	SplicePipe(TEXT("plates into an assembler"), BeltsIn(*Plates)[0]->GetConnectorLocation() - Out * 200.0, TEXT("분당 30개"), TEXT("하역장에 분당 30개를 내려야"), true);
+	Until(FlowSeconds, [Plates, Plate] { return Plates->GetInputInventory()->GetNumItems(Plate) > 0; }, [this, Plates, Plate] {
+		const int32 Came = Plates->GetInputInventory()->GetNumItems(Plate);
+		Expect(Came > 0, FString::Printf(TEXT("%d plates reach the assembler from the platform"), Came));
+	});
+	CloseWay();
 }

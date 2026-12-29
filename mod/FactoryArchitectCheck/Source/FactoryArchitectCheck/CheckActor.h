@@ -197,6 +197,7 @@ private:
 	void StartDocks();
 	void LinkStop();
 	void LinkPlatform();
+	void LinkFreight();
 	AFGBuildable* PutOne(FactoryArchitect::Part Kind, const FTransform& At, FactoryArchitect::RecipeKind Recipe = {});
 	void CheckWiring();
 	UFGPowerConnectionComponent* PutPole(const FVector& At, double Megawatts, int32 Generators = 1);

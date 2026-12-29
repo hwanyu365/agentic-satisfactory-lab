@@ -96,7 +96,7 @@ void AArchitectActor::PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& O
 		const FPipeSupply Supply = SupplyOf(From, PipeCheck.bDock ? PipeCheck.Item : nullptr);
 		SpliceLoad Load;
 		Load.Made = PipeCheck.bDock ? Game.Catalog.PipePerMinute : Supply.Made;
-		Load.Used = Supply.Used;
+		Load.Used = PipeCheck.Used = Supply.Used;
 		Load.Need = Need.PerMinute;
 		Load.FromRate = Load.IntoRate = Game.Catalog.PipePerMinute;
 		const SpliceFlow Split = FlowThrough(Load);
@@ -372,7 +372,7 @@ FHudState AArchitectActor::PipeHudState() const
 	}
 	if (PipeCheck.bDock && PipeCheck.Need && Flow.Missing <= SmallestFlow)
 	{
-		Notes.Add(FString::Printf(TEXT("기계가 쉬지 않으려면 하역장에 분당 %s m³를 내려야 합니다."), *Tidy(*PipeCheck.Need)));
+		Notes.Add(FString::Printf(TEXT("기계가 쉬지 않으려면 하역장에 분당 %s m³를 내려야 합니다."), *Tidy(*PipeCheck.Need + PipeCheck.Used)));
 	}
 	if (!PipeCheck.bDock && !PipeCheck.Link.Fork && PipeCheck.Given - Flow.PerMinute > SmallestFlow)
 	{

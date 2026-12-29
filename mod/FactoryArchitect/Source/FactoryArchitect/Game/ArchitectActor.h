@@ -145,6 +145,8 @@ private:
 		bool bBacksUp = false;
 		// 하역장의 출구라 얼마나 나올지 알 수 없다. Given 은 입구에 필요한 양이다.
 		bool bDock = false;
+		// 출구에 이미 이어진 곳이 쓰는 양.
+		double Used = 0.0;
 	};
 
 	// 여러 프레임에 나누어 보는 접합부 자리.

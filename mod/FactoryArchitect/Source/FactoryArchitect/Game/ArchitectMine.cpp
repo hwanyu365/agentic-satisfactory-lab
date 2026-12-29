@@ -945,6 +945,10 @@ FString AArchitectActor::SharedAdvice() const
 	{
 		Notes.Add(TEXT("이 입구에는 이미 필요한 만큼 들어옵니다."));
 	}
+	else if (MineCheck.bDock && Load.Need)
+	{
+		Notes.Add(FString::Printf(TEXT("기계가 쉬지 않으려면 하역장에 분당 %s개를 내려야 합니다."), *Tidy(Load.Used + *Load.Need - Load.Had)));
+	}
 	return FString::Join(Notes, TEXT(" "));
 }
 
