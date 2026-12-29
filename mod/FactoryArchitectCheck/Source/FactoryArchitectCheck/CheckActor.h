@@ -12,6 +12,7 @@
 
 class UFGPipeConnectionComponent;
 class UFGPowerConnectionComponent;
+class UFGPowerInfoComponent;
 class UFGFactoryConnectionComponent;
 class AFGBuildableStorage;
 class AFGBuildableRailroadTrack;
@@ -70,6 +71,10 @@ private:
 		double FluidTaken = 0.0;
 		int32 IdleSamples = 0;
 		int32 MadeBefore = 0;
+		// 벨트로만 받은 연료가 가장 적은 발전기의 양.
+		int32 LeastFuel = 0;
+		int32 ShortHalfway = 0;
+		TWeakObjectPtr<UFGPowerInfoComponent> Load;
 	};
 
 	struct FRoad
@@ -156,6 +161,8 @@ private:
 	void StartRails();
 	void StartPower();
 	void MeasurePower(const FFactory& Factory);
+	void LoadFully(FFactory& Factory);
+	void MeasureFullLoad(const FFactory& Factory);
 	void DescribeFlow(const FFactory& Factory);
 	void PourWater(FFactory& Factory, double DeltaSeconds);
 	void DrainFluid(FFactory& Factory, double DeltaSeconds);
