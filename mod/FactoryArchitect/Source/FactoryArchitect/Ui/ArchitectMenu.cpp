@@ -331,7 +331,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeRecipes()
 	return SNew(SBox).Visibility_Lambda([this] { return State.Parts.Cards.IsEmpty() && State.Recipes.IsEmpty() && State.LockedRecipes == 0 ? EVisibility::Collapsed : EVisibility::Visible; })
 	[
 		Section(Say(TEXT("레시피")),
-			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).Text_Lambda([this] { return State.Recipes.IsEmpty() || State.LockedRecipes == 0 ? FText::GetEmpty() : Say(FString::Printf(TEXT("해제하지 않은 대체 레시피 %d개"), State.LockedRecipes)); }),
+			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).Text_Lambda([this] { return State.Recipes.IsEmpty() || State.LockedRecipes == 0 ? FText::GetEmpty() : Say(State.bPower ? FString::Printf(TEXT("해제하지 않은 연료 %d개"), State.LockedRecipes) : FString::Printf(TEXT("해제하지 않은 대체 레시피 %d개"), State.LockedRecipes)); }),
 			SAssignNew(Recipes, SVerticalBox))
 	];
 }
@@ -339,22 +339,22 @@ TSharedRef<SWidget> SArchitectMenu::MakeRecipes()
 void SArchitectMenu::FillRecipes()
 {
 	Recipes->ClearChildren();
-	const bool bHasHint = State.Recipes.IsEmpty() && State.LockedRecipes > 0;
+	const bool bHasHint = State.LockedRecipes > 0 && (State.Recipes.IsEmpty() || State.bPower);
 	if (!State.Parts.Cards.IsEmpty())
 	{
 		AddRecipeRow(*Recipes, State.Parts, [this](int32 Choice) { Actions.SetParts(Choice == 1); }, State.Recipes.IsEmpty() && !bHasHint);
+	}
+	for (int32 Index = 0; Index < State.Recipes.Num(); ++Index)
+	{
+		AddRecipeRow(*Recipes, State.Recipes[Index], Actions.PickRecipe, Index + 1 == State.Recipes.Num() && !bHasHint);
 	}
 	if (bHasHint)
 	{
 		Recipes->AddSlot().AutoHeight()
 		[
 			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
-			.Text(Say(FString::Printf(TEXT("기본 레시피로 만듭니다. 추락 지점의 하드 드라이브를 MAM 에서 분석하면 이 공장에 쓸 대체 레시피 %d개를 해제할 수 있습니다."), State.LockedRecipes)))
+			.Text(State.bPower ? State.LockedFuels : Say(FString::Printf(TEXT("기본 레시피로 만듭니다. 추락 지점의 하드 드라이브를 MAM 에서 분석하면 이 공장에 쓸 대체 레시피 %d개를 해제할 수 있습니다."), State.LockedRecipes)))
 		];
-	}
-	for (int32 Index = 0; Index < State.Recipes.Num(); ++Index)
-	{
-		AddRecipeRow(*Recipes, State.Recipes[Index], Actions.PickRecipe, Index + 1 == State.Recipes.Num());
 	}
 }
 

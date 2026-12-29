@@ -404,6 +404,19 @@ const FFuelSource FuelSources[] = {
 	{RecipeKind::IonizedFuelPower, TEXT("Resource/Parts/IonizedFuel/Desc_IonizedFuel")},
 };
 
+// 석탄 말고 석탄 발전기에 넣는 연료.
+struct FCoalSource
+{
+	RecipeKind Kind;
+	// 연료를 만드는 레시피. 해제하지 않았으면 발전도 고를 수 없다.
+	RecipeKind Maker;
+};
+
+const FCoalSource CoalSources[] = {
+	{RecipeKind::CompactedCoalPower, RecipeKind::CompactedCoal},
+	{RecipeKind::PetroleumCokePower, RecipeKind::PetroleumCoke},
+};
+
 struct FRodSource
 {
 	RecipeKind Kind;
@@ -418,7 +431,7 @@ const FRodSource RodSources[] = {
 	{RecipeKind::FicsoniumPower, TEXT("Resource/Parts/FicsoniumFuelRod/Desc_FicsoniumFuelRod"), RecipeKind::FicsoniumRod},
 };
 // 발전은 게임에 레시피가 없어 발전기에서 읽는다. 하나는 석탄 발전이다.
-static_assert(UE_ARRAY_COUNT(RecipeSources) + UE_ARRAY_COUNT(FuelSources) + UE_ARRAY_COUNT(RodSources) + 1 == RecipeCount);
+static_assert(UE_ARRAY_COUNT(RecipeSources) + UE_ARRAY_COUNT(FuelSources) + UE_ARRAY_COUNT(CoalSources) + UE_ARRAY_COUNT(RodSources) + 1 == RecipeCount);
 
 // 없으면 그 부품을 쓰는 것만 짓지 못한다.
 bool IsOptional(Part Kind)
@@ -1561,6 +1574,11 @@ void FGameParts::LoadPower()
 {
 	const std::size_t Index = static_cast<std::size_t>(RecipeKind::CoalPower);
 	Production[Index] = ProductionRecipe();
+	for (const FCoalSource& Source : CoalSources)
+	{
+		Production[static_cast<std::size_t>(Source.Kind)] = {};
+		Recipes[static_cast<std::size_t>(Source.Kind)] = nullptr;
+	}
 	ExtractorPerMinute = 0.0;
 	FPart& Generator = Parts[static_cast<int32>(SlotOf(0, Part::CoalGenerator))];
 	if (!Generator.IsValid())
@@ -1583,7 +1601,26 @@ void FGameParts::LoadPower()
 	Used[Index] = Coal;
 	UsedSecond[Index] = Burner->GetSupplementalResourceClass();
 	Made[Index] = UFGRecipe::GetProducts(Generator.Recipe)[0].ItemClass;
-	Production[Index] = ProductionRecipe{Energy / Megawatts, 1.0, Megawatts, Energy * Ratio->GetPropertyValue_InContainer(Burner) / Litres};
+	const double WaterPerEnergy = Ratio->GetPropertyValue_InContainer(Burner) / Litres;
+	Production[Index] = ProductionRecipe{Energy / Megawatts, 1.0, Megawatts, Energy * WaterPerEnergy};
+	for (const FCoalSource& Source : CoalSources)
+	{
+		const std::size_t Other = static_cast<std::size_t>(Source.Kind);
+		const std::size_t Maker = static_cast<std::size_t>(Source.Maker);
+		const TSubclassOf<UFGItemDescriptor> Fuel = Recipes[Maker] ? Made[Maker] : nullptr;
+		const double Heat = Fuel ? UFGItemDescriptor::GetEnergyValue(Fuel) : 0.0;
+		if (Heat <= 0.0 || IsPoured(Fuel) || !Burner->GetDefaultFuelClasses().Contains(TSoftClassPtr<UFGItemDescriptor>(Fuel)))
+		{
+			Step(FString::Printf(TEXT("unexpected coal generator fuel %d"), static_cast<int32>(Source.Kind)));
+			continue;
+		}
+		Used[Other] = Fuel;
+		UsedSecond[Other] = UsedSecond[Index];
+		Made[Other] = Made[Index];
+		Recipes[Other] = Recipes[Maker];
+		Production[Other] = ProductionRecipe{Heat / Megawatts, 1.0, Megawatts, Heat * WaterPerEnergy};
+		Step(FString::Printf(TEXT("coal generator fuel %s every %.2fs water %.2f"), *Fuel->GetName(), Production[Other].DurationSeconds, Production[Other].SecondInputPerCycle));
+	}
 	ExtractorPerMinute = Extractor.GetDefaultObject()->GetNumExtractedItemsPerCycle() / Litres / PumpSeconds * 60.0;
 	Step(FString::Printf(TEXT("power %.1fMW coal every %.2fs water %.2f extractor %.1f/min pipeUnit=%.1fm"), Megawatts, Production[Index].DurationSeconds, Production[Index].SecondInputPerCycle, ExtractorPerMinute, Catalog.PipeMetersPerCost));
 }

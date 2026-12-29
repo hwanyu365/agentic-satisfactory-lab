@@ -292,6 +292,8 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::HatcherProtein, Part::Constructor, 1, RecipeKind::HogProtein, std::nullopt},
 	{RecipeKind::StingerProtein, Part::Constructor, 1, RecipeKind::HogProtein, std::nullopt},
 	{RecipeKind::AlienDnaCapsule, Part::Constructor, 1, RecipeKind::AlienDnaCapsule, std::nullopt},
+	{RecipeKind::CompactedCoalPower, Part::CoalGenerator, 2, RecipeKind::CoalPower, std::nullopt, 1},
+	{RecipeKind::PetroleumCokePower, Part::CoalGenerator, 2, RecipeKind::CoalPower, std::nullopt, 1},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 

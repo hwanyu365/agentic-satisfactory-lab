@@ -428,6 +428,8 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::SpitterProtein, Product::AlienProtein, "C"},
 		{RecipeKind::HatcherProtein, Product::AlienProtein, "C"},
 		{RecipeKind::StingerProtein, Product::AlienProtein, "C"},
+		{RecipeKind::CompactedCoalPower, Product::CoalPower, "G"},
+		{RecipeKind::PetroleumCokePower, Product::CoalPower, "G"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)

@@ -12,6 +12,7 @@
 #include <map>
 #include <numeric>
 #include <set>
+#include <string>
 #include <utility>
 
 using namespace FactoryArchitect;
@@ -957,6 +958,157 @@ TEST_CASE("TC#434 발전소의 외벽 조명 전선은 기계와 굴뚝을 지�
 		}
 		check(NuclearRequest(RecipeKind::NuclearPower, 0, shape), NuclearCatalog());
 	}
+}
+
+namespace
+{
+struct Burnt
+{
+	RecipeKind Kind;
+	double PerMinute;
+};
+
+constexpr Burnt Solids[] = {{RecipeKind::CoalPower, 15.0}, {RecipeKind::CompactedCoalPower, 50.0 / 7.0}, {RecipeKind::PetroleumCokePower, 25.0}};
+constexpr ItemId SlowBelt = 21;
+constexpr ItemId QuickBelt = 22;
+
+Catalog SolidCatalog()
+{
+	Catalog catalog = PowerCatalog();
+	for (const Burnt& fuel : Solids)
+	{
+		catalog.Recipes[static_cast<std::size_t>(fuel.Kind)] = ProductionRecipe{60.0 / fuel.PerMinute, 1.0, Megawatts, 45.0 / fuel.PerMinute};
+	}
+	catalog.PipePerMinute = 300.0;
+	catalog.Cost[SlotOf(0, Part::Belt)] = {{SlowBelt, 1}};
+	return catalog;
+}
+
+Catalog QuickCatalog(bool isUnlocked)
+{
+	Catalog catalog = SolidCatalog();
+	catalog.FasterBelts = {{isUnlocked, 120.0, {{QuickBelt, 1}}, {}}, {isUnlocked, 270.0, {{QuickBelt, 3}}, {}}};
+	return catalog;
+}
+
+int AmountIn(const Plan& plan, const Catalog& catalog, ItemId item)
+{
+	const std::vector<ItemAmount> cost = TotalCost(plan, catalog, 0);
+	return std::accumulate(cost.begin(), cost.end(), 0, [&](int sum, const ItemAmount& one) { return sum + (one.Item == item ? one.Amount : 0); });
+}
+}
+
+TEST_CASE("TC#480 석탄 발전기의 연료를 바꾸면 분당 연료만 바뀐다")
+{
+	for (int generators = 1; generators <= 4; ++generators)
+	{
+		const Plan usual = FuelPlan(PowerRequest(generators), SolidCatalog());
+		for (const Burnt& fuel : Solids)
+		{
+			const Request request = WithRecipe(PowerRequest(generators), fuel.Kind);
+			const Plan plan = FuelPlan(request, SolidCatalog());
+			CHECK(plan.Lines == generators && Near(plan.MaxPerMinute, generators * Megawatts) && Near(plan.OrePerMinute, generators * fuel.PerMinute) && Near(plan.SecondOrePerMinute, generators * 45.0));
+			CHECK(plan.Raws.size() == 2 && plan.Raws.front().Recipe == fuel.Kind && !IsFluid(plan.Raws[0]) && IsFluid(plan.Raws[1]));
+			CHECK(Count(plan, Part::CoalGenerator) == generators && plan.WidthTiles == usual.WidthTiles && plan.DepthTiles == usual.DepthTiles && MaxLinesOf(request) == 4);
+		}
+	}
+	const std::vector<RecipeStep> steps = RecipeStepsOf(PowerRequest(1), SolidCatalog());
+	CHECK(steps.size() == 1 && steps.front().Chosen == RecipeKind::CoalPower && steps.front().Choices.size() == 3 && steps.front().Locked == 0);
+}
+
+TEST_CASE("TC#481 벨트 하나로 모자란 연료는 벨트를 나눠 모든 발전기에 잇는다")
+{
+	for (const Catalog& catalog : {SolidCatalog(), QuickCatalog(false)})
+	{
+		for (int generators = 1; generators <= 4; ++generators)
+		{
+			for (const Burnt& fuel : Solids)
+			{
+				const Plan plan = FuelPlan(WithRecipe(PowerRequest(generators), fuel.Kind), catalog);
+				const int belts = fuel.Kind == RecipeKind::PetroleumCokePower && generators > 2 ? 2 : 1;
+				CHECK(plan.BeltGrade == 0 && OutsideEnds(plan, Part::Belt) == belts && OutsideBeltsOf(plan).Ore == belts && OutsideBeltsOf(plan).Water == 1);
+				const std::set<std::size_t> reached = ReachedFromOutside(plan, Part::Belt);
+				for (const std::size_t generator : Every(plan, Part::CoalGenerator))
+				{
+					CHECK(reached.count(generator) == 1);
+				}
+				for (const Connection& pipe : plan.Connections)
+				{
+					for (const Connection& belt : plan.Connections)
+					{
+						CHECK(pipe.Kind != Part::Pipe || belt.Kind != Part::Belt || Distance(pipe, belt) > 1.0);
+					}
+				}
+				for (const Connection& link : plan.Connections)
+				{
+					const bool isEntry = link.Kind == Part::Belt && !link.From.Placement;
+					CHECK(!isEntry || std::any_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& part) { return part.Kind == Part::WideBeltWall && Near(part.Position.X, 0.0) && std::abs(part.Position.Y - link.From.Position.Y) <= TileMeters / 2.0; }));
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#482 빠른 벨트를 해제했으면 모자라지 않는 가장 느린 벨트 하나로 잇는다")
+{
+	const Catalog catalog = QuickCatalog(true);
+	for (int generators = 1; generators <= 4; ++generators)
+	{
+		for (const Burnt& fuel : Solids)
+		{
+			const Plan plan = FuelPlan(WithRecipe(PowerRequest(generators), fuel.Kind), catalog);
+			const bool isQuick = generators * fuel.PerMinute > 60.0 + 1e-6;
+			CHECK(isQuick == (fuel.Kind == RecipeKind::PetroleumCokePower && generators > 2));
+			CHECK(plan.BeltGrade == (isQuick ? std::size_t{1} : std::size_t{0}) && OutsideEnds(plan, Part::Belt) == 1);
+			CHECK((AmountIn(plan, catalog, QuickBelt) > 0) == isQuick && (AmountIn(plan, catalog, SlowBelt) > 0) == !isQuick);
+		}
+	}
+	Catalog atoms = NuclearCatalog();
+	atoms.FasterBelts = catalog.FasterBelts;
+	CHECK(FuelPlan(NuclearRequest(), atoms).BeltGrade == 0);
+	Catalog fluids = FuelCatalog();
+	fluids.FasterBelts = catalog.FasterBelts;
+	CHECK(FuelPlan(FuelRequest(2), fluids).BeltGrade == 0);
+}
+
+TEST_CASE("TC#483 해제하지 않은 연료만 고를 수 없다")
+{
+	for (const RecipeKind locked : {RecipeKind::CompactedCoalPower, RecipeKind::PetroleumCokePower})
+	{
+		Catalog catalog = SolidCatalog();
+		catalog.Recipes[static_cast<std::size_t>(locked)].reset();
+		for (const Burnt& fuel : Solids)
+		{
+			const PlanResult result = MakePlan(WithRecipe(PowerRequest(2), fuel.Kind), catalog, {});
+			CHECK(std::holds_alternative<Plan>(result) == (fuel.Kind != locked));
+			CHECK(fuel.Kind != locked || std::get<Locked>(result).Missing == decltype(Locked::Missing)(locked));
+		}
+		const std::vector<RecipeStep> steps = RecipeStepsOf(PowerRequest(2), catalog);
+		CHECK(steps.size() == 1 && steps.front().Choices.size() == 2 && steps.front().Locked == 1);
+		Request request = WithRecipe(PowerRequest(2), locked);
+		DropLockedRecipes(request, catalog);
+		CHECK(request.Recipes.empty() && RecipeOf(request) == RecipeKind::CoalPower);
+	}
+}
+
+TEST_CASE("TC#484 고른 연료를 저장하고 연료가 없는 저장은 석탄으로 읽는다")
+{
+	for (const Burnt& fuel : Solids)
+	{
+		const Request request = WithRecipe(PowerRequest(2), fuel.Kind);
+		const Request read = ReadChoice(WriteChoice(request), {});
+		CHECK(read.Item == Product::CoalPower && read.Recipes == request.Recipes && RecipeOf(read) == fuel.Kind);
+		CHECK(ReadChoice("boosted=" + std::to_string(static_cast<std::size_t>(fuel.Kind)) + "\n", {}).Boosted.empty());
+	}
+	const std::string item = "product=" + std::to_string(static_cast<std::size_t>(Product::CoalPower)) + "\nrate=150\n";
+	for (const char* rest : {"", "recipes=\n", "recipes=\nboosted=\n"})
+	{
+		const Request old = ReadChoice(item + rest, {});
+		CHECK(old.Item == Product::CoalPower && Near(old.PerMinute, 150.0) && RecipeOf(old) == RecipeKind::CoalPower);
+	}
+	CHECK(static_cast<int>(RecipeKind::CompactedCoalPower) == static_cast<int>(RecipeKind::AlienDnaCapsule) + 1);
+	CHECK(static_cast<int>(RecipeKind::PetroleumCokePower) == static_cast<int>(RecipeKind::AlienDnaCapsule) + 2);
+	CHECK(BoostStepsOf(WithRecipe(PowerRequest(1), RecipeKind::PetroleumCokePower), SolidCatalog()).empty());
 }
 
 int main(int argc, char** argv)

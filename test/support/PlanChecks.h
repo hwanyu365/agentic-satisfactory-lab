@@ -123,6 +123,8 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::NeuralProcessor)] = ProductionRecipe{20.0, 5.0, 1.0, 1.0, {15.0, 25.0}, false, 25.0, 2000.0};
 	catalog.Recipes[Index(RecipeKind::AiExpansionServer)] = ProductionRecipe{15.0, 1.0, 1.0, 1.0, {1.0, 25.0}, false, 25.0, 2000.0};
 	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
+	catalog.Recipes[Index(RecipeKind::CompactedCoalPower)] = ProductionRecipe{8.4, 1.0, 75.0, 6.3};
+	catalog.Recipes[Index(RecipeKind::PetroleumCokePower)] = ProductionRecipe{2.4, 1.0, 75.0, 1.8};
 	catalog.Recipes[Index(RecipeKind::FuelPower)] = ProductionRecipe{3.0, 1.0, 250.0};
 	catalog.Recipes[Index(RecipeKind::NuclearPower)] = ProductionRecipe{300.0, 1.0, 2500.0, 1200.0};
 	catalog.Recipes[Index(RecipeKind::PetroleumCoke)] = ProductionRecipe{6.0, 4.0, 12.0, 0.0, {0.0, 0.0}};
