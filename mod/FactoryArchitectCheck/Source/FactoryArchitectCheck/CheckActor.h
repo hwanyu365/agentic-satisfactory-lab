@@ -243,6 +243,8 @@ private:
 	void DriveIn(int32 Index, int32 Stop, bool bBack);
 	void CheckArrived(int32 Index, int32 Stop, bool bBack);
 	void DriveOut(int32 Index, int32 Stop, bool bBack);
+	void BuildBend(const TCHAR* Name, std::size_t Design);
+	void DriveBend(const TCHAR* Name, TArray<FVector2D> Turns);
 	void BuildRailTrip();
 	void PowerStation(const FStation& Station);
 	void SendTrain(const FStation& Station, bool bLoads);
