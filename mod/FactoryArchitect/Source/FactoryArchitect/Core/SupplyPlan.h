@@ -38,6 +38,19 @@ struct SupplyRequest
 	std::vector<SupplyPin> Pins;
 	bool SavesRaw = false;
 	bool ReusesByproducts = true;
+	// 계획의 공장이 쓰는 전력을 Plant 로 댄다.
+	bool MeetsPower = false;
+	Product Plant = Product::CoalPower;
+};
+
+enum class PowerMatch
+{
+	// 맞추지 않는다.
+	Off,
+	Met,
+	Locked,
+	// 연료에 드는 전력이 내는 전력보다 많다.
+	Endless
 };
 
 enum class OutsideReason
@@ -92,6 +105,7 @@ struct SupplyPlan
 	double Megawatts = 0.0;
 	// 지을 발전소와 이미 있는 발전소가 내는 전력.
 	double GeneratedMegawatts = 0.0;
+	PowerMatch Matched = PowerMatch::Off;
 	// 땅에 맞추는 기둥은 빼고 센다.
 	std::vector<ItemAmount> Cost;
 };

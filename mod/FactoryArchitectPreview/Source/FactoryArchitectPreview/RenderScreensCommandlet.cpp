@@ -505,7 +505,11 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Powered.Plan.Picked = 0;
 	Powered.Plan.PickedFacts = Told(TEXT("한 채에 500 MW"));
 	Powered.Plan.Generated = 10000.0;
+	Powered.Plan.bMeetsPower = true;
+	Powered.Plan.Plant = PlantItem;
 	Save(TEXT("menu_plan_power_720"), Menu(Powered), FIntPoint(1280, 720));
+	Powered.Plan.PowerNote = Told(TEXT("연료를 만드는 전력이 너무 커서 발전소를 늘려도 전력이 맞지 않습니다. 목록에서 발전소의 연료를 바꾸거나 다른 발전소를 골라 주세요."));
+	Save(TEXT("menu_plan_short_720"), Menu(Powered), FIntPoint(1280, 720));
 	Planned.Plan.bPinned = Planned.Plan.bSavesRaw = true;
 	Planned.Plan.Recipes = Recipes.Recipes;
 	Save(TEXT("menu_plan_picked"), Menu(Planned), Full);

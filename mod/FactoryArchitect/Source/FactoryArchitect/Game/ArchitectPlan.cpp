@@ -168,6 +168,16 @@ void AArchitectActor::FillPlanMenu(FMenuState& State) const
 	}
 	Menued.bSavesRaw = SupplyWanted.SavesRaw;
 	Menued.bReuses = SupplyWanted.ReusesByproducts;
+	Menued.bMeetsPower = SupplyWanted.MeetsPower;
+	Menued.Plant = static_cast<int32>(SupplyWanted.Plant);
+	if (Supplied.Matched == PowerMatch::Locked)
+	{
+		Menued.PowerNote = Say(FString::Printf(TEXT("%s을 먼저 해제해야 전력을 맞출 수 있습니다."), *Game.NameOf(SupplyWanted.Plant).ToString()));
+	}
+	else if (Supplied.Matched == PowerMatch::Endless)
+	{
+		Menued.PowerNote = Say(TEXT("연료를 만드는 전력이 너무 커서 발전소를 늘려도 전력이 맞지 않습니다. 목록에서 발전소의 연료를 바꾸거나 다른 발전소를 골라 주세요."));
+	}
 	for (const SupplyFactory& One : Supplied.Factories)
 	{
 		const Product Item = One.Wanted.Item;
@@ -206,7 +216,8 @@ void AArchitectActor::FillPlanMenu(FMenuState& State) const
 	AddRecipeRows(Picked->Wanted, Menued.Parts, Menued.Recipes);
 	if (Picked->Factories == 0)
 	{
-		Menued.PickedFacts = Say(Picked->ReusedPerMinute > 0.0 ? TEXT("부산물과 이미 만드는 양으로 충분합니다") : TEXT("이미 만드는 양으로 충분합니다"));
+		const bool bCovered = Picked->ReusedPerMinute + Picked->StockPerMinute >= Picked->NeedPerMinute * (1.0 - 1e-6);
+		Menued.PickedFacts = Say(!bCovered ? TEXT("지을 부품을 먼저 해제해야 합니다") : Picked->ReusedPerMinute > 0.0 ? TEXT("부산물과 이미 만드는 양으로 충분합니다") : TEXT("이미 만드는 양으로 충분합니다"));
 		Menued.Blocked = Say(FString::Printf(TEXT("%s. 다른 공장을 골라 주세요."), *Menued.PickedFacts.ToString()));
 		return;
 	}
@@ -243,6 +254,9 @@ void AArchitectActor::BindPlan(FMenuActions& Actions)
 	Actions.ForgetBuilt = Change([](int32 Item) { SetAmount(SupplyWanted.Built, static_cast<Product>(Item), 0.0); });
 	Actions.SetSavesRaw = Change([](bool bSaves) { SupplyWanted.SavesRaw = bSaves; });
 	Actions.SetReuses = Change([](bool bReuses) { SupplyWanted.ReusesByproducts = bReuses; });
+	Actions.SetMeetsPower = Change([](bool bMeets) { SupplyWanted.MeetsPower = bMeets; });
+	// 연료를 바로 바꿀 수 있게 발전소를 골라 둔다.
+	Actions.PickPlant = Change([](int32 Plant) { SupplyWanted.Plant = SupplyPick = static_cast<Product>(Plant); });
 	Actions.PickPlanned = Change([](int32 Item) { SupplyPick = static_cast<Product>(Item); });
 	Actions.PickPlanRecipe = Change([](int32 Recipe) { PinRecipe(SupplyWanted, SupplyPick, static_cast<RecipeKind>(Recipe)); });
 	Actions.SetPlanParts = Change([](bool bMade) { PinParts(SupplyWanted, SupplyPick, bMade); });

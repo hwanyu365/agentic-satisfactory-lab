@@ -645,6 +645,214 @@ TEST_CASE("TC#459 biomass in a plan goes down to what is gathered by hand")
 	const SupplyPlan protein = PlanSupply(wanted, Bare(), catalog);
 	CHECK(Find(protein, Product::AlienProtein) && given("HogParts") > 0.0);
 }
+
+// 광자 물질 분당 200개는 재료 없이 400 MW 를 쓴다.
+SupplyRequest Powered(Product plant)
+{
+	SupplyRequest wanted = Goals({{Product::PhotonicMatter, 200.0}});
+	wanted.MeetsPower = true;
+	wanted.Plant = plant;
+	return wanted;
+}
+
+TEST_CASE("TC#470 a coal plant covers what the plan uses")
+{
+	const Catalog catalog = PowerCatalog();
+	SupplyRequest wanted = Powered(Product::CoalPower);
+	const SupplyPlan plan = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* plant = Find(plan, Product::CoalPower);
+	CHECK(plan.Matched == PowerMatch::Met && Find(plan, Product::PhotonicMatter));
+	CHECK(plant && plant->Factories == 2 && Near(plant->MaxPerMinute, 450.0));
+	CHECK(Near(plan.Megawatts, 400.0) && Near(plan.GeneratedMegawatts, 450.0));
+	CHECK(Near(OutsideOf(plan, "Coal", OutsideReason::Mined), 90.0) && Near(OutsideOf(plan, "Water", OutsideReason::Water), 270.0));
+
+	wanted.MeetsPower = false;
+	const SupplyPlan off = PlanSupply(wanted, Bare(), catalog);
+	CHECK(off.Matched == PowerMatch::Off && off.Factories.size() == 1 && off.Outside.empty() && Near(off.GeneratedMegawatts, 0.0));
+
+	wanted.MeetsPower = true;
+	wanted.Goals.clear();
+	const SupplyPlan none = PlanSupply(wanted, Bare(), catalog);
+	CHECK(none.Matched == PowerMatch::Met && none.Factories.empty() && none.Outside.empty());
+}
+
+TEST_CASE("TC#471 a fuel plant also covers the refineries of its own fuel, and nothing more")
+{
+	Catalog catalog = PowerCatalog();
+	catalog.RefineryMegawatts = 30.0;
+	const SupplyPlan small = PlanSupply(Powered(Product::FuelPower), Bare(), catalog);
+	CHECK(small.Matched == PowerMatch::Met && Near(small.Megawatts, 430.0) && Near(small.GeneratedMegawatts, 500.0));
+
+	// 정유기 한 대가 연료 40 m³ 로 500 MW 를 댄다 → 520 MW 가 들어 두 채가 된다.
+	catalog.RefineryMegawatts = 120.0;
+	const SupplyPlan large = PlanSupply(Powered(Product::FuelPower), Bare(), catalog);
+	const SupplyFactory* plant = Find(large, Product::FuelPower);
+	CHECK(large.Matched == PowerMatch::Met && Near(large.Megawatts, 640.0) && Near(large.GeneratedMegawatts, 1000.0));
+	CHECK(plant && plant->Factories == 2);
+
+	catalog.RefineryMegawatts = 30.0;
+	SupplyRequest wanted = Goals({{Product::PhotonicMatter, 2000.0}, {Product::Motor, 25.0}});
+	wanted.MeetsPower = true;
+	wanted.Plant = Product::FuelPower;
+	const SupplyPlan plan = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* many = Find(plan, Product::FuelPower);
+	CHECK(plan.Matched == PowerMatch::Met && plan.GeneratedMegawatts >= plan.Megawatts && many && many->Factories > 2);
+	if (many)
+	{
+		SupplyRequest fewer = wanted;
+		fewer.MeetsPower = false;
+		fewer.Power = {{Product::FuelPower, many->MaxPerMinute - many->Factories * 250.0}};
+		const SupplyPlan less = PlanSupply(fewer, Bare(), catalog);
+		CHECK(less.GeneratedMegawatts < less.Megawatts);
+		CHECK(many->NeedPerMinute <= plan.Megawatts * (1.0 + 1e-9));
+	}
+}
+
+TEST_CASE("TC#472 power that is already there comes off first")
+{
+	const Catalog catalog = PowerCatalog();
+	SupplyRequest wanted = Powered(Product::CoalPower);
+	wanted.Power = {{Product::CoalPower, 600.0}};
+	const SupplyPlan enough = PlanSupply(wanted, Bare(), catalog);
+	CHECK(enough.Matched == PowerMatch::Met && Near(enough.GeneratedMegawatts, 600.0));
+
+	wanted.Power = {{Product::CoalPower, 150.0}};
+	const SupplyPlan part = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* merged = Find(part, Product::CoalPower);
+	CHECK(merged && Near(merged->NeedPerMinute, 400.0) && Near(part.GeneratedMegawatts, 450.0) && part.Factories.size() == 2);
+
+	// 연료 발전 250 MW 를 빼면 150 MW 와 그 연료의 전력이 남는다.
+	wanted.Power = {{Product::FuelPower, 250.0}};
+	const SupplyPlan mixed = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* coal = Find(mixed, Product::CoalPower);
+	const SupplyFactory* fuel = Find(mixed, Product::FuelPower);
+	CHECK(coal && fuel && Near(fuel->MaxPerMinute, 250.0) && Near(coal->NeedPerMinute, mixed.Megawatts - 250.0));
+	CHECK(mixed.Matched == PowerMatch::Met && mixed.GeneratedMegawatts >= mixed.Megawatts);
+
+	wanted.Power.clear();
+	wanted.Stock = {{Product::CoalPower, 325.0}};
+	const SupplyPlan stocked = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* rest = Find(stocked, Product::CoalPower);
+	CHECK(rest && Near(rest->StockPerMinute, 325.0) && Near(rest->MaxPerMinute, 75.0) && Near(stocked.GeneratedMegawatts, 400.0));
+	wanted.Stock = {{Product::CoalPower, 5000.0}};
+	const SupplyPlan full = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* unbuilt = Find(full, Product::CoalPower);
+	CHECK(full.Matched == PowerMatch::Met && unbuilt && unbuilt->Factories == 0 && Near(OutsideOf(full, "Coal"), 0.0));
+
+	// 고르지 않은 발전소가 이미 내는 전력도 뺀다. 그 발전소가 목표여도 두 번 세지 않는다.
+	SupplyRequest other = Powered(Product::FuelPower);
+	other.Stock = {{Product::CoalPower, 150.0}};
+	for (const double goal : {0.0, 100.0, 150.0})
+	{
+		SetGoal(other, Product::CoalPower, goal);
+		const SupplyPlan plan = PlanSupply(other, Bare(), catalog);
+		const SupplyFactory* kept = Find(plan, Product::CoalPower);
+		const SupplyFactory* added = Find(plan, Product::FuelPower);
+		CHECK(plan.Matched == PowerMatch::Met && kept && kept->Factories == 0 && Near(kept->StockPerMinute, 150.0));
+		CHECK(added && Near(added->NeedPerMinute, plan.Megawatts - 150.0) && Near(plan.GeneratedMegawatts, added->MaxPerMinute + 150.0));
+	}
+	other.MeetsPower = false;
+	SetGoal(other, Product::CoalPower, 0.0);
+	CHECK(!Find(PlanSupply(other, Bare(), catalog), Product::CoalPower));
+}
+
+TEST_CASE("TC#473 fuel that takes as much power as it gives is told, not chased")
+{
+	Catalog catalog = PowerCatalog();
+	// 정유기 한 대의 연료가 500 MW 를 낸다.
+	const auto givenAt = [&](double megawatts) {
+		catalog.RefineryMegawatts = megawatts;
+		const SupplyPlan plan = PlanSupply(Powered(Product::FuelPower), Bare(), catalog);
+		CHECK(plan.Matched == PowerMatch::Met && plan.GeneratedMegawatts >= plan.Megawatts * (1.0 - 1e-9));
+		return plan.GeneratedMegawatts;
+	};
+	// 400 MW 를 1 MW 마다 남는 비율로 나눈 값이다.
+	CHECK(Near(givenAt(400.0), 2000.0) && Near(givenAt(490.0), 20000.0) && Near(givenAt(498.0), 100000.0));
+	// 13333 MW 로는 정유기를 올림한 몫이 모자란다. 14000 MW 면 28대로 맞는다.
+	CHECK(Near(givenAt(485.0), 14000.0));
+	for (const double over : {500.0, 510.0, 5000.0, 1e7})
+	{
+		catalog.RefineryMegawatts = over;
+		const SupplyPlan plan = PlanSupply(Powered(Product::FuelPower), Bare(), catalog);
+		const SupplyFactory* plant = Find(plan, Product::FuelPower);
+		CHECK(plan.Matched == PowerMatch::Endless && plan.GeneratedMegawatts < plan.Megawatts);
+		CHECK(plant && Near(plant->NeedPerMinute, 400.0) && plant->Factories == 1);
+		CHECK(Find(plan, Product::PhotonicMatter));
+	}
+	// 연료를 이미 만들고 있으면 같은 연료로도 맞는다.
+	SupplyRequest stocked = Powered(Product::FuelPower);
+	stocked.Stock = {{Product::LiquidFuel, 40.0}};
+	CHECK(PlanSupply(stocked, Bare(), catalog).Matched == PowerMatch::Met);
+}
+
+TEST_CASE("TC#474 a locked plant is told apart")
+{
+	Catalog catalog = PowerCatalog();
+	catalog.Unlocked[SlotOf(0, Part::FuelGenerator)] = false;
+	SupplyRequest wanted = Powered(Product::FuelPower);
+	const SupplyPlan plan = PlanSupply(wanted, Bare(), catalog);
+	CHECK(plan.Matched == PowerMatch::Locked && !Find(plan, Product::FuelPower) && Find(plan, Product::PhotonicMatter));
+	CHECK(plan.Outside.size() == 1 && plan.Outside.front().Why == OutsideReason::Locked && plan.Outside.front().Maker == Product::FuelPower && Near(plan.Outside.front().PerMinute, 400.0));
+	wanted.Stock = {{Product::FuelPower, 500.0}};
+	const SupplyPlan stocked = PlanSupply(wanted, Bare(), catalog);
+	CHECK(stocked.Matched == PowerMatch::Met && stocked.Outside.empty() && Near(stocked.GeneratedMegawatts, 400.0));
+
+	// 한 대는 지을 수 있어도 여러 대를 잇는 부품이 없다.
+	Catalog single = PowerCatalog();
+	single.Unlocked[SlotOf(0, Part::PipeJunction)] = false;
+	CHECK(PlanSupply(Powered(Product::FuelPower), Bare(), single).Matched == PowerMatch::Locked);
+}
+
+TEST_CASE("TC#475 every product can be powered")
+{
+	const Catalog catalog = PowerCatalog();
+	Request built = Bare();
+	built.WithBuilding = true;
+	for (std::size_t index = 0; index < ProductCount; ++index)
+	{
+		const Product item = static_cast<Product>(index);
+		if (MakesPower(item))
+		{
+			continue;
+		}
+		for (const Product plant : {Product::CoalPower, Product::FuelPower, Product::NuclearPower})
+		{
+			for (const bool full : {false, true})
+			{
+				SupplyRequest wanted = Goals({{item, full ? 47.0 : 0.7}});
+				wanted.MeetsPower = true;
+				wanted.Plant = plant;
+				wanted.SavesRaw = full;
+				const SupplyPlan plan = PlanSupply(wanted, full ? built : Bare(), catalog);
+				CHECK(plan.Matched == PowerMatch::Met && plan.Megawatts > 0.0 && plan.GeneratedMegawatts >= plan.Megawatts * (1.0 - 1e-9));
+				const SupplyFactory* goal = Find(plan, item);
+				// 연료의 공장에서 함께 나오는 것이 목표면 그것으로 채운다.
+				CHECK(goal && (goal->Factories > 0 || Near(goal->ReusedPerMinute, goal->NeedPerMinute)));
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#476 meeting the power survives being written")
+{
+	SupplyRequest wanted = Powered(Product::NuclearPower);
+	const std::string text = WriteSupply(wanted);
+	const SupplyRequest read = ReadSupply(text);
+	CHECK(WriteSupply(read) == text && read.MeetsPower && read.Plant == Product::NuclearPower);
+	wanted.MeetsPower = false;
+	const SupplyRequest off = ReadSupply(WriteSupply(wanted));
+	CHECK(!off.MeetsPower && off.Plant == Product::NuclearPower);
+
+	const SupplyRequest old = ReadSupply("saves=1\nreuses=0\ngoal=0,20\n");
+	CHECK(!old.MeetsPower && old.Plant == Product::CoalPower && old.SavesRaw && old.Goals.size() == 1);
+	const std::string motor = std::to_string(static_cast<std::size_t>(Product::Motor));
+	for (const std::string& broken : {motor, std::string("99999"), std::string("-1"), std::string("x"), std::string()})
+	{
+		const SupplyRequest kept = ReadSupply("meets=1\nplant=" + broken + "\n");
+		CHECK(kept.MeetsPower && kept.Plant == Product::CoalPower);
+	}
+	CHECK(!ReadSupply("meets=7\n").MeetsPower);
+}
 }
 
 int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }
