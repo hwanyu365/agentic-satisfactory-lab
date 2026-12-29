@@ -4,7 +4,8 @@
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,
     [switch]$ParkShippedMod,
-    [switch]$NoGpu
+    [switch]$NoGpu,
+    [string]$Photos = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -90,7 +91,7 @@ try {
             $run[1] = "?loadgame=$($autosave.BaseName)"
         }
         $first = "-ini:Engine:[$maps]:GameDefaultMap=/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level,[$maps]:LocalMapOptions=$($run[1])"
-        Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', $display, '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$($run[0])", $first)
+        Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', $display, '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$($run[0])", "-ArchitectPhotos=$Photos", $first)
         $started = Get-Date
         while ($true) {
             Start-Sleep -Seconds 2

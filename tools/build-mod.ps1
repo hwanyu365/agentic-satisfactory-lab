@@ -49,5 +49,7 @@ $batch = Join-Path $engine 'Engine\Build\BatchFiles'
 & "$batch\Build.bat" FactoryEditor Win64 Development "-project=$project" -waitmutex
 if ($LASTEXITCODE -ne 0 -or -not $Package) { exit $LASTEXITCODE }
 # 패키징은 에디터로 모드를 불러온다 → 에디터 빌드가 먼저 있어야 한다.
-& "$batch\RunUAT.bat" "-ScriptsForProject=$project" PackagePlugin "-project=$project" "-DLCName=$Mod" -build -clientconfig=Shipping -serverconfig=Shipping -platform=Win64 -nocompileeditor -installed -utf8output
+# 시험은 Steam 판 게임만 켠다. 대상을 주지 않으면 상점 두 곳의 모드를 모두 컴파일한다.
+$targets = if ($Mod -eq 'FactoryArchitectCheck') { @('-target', '-Target=FactoryGameSteam') } else { @() }
+& "$batch\RunUAT.bat" "-ScriptsForProject=$project" PackagePlugin "-project=$project" "-DLCName=$Mod" -build -clientconfig=Shipping -serverconfig=Shipping -platform=Win64 -nocompileeditor -installed -utf8output @targets
 exit $LASTEXITCODE
