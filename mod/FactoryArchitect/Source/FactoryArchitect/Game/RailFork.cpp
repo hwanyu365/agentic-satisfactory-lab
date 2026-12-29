@@ -204,7 +204,12 @@ UFGRailroadTrackConnectionComponent* OpenJoint(const FJoint& Joint, const FVecto
 	const TArray<FSwitchState> Switches = SwitchesOf(*Joint.Track);
 	// 나눈 선로는 이 프레임이 끝날 때까지 남아 있어, 다음 자리를 찾을 때 다시 잡힌다.
 	Branch.Divided.Add(Joint.Track);
+	AFGBlueprintProxy* Owner = Joint.Track->GetBlueprintProxy();
 	const TArray<AFGBuildableRailroadTrack*> Halves = AFGBuildableRailroadTrack::Split(Joint.Track, ClearOfPoints(*Joint.Track, Joint.Offset), true);
+	for (AFGBuildableRailroadTrack* Half : Halves)
+	{
+		Rebundle(Owner, Half);
+	}
 	for (const FSwitchState& Switch : Switches)
 	{
 		if (!RestoreSwitch(Switch, Halves))
@@ -554,7 +559,7 @@ bool SignalFork(UWorld& World, const FGameParts& Game, const FTransform& Site, c
 		const FVector At = PlaceOf(Site, Post.At);
 		const FVector Way = FacingOf(Site, Post);
 		UFGRailroadTrackConnectionComponent* Before = OpenJoint(JointAt(World, At, Way, &Branch), Way, Branch);
-		if (Before == nullptr || !PlaceSignal(World, Game, Post.Path, FTransform(Way.Rotation(), At), *Before, *Before->GetConnection(), Branch.Built))
+		if (Before == nullptr || !PlaceSignal(World, Game, Post.Path, FTransform(Way.Rotation(), At), *Before, *Before->GetConnection(), Branch.Bundle.Get(), Branch.Built))
 		{
 			Branch.Problem = TEXT("fork signal");
 			Step(TEXT("fork failed: signal"));

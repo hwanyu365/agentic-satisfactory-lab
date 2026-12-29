@@ -373,7 +373,7 @@ void AArchitectActor::BuildDock()
 		return;
 	}
 	const FRoadCheck Done = RoadCheck;
-	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Done.Chosen, Done.Site, Done.Pillars, OnLoop() ? FString() : FString(BuildingBundle));
+	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Done.Chosen, Done.Site, Done.Pillars, BuildingBundle);
 	StopPreview();
 	if (!Outcome.bSucceeded)
 	{

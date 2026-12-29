@@ -230,7 +230,7 @@ void ACheckActor::ForkFrom(const FVector& Aim, double Yaw, double Right, bool bD
 		Posts.back().At.Z += 50.0;
 	}
 	const bool bFree = !IsBranchBlocked(*GetWorld(), Road.Place.Site, Road.Layout, Road.Place.Plan.Tracks, Bed, Laid, ForkCheck::Headroom);
-	FBuildOutcome Outcome = Build(*GetWorld(), Game, Road.Place.Plan, Road.Place.Site, {});
+	FBuildOutcome Outcome = Build(*GetWorld(), Game, Road.Place.Plan, Road.Place.Site, {}, Name);
 	const bool bJoined = Outcome.bSucceeded && JoinFork(*GetWorld(), *Fork, Outcome) && SignalFork(*GetWorld(), Game, Road.Place.Site, Posts, Outcome);
 	if (bBreak)
 	{
