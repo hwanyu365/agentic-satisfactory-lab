@@ -57,8 +57,8 @@ void ACheckActor::StartRails()
 	const auto SiteAt = [](int32 Row) { return FTransform(RailCheck::FirstSite + FVector(0.0, Row * RailCheck::GapMeters * 100.0, 0.0)); };
 	const auto Hill = [](int32 Slice) { return Slice >= 5 && Slice <= 7 ? 3.0 : 0.0; };
 	Ask(TEXT("single-straight"), {false, false, 3}, 160.0, 0.0, SiteAt(0), Hill);
-	Ask(TEXT("double-right"), {true, true, 5}, 120.0, 130.0, SiteAt(1), Hill);
-	Ask(TEXT("single-left"), {false, true, 2}, 90.0, -100.0, SiteAt(2), Hill);
+	Ask(TEXT("double-right"), {true, true, 4}, 120.0, 130.0, SiteAt(1), Hill);
+	Ask(TEXT("single-left"), {false, true, 5}, 90.0, -100.0, SiteAt(2), Hill);
 	if (Failures > 0)
 	{
 		return;

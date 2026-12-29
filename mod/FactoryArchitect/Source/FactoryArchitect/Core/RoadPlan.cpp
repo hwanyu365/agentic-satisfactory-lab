@@ -1,4 +1,5 @@
 #include "RoadPlan.h"
+#include "SitePlacement.h"
 #include "WayDesign.h"
 
 #include <algorithm>
@@ -15,6 +16,14 @@ constexpr double SlabMeters = 1.0;
 constexpr double BarrierInset = 0.3;
 constexpr double BarrierMeters = 4.0;
 constexpr double PostInset = 2.0;
+constexpr double PostHalf = 2.0;
+// 길을 따라 나란히 놓는 두 빔이 받침의 가운데에서 떨어진 거리.
+constexpr double TwinMeters = 1.2;
+constexpr double CapDrop = 0.5;
+constexpr double ForkMeters = 4.0;
+constexpr double ForkReach = 3.4;
+constexpr double LowestFork = 8.0;
+constexpr double LowestGate = 6.0;
 
 struct Stride
 {
@@ -204,9 +213,9 @@ std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest&
 	return plan;
 }
 
-std::vector<RoadPost> RoadPosts(const RoadLayout& layout)
+std::vector<RoadSupport> RoadSupports(const RoadLayout& layout)
 {
-	std::vector<RoadPost> posts;
+	std::vector<RoadSupport> supports;
 	for (std::size_t index = 0; index < layout.Slices.size(); ++index)
 	{
 		if (index % 2 == 1 && index + 1 != layout.Slices.size())
@@ -217,14 +226,75 @@ std::vector<RoadPost> RoadPosts(const RoadLayout& layout)
 		const std::int32_t to = layout.Levels[index + 1];
 		// 경사로는 낮은 쪽 높이까지 속이 차 있다.
 		const double under = from == to ? from - SlabMeters : std::min(from, to);
-		const double reach = layout.WidthTiles * TileMeters / 2.0 - PostInset;
+		const double reach = layout.WidthTiles == 1 ? 0.0 : layout.WidthTiles * TileMeters / 2.0 - PostInset;
 		const std::vector<double> offsets = layout.WidthTiles == 1 ? std::vector{0.0} : std::vector{-reach, reach};
+		RoadSupport& support = supports.emplace_back(RoadSupport{{}, layout.Slices[index].Travel, reach});
 		for (const double offset : offsets)
 		{
 			const Vector at = Across(layout.Slices[index], offset, under);
-			posts.push_back({at.X, at.Y, at.Z});
+			support.Posts.push_back({at.X, at.Y, at.Z});
 		}
 	}
+	return supports;
+}
+
+std::vector<RoadPost> RoadPosts(const RoadLayout& layout)
+{
+	std::vector<RoadPost> posts;
+	for (const RoadSupport& support : RoadSupports(layout))
+	{
+		posts.insert(posts.end(), support.Posts.begin(), support.Posts.end());
+	}
 	return posts;
+}
+
+std::optional<Part> SupportBeam(const Catalog& catalog)
+{
+	for (const Part kind : {Part::ConcreteBeam, Part::Beam})
+	{
+		if (catalog.Unlocked[SlotOf(0, kind)])
+		{
+			return kind;
+		}
+	}
+	return {};
+}
+
+SupportFrame RaiseSupport(const RoadSupport& support, const std::vector<std::optional<double>>& drops, std::optional<Part> beam)
+{
+	const bool isFork = support.Posts.size() == 1;
+	const bool isShaped = beam && std::all_of(drops.begin(), drops.end(), [&](const std::optional<double>& drop) { return drop && *drop >= (isFork ? LowestFork : LowestGate); });
+	const double lowered = isShaped && isFork ? ForkMeters : 0.0;
+	SupportFrame frame;
+	for (std::size_t post = 0; post < support.Posts.size(); ++post)
+	{
+		const RoadPost& at = support.Posts[post];
+		const std::int32_t levels = drops[post] ? PillarLevels(*drops[post] - lowered) : 0;
+		for (std::int32_t level = 0; level < levels; ++level)
+		{
+			frame.Pillars.push_back({at.X, at.Y, at.Top - lowered - (level + 0.5) * PillarMeters});
+		}
+	}
+	if (!isShaped)
+	{
+		return frame;
+	}
+	const Stride ahead = StrideOf(support.Travel);
+	const RoadPost& first = support.Posts.front();
+	const RoadPost& last = support.Posts.back();
+	const Vector middle{(first.X + last.X) / 2.0, (first.Y + last.Y) / 2.0, first.Top};
+	const double face = support.Reach - PostHalf;
+	const double knee = std::min(3.0, face * 0.6);
+	for (const double along : {-TwinMeters, TwinMeters})
+	{
+		const auto at = [&](double across, double down) { return Vector{middle.X + ahead.X * along - ahead.Y * across, middle.Y + ahead.Y * along + ahead.X * across, middle.Z - down}; };
+		const double end = isFork ? ForkReach : face + CapDrop;
+		frame.Beams.push_back({*beam, at(-end, CapDrop), at(end, CapDrop)});
+		for (const double side : {-1.0, 1.0})
+		{
+			frame.Beams.push_back(isFork ? BeamLine{*beam, at(side, ForkMeters + CapDrop), at(side * ForkReach, CapDrop)} : BeamLine{*beam, at(side * (face + CapDrop), ForkMeters), at(side * (face - knee), CapDrop)});
+		}
+	}
+	return frame;
 }
 }

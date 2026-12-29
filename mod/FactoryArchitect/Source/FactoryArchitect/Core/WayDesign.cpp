@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <numbers>
 #include <utility>
 
@@ -32,22 +33,57 @@ double Mouth(const WayRun& run, double along) { return std::clamp(along, MouthIn
 
 double EdgeOf(const WayRun& run) { return run.Half() - SideInset; }
 
+constexpr double InnerInset = 0.6;
+
+struct Corners
+{
+	explicit Corners(const WayTurn& turn) : Turn(turn), Edge(turn.Half - SideInset), Inner(turn.Half - InnerInset) {}
+
+	Vector Outside(double up) const { return Turn.At(Edge, -Edge, up); }
+	Vector Inside(double up) const { return Turn.At(-Inner, Inner, up); }
+
+	// 바깥쪽 두 변을 모서리에서 meters 만큼 떨어진 자리. 첫 변은 들어온 구간에, 둘째 변은 나가는 구간에 이어진다.
+	Vector Beside(bool isFirst, double meters, double up) const
+	{
+		const double from = std::min(meters, 2.0 * Turn.Half - MouthInset - SideInset);
+		return isFirst ? Turn.At(Edge - from, -Edge, up) : Turn.At(Edge, from - Edge, up);
+	}
+
+	const WayTurn& Turn;
+	double Edge;
+	double Inner;
+};
+
+constexpr std::array<Direction, 4> LeftOf = {Direction::Right, Direction::Left, Direction::Front, Direction::Back};
+constexpr std::array<Direction, 4> BackOf = {Direction::Back, Direction::Front, Direction::Right, Direction::Left};
+
+void TurnLamps(const WayTurn& turn, WayFrame& frame)
+{
+	const Corners corners(turn);
+	const Direction left = LeftOf[static_cast<std::size_t>(turn.In)];
+	const Direction right = BackOf[static_cast<std::size_t>(left)];
+	const bool isRightInside = turn.Out == right;
+	frame.Placements.push_back({Part::StreetLight, isRightInside ? corners.Inside(0.0) : corners.Outside(0.0), left});
+	if (turn.Half * 2.0 == MaxRoadWidth * TileMeters)
+	{
+		frame.Placements.push_back({Part::StreetLight, isRightInside ? corners.Outside(0.0) : corners.Inside(0.0), right});
+	}
+}
+
 void RaiseLamps(const WayRun& run, WayFrame& frame)
 {
 	const std::int32_t count = std::max(1, static_cast<std::int32_t>(std::lround(static_cast<double>(run.Tiles) / LampTiles)));
 	const double spacing = LampTiles * TileMeters;
 	const double start = (run.Meters() - (count - 1) * spacing) / 2.0;
 	const bool isWide = run.Layout->WidthTiles == MaxRoadWidth;
-	const std::array<Direction, 4> leftOf = {Direction::Right, Direction::Left, Direction::Front, Direction::Back};
-	const Direction left = leftOf[static_cast<std::size_t>(run.Travel())];
-	const std::array<Direction, 4> back = {Direction::Back, Direction::Front, Direction::Right, Direction::Left};
+	const Direction left = LeftOf[static_cast<std::size_t>(run.Travel())];
 	for (std::int32_t lamp = 0; lamp < count; ++lamp)
 	{
 		const double along = start + lamp * spacing;
 		frame.Placements.push_back({Part::StreetLight, run.At(along, EdgeOf(run), 0.0), left});
 		if (isWide)
 		{
-			frame.Placements.push_back({Part::StreetLight, run.At(along, -EdgeOf(run), 0.0), back[static_cast<std::size_t>(left)]});
+			frame.Placements.push_back({Part::StreetLight, run.At(along, -EdgeOf(run), 0.0), BackOf[static_cast<std::size_t>(left)]});
 		}
 	}
 }
@@ -88,8 +124,7 @@ void RaiseGlass(const WayRun& run, WayFrame& frame)
 		const double along = (tile + 0.5) * TileMeters;
 		const std::int32_t rise = run.Layout->Levels[slice + 1] - run.Layout->Levels[slice];
 		constexpr std::array<Part, 3> Roofs = {Part::FlatRoof, Part::GentleRoof, Part::SlopedRoof};
-		const std::array<Direction, 4> back = {Direction::Back, Direction::Front, Direction::Right, Direction::Left};
-		const Direction high = rise < 0 ? back[static_cast<std::size_t>(run.Travel())] : run.Travel();
+		const Direction high = rise < 0 ? BackOf[static_cast<std::size_t>(run.Travel())] : run.Travel();
 		for (std::int32_t across = 0; across < run.Layout->WidthTiles; ++across)
 		{
 			frame.Placements.push_back({Roofs[static_cast<std::size_t>(std::abs(rise))], run.At(along, (across + 0.5) * TileMeters - run.Half(), RoofMeters), high, {}, GlassStyle});
@@ -100,7 +135,87 @@ void RaiseGlass(const WayRun& run, WayFrame& frame)
 	}
 }
 
-void CoverCorner(const Vector& tile, WayFrame& frame) { frame.Placements.push_back({Part::FlatRoof, {tile.X, tile.Y, tile.Z + RoofMeters}, Direction::Back, {}, GlassStyle}); }
+void TurnGlass(const WayTurn& turn, WayFrame& frame)
+{
+	for (double ahead = TileMeters / 2.0 - turn.Half; ahead < turn.Half; ahead += TileMeters)
+	{
+		for (double aside = TileMeters / 2.0 - turn.Half; aside < turn.Half; aside += TileMeters)
+		{
+			frame.Placements.push_back({Part::FlatRoof, turn.At(ahead, aside, RoofMeters), Direction::Back, {}, GlassStyle});
+		}
+	}
+	const Corners corners(turn);
+	frame.Beams.push_back({Part::Beam, corners.Outside(0.0), corners.Outside(RoofMeters)});
+	frame.Beams.push_back({Part::Beam, corners.Inside(0.0), corners.Inside(RoofMeters)});
+	frame.Beams.push_back({Part::Beam, corners.Inside(RoofMeters), corners.Outside(RoofMeters)});
+}
+
+// 크게 돌아 나가는 트럭이 바깥쪽 변에 닿으므로 네 귀퉁이에만 기둥을 세우고 위에서 잇는다.
+void TurnTruss(const WayTurn& turn, WayFrame& frame)
+{
+	constexpr double KneeMeters = 2.5;
+	const Corners corners(turn);
+	const double side = 2.0 * turn.Half;
+	const std::array<std::function<Vector(double)>, 4> posts = {
+		[&](double up) { return corners.Beside(true, side, up); },
+		[&](double up) { return corners.Outside(up); },
+		[&](double up) { return corners.Beside(false, side, up); },
+		[&](double up) { return corners.Inside(up); },
+	};
+	for (std::size_t post = 0; post < posts.size(); ++post)
+	{
+		const Vector top = posts[post](RoofMeters);
+		const Vector next = posts[(post + 1) % posts.size()](RoofMeters);
+		frame.Beams.push_back({Part::Beam, posts[post](0.0), top});
+		frame.Beams.push_back({Part::Beam, top, next});
+	}
+	const Vector corner = corners.Outside(RoofMeters - KneeMeters);
+	for (const bool isFirst : {true, false})
+	{
+		frame.Beams.push_back({Part::Beam, corner, corners.Beside(isFirst, KneeMeters, RoofMeters)});
+	}
+	frame.Beams.push_back({Part::Beam, corners.Inside(RoofMeters), corners.Outside(RoofMeters)});
+	frame.Beams.push_back({Part::Beam, corners.Beside(true, side, RoofMeters), corners.Beside(false, side, RoofMeters)});
+}
+
+void TurnArch(const WayTurn& turn, WayFrame& frame)
+{
+	constexpr std::int32_t Pieces = 8;
+	constexpr double LegMeters = 7.5;
+	constexpr double Rise = 4.0;
+	const Corners corners(turn);
+	const auto joint = [&](std::int32_t piece) {
+		const double angle = std::numbers::pi * piece / Pieces;
+		const double share = (1.0 - std::cos(angle)) / 2.0;
+		const Vector from = corners.Inside(LegMeters + Rise * std::sin(angle));
+		const Vector to = corners.Outside(from.Z);
+		return Vector{std::lerp(from.X, to.X, share), std::lerp(from.Y, to.Y, share), from.Z};
+	};
+	frame.Beams.push_back({Part::ConcreteBeam, corners.Inside(0.0), corners.Inside(LegMeters)});
+	frame.Beams.push_back({Part::ConcreteBeam, corners.Outside(0.0), corners.Outside(LegMeters)});
+	for (std::int32_t piece = 0; piece < Pieces; ++piece)
+	{
+		frame.Beams.push_back({Part::ConcreteBeam, joint(piece), joint(piece + 1)});
+	}
+}
+
+constexpr double TowerMeters = 28.0;
+constexpr double LowestCable = 14.0;
+
+void TurnCables(const WayTurn& turn, WayFrame& frame)
+{
+	const Corners corners(turn);
+	frame.Beams.push_back({Part::ConcreteBeam, corners.Outside(0.0), corners.Outside(TowerMeters)});
+	const std::int32_t cables = static_cast<std::int32_t>(std::lround(2.0 * turn.Half / TileMeters));
+	for (std::int32_t cable = 1; cable <= cables; ++cable)
+	{
+		const Vector from = corners.Outside(LowestCable + (TowerMeters - 1.0 - LowestCable) * cable / cables);
+		for (const bool isFirst : {true, false})
+		{
+			frame.Beams.push_back({Part::CableBeam, from, corners.Beside(isFirst, 2.0 * turn.Half, 0.0)});
+		}
+	}
+}
 
 void RaiseTruss(const WayRun& run, WayFrame& frame)
 {
@@ -160,9 +275,7 @@ void RaiseArches(const WayRun& run, WayFrame& frame)
 
 void RaiseCables(const WayRun& run, WayFrame& frame)
 {
-	constexpr double TowerMeters = 28.0;
 	constexpr double LowTie = 9.0;
-	constexpr double LowestCable = 14.0;
 	constexpr double SpanTiles = 12.0;
 	const std::int32_t towers = std::max(1, static_cast<std::int32_t>(std::lround(run.Tiles / SpanTiles)));
 	const double share = run.Meters() / towers;
@@ -224,11 +337,11 @@ const std::vector<WayDesign>& WayDesigns()
 {
 	static const std::vector<WayDesign> designs = {
 		{L"기본", L"바닥만"},
-		{L"가로등 길", L"밤길을 밝힘", 11.0, 1, RaiseLamps},
-		{L"유리 지붕 길", L"덮인 통로", 9.0, 1, RaiseGlass, CoverCorner},
-		{L"트러스 다리", L"강철 뼈대", 9.0, 3, RaiseTruss},
-		{L"아치 길", L"콘크리트 아치", 14.0, 2, RaiseArches},
-		{L"사장교", L"높은 주탑과 케이블", 29.0, 5, RaiseCables},
+		{L"가로등 길", L"밤길을 밝힘", 11.0, 1, RaiseLamps, TurnLamps},
+		{L"유리 지붕 길", L"덮인 통로", 9.0, 1, RaiseGlass, TurnGlass},
+		{L"트러스 다리", L"강철 뼈대", 9.0, 3, RaiseTruss, TurnTruss},
+		{L"아치 길", L"콘크리트 아치", 14.0, 2, RaiseArches, TurnArch},
+		{L"사장교", L"높은 주탑과 케이블", 29.0, 5, RaiseCables, TurnCables},
 	};
 	return designs;
 }
@@ -253,6 +366,37 @@ std::vector<WayRun> RunsOf(const RoadLayout& layout)
 	return runs;
 }
 
+Vector WayTurn::At(double ahead, double aside, double up) const
+{
+	const auto step = [](Direction way) -> std::pair<double, double> {
+		switch (way)
+		{
+		case Direction::Back: return {1.0, 0.0};
+		case Direction::Front: return {-1.0, 0.0};
+		case Direction::Right: return {0.0, 1.0};
+		default: return {0.0, -1.0};
+		}
+	};
+	const auto [inX, inY] = step(In);
+	const auto [outX, outY] = step(Out);
+	return {Center.X + inX * ahead + outX * aside, Center.Y + inY * ahead + outY * aside, Center.Z + up};
+}
+
+std::optional<WayTurn> BendOf(const RoadLayout& layout)
+{
+	const std::vector<RoadSlice>& slices = layout.Slices;
+	const std::size_t width = static_cast<std::size_t>(layout.WidthTiles);
+	const auto after = std::find_if(slices.begin(), slices.end(), [&](const RoadSlice& slice) { return slice.Travel != slices.front().Travel; });
+	const std::size_t bend = static_cast<std::size_t>(after - slices.begin());
+	if (after == slices.end() || bend < width)
+	{
+		return {};
+	}
+	const RoadSlice& first = slices[bend - width];
+	const RoadSlice& last = slices[bend - 1];
+	return WayTurn{{(first.X + last.X) / 2.0, (first.Y + last.Y) / 2.0, static_cast<double>(layout.Levels[bend])}, layout.WidthTiles * TileMeters / 2.0, first.Travel, after->Travel};
+}
+
 WayFrame FrameOf(const RoadLayout& layout, std::size_t design)
 {
 	WayFrame frame;
@@ -261,21 +405,19 @@ WayFrame FrameOf(const RoadLayout& layout, std::size_t design)
 		return frame;
 	}
 	const WayDesign& chosen = WayDesigns()[design];
-	std::vector<bool> isStraight(layout.Slices.size());
-	for (const WayRun& run : RunsOf(layout))
+	const std::vector<WayRun> runs = RunsOf(layout);
+	const auto stands = [&](const WayRun& run) { return run.Tiles >= chosen.MinTiles; };
+	const std::optional<WayTurn> turn = std::all_of(runs.begin(), runs.end(), stands) ? BendOf(layout) : std::nullopt;
+	// 가로등의 전력선이 길을 따라가도록 지나는 순서대로 세운다.
+	for (const WayRun& run : runs)
 	{
-		std::fill_n(isStraight.begin() + static_cast<std::ptrdiff_t>(run.First), run.Tiles, true);
-		if (run.Tiles >= chosen.MinTiles)
+		if (turn && (run.First > 0 || runs.size() == 1))
+		{
+			chosen.Turn(*turn, frame);
+		}
+		if (stands(run))
 		{
 			chosen.Raise(run, frame);
-		}
-	}
-	for (std::size_t slice = 0; chosen.Corner != nullptr && slice < layout.Slices.size(); ++slice)
-	{
-		for (std::int32_t across = 0; !isStraight[slice] && across < layout.WidthTiles; ++across)
-		{
-			const WayRun one{&layout, slice, 1};
-			chosen.Corner(one.At(TileMeters / 2.0, (across + 0.5) * TileMeters - one.Half(), 0.0), frame);
 		}
 	}
 	frame.Beams = SplitBeams(frame.Beams);

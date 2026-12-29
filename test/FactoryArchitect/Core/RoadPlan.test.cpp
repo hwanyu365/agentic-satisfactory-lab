@@ -1,3 +1,4 @@
+#include "RailPlan.h"
 #include "RoadPlan.h"
 #include "TestRunner.h"
 
@@ -354,6 +355,108 @@ TEST_CASE("TC#161 난간은 길의 바깥 가장자리에만 서고 양 끝은 �
 	RoadLayout layout{1, RoadSlices(24.0, 0.0, 1), {0, 0, 0, 0}};
 	const auto locked = MakeRoad(layout, {1, false, false, true}, catalog);
 	CHECK(std::holds_alternative<Plan>(locked) && std::get<Plan>(locked).Placements.size() == 3);
+}
+
+namespace
+{
+double PillarFoot(const std::vector<Vector>& pillars, const RoadPost& post)
+{
+	double lowest = 1e9;
+	for (const Vector& at : pillars)
+	{
+		lowest = std::abs(at.X - post.X) < 0.01 && std::abs(at.Y - post.Y) < 0.01 ? std::min(lowest, at.Z - 2.0) : lowest;
+	}
+	return lowest;
+}
+}
+
+TEST_CASE("TC#437 높은 자리의 받침은 폭에 따라 Y 자나 문 모양이다")
+{
+	const auto check = [](const RoadLayout& layout) {
+		for (const RoadSupport& support : RoadSupports(layout))
+		{
+			const double half = layout.WidthTiles * TileMeters / 2.0;
+			const bool isWide = layout.WidthTiles > 1;
+			CHECK(support.Posts.size() == (isWide ? 2u : 1u));
+			for (const double drop : {8.0, 9.3, 14.0, 20.0})
+			{
+				const std::vector<std::optional<double>> drops(support.Posts.size(), drop);
+				const SupportFrame frame = RaiseSupport(support, drops, Part::ConcreteBeam);
+				const double top = support.Posts.front().Top;
+				CHECK(!frame.Beams.empty() && !frame.Pillars.empty());
+				for (const RoadPost& post : support.Posts)
+				{
+					const double foot = PillarFoot(frame.Pillars, post);
+					CHECK(foot <= top - drop + 1e-6 && foot > top - drop - 4.0);
+				}
+				const double middleX = isWide ? (support.Posts[0].X + support.Posts[1].X) / 2.0 : support.Posts[0].X;
+				const double middleY = isWide ? (support.Posts[0].Y + support.Posts[1].Y) / 2.0 : support.Posts[0].Y;
+				double highest = -1e9;
+				double left = 0.0;
+				double right = 0.0;
+				for (const Vector& at : frame.Pillars)
+				{
+					CHECK(at.Z + 2.0 <= top + 1e-6);
+					highest = std::max(highest, at.Z + 2.0);
+				}
+				CHECK(Close(highest, isWide ? top : top - 4.0));
+				bool isInside = true;
+				bool touches = false;
+				for (const BeamLine& beam : frame.Beams)
+				{
+					for (const Vector& at : {beam.From, beam.To})
+					{
+						const bool isAlongX = support.Travel == Direction::Back || support.Travel == Direction::Front;
+						const double along = isAlongX ? at.X - middleX : at.Y - middleY;
+						const double across = isAlongX ? at.Y - middleY : at.X - middleX;
+						left = std::min(left, across);
+						right = std::max(right, across);
+						isInside = isInside && std::abs(along) <= 2.0 && std::abs(across) <= half - 0.4 && at.Z <= top - 0.5 + 1e-6 && at.Z >= top - 5.0;
+						touches = touches || std::any_of(frame.Pillars.begin(), frame.Pillars.end(), [&](const Vector& pillar) { return std::abs(pillar.X - at.X) <= 2.0 && std::abs(pillar.Y - at.Y) <= 2.0 && std::abs(pillar.Z - at.Z) <= 2.0; });
+					}
+				}
+				CHECK(isInside && touches);
+				CHECK(Close(left, -right) && right > (isWide ? support.Reach - 2.0 : 3.0) - 1e-6);
+			}
+		}
+	};
+	ForEveryRoad([&](const RoadLayout& layout, int, const std::vector<double>&) { check(layout); });
+	check(LoopLayout());
+}
+
+TEST_CASE("TC#438 빔이 없거나 낮거나 한쪽이 서지 못하면 곧은 기둥만 선다")
+{
+	for (const std::int32_t width : {1, 3})
+	{
+		const RoadLayout layout{width, RoadSlices(24.0, 0.0, width), {0, 0, 0, 0}};
+		const RoadSupport support = RoadSupports(layout).front();
+		const std::size_t posts = support.Posts.size();
+		const auto raise = [&](std::vector<std::optional<double>> drops, std::optional<Part> beam) {
+			drops.resize(posts, drops.front());
+			return RaiseSupport(support, drops, beam);
+		};
+		const SupportFrame locked = raise({12.0}, {});
+		CHECK(locked.Beams.empty() && locked.Pillars.size() == 3 * posts);
+		const SupportFrame low = raise({4.5}, Part::ConcreteBeam);
+		CHECK(low.Beams.empty() && low.Pillars.size() == 2 * posts);
+		const SupportFrame none = raise({-0.5}, Part::ConcreteBeam);
+		CHECK(none.Beams.empty() && none.Pillars.empty());
+		const SupportFrame steel = raise({12.0}, Part::Beam);
+		CHECK(!steel.Beams.empty() && std::all_of(steel.Beams.begin(), steel.Beams.end(), [](const BeamLine& beam) { return beam.Kind == Part::Beam; }));
+		if (posts == 2)
+		{
+			const SupportFrame lame = RaiseSupport(support, {std::optional<double>(), 12.0}, Part::ConcreteBeam);
+			CHECK(lame.Beams.empty() && lame.Pillars.size() == 3);
+			CHECK(std::all_of(lame.Pillars.begin(), lame.Pillars.end(), [&](const Vector& at) { return Close(at.Y, support.Posts[1].Y); }));
+		}
+	}
+	Catalog catalog;
+	std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), true);
+	CHECK(SupportBeam(catalog) == Part::ConcreteBeam);
+	catalog.Unlocked[SlotOf(0, Part::ConcreteBeam)] = false;
+	CHECK(SupportBeam(catalog) == Part::Beam);
+	catalog.Unlocked[SlotOf(0, Part::Beam)] = false;
+	CHECK(!SupportBeam(catalog));
 }
 
 TEST_CASE("TC#162 기둥은 도로 밑면에 닿고 두 칸을 넘게 비우지 않는다")
