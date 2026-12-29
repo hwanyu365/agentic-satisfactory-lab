@@ -190,6 +190,7 @@ private:
 	void CheckFeeders();
 	void CheckPlanning();
 	void CheckPlanned();
+	void CheckPlannedPower();
 	void CheckDigging();
 	void StartMine();
 	void StartMineReloaded();

@@ -452,6 +452,7 @@ struct RecipeItems
 {
 	std::array<ItemId, 4> In{NoItem, NoItem, NoItem, NoItem};
 	ItemId Out = NoItem;
+	// 발전에서는 폐기물이다.
 	ItemId Byproduct = NoItem;
 };
 

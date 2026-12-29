@@ -494,6 +494,14 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Planned.Plan.Materials = Sample.Materials;
 	Planned.Plan.Blocked = FText::GetEmpty();
 	Save(TEXT("menu_plan_720"), Menu(Planned), FIntPoint(1280, 720));
+	FMenuState Powered = Planned;
+	const int32 PlantItem = static_cast<int32>(FactoryArchitect::Product::FuelPower);
+	Powered.Plan.Goals.Add({PlantItem, Told(TEXT("연료 발전 (MW)")), Sample.Products[0].Icon, 10000.0});
+	Powered.Plan.Rows.Insert({PlantItem, Told(TEXT("연료 발전 (MW)")), Sample.Products[0].Icon, 20, 10000.0, 10000.0, 0.0, 2500.0, 0.0}, 0);
+	Powered.Plan.Picked = 0;
+	Powered.Plan.PickedFacts = Told(TEXT("한 채에 500 MW"));
+	Powered.Plan.Generated = 10000.0;
+	Save(TEXT("menu_plan_power_720"), Menu(Powered), FIntPoint(1280, 720));
 	Planned.Plan.bPinned = Planned.Plan.bSavesRaw = true;
 	Planned.Plan.Recipes = Recipes.Recipes;
 	Save(TEXT("menu_plan_picked"), Menu(Planned), Full);

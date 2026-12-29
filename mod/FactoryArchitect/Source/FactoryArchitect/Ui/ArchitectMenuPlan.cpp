@@ -17,6 +17,8 @@ constexpr int32 PerRow = 2;
 
 FText Text(const FString& From) { return FText::FromString(From); }
 
+bool IsPower(const FPlanRow* Row) { return Row != nullptr && MakesPower(static_cast<Product>(Row->Product)); }
+
 bool IsDone(const FPlanRow& Row) { return Row.Built + Row.Stock + Row.Reused >= Row.Need * (1.0 - 1e-6); }
 
 FString Progress(const FPlanRow& Row)
@@ -148,7 +150,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanResult()
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(Text(TEXT("이미 만드는 양 (분당)")), 12, Color::Ink)]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(TAttribute<FText>::CreateLambda([this] { return Text(PlanMenu::IsPower(PickedRow()) ? TEXT("이미 내는 전력 (MW)") : TEXT("이미 만드는 양 (분당)")); }), 12, Color::Ink)]
 				+ SHorizontalBox::Slot().AutoWidth()
 				[
 					MakePlanNumber([this] { return PickedRow() != nullptr ? PickedRow()->Stock : 0.0; }, [this](double Next) {
@@ -162,7 +164,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanResult()
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
 			[
 				SNew(SHorizontalBox).Visibility_Lambda([this] { return PickedRow() != nullptr && PickedRow()->Built > 0.0 ? EVisibility::Visible : EVisibility::Collapsed; })
-				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(TAttribute<FText>::CreateLambda([this] { return PickedRow() != nullptr ? Text(FString::Printf(TEXT("이 모드로 지은 양 · 분당 %s%s"), *Tidy(PickedRow()->Built), MakesFluid(static_cast<Product>(PickedRow()->Product)) ? TEXT(" m³") : TEXT("개"))) : FText::GetEmpty(); }), 12, Color::Ink)]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Label(TAttribute<FText>::CreateLambda([this] { return PickedRow() != nullptr ? Text(PlanMenu::IsPower(PickedRow()) ? FString::Printf(TEXT("이 모드로 지은 발전소 · %s MW"), *Tidy(PickedRow()->Built)) : FString::Printf(TEXT("이 모드로 지은 양 · 분당 %s%s"), *Tidy(PickedRow()->Built), MakesFluid(static_cast<Product>(PickedRow()->Product)) ? TEXT(" m³") : TEXT("개"))) : FText::GetEmpty(); }), 12, Color::Ink)]
 				+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("표시 지우기"), [] { return true; }, [this] { if (PickedRow() != nullptr) { Actions.ForgetBuilt(PickedRow()->Product); } })]
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)
@@ -188,7 +190,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanResult()
 				Filled([this] { return !State.Plan.Outside.IsEmpty(); }, SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 					[
-						Heading(Text(TEXT("밖에서 구할 것")), Label(TAttribute<FText>::CreateLambda([this] { return Text(FString::Printf(TEXT("최대 전력 %s MW"), *Tidy(State.Plan.Megawatts))); }), 12, Color::Ink))
+						Heading(Text(TEXT("밖에서 구할 것")), Label(TAttribute<FText>::CreateLambda([this] { return Text(State.Plan.Generated > 0.0 ? FString::Printf(TEXT("전력 %s MW · 발전 %s MW"), *Tidy(State.Plan.Megawatts), *Tidy(State.Plan.Generated)) : FString::Printf(TEXT("최대 전력 %s MW"), *Tidy(State.Plan.Megawatts))); }), 12, Color::Ink))
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SAssignNew(PlanOutside, SVerticalBox)])
 			]

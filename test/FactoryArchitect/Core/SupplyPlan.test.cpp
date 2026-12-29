@@ -24,6 +24,18 @@ Request Bare()
 	return look;
 }
 
+Catalog PowerCatalog()
+{
+	Catalog catalog = GameCatalog();
+	catalog.Items[Index(RecipeKind::CoalPower)] = {{IdOf("Coal"), IdOf("Water"), NoItem, NoItem}, IdOf("GeneratorCoal"), NoItem};
+	catalog.Items[Index(RecipeKind::FuelPower)] = {{IdOf("LiquidFuel"), NoItem, NoItem, NoItem}, IdOf("GeneratorFuel"), NoItem};
+	catalog.Items[Index(RecipeKind::TurboFuelPower)] = {{IdOf("LiquidTurboFuel"), NoItem, NoItem, NoItem}, IdOf("GeneratorFuel"), NoItem};
+	catalog.Items[Index(RecipeKind::NuclearPower)] = {{IdOf("NuclearFuelRod"), IdOf("Water"), NoItem, NoItem}, IdOf("GeneratorNuclear"), IdOf("NuclearWaste")};
+	catalog.Recipes[Index(RecipeKind::TurboFuelPower)] = ProductionRecipe{8.0, 1.0, 250.0};
+	catalog.Recipes[Index(RecipeKind::NuclearPower)]->WastePerCycle = 50.0;
+	return catalog;
+}
+
 SupplyRequest Goals(std::vector<SupplyAmount> goals) { return SupplyRequest{std::move(goals)}; }
 
 const SupplyFactory* Find(const SupplyPlan& plan, Product item)
@@ -492,6 +504,102 @@ TEST_CASE("TC#403 a plan survives being written, and broken values drop out")
 	SetAmount(wanted.Goals, Product::Cable, 0.0);
 	CHECK(wanted.Goals.size() == 1 && Near(AmountOf(wanted.Goals, Product::Cable), 0.0));
 }
+}
+
+TEST_CASE("TC#454 a power plant goal brings its fuel down to what comes from outside")
+{
+	const Catalog catalog = PowerCatalog();
+	SupplyRequest wanted;
+	wanted.Power = {{Product::FuelPower, 500.0}};
+	const SupplyPlan fuel = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* plant = Find(fuel, Product::FuelPower);
+	const SupplyFactory* refinery = Find(fuel, Product::LiquidFuel);
+	CHECK(plant && refinery && fuel.Factories.size() == 2);
+	if (plant && refinery)
+	{
+		CHECK(plant->Factories == 1 && Near(plant->MaxPerMinute, 500.0) && Near(plant->Megawatts, 0.0));
+		CHECK(Near(refinery->NeedPerMinute, 40.0));
+		CHECK(Near(OutsideOf(fuel, "LiquidOil", OutsideReason::Fluid), refinery->MaxPerMinute * 1.5));
+		CHECK(Near(fuel.Megawatts, refinery->Megawatts) && Near(fuel.GeneratedMegawatts, 500.0));
+	}
+	CHECK(!fuel.Cost.empty());
+
+	// 한 채의 최대를 넘으면 나누고, 원료는 지을 발전소가 모두 돌 때의 양이다.
+	wanted.Power = {{Product::CoalPower, 450.0}};
+	const SupplyPlan coal = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* two = Find(coal, Product::CoalPower);
+	CHECK(two && two->Factories == 2 && Near(two->MaxPerMinute, 450.0));
+	CHECK(Near(OutsideOf(coal, "Coal", OutsideReason::Mined), 90.0) && Near(OutsideOf(coal, "Water", OutsideReason::Water), 270.0));
+
+	// 이미 내는 전력은 빼고 짓지만 내는 전력에는 센다.
+	wanted.Power = {{Product::FuelPower, 500.0}};
+	wanted.Stock = {{Product::FuelPower, 250.0}};
+	const SupplyPlan rest = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* half = Find(rest, Product::FuelPower);
+	CHECK(half && Near(half->MaxPerMinute, 250.0) && Near(rest.GeneratedMegawatts, 500.0));
+	wanted.Stock = {{Product::FuelPower, 500.0}};
+	const SupplyPlan full = PlanSupply(wanted, Bare(), catalog);
+	CHECK(full.Factories.size() == 1 && full.Factories.front().Factories == 0 && Near(full.GeneratedMegawatts, 500.0));
+
+	// 원료 절약은 고른 연료를 바꾸지 않는다.
+	wanted.Stock.clear();
+	wanted.SavesRaw = true;
+	CHECK(Find(PlanSupply(wanted, Bare(), catalog), Product::LiquidFuel));
+	PinRecipe(wanted, Product::FuelPower, RecipeKind::TurboFuelPower);
+	const SupplyPlan turbo = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* refined = Find(turbo, Product::TurboFuel);
+	CHECK(refined && Near(refined->NeedPerMinute, 15.0));
+
+	Catalog locked = catalog;
+	locked.Unlocked[SlotOf(0, Part::FuelGenerator)] = false;
+	const SupplyPlan blocked = PlanSupply(wanted, Bare(), locked);
+	CHECK(blocked.Factories.empty() && blocked.Outside.size() == 1 && blocked.Outside.front().Why == OutsideReason::Locked && blocked.Outside.front().Maker == Product::FuelPower && Near(blocked.Outside.front().PerMinute, 500.0));
+	CHECK(Near(blocked.GeneratedMegawatts, 0.0));
+}
+
+TEST_CASE("TC#455 nuclear waste is given, and feeds the factories that use it")
+{
+	const Catalog catalog = PowerCatalog();
+	SupplyRequest wanted;
+	wanted.Power = {{Product::NuclearPower, 2500.0}};
+	const SupplyPlan alone = PlanSupply(wanted, Bare(), catalog);
+	const auto wasteOf = [](const SupplyPlan& plan) {
+		const auto found = std::find_if(plan.Byproducts.begin(), plan.Byproducts.end(), [](const ByproductAmount& one) { return one.Item == IdOf("NuclearWaste"); });
+		return found != plan.Byproducts.end() ? *found : ByproductAmount{};
+	};
+	// 연료봉 하나가 5분 타고 폐기물 50개를 남긴다.
+	const SupplyFactory* rods = Find(alone, Product::UraniumRod);
+	CHECK(rods && Near(rods->NeedPerMinute, 0.2));
+	CHECK(Near(wasteOf(alone).PerMinute, 10.0) && Near(wasteOf(alone).ReusedPerMinute, 0.0));
+
+	wanted.Goals = {{Product::NonFissileUranium, 5.0}};
+	const SupplyPlan fed = PlanSupply(wanted, Bare(), catalog);
+	CHECK(wasteOf(fed).ReusedPerMinute > 0.0 && wasteOf(fed).ReusedPerMinute <= 10.0 * (1.0 + 1e-6));
+}
+
+TEST_CASE("TC#456 power goals are kept apart from amounts per minute")
+{
+	Request plant;
+	plant.Item = Product::FuelPower;
+	plant.PerMinute = 750.0;
+	plant.Recipes = {RecipeKind::TurboFuelPower};
+	SupplyRequest wanted;
+	AddGoal(wanted, plant);
+	AddGoal(wanted, {Product::Motor, 5.0});
+	CHECK(wanted.Goals.size() == 1 && wanted.Power.size() == 1 && Near(AmountOf(wanted.Power, Product::FuelPower), 750.0));
+	CHECK(std::any_of(wanted.Pins.begin(), wanted.Pins.end(), [](const SupplyPin& pin) { return pin.Item == Product::FuelPower && pin.Recipes == std::vector<RecipeKind>{RecipeKind::TurboFuelPower}; }));
+	const std::string text = WriteSupply(wanted);
+	const SupplyRequest read = ReadSupply(text);
+	CHECK(WriteSupply(read) == text && Near(AmountOf(read.Power, Product::FuelPower), 750.0));
+
+	SetGoal(wanted, Product::FuelPower, 0.0);
+	SetGoal(wanted, Product::Motor, 7.0);
+	CHECK(wanted.Power.empty() && Near(AmountOf(wanted.Goals, Product::Motor), 7.0));
+
+	const std::string motor = std::to_string(static_cast<std::size_t>(Product::Motor));
+	const std::string coal = std::to_string(static_cast<std::size_t>(Product::CoalPower));
+	const SupplyRequest broken = ReadSupply("power=" + motor + ",5\npower=" + coal + ",-3\npower=" + coal + ",nan\npower=,\npower=" + coal + ",75\n");
+	CHECK(broken.Goals.empty() && broken.Power.size() == 1 && Near(AmountOf(broken.Power, Product::CoalPower), 75.0));
 }
 
 int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }

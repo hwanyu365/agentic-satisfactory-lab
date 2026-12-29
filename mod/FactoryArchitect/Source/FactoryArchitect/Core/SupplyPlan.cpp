@@ -68,6 +68,8 @@ public:
 	SupplyPlanner(const SupplyRequest& wanted, const Request& look, const Catalog& catalog)
 		: mWanted(wanted), mLook(look), mCatalog(catalog), mOwned(EnoughFor(catalog))
 	{
+		std::copy_if(wanted.Goals.begin(), wanted.Goals.end(), std::back_inserter(mGoals), [](const SupplyAmount& goal) { return !MakesPower(goal.Item) && goal.PerMinute > 0.0; });
+		std::copy_if(wanted.Power.begin(), wanted.Power.end(), std::back_inserter(mGoals), [](const SupplyAmount& goal) { return MakesPower(goal.Item) && goal.PerMinute > 0.0; });
 		for (std::size_t index = 0; index < ProductCount; ++index)
 		{
 			const Product item = static_cast<Product>(index);
@@ -81,26 +83,14 @@ public:
 
 	SupplyPlan Run()
 	{
-		for (const SupplyAmount& goal : mWanted.Goals)
-		{
-			if (!MakesPower(goal.Item) && goal.PerMinute > 0.0)
-			{
-				Visit(goal.Item);
-			}
-		}
+		VisitGoals();
 		if (mWanted.SavesRaw)
 		{
 			SaveRaws();
 		}
 		mOrder.clear();
 		mVisited.clear();
-		for (const SupplyAmount& goal : mWanted.Goals)
-		{
-			if (!MakesPower(goal.Item) && goal.PerMinute > 0.0)
-			{
-				Visit(goal.Item);
-			}
-		}
+		VisitGoals();
 		std::reverse(mOrder.begin(), mOrder.end());
 		for (std::size_t place = 0; place < mOrder.size(); ++place)
 		{
@@ -130,13 +120,10 @@ private:
 		mReused.clear();
 		mCost.clear();
 		mOffered = offered;
-		for (const SupplyAmount& goal : mWanted.Goals)
+		for (const SupplyAmount& goal : mGoals)
 		{
-			if (!MakesPower(goal.Item) && goal.PerMinute > 0.0)
-			{
-				mNeeds[goal.Item] += goal.PerMinute;
-				mFlows[goal.Item] += goal.PerMinute;
-			}
+			mNeeds[goal.Item] += goal.PerMinute;
+			mFlows[goal.Item] += goal.PerMinute;
 		}
 		for (const Product item : mOrder)
 		{
@@ -247,6 +234,14 @@ private:
 			}
 		}
 		return found->second;
+	}
+
+	void VisitGoals()
+	{
+		for (const SupplyAmount& goal : mGoals)
+		{
+			Visit(goal.Item);
+		}
 	}
 
 	// 쓰는 쪽이 뒤에 온다.
@@ -374,7 +369,8 @@ private:
 
 	bool SaveIn(Product item)
 	{
-		if (!RawsFor(StartOf(item)))
+		// 발전소의 연료는 플레이어가 고른 것이다.
+		if (MakesPower(item) || !RawsFor(StartOf(item)))
 		{
 			return false;
 		}
@@ -417,13 +413,7 @@ private:
 			}
 			mVisited.clear();
 			mOrder.clear();
-			for (const SupplyAmount& goal : mWanted.Goals)
-			{
-				if (!MakesPower(goal.Item) && goal.PerMinute > 0.0)
-				{
-					Visit(goal.Item);
-				}
-			}
+			VisitGoals();
 			changed |= mOrder != items;
 		}
 	}
@@ -479,6 +469,7 @@ private:
 		const double reused = TakeOffered(OutOf(item), need);
 		const double stocked = std::min(need - reused, AmountOf(mWanted.Stock, item));
 		const double rest = need - reused - stocked;
+		mPlan.GeneratedMegawatts += MakesPower(item) ? stocked : 0.0;
 		if (!RawsFor(ChosenFor(item)))
 		{
 			if (rest > need * Trace)
@@ -508,6 +499,7 @@ private:
 			}
 		}
 		mPlan.Megawatts += row.Megawatts;
+		mPlan.GeneratedMegawatts += MakesPower(item) ? row.MaxPerMinute : 0.0;
 		mPlan.Factories.push_back(std::move(row));
 	}
 
@@ -523,19 +515,21 @@ private:
 			mCost[cost.Item] += static_cast<std::int64_t>(cost.Amount) * factories;
 		}
 		const ItemId byproduct = mCatalog.Items[static_cast<std::size_t>(RecipeOf(ChosenFor(item)))].Byproduct;
-		if (byproduct == NoItem || one.ByproductPerMinute <= 0.0)
+		const double given = one.ByproductPerMinute + one.WastePerMinute;
+		if (byproduct == NoItem || given <= 0.0)
 		{
 			return;
 		}
-		mGiven[byproduct] += one.ByproductPerMinute * share;
+		mGiven[byproduct] += given * share;
 		const auto found = std::find_if(mPlan.Byproducts.begin(), mPlan.Byproducts.end(), [&](const ByproductAmount& each) { return each.Item == byproduct; });
-		(found != mPlan.Byproducts.end() ? *found : mPlan.Byproducts.emplace_back(ByproductAmount{byproduct})).PerMinute += one.ByproductPerMinute * factories;
+		(found != mPlan.Byproducts.end() ? *found : mPlan.Byproducts.emplace_back(ByproductAmount{byproduct})).PerMinute += given * factories;
 	}
 
 	const SupplyRequest& mWanted;
 	const Request& mLook;
 	const Catalog& mCatalog;
 	std::vector<ItemAmount> mOwned;
+	std::vector<SupplyAmount> mGoals;
 	std::array<Request, ProductCount> mChosen;
 	std::map<ItemId, Product> mMakers;
 	std::map<std::vector<std::size_t>, UnitRaws> mUnits;
@@ -626,6 +620,8 @@ void SetAmount(std::vector<SupplyAmount>& amounts, Product item, double perMinut
 	}
 }
 
+void SetGoal(SupplyRequest& wanted, Product item, double amount) { SetAmount(MakesPower(item) ? wanted.Power : wanted.Goals, item, amount); }
+
 void PinRecipe(SupplyRequest& wanted, Product item, RecipeKind recipe)
 {
 	std::vector<RecipeKind>& recipes = PinFor(wanted, item).Recipes;
@@ -642,11 +638,7 @@ void Unpin(SupplyRequest& wanted, Product item)
 
 void AddGoal(SupplyRequest& wanted, const Request& factory)
 {
-	if (MakesPower(factory.Item))
-	{
-		return;
-	}
-	SetAmount(wanted.Goals, factory.Item, factory.PerMinute);
+	SetGoal(wanted, factory.Item, factory.PerMinute);
 	Unpin(wanted, factory.Item);
 	const std::vector<RecipeKind> used = RecipesIn(ProductionOf(factory));
 	for (const RecipeKind recipe : factory.Recipes)
@@ -667,6 +659,7 @@ std::string WriteSupply(const SupplyRequest& wanted)
 	std::string text = wanted.SavesRaw ? "saves=1\n" : "saves=0\n";
 	text.append(wanted.ReusesByproducts ? "reuses=1\n" : "reuses=0\n");
 	AddAmounts(text, "goal", wanted.Goals);
+	AddAmounts(text, "power", wanted.Power);
 	AddAmounts(text, "stock", wanted.Stock);
 	AddAmounts(text, "built", wanted.Built);
 	for (const SupplyPin& pin : wanted.Pins)
@@ -703,6 +696,11 @@ SupplyRequest ReadSupply(std::string_view text)
 		else if (name == "goal")
 		{
 			ReadAmount(wanted.Goals, value);
+		}
+		else if (name == "power")
+		{
+			ReadAmount(wanted.Power, value);
+			std::erase_if(wanted.Power, [](const SupplyAmount& one) { return !MakesPower(one.Item); });
 		}
 		else if (name == "stock")
 		{

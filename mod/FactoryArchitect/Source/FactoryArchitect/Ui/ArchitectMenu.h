@@ -156,6 +156,8 @@ struct FPlanMenu
 	TArray<FPlanFlow> Byproducts;
 	int32 Factories = 0;
 	double Megawatts = 0.0;
+	// 계획한 발전소와 이미 있는 발전소가 내는 전력.
+	double Generated = 0.0;
 	TArray<FMaterialRow> Materials;
 	FText Blocked;
 };
