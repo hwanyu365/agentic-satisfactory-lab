@@ -494,6 +494,16 @@ void ACheckActor::Start()
 		StartReload();
 		return;
 	}
+	if (Scenario == TEXT("pipe-reloaded"))
+	{
+		StartPipeReloaded();
+		return;
+	}
+	if (Scenario == TEXT("reuse"))
+	{
+		StartReuse();
+		return;
+	}
 	if (Scenario == TEXT("mine-reloaded"))
 	{
 		StartMineReloaded();

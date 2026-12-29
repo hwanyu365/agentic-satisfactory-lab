@@ -105,6 +105,7 @@ void AArchitectActor::StartRoad()
 	PipeCheck = FPipeCheck();
 	WireCheck = FWireCheck();
 	MineSearch = FMineSearch();
+	PipeSearch = FPipeSearch();
 	bRoadOtherWay = false;
 	bAiming = false;
 	NextShortageCheck = 0.0;
@@ -131,7 +132,7 @@ void AArchitectActor::UpdateRoad()
 		NextShortageCheck = Now + ArchitectRoad::RefreshSeconds;
 		Game.UpdateUnlocks(*GetWorld());
 	}
-	if (bAiming && (bDue || !RoadCheck.bPlanned || MineSearch.Next > 0 || FVector::Dist2D(Aim, RoadAim) > 50.0))
+	if (bAiming && (bDue || !RoadCheck.bPlanned || MineSearch.Next > 0 || PipeSearch.Next > 0 || FVector::Dist2D(Aim, RoadAim) > 50.0))
 	{
 		RoadAim = Aim;
 		OnMine() ? PlanMine(ArchitectRoad::MineSeconds) : OnYard() ? PlanYard() : OnDock() ? PlanDock() : OnLoop() ? PlanLoop() : PlanRoad();

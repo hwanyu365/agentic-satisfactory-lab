@@ -13,6 +13,7 @@
 
 class AFGBuildable;
 class AFGBuildableConveyorBelt;
+class AFGBuildablePipeline;
 class AFGCharacterPlayer;
 class AFGResourceNode;
 class UFGRailroadTrackConnectionComponent;
@@ -158,6 +159,12 @@ struct FCutBelt
 	TWeakObjectPtr<AFGBuildableConveyorBelt> After;
 };
 
+struct FCutPipe
+{
+	TWeakObjectPtr<AFGBuildablePipeline> Before;
+	TWeakObjectPtr<AFGBuildablePipeline> After;
+};
+
 struct FBuildOutcome
 {
 	bool bSucceeded = false;
@@ -166,6 +173,7 @@ struct FBuildOutcome
 	// 짓는 동안 둘로 나눈 기존 선로.
 	TArray<const AActor*> Divided;
 	TArray<FCutBelt> Cuts;
+	TArray<FCutPipe> CutPipes;
 };
 
 bool IsBuilding(const AActor* Actor);

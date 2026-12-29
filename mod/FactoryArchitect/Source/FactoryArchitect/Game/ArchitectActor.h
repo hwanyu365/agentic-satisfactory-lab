@@ -139,6 +139,20 @@ private:
 		FactoryArchitect::PipeFlow Flow;
 		double LiftShort = 0.0;
 		bool bFeedsGenerator = false;
+		// 남는 만큼 파이프가 차면 이 유체를 함께 내는 기계가 멈춘다.
+		bool bBacksUp = false;
+	};
+
+	// 여러 프레임에 나누어 보는 접합부 자리.
+	struct FPipeSearch
+	{
+		TWeakObjectPtr<UFGPipeConnectionComponent> Outlet;
+		TWeakObjectPtr<UFGPipeConnectionComponent> Inlet;
+		int32 Candidates = 0;
+		// 다음에 볼 후보. 0 이면 이어서 볼 것이 없다.
+		int32 Next = 0;
+		FPipeCheck Shown;
+		FString First;
 	};
 
 	struct FWireCheck
@@ -205,7 +219,9 @@ private:
 	void DrawBelts(const std::vector<FactoryArchitect::LinkBelt>& Belts, const FLinearColor& Tint);
 	void DrawPoles(const TArray<ArchitectGame::FBeltPole>& Poles, const FLinearColor& Tint);
 	bool OnPipe() const;
-	void PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& Outlet);
+	// 정한 때를 넘기면 멈추고 Hold 로 앞의 것을 보인다.
+	void PlanPipe(const FVector& Eye, UFGPipeConnectionComponent& Outlet, double Until, TFunctionRef<void(const UFGPipeConnectionComponent&, const UFGPipeConnectionComponent&)> Hold);
+	void PricePipe(const ArchitectGame::FPipeSide& From, const ArchitectGame::FPipeSide& Into);
 	FString AimAtPipe(const UFGPipeConnectionComponent& Outlet, const ArchitectGame::FPipeSide& From);
 	FString FitPipe();
 	void DrawPipe();
@@ -359,6 +375,7 @@ private:
 	FPipeCheck PipeCheck;
 	FWireCheck WireCheck;
 	FMineSearch MineSearch;
+	FPipeSearch PipeSearch;
 	bool bRoadOtherWay = false;
 	std::vector<FactoryArchitect::FloorTile> Floors;
 	FVector FloorsAt = FVector::ZeroVector;

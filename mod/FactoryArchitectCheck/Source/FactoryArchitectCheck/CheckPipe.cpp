@@ -12,6 +12,7 @@
 #include "FGPowerConnectionComponent.h"
 #include "FGPowerInfoComponent.h"
 #include "FGRecipeManager.h"
+#include "FGSaveSession.h"
 #include "FGWaterVolume.h"
 #include "GameFramework/PlayerController.h"
 #include "Play/PlayActor.h"
@@ -90,9 +91,10 @@ void ACheckActor::StartPipe()
 		Play->HandleKey(EKeys::Escape, false);
 		AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
 		const FPart& Pipe = Play->Game.PartOf(Part::Pipe);
+		const FPart& Joint = Play->Game.PartOf(Part::PipeJunction);
 		for (const FPart& One : Play->Game.Parts)
 		{
-			if (One.IsValid() && One.Recipe != Pipe.Recipe && !Manager->IsRecipeAvailable(One.Recipe))
+			if (One.IsValid() && One.Recipe != Pipe.Recipe && One.Recipe != Joint.Recipe && !Manager->IsRecipeAvailable(One.Recipe))
 			{
 				Manager->AddAvailableRecipe(One.Recipe);
 			}
@@ -316,21 +318,183 @@ void ACheckActor::CheckPiping()
 	Build(TEXT("pipe"), false);
 	SnapFrom(TEXT("pipe side"), (NearAt + Inlet) / 2.0 + FVector::CrossProduct(FVector::UpVector, Away) * 3500.0 + FVector(0.0, 0.0, 900.0), (NearAt + Inlet) / 2.0);
 	SnapFrom(TEXT("pipe inlet"), Inlet + Away * 1800.0 + FVector::CrossProduct(FVector::UpVector, Away) * 900.0 + FVector(0.0, 0.0, 500.0), Inlet);
-	RefuseWay(TEXT("joined pump"), NearAt, TEXT(""));
+	Then(0.0, [this, Away] { AimYaw = Away.Rotation().Yaw; });
+	RefuseWay(TEXT("joined pump without junctions"), NearAt, TEXT("먼저 해제해야 합니다"));
 	CloseWay();
 	// 물이 조금씩 오는 동안 멈춘 발전기가 차단기를 내린다. 플레이어처럼 물이 모인 뒤에 올린다.
 	constexpr double EnoughWater = 15.0;
 	Until(PumpSeconds, [this] { return WaterIn(Factories[0].Built).X >= EnoughWater; }, [this] {
-		for (const FBuiltPart& One : Factories[0].Built)
+		ResetFuses();
+	});
+	Until(PumpSeconds, [this] { return HasWater(); }, [this, Near, Low] {
+		MeasureWater();
+		CheckPipeSplices(*Near, *Low);
+	});
+}
+
+void ACheckActor::ResetFuses()
+{
+	for (TActorIterator<AFGBuildableGeneratorFuel> Burner(GetWorld()); Burner; ++Burner)
+	{
+		UFGPowerCircuit* Circuit = Burner->GetPowerInfo()->GetPowerCircuit();
+		if (Circuit != nullptr && Circuit->IsFuseTriggered())
 		{
-			const AFGBuildableGeneratorFuel* Burner = Cast<AFGBuildableGeneratorFuel>(One.Actor.Get());
-			UFGPowerCircuit* Circuit = Burner != nullptr ? Burner->GetPowerInfo()->GetPowerCircuit() : nullptr;
-			if (Circuit != nullptr && Circuit->IsFuseTriggered())
+			Report(TEXT("the fuse is reset"));
+			Circuit->ResetFuse();
+		}
+	}
+}
+
+void ACheckActor::SplicePipe(const FString& Name, const FVector& At, const FString& Told, const FString& Advice, bool bClean)
+{
+	Then(0.0, [this, At] { AimAt(At); });
+	Then(1.0, [this, Name, Told, Advice, bClean] {
+		const FHudState Hud = Play->HudState();
+		const FString Shown = Hud.Advice.ToString();
+		Expect(Hud.Placing == EPlacing::Ready && Hud.Snap.ToString().Contains(Told) && Shown.Contains(Advice) && !(bClean && Shown.Contains(TEXT("멈출 수"))), FString::Printf(TEXT("%s shows %s, %s, %s"), *Name, *Hud.Snap.ToString(), *Shown, *Hud.Reason.ToString()));
+		const std::vector<ItemAmount> Cost = Play->RoadCheck.Cost;
+		const std::vector<ItemAmount> Before = Play->Game.Owned(*Play->GetCharacter());
+		Play->HandleMouse(EKeys::LeftMouseButton);
+		const std::vector<ItemAmount> After = Play->Game.Owned(*Play->GetCharacter());
+		const auto Off = std::count_if(Cost.begin(), Cost.end(), [&](const ItemAmount& One) { return Before[One.Item].Amount - After[One.Item].Amount != One.Amount; });
+		Expect(Off == 0 && !Cost.empty() && !Play->RoadStart.IsSet(), Name + TEXT(" is built and spends what it shows"));
+	});
+}
+
+void ACheckActor::CheckPipeSplices(UFGPipeConnectionComponent& Near, UFGPipeConnectionComponent& Low)
+{
+	using namespace PipeCheck;
+	constexpr double Gap = 16.0;
+	const TWeakObjectPtr<UFGPipeConnectionComponent> First = &Near;
+	const TWeakObjectPtr<UFGPipeConnectionComponent> Bare = &Low;
+	Add(TEXT("second-coal"), Factories[0].Request);
+	FFactory& Twice = Factories.Last();
+	Twice.Site = FTransform(Factories[0].Site.GetRotation(), Factories[0].Site.TransformPosition(FVector(0.0, -(Twice.Plan.WidthTiles * TileMeters + Gap) * 100.0, 0.0)));
+	FBuildOutcome Outcome = Build(*GetWorld(), Game, Twice.Plan, Twice.Site, {});
+	Twice.Built = MoveTemp(Outcome.Built);
+	Expect(Outcome.bSucceeded, TEXT("second power stands ") + Outcome.Problem);
+	Supply(Twice);
+	const TWeakObjectPtr<UFGPipeConnectionComponent> Free = Twice.Pipes.IsEmpty() ? nullptr : Twice.Pipes[0].Port;
+	Twice.Pipes.Reset();
+	if (!Free.IsValid())
+	{
+		Fail(TEXT("second power has no open pipe"));
+		return;
+	}
+	const double Over = SideOf(*Free, Play->Game.PipeLift).Top - Free->GetConnectorLocation().Z / 100.0;
+	const TWeakObjectPtr<UFGPipeConnectionComponent> Second = PumpBelow(*Free, (Play->Game.PipeLift - Over - 1.5) * 100.0, Aside);
+	if (!Second.IsValid())
+	{
+		return;
+	}
+	const FVector Away = Free->GetConnectorNormal().GetSafeNormal2D();
+	const FVector NearAt = Near.GetConnectorLocation();
+	const FVector LowAt = Low.GetConnectorLocation();
+	const FVector SecondAt = Second->GetConnectorLocation();
+	const FVector FreeAt = Free->GetConnectorLocation();
+	const FVector FedAt = PipeInlet->GetConnectorLocation();
+	const auto Pick = [this, Away](const TCHAR* Name, const FVector& At) {
+		OpenWay(EMenuPage::Mine, 0.0, Name);
+		Then(0.0, [this, Away] { AimYaw = Away.Rotation().Yaw; });
+		ClickWay(Name, At, false);
+		Then(0.0, [this, Away] { AimYaw = (-Away).Rotation().Yaw; });
+	};
+	Then(0.0, [this, Bare, Away] {
+		AFGRecipeManager::Get(GetWorld())->AddAvailableRecipe(Play->Game.PartOf(Part::PipeJunction).Recipe);
+		Give(500);
+		Plan One;
+		Placement Machine;
+		Machine.Kind = Part::OilRefinery;
+		Machine.Recipe = RecipeKind::CrudePlastic;
+		One.Placements.push_back(Machine);
+		Loose = Build(*GetWorld(), Game, One, FTransform(Bare->GetConnectorLocation() + Away * 6000.0 + FVector(0.0, 0.0, 6000.0)), {}).Built;
+		UFGPipeConnectionComponent* Taker = Loose.Num() == 1 ? MouthOf(*Loose[0].Actor, EPipeConnectionType::PCT_CONSUMER) : nullptr;
+		if (Taker != nullptr)
+		{
+			Bare->SetConnection(Taker);
+		}
+		Expect(Bare->IsConnected(), TEXT("low pump touches a machine without a pipe"));
+	});
+	Pick(TEXT("pump without a pipe"), LowAt);
+	RefuseWay(TEXT("fork without room"), FreeAt, TEXT("접합부를 끼울 곧은 자리"));
+	CloseWay();
+	Then(0.0, [this, Bare] {
+		Bare->ClearConnection();
+		Remove(*GetWorld(), Loose);
+	});
+	Then(4.0, [] {});
+
+	Pick(TEXT("joined pump"), NearAt);
+	RefuseWay(TEXT("pump into its own pipe"), FedAt, TEXT("이미 이 출구와 이어진"));
+	Then(1.0, [this, FreeAt] { AimAt(FreeAt); });
+	BreakBuild(TEXT("pipe fork"), false);
+	Then(0.0, [this, First, Free] {
+		Expect(First->IsConnected() && PipeInlet->IsConnected() && !Free->IsConnected() && SideOf(*First, Play->Game.PipeLift).Ends.Contains(PipeInlet.Get()), TEXT("pipe is whole again after a broken fork"));
+	});
+	Pick(TEXT("joined pump again"), NearAt);
+	SplicePipe(TEXT("pipe fork"), FreeAt, TEXT("분당 90 m³ · 접합부"), TEXT("60 m³까지 모자랄"));
+	CloseWay();
+	Then(0.0, [this, First, Free] {
+		const FPipeSide Side = SideOf(*First, Play->Game.PipeLift);
+		Expect(Side.Ends.Contains(PipeInlet.Get()) && Side.Ends.Contains(Free.Get()) && Side.Takers.Num() == 4, FString::Printf(TEXT("one pump reaches %d generators"), Side.Takers.Num()));
+	});
+	Pick(TEXT("second pump"), SecondAt);
+	SplicePipe(TEXT("pipe join"), FreeAt, TEXT("접합부"), TEXT("입구에는 분당 60 m³가 들어 60 m³가 남습니다"), true);
+	CloseWay();
+	Then(0.0, [this, Second] {
+		const FPipeSide Side = SideOf(*Second, Play->Game.PipeLift);
+		Expect(Side.Takers.Num() == 4 && Side.Makers.Num() == 2, FString::Printf(TEXT("%d pumps reach %d generators"), Side.Makers.Num(), Side.Takers.Num()));
+	});
+	SnapFrom(TEXT("pipe junctions"), (NearAt + FreeAt) / 2.0 + Away * 3000.0 + FVector(0.0, 0.0, 3500.0), (NearAt + FreeAt) / 2.0);
+	Until(PumpSeconds, [this] { return WaterIn(Factories[0].Built).X >= 15.0 && WaterIn(Factories[1].Built).X >= 15.0; }, [this] { ResetFuses(); });
+	Until(PumpSeconds, [this] { return HasWater(); }, [this] { MeasureWater(); });
+	Then(PumpSeconds, [this] {
+		for (const FFactory& Factory : Factories)
+		{
+			Expect(WaterIn(Factory.Built).X > 1.0, FString::Printf(TEXT("%s still holds %.1f m3"), *Factory.Name, WaterIn(Factory.Built).X));
+		}
+		MeasureWater();
+		UFGSaveSession::Get(GetWorld())->SaveGame(TEXT("fa_autotest_reload"), FOnSaveGameComplete::CreateWeakLambda(this, [this](bool bSaved, const FText&, void*) { bWasSaved = bSaved; }), nullptr);
+	});
+	Then(10.0, [this] { Expect(bWasSaved, TEXT("game saved")); });
+}
+
+void ACheckActor::StartPipeReloaded()
+{
+	using namespace PipeCheck;
+	Then(5.0, [this] {
+		int32 Pumps = 0;
+		int32 Burners = 0;
+		for (TActorIterator<AFGBuildableWaterPump> Pump(GetWorld()); Pump; ++Pump)
+		{
+			UFGPipeConnectionComponent* Mouth = nullptr;
+			for (UFGPipeConnectionComponent* Port : TInlineComponentArray<UFGPipeConnectionComponent*>(*Pump))
 			{
-				Report(TEXT("the fuse is reset"));
-				Circuit->ResetFuse();
+				Mouth = Port->GetPipeConnectionType() == EPipeConnectionType::PCT_PRODUCER && Port->IsConnected() ? Port : Mouth;
+			}
+			if (Mouth != nullptr)
+			{
+				++Pumps;
+				Burners = SideOf(*Mouth, Game.PipeLift).Takers.Num();
 			}
 		}
+		Expect(Pumps == 2 && Burners == 4, FString::Printf(TEXT("%d pumps reach %d generators after loading"), Pumps, Burners));
+		// 시험용 발전기의 발전량은 저장되지 않는다.
+		for (TActorIterator<AFGBuildableGenerator> One(GetWorld()); One; ++One)
+		{
+			if (!One->IsA<AFGBuildableGeneratorFuel>() || One->GetClass()->GetName().Contains(TEXT("Biomass")))
+			{
+				One->GetPowerInfo()->SetBaseProduction(10000.0f);
+			}
+		}
+		ResetFuses();
 	});
-	Until(PumpSeconds, [this] { return HasWater(); }, [this] { MeasureWater(); });
+	Then(PumpSeconds, [this] {
+		int32 Running = 0;
+		for (TActorIterator<AFGBuildableGeneratorFuel> One(GetWorld()); One; ++One)
+		{
+			Running += One->GetRequiresSupplementalResource() && One->IsProducing() ? 1 : 0;
+		}
+		Expect(Running == 4, FString::Printf(TEXT("%d generators run after loading"), Running));
+	});
 }

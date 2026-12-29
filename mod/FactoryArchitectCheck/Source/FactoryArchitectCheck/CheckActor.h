@@ -201,6 +201,16 @@ private:
 	void StartPipe();
 	void BuildByPipe();
 	void CheckPiping();
+	void CheckPipeSplices(UFGPipeConnectionComponent& Near, UFGPipeConnectionComponent& Low);
+	void SplicePipe(const FString& Name, const FVector& At, const FString& Told, const FString& Advice, bool bClean = false);
+	void ResetFuses();
+	void StartPipeReloaded();
+	void StartReuse();
+	void BuildReuse();
+	void JoinReuse();
+	void ReportStocks();
+	void EmptyBoxes();
+	double Carried = 0.0;
 	class UFGPipeConnectionComponent* PumpBelow(const UFGPipeConnectionComponent& Inlet, double Below, double Side);
 	void BuildAtMine();
 	void CheckLinking();
