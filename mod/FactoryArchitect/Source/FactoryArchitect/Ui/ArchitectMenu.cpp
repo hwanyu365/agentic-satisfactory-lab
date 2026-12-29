@@ -1013,7 +1013,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeFooter() const
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 10, 0)
 		[
 			SNew(SBox).HeightOverride(48)
-			.Visibility_Lambda([this] { return State.Page == EMenuPage::Factory && !State.bPower ? EVisibility::Visible : EVisibility::Collapsed; })
+			.Visibility_Lambda([this] { return State.Page == EMenuPage::Factory ? EVisibility::Visible : EVisibility::Collapsed; })
 			[
 				SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(18, 0)).HAlign(HAlign_Center).VAlign(VAlign_Center)
 				.IsEnabled_Lambda([this] { return State.bCanPlan; })

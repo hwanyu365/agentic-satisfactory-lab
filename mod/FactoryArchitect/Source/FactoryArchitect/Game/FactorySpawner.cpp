@@ -1452,7 +1452,7 @@ void FGameParts::LoadRecipeItems()
 	for (std::size_t Index = 0; Index < RecipeCount; ++Index)
 	{
 		RecipeItems& One = Catalog.Items[Index];
-		One = {{IdOf(Used[Index]), IdOf(UsedSecond[Index]), NoItem, NoItem}, IdOf(Made[Index]), IdOf(Byproducts[Index])};
+		One = {{IdOf(Used[Index]), IdOf(UsedSecond[Index]), NoItem, NoItem}, IdOf(Made[Index]), IdOf(Byproducts[Index] ? Byproducts[Index] : Waste[Index])};
 		for (int32 More = 0; More < FMath::Min(UsedMore[Index].Num(), 2); ++More)
 		{
 			One.In[More + 2] = IdOf(UsedMore[Index][More]);

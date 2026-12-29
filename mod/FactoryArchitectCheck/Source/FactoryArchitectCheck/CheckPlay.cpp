@@ -1106,6 +1106,7 @@ void ACheckActor::CheckPlanning()
 	Expect(Reusing.Plan.bReuses && !Apart.Plan.bReuses && Kept.Contains(TEXT("재료로 다시 씀 120")) && Drained.EndsWith(TEXT("빼내기")) && !Drained.Contains(TEXT("다시 씀")) && WaterOf(Reusing.Plan.Outside) != WaterOf(Apart.Plan.Outside), FString::Printf(TEXT("water from scrap: %s, apart %s, outside %s -> %s"), *Kept, *Drained, *WaterOf(Apart.Plan.Outside), *WaterOf(Reusing.Plan.Outside)));
 	Do.SetReuses(true);
 	Do.SetGoal(static_cast<int32>(Product::AluminumScrap), 0.0);
+	CheckPlannedPower();
 
 	Do.PickPlanned(static_cast<int32>(Product::Rotor));
 	const FMenuState Picked = Play->MenuState();
@@ -1135,6 +1136,56 @@ void ACheckActor::CheckPlanning()
 	Do.Place();
 	Expect(Play->Mode == APlayActor::EMode::Preview && Play->Request.Item == Product::Rotor, TEXT("the picked factory is placed"));
 	AimAt(PlayCheck::PlannedPlate);
+}
+
+// 담은 발전소의 연료와 폐기물이 계획에 나오고, 목록에서 지으면 지은 MW 가 남는다.
+void ACheckActor::CheckPlannedPower()
+{
+	const FMenuActions& Do = PlayInput::Actions();
+	const auto RowOf = [](const FMenuState& State, Product Item) { return State.Plan.Rows.FindByPredicate([&](const FPlanRow& Row) { return Row.Product == static_cast<int32>(Item); }); };
+	const auto FlowOf = [this](const TArray<FPlanFlow>& Flows, TSubclassOf<UFGItemDescriptor> Item) {
+		const FPlanFlow* Found = Flows.FindByPredicate([&](const FPlanFlow& One) { return One.Name.EqualTo(UFGItemDescriptor::GetItemName(Item)); });
+		return Found != nullptr ? Found->Amount.ToString() : FString();
+	};
+	const double Used = Play->MenuState().Plan.Megawatts;
+	Do.PickPage(EMenuPage::Factory);
+	Do.PickProduct(static_cast<int32>(Product::FuelPower));
+	Do.SetRate(500.0);
+	Do.AddToPlan();
+	const FMenuState Fuel = Play->MenuState();
+	const FPlanRow* Plant = RowOf(Fuel, Product::FuelPower);
+	const FPlanRow* Refinery = RowOf(Fuel, Product::LiquidFuel);
+	Expect(Fuel.Page == EMenuPage::Plan && Fuel.Plan.Goals.Num() == 2 && Plant != nullptr && Plant->Factories == 1 && Refinery != nullptr && Refinery->Need >= 40.0 && FMath::IsNearlyEqual(Fuel.Plan.Generated, 500.0) && Fuel.Plan.Megawatts > Used,
+		FString::Printf(TEXT("a fuel plant in the plan: %.1f MW made, %.1f MW used, fuel %.1f"), Fuel.Plan.Generated, Fuel.Plan.Megawatts, Refinery != nullptr ? Refinery->Need : 0.0));
+	Expect(Fuel.Plan.Picked != INDEX_NONE && Fuel.Plan.Rows[Fuel.Plan.Picked].Product == static_cast<int32>(Product::FuelPower) && Fuel.Plan.PickedFacts.ToString() == TEXT("한 채에 500 MW") && !Fuel.Plan.Recipes.IsEmpty(), TEXT("the plant is picked: ") + Fuel.Plan.PickedFacts.ToString());
+	Do.PickPlanRecipe(static_cast<int32>(RecipeKind::TurboFuelPower));
+	const FMenuState Turbo = Play->MenuState();
+	Expect(RowOf(Turbo, Product::TurboFuel) != nullptr && FMath::IsNearlyEqual(Turbo.Plan.Generated, 500.0), TEXT("another fuel brings its own factory"));
+
+	Do.Place();
+	Expect(Play->Mode == APlayActor::EMode::Preview && Play->Request.Item == Product::FuelPower, TEXT("the picked plant is placed"));
+	Play->CountBuilt(Play->ChosenPlan());
+	Play->HandleKey(EKeys::Escape, false);
+	Play->OpenMenu();
+	Do.PickPage(EMenuPage::Plan);
+	const FMenuState Counted = Play->MenuState();
+	Expect(RowOf(Counted, Product::FuelPower) != nullptr && FMath::IsNearlyEqual(RowOf(Counted, Product::FuelPower)->Built, 500.0), TEXT("the plan counts the megawatts built"));
+	Do.ForgetBuilt(static_cast<int32>(Product::FuelPower));
+	Do.PickPlanned(static_cast<int32>(Product::FuelPower));
+	Do.UnpinPlanned();
+	Do.SetGoal(static_cast<int32>(Product::FuelPower), 0.0);
+
+	Do.PickPage(EMenuPage::Factory);
+	Do.PickProduct(static_cast<int32>(Product::NuclearPower));
+	Do.SetRate(2500.0);
+	Do.AddToPlan();
+	const FMenuState Nuclear = Play->MenuState();
+	Request Rod;
+	Rod.Item = Product::NuclearPower;
+	const FString Waste = FlowOf(Nuclear.Plan.Byproducts, Play->Game.WasteOf(Rod));
+	Expect(RowOf(Nuclear, Product::UraniumRod) != nullptr && Waste == TEXT("분당 10개") && FMath::IsNearlyEqual(Nuclear.Plan.Generated, 2500.0), TEXT("a nuclear plant gives waste: ") + Waste);
+	Do.SetGoal(static_cast<int32>(Product::NuclearPower), 0.0);
+	Expect(Play->MenuState().Plan.Goals.Num() == 1 && Play->MenuState().Plan.Generated == 0.0, TEXT("the plants leave the plan"));
 }
 
 // 지은 양이 목록에 남고, 파일에서 다시 읽어도 같다.

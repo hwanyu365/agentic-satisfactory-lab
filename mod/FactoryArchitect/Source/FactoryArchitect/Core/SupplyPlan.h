@@ -30,6 +30,8 @@ struct SupplyPin
 struct SupplyRequest
 {
 	std::vector<SupplyAmount> Goals;
+	// 목표인 발전소와 그 발전량(MW).
+	std::vector<SupplyAmount> Power;
 	// 이미 만들고 있는 양.
 	std::vector<SupplyAmount> Stock;
 	std::vector<SupplyAmount> Built;
@@ -88,6 +90,8 @@ struct SupplyPlan
 	std::vector<OutsideNeed> Outside;
 	std::vector<ByproductAmount> Byproducts;
 	double Megawatts = 0.0;
+	// 지을 발전소와 이미 있는 발전소가 내는 전력.
+	double GeneratedMegawatts = 0.0;
 	// 땅에 맞추는 기둥은 빼고 센다.
 	std::vector<ItemAmount> Cost;
 };
@@ -98,6 +102,8 @@ SupplyPlan PlanSupply(const SupplyRequest& wanted, const Request& look, const Ca
 double AmountOf(const std::vector<SupplyAmount>& amounts, Product item);
 // 0 이하면 뺀다. MaxSupplyPerMinute 를 넘지 않는다.
 void SetAmount(std::vector<SupplyAmount>& amounts, Product item, double perMinute);
+// 발전소면 amount 는 MW 다.
+void SetGoal(SupplyRequest& wanted, Product item, double amount);
 
 // 공장에서 고른 레시피를 그 품목의 것으로 둔다.
 void PinRecipe(SupplyRequest& wanted, Product item, RecipeKind recipe);
