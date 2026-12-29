@@ -2,6 +2,8 @@
 
 #include "RawSupply.h"
 
+#include <functional>
+
 namespace FactoryArchitect
 {
 // 게임의 벨트가 허용하는 한도.
@@ -19,6 +21,9 @@ constexpr double BeltClearance = 0.5;
 constexpr double BendMeters = 4.0;
 constexpr double RunInMeters = 2.0;
 constexpr double ShortestStraight = 1.0;
+// 벨트 위로 넘어갈 때 두 벨트의 높이 차이와, 옆으로 벗어났다고 보는 거리.
+constexpr double CrossingRise = 2.0;
+constexpr double CrossingBeside = 1.9;
 
 struct LinkTarget
 {
@@ -90,6 +95,12 @@ std::vector<LinkSpot> SpotsOf(const LinkRoute& route);
 
 // ground 는 SpotsOf 의 자리마다 땅의 높이다. 기울기 한도로 땅을 넘을 수 없으면 거짓이고 route 를 바꾸지 않는다.
 bool RaiseLink(LinkRoute& route, const std::vector<double>& ground);
+
+// 자리의 땅 높이. 땅이 없으면 비어 있다.
+using LandAt = std::function<std::optional<double>(const LinkSpot&)>;
+
+// hurdles 는 이미 놓인 벨트나 파이프를 따라 촘촘히 잰 자리다. 부딪히는 것만 넘고, 넘을 수 없으면 거짓이고 route 를 바꾸지 않는다.
+bool RaiseOver(LinkRoute& route, const LandAt& ground, const std::vector<Vector>& hurdles);
 
 std::vector<LinkBelt> BeltsOf(const LinkRoute& route);
 

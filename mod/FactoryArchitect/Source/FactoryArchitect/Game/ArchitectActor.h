@@ -198,6 +198,8 @@ private:
 	void PlacePoles(const FactoryArchitect::LinkRoute& Route, const TArray<double>& Heights, TArray<ArchitectGame::FBeltPole>& Poles) const;
 	bool IsTaken(const TArray<ArchitectGame::FBeltBox>& Boxes) const;
 	// 땅을 넘을 수 없으면 이유를 낸다. What 은 놓는 것의 이름이다.
+	// 다른 벨트나 파이프에 막힌 길이면 그 위로 넘긴다. 넘을 수 없으면 거짓이고 Route 를 바꾸지 않는다.
+	bool RaiseOverBelts(FactoryArchitect::LinkRoute& Route, TFunctionRef<TArray<ArchitectGame::FBeltBox>()> Boxes) const;
 	FString RaiseOverGround(FactoryArchitect::LinkRoute& Route, const TCHAR* What) const;
 	void DrawRing(const FVector& Center, double Radius, const FLinearColor& Tint);
 	void DrawBelts(const std::vector<FactoryArchitect::LinkBelt>& Belts, const FLinearColor& Tint);

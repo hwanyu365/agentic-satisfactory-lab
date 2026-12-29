@@ -514,6 +514,11 @@ void ACheckActor::Start()
 		StartMine();
 		return;
 	}
+	if (Scenario == TEXT("chain"))
+	{
+		StartChain();
+		return;
+	}
 	if (Scenario == TEXT("pipe"))
 	{
 		StartPipe();
@@ -615,11 +620,8 @@ void ACheckActor::BuildAll()
 	Report(FString::Printf(TEXT("built %d factories"), Factories.Num()));
 }
 
-void ACheckActor::Supply(FFactory& Factory)
+TSubclassOf<UFGItemDescriptor> ACheckActor::RawInto(const FFactory& Factory, const AFGBuildableConveyorBelt& Belt) const
 {
-	UWorld& World = *GetWorld();
-	const FVector Hidden = Factory.Site.GetLocation() - FVector(0.0, 0.0, 3000.0);
-	const TArray<TSubclassOf<UFGItemDescriptor>> Raws = Game.RawsOf(Factory.Request);
 	// 원료가 여럿인 공장은 왼쪽 입구부터 층수만큼씩 번갈아 받는다.
 	std::vector<double> Inlets;
 	for (const Connection& Link : Factory.Plan.Connections)
@@ -629,14 +631,17 @@ void ACheckActor::Supply(FFactory& Factory)
 			Inlets.push_back(Link.From.Position.Y);
 		}
 	}
-	std::sort(Inlets.begin(), Inlets.end());
-	const auto RawFor = [&](const AFGBuildableConveyorBelt& Belt) {
-		const double Y = Factory.Site.InverseTransformPosition(Belt.GetConnection0()->GetComponentLocation()).Y / 100.0;
-		const auto Order = std::count_if(Inlets.begin(), Inlets.end(), [&](double Inlet) { return Inlet < Y - 0.5; });
-		// 유체는 재료의 맨 뒤에 있고 벨트로 오지 않는다.
-		const auto Solids = static_cast<int32>(std::count_if(Factory.Plan.Raws.begin(), Factory.Plan.Raws.end(), [](const RawFlow& Raw) { return !IsFluid(Raw); }));
-		return Raws[static_cast<int32>(Order) / Factory.Plan.Storeys % Solids];
-	};
+	const double Y = Factory.Site.InverseTransformPosition(Belt.GetConnection0()->GetComponentLocation()).Y / 100.0;
+	const auto Order = std::count_if(Inlets.begin(), Inlets.end(), [&](double Inlet) { return Inlet < Y - 0.5; });
+	// 유체는 재료의 맨 뒤에 있고 벨트로 오지 않는다.
+	const auto Solids = static_cast<int32>(std::count_if(Factory.Plan.Raws.begin(), Factory.Plan.Raws.end(), [](const RawFlow& Raw) { return !IsFluid(Raw); }));
+	return Game.RawsOf(Factory.Request)[static_cast<int32>(Order) / Factory.Plan.Storeys % Solids];
+}
+
+void ACheckActor::Supply(FFactory& Factory)
+{
+	UWorld& World = *GetWorld();
+	const FVector Hidden = Factory.Site.GetLocation() - FVector(0.0, 0.0, 3000.0);
 	int32 Belts = 0;
 	for (const FBuiltPart& Part : Factory.Built)
 	{
@@ -655,7 +660,7 @@ void ACheckActor::Supply(FFactory& Factory)
 		}
 		if (bInlet)
 		{
-			const TSubclassOf<UFGItemDescriptor> Item = RawFor(*Belt);
+			const TSubclassOf<UFGItemDescriptor> Item = RawInto(Factory, *Belt);
 			Factory.Inlets.Add({Box, Item});
 			Port->SetConnection(Belt->GetConnection0());
 		}
