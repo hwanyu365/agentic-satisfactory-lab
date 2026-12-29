@@ -276,6 +276,7 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::WhiteLine, BEAMS L"Recipe_Beam_Painted"},
 				{Part::YellowLine, BEAMS L"Recipe_Beam_Painted"},
 				{Part::Girder, BEAMS L"Recipe_Beam_H"},
+				{Part::Kerb, BEAMS L"Recipe_Beam_Painted"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Metal"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Orange_01"},
 				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Portrait"},

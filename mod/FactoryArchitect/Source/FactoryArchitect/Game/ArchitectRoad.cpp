@@ -64,18 +64,18 @@ FString WhyUnsignalled(const FGameParts& Game, const Plan& Chosen, std::size_t D
 	return Chosen.SignalBlocked ? FString::Printf(TEXT("%s의 구조물에 막혀 신호 없이 짓습니다."), WayDesigns()[Design].Name) : FString();
 }
 
-// 차선을 고른 도로에서 빠진 것을 알린다.
-FString WhyPlainDeck(const FGameParts& Game, const Plan& Chosen, const RoadLayout& Layout, bool bLanes)
+// 차선이나 돋움을 고른 길에서 빠진 것을 알린다.
+FString WhyPlainDeck(const FGameParts& Game, const Plan& Chosen, const RoadLayout& Layout, bool bDeck, bool bRail)
 {
 	FString Why;
 	if (Chosen.DeckLocked)
 	{
 		const FString Name = Game.LockedText(std::vector<std::size_t>{SlotOf(0, *Chosen.DeckLocked)});
-		Why = FString::Printf(TEXT("%s 해제하지 않아 %s 없이 짓습니다."), Name.IsEmpty() ? TEXT("드는 부품을") : *FString::Printf(TEXT("%s 부품을"), *Name), *Chosen.DeckLocked == Part::Girder ? TEXT("거더") : TEXT("차선"));
+		Why = FString::Printf(TEXT("%s 해제하지 않아 %s 없이 짓습니다."), Name.IsEmpty() ? TEXT("드는 부품을") : *FString::Printf(TEXT("%s 부품을"), *Name), *Chosen.DeckLocked == Part::Girder ? TEXT("거더") : bRail ? TEXT("노반과 턱") : TEXT("차선"));
 	}
-	if (bLanes && HasBend(Layout) && !Layout.Round)
+	if (bDeck && HasBend(Layout) && !Layout.Round)
 	{
-		Why += FString(Why.IsEmpty() ? TEXT("") : TEXT(" ")) + TEXT("자리가 좁아 직각으로 꺾습니다. 굽이의 앞뒤로 16 m 이상 곧게 두면 둥글게 굽습니다.");
+		Why += FString(Why.IsEmpty() ? TEXT("") : TEXT(" ")) + (bRail ? TEXT("자리가 좁아 바닥을 직각으로 깝니다. 굽이의 앞뒤로 16 m 이상 곧게 두면 바닥도 둥글게 굽습니다.") : TEXT("자리가 좁아 직각으로 꺾습니다. 굽이의 앞뒤로 16 m 이상 곧게 두면 둥글게 굽습니다."));
 	}
 	return Why;
 }
@@ -260,8 +260,8 @@ void AArchitectActor::PlanRoad()
 		return;
 	}
 
-	const bool bLanes = !OnRail() && Bed.Lanes;
-	if (bLanes)
+	const bool bDeck = OnRail() ? Rail.Raised && !bFork : Bed.Lanes;
+	if (bDeck)
 	{
 		RoundCorner(Layout);
 	}
@@ -314,7 +314,7 @@ void AArchitectActor::PlanRoad()
 		const double Clear = OnRail() ? ArchitectRoad::RailHeadroom : ArchitectRoad::Headroom;
 		double Wanted = Top;
 		const auto RiseOver = [&](const std::optional<Obstacle>& Below) {
-			const std::optional<double> Deck = Below ? DeckOver({Below->Ground / 100.0, Below->Top / 100.0, Below->Rail}, bLanes ? GirderMeters : 0.0) : std::optional<double>();
+			const std::optional<double> Deck = Below ? DeckOver({Below->Ground / 100.0, Below->Top / 100.0, Below->Rail}, bDeck ? GirderMeters : 0.0) : std::optional<double>();
 			bOnBuilding |= Below && (Index == 0 || bLast || !Deck);
 			Wanted = Deck ? FMath::Max(Wanted, *Deck * 100.0) : Wanted;
 		};
@@ -357,7 +357,7 @@ void AArchitectActor::PlanRoad()
 		std::for_each(Ground.begin(), Ground.end(), [](double& Top) { Top += RoadClearance; });
 	}
 	Layout.Levels = RoadLevels(Layout.Slices, Ground, Bed.Steep ? 2 : 1, Fixed.IsSet(), End);
-	if (bLanes)
+	if (bDeck)
 	{
 		constexpr double GirderRoom = 2.0;
 		for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
@@ -369,7 +369,7 @@ void AArchitectActor::PlanRoad()
 	const std::size_t Design = bFork ? 0 : Bed.Design;
 	const std::int32_t SignalTiles = (bFork && !RoadFork) || !OnRail() || !Rail.Double ? 0 : Rail.SignalTiles;
 	const TOptional<double> Since = Join && !bFork && SignalTiles > 0 ? SinceSignal(*GetWorld(), *Join, SignalTiles * TileMeters) : TOptional<double>();
-	auto Made = OnRail() ? MakeRail(Layout, {Rail.Double, Rail.Asphalt, Design, SignalTiles}, Game.Catalog, Since ? std::optional<double>(*Since) : std::nullopt, RoadFork.IsSet()) : MakeRoad(Layout, Road, Game.Catalog);
+	auto Made = OnRail() ? MakeRail(Layout, {Rail.Double, Rail.Asphalt, Design, SignalTiles, false, bDeck}, Game.Catalog, Since ? std::optional<double>(*Since) : std::nullopt, RoadFork.IsSet()) : MakeRoad(Layout, Road, Game.Catalog);
 	const FString Unsignalled = RoadFork && std::holds_alternative<Plan>(Made) ? WhyUnsignalledFork(*GetWorld(), RoadCheck.Site, std::get<Plan>(Made).Signals) : FString();
 	if (!Unsignalled.IsEmpty())
 	{
@@ -428,13 +428,13 @@ void AArchitectActor::PlanRoad()
 			RoadCheck.Advice += FString::Printf(TEXT("%s%s 부분이 땅보다 %.0f m 높습니다."), RoadCheck.Advice.IsEmpty() ? TEXT("") : TEXT(" "), Name, Level - Below);
 		}
 	}
-	if (const FString Why = RoadFork && Bed.Design != 0 ? FString(TEXT("갈라지는 구간은 디자인 없이 짓습니다.")) : ArchitectRoad::WhyBare(Game, RoadCheck.Chosen, Design); RoadStart && !Why.IsEmpty())
+	if (const FString Why = RoadFork && (Bed.Design != 0 || Rail.Raised) ? FString(TEXT("갈라지는 구간은 기본 모양으로 짓습니다.")) : ArchitectRoad::WhyBare(Game, RoadCheck.Chosen, Design); RoadStart && !Why.IsEmpty())
 	{
 		ArchitectRoad::AddLine(RoadCheck.Advice, Why);
 	}
 	if (RoadStart)
 	{
-		ArchitectRoad::AddLine(RoadCheck.Advice, ArchitectRoad::WhyPlainDeck(Game, RoadCheck.Chosen, Layout, bLanes));
+		ArchitectRoad::AddLine(RoadCheck.Advice, ArchitectRoad::WhyPlainDeck(Game, RoadCheck.Chosen, Layout, bDeck, OnRail()));
 		ArchitectRoad::AddLine(RoadCheck.Advice, !Unsignalled.IsEmpty() ? Unsignalled : ArchitectRoad::WhyUnsignalled(Game, RoadCheck.Chosen, Design));
 	}
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
@@ -694,6 +694,10 @@ FHudState AArchitectActor::RoadHudState() const
 	{
 		Name += TEXT(" · 차선");
 	}
+	if (OnRail() && Rail.Raised && !RoadFork)
+	{
+		Name += TEXT(" · 돋움");
+	}
 	State.Title = FText::FromString(RoadStart ? FString::Printf(TEXT("%s · 길이 %.0f m"), *Name, RoadCheck.Layout.Slices.size() * TileMeters) : Name);
 	if (!bAiming || !RoadCheck.bPlanned)
 	{
@@ -716,6 +720,7 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	State.bAsphaltLocked = IsLocked(Part::AsphaltFloor) || IsLocked(Part::AsphaltRamp) || IsLocked(Part::SteepAsphaltRamp);
 	State.bBarrierLocked = IsLocked(Part::Barrier);
 	State.bLanesLocked = IsLocked(Part::WhiteLine) || IsLocked(Part::YellowLine);
+	State.bBedLocked = IsLocked(Part::Kerb);
 	const AFGCharacterPlayer* Character = GetCharacter();
 	State.bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();
 	State.bRailLocked = IsLocked(Part::RailTrack);
@@ -772,7 +777,7 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	const auto Made = OnRail() ? MakeRail(Sample, Rail, Game.Catalog, Rail.SignalTiles * TileMeters) : MakeRoad(Sample, Road, Game.Catalog);
 	FString Note = ArchitectRoad::WhyBare(Game, std::get<Plan>(Made), Bed.Design);
 	ArchitectRoad::AddLine(Note, ArchitectRoad::WhyUnsignalled(Game, std::get<Plan>(Made), Bed.Design));
-	ArchitectRoad::AddLine(Note, ArchitectRoad::WhyPlainDeck(Game, std::get<Plan>(Made), Sample, !OnRail() && Road.Lanes));
+	ArchitectRoad::AddLine(Note, ArchitectRoad::WhyPlainDeck(Game, std::get<Plan>(Made), Sample, OnRail() ? Rail.Raised : Road.Lanes, OnRail()));
 	State.DesignNote = FText::FromString(Note);
 	FillWayMaterials(State, TotalCost(std::get<Plan>(Made), Game.Catalog, 0));
 }

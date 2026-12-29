@@ -311,6 +311,35 @@ int32 SRoadView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSl
 			}
 		}
 	}
+	if (Now.bRaisedBed)
+	{
+		const FLinearColor Bright = Color::Rgb(0xB9BAB5);
+		const FLinearColor Dim = Color::Rgb(0x8E908C);
+		const auto Strip = [&](float Near, float Far, float Tall, int32 Order) {
+			for (int32 Slice = 0; Slice < Slices; ++Slice)
+			{
+				const float From = Slice * Tile;
+				const float To = From + Tile;
+				const float Low = HeightAt(Slice);
+				const float High = HeightAt(Slice + 1);
+				Quad(Out, Order, Geometry, {At(From, Far, Low + Tall), At(To, Far, High + Tall), At(To, Near, High + Tall), At(From, Near, Low + Tall)}, Bright);
+				Quad(Out, Order, Geometry, {At(From, Near, Low + Tall), At(To, Near, High + Tall), At(To, Near, High), At(From, Near, Low)}, Dim);
+			}
+		};
+		Strip(Width - 0.75f, Width + 0.25f, 0.4f, Layer + 3);
+		for (int32 Track = 0; Track < Now.Tracks; ++Track)
+		{
+			const float Center = Width * 0.5f + (Track * 2 - Now.Tracks + 1) * 4.0f;
+			Strip(Center + 2.3f, Center + 3.3f, 0.25f, Layer + 3);
+			Strip(Center - 3.3f, Center - 2.3f, 0.25f, Layer + 3);
+		}
+		Strip(-0.25f, 0.75f, 0.4f, Layer + 5);
+		for (int32 Slice = 5; Slice < Slices; ++Slice)
+		{
+			const float From = Slice * Tile;
+			Quad(Out, Layer + 3, Geometry, {At(From, 1.0f, HeightAt(Slice) - 1.0f), At(From + Tile, 1.0f, HeightAt(Slice + 1) - 1.0f), At(From + Tile, 1.0f, HeightAt(Slice + 1) - 1.9f), At(From, 1.0f, HeightAt(Slice) - 1.9f)}, Color::Rgb(0x4B5560));
+		}
+	}
 	for (int32 Track = 0; Track < Now.Tracks; ++Track)
 	{
 		const float Center = Width * 0.5f + (Track * 2 - Now.Tracks + 1) * 4.0f;

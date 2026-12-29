@@ -610,11 +610,11 @@ FTransform LocalTransform(const Placement& Item)
 // 부품에 직접 칠한 색은 플레이어가 기본 색을 바꿔도 남는다.
 void PaintLine(AFGBuildable& Line, Part Kind)
 {
-	if (Kind != Part::WhiteLine && Kind != Part::YellowLine)
+	if (Kind != Part::WhiteLine && Kind != Part::YellowLine && Kind != Part::Kerb)
 	{
 		return;
 	}
-	const FLinearColor Tint = Kind == Part::WhiteLine ? FLinearColor(0.75f, 0.75f, 0.75f) : FLinearColor(0.85f, 0.45f, 0.01f);
+	const FLinearColor Tint = Kind == Part::WhiteLine ? FLinearColor(0.75f, 0.75f, 0.75f) : Kind == Part::Kerb ? FLinearColor(0.36f, 0.35f, 0.32f) : FLinearColor(0.85f, 0.45f, 0.01f);
 	FFactoryCustomizationData Paint;
 	Paint.SwatchDesc = LoadClass<UFGFactoryCustomizationDescriptor_Swatch>(nullptr, TEXT("/Game/FactoryGame/Buildable/-Shared/Customization/Swatches/SwatchDesc_Custom.SwatchDesc_Custom_C"));
 	Paint.OverrideColorData = FFactoryCustomizationColorSlot(Tint, Tint);
@@ -1323,12 +1323,12 @@ bool FGameParts::Load(UWorld& World)
 	const bool bUseSignal = bUseRail && SizeMatches<AFGBuildableRailroadSignal>();
 	const bool bUseBeam = SizeMatches<AFGBuildableBeam>() && StructMatches(*FBuildableBeamLightweightData::StaticStruct(), static_cast<int32>(sizeof(FBuildableBeamLightweightData)));
 	const bool bUseStation = bUseRail && SizeMatches<AFGBuildableTrainPlatform>() && SizeMatches<UFGTrainPlatformConnection>();
-	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam || Kind == Part::Brace || Kind == Part::WhiteLine || Kind == Part::YellowLine || Kind == Part::Girder; };
+	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam || Kind == Part::Brace || Kind == Part::WhiteLine || Kind == Part::YellowLine || Kind == Part::Girder || Kind == Part::Kerb; };
 	const bool bUsePaint = StructMatches(*FFactoryCustomizationData::StaticStruct(), static_cast<int32>(sizeof(FFactoryCustomizationData)));
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = ((Kind != Part::Sign && Kind != Part::InletSign && Kind != Part::OutletSign) || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Floodlight || bUseFloodlight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::WhiteLine && Kind != Part::YellowLine) || bUsePaint) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::BiomassGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
+		const bool bUsable = ((Kind != Part::Sign && Kind != Part::InletSign && Kind != Part::OutletSign) || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Floodlight || bUseFloodlight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::WhiteLine && Kind != Part::YellowLine && Kind != Part::Kerb) || bUsePaint) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::BiomassGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -1517,7 +1517,7 @@ bool FGameParts::Load(UWorld& World)
 		}
 	}
 	LoadStation(bUseStation);
-	std::vector<std::size_t> BeamSlots = {SlotOf(0, Part::Beam), SlotOf(0, Part::ConcreteBeam), SlotOf(0, Part::CableBeam), SlotOf(0, Part::WhiteLine), SlotOf(0, Part::YellowLine), SlotOf(0, Part::Girder)};
+	std::vector<std::size_t> BeamSlots = {SlotOf(0, Part::Beam), SlotOf(0, Part::ConcreteBeam), SlotOf(0, Part::CableBeam), SlotOf(0, Part::WhiteLine), SlotOf(0, Part::YellowLine), SlotOf(0, Part::Girder), SlotOf(0, Part::Kerb)};
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		BeamSlots.push_back(SlotOf(Style, Part::Brace));

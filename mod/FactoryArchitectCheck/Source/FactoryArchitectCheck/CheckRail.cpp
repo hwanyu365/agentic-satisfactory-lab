@@ -1,6 +1,7 @@
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "CheckActor.h"
 #include "Core/RailPlan.h"
+#include "Core/RoadDeck.h"
 #include "Engine/World.h"
 #include "FGRailroadTrackConnectionComponent.h"
 #include "GameFramework/Pawn.h"
@@ -39,6 +40,11 @@ void ACheckActor::StartRails()
 		Road.Place.Site = Site;
 		Road.Layout.WidthTiles = BedOf(Request).WidthTiles;
 		Road.Layout.Slices = RailSlices(Forward, Right, Road.Layout.WidthTiles);
+		if (Request.Raised)
+		{
+			RoundCorner(Road.Layout);
+			Road.Layout.Raised.assign(Road.Layout.Slices.size(), true);
+		}
 		std::vector<double> Ground;
 		for (std::size_t Slice = 0; Slice < Road.Layout.Slices.size(); ++Slice)
 		{
@@ -69,7 +75,7 @@ void ACheckActor::StartRails()
 			BuildRail(Road);
 		}
 	});
-	Then(5.0, [this, Ask] {
+	Then(5.0, [this, Ask, SiteAt, Hill] {
 		for (const int32 From : {0, 1})
 		{
 			const FRoad Before = Roads[From];
@@ -92,6 +98,16 @@ void ACheckActor::StartRails()
 				CheckJoined(Roads[From], Roads.Last());
 			}
 		}
+		const int32 Count = Roads.Num();
+		Ask(TEXT("raised-double"), {true, true, 0, 12, false, true}, 120.0, 130.0, SiteAt(3), Hill);
+		Ask(TEXT("raised-single"), {false, true, 0, 0, false, true}, 90.0, -100.0, SiteAt(4), Hill);
+		Ask(TEXT("raised-tight"), {false, true, 0, 0, false, true}, 16.0, 40.0, SiteAt(5), [](int32) { return 0.0; });
+		Ask(TEXT("raised-fork"), {true, true, 0, 0, false, true}, 160.0, 0.0, SiteAt(6), [](int32) { return 0.0; });
+		for (int32 Index = Count; Index < Roads.Num(); ++Index)
+		{
+			Expect(Roads[Index].Layout.Round == (Roads[Index].Place.Name == TEXT("raised-double") || Roads[Index].Place.Name == TEXT("raised-single")), Roads[Index].Place.Name + TEXT(" floor bends where it has room"));
+			BuildRail(Roads[Index]);
+		}
 	});
 	Then(5.0, [this] {
 		for (const FRoad& Road : Roads)
@@ -100,6 +116,20 @@ void ACheckActor::StartRails()
 			CheckDesign(Road);
 		}
 	});
+	Then(0.0, [this, SiteAt] { ForkFrom(SiteAt(6).TransformPosition(FVector(64.0, 16.0, 0.2) * 100.0), 0.0, 60.0, true, TEXT("raised-branch")); });
+	Then(3.0, [] {});
+	const auto Show = [this](const TCHAR* Name, const FTransform& Site, const TCHAR* View, const FVector& From, const FVector& To) {
+		FFactory Place;
+		Place.Name = Name;
+		Place.Site = Site;
+		Look(Place, View, From, To);
+	};
+	Show(TEXT("raised-double"), SiteAt(3), TEXT("start"), FVector(-10.0, 12.0, 7.0), FVector(30.0, 12.0, 0.0));
+	Show(TEXT("raised-double"), SiteAt(3), TEXT("bend"), FVector(84.0, -6.0, 26.0), FVector(122.0, 34.0, 0.0));
+	Show(TEXT("raised-double"), SiteAt(3), TEXT("below"), FVector(90.0, 70.0, -18.0), FVector(120.0, 24.0, 0.0));
+	Show(TEXT("raised-single"), SiteAt(4), TEXT("bend"), FVector(50.0, 14.0, 20.0), FVector(90.0, -14.0, 0.0));
+	Show(TEXT("raised-tight"), SiteAt(5), TEXT("bend"), FVector(-14.0, 40.0, 30.0), FVector(16.0, 14.0, 0.0));
+	Show(TEXT("raised-fork"), SiteAt(6), TEXT("branch"), FVector(56.0, 2.0, 14.0), FVector(92.0, 28.0, 0.0));
 	for (int32 Index = 0; Index < 3; ++Index)
 	{
 		Then(0.0, [this, Index] {
@@ -126,11 +156,22 @@ void ACheckActor::StartRails()
 	Then(3.0, [this] {
 		const int32 Left = CountRemaining(*GetWorld(), Roads[2].Place.Built);
 		Left == 0 ? Report(TEXT("ok removed ") + Roads[2].Place.Name) : Fail(FString::Printf(TEXT("%d parts remain after removal"), Left));
+		for (int32 Index = Roads.Num() - 1; Index >= 5; --Index)
+		{
+			Remove(*GetWorld(), Roads[Index].Place.Built);
+		}
 		const FRoad& Before = Roads[0];
 		const RoadSlice& Last = Before.Layout.Slices.back();
 		const FVector End = Before.Place.Site.TransformPosition(FVector(Last.X + 4.0, Last.Y, Before.Layout.Levels.back()) * 100.0);
 		const TOptional<FTransform> Open = OpenRailEnd(*GetWorld(), End, 1000.0, false);
 		Open && FVector::Dist(Open->GetLocation(), End) <= RailCheck::SameEndCentimeters ? Report(TEXT("ok rail end is open again after removal")) : Fail(TEXT("rail end stays joined after removal"));
+	});
+	Then(3.0, [this] {
+		for (int32 Index = 5; Index < Roads.Num(); ++Index)
+		{
+			const int32 Left = CountRemaining(*GetWorld(), Roads[Index].Place.Built);
+			Expect(Left == 0, FString::Printf(TEXT("%s leaves %d parts"), *Roads[Index].Place.Name, Left));
+		}
 	});
 }
 

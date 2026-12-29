@@ -15,7 +15,13 @@ struct RailRequest
 	std::int32_t SignalTiles = 0;
 	// 복선의 끝에 놓는 되돌림 고리. 디자인과 신호는 쓰지 않는다.
 	bool Loop = false;
+	// 돋운 노반, 턱, 거더, 둥근 바닥. 갈라지는 가지와 고리에는 쓰지 않는다.
+	bool Raised = false;
 };
+
+// 돋운 노반은 아스팔트 바닥에만 놓는다. 한쪽을 고르면 다른 쪽이 따라 바뀐다.
+void ChooseShape(RailRequest& request, bool raised);
+void ChooseFloor(RailRequest& request, bool asphalt);
 
 // 선로를 까는 노반은 도로와 같은 토대와 경사로다.
 RoadRequest BedOf(const RailRequest& request);
