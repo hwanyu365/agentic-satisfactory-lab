@@ -53,4 +53,9 @@ std::vector<Placement> ArcBarriers(const RoadLayout& layout);
 std::vector<BeamLine> DeckBeams(const RoadLayout& layout);
 
 void AddDeck(Plan& plan, const RoadLayout& layout, const Catalog& catalog);
+
+// 선로마다 양옆에 돋운 노반, 길 가장자리의 턱, 거더. offsets 는 길의 가운데에서 선로까지의 거리다.
+std::vector<BeamLine> TrackBedBeams(const RoadLayout& layout, const std::vector<double>& offsets);
+
+void AddTrackBed(Plan& plan, const RoadLayout& layout, const std::vector<double>& offsets, const Catalog& catalog);
 }

@@ -20,6 +20,11 @@ constexpr double DashStart = 2.0;
 constexpr double SideLane = 4.0;
 constexpr double GirderSink = 1.5;
 constexpr double GirderInset = 1.5;
+constexpr double BallastReach = 2.8;
+constexpr double BallastSink = 0.25;
+constexpr double StepReach = 3.7;
+constexpr double StepSink = 0.38;
+constexpr double CurbSink = 0.1;
 constexpr double LongestBeam = 32.0;
 constexpr double HalfBeam = 0.5;
 constexpr double FenceMeters = 4.0;
@@ -129,6 +134,32 @@ void LayDashes(std::vector<BeamLine>& beams, const std::vector<Segment>& segment
 			}
 		}
 		begin = end;
+	}
+}
+
+void LayGirders(std::vector<BeamLine>& beams, const std::vector<DeckPoint>& line, std::int32_t widthTiles)
+{
+	const double reach = widthTiles * TileMeters / 2.0 - GirderInset;
+	for (std::int32_t girder = 0; girder <= widthTiles; ++girder)
+	{
+		std::vector<Segment> segments = SegmentsAt(line, std::lerp(-reach, reach, static_cast<double>(girder) / widthTiles), -GirderSink);
+		std::erase_if(segments, [](const Segment& one) { return !one.Raised; });
+		LayLine(beams, segments, Part::Girder);
+	}
+}
+
+void AddUnlocked(Plan& plan, const std::vector<BeamLine>& beams, const Catalog& catalog)
+{
+	for (const BeamLine& beam : beams)
+	{
+		if (catalog.Unlocked[SlotOf(0, beam.Kind)])
+		{
+			plan.Beams.push_back(beam);
+		}
+		else if (!plan.DeckLocked)
+		{
+			plan.DeckLocked = beam.Kind;
+		}
 	}
 }
 
@@ -327,28 +358,43 @@ std::vector<BeamLine> DeckBeams(const RoadLayout& layout)
 	{
 		LayDashes(beams, SegmentsAt(line, (lane - layout.WidthTiles / 2.0) * SideLane * 2.0, -LineSink));
 	}
-	const std::int32_t girders = layout.WidthTiles + 1;
-	for (std::int32_t girder = 0; girder < girders; ++girder)
-	{
-		std::vector<Segment> segments = SegmentsAt(line, std::lerp(GirderInset - edge, edge - GirderInset, static_cast<double>(girder) / (girders - 1)), -GirderSink);
-		std::erase_if(segments, [](const Segment& one) { return !one.Raised; });
-		LayLine(beams, segments, Part::Girder);
-	}
+	LayGirders(beams, line, layout.WidthTiles);
 	return beams;
 }
 
-void AddDeck(Plan& plan, const RoadLayout& layout, const Catalog& catalog)
+std::vector<BeamLine> TrackBedBeams(const RoadLayout& layout, const std::vector<double>& offsets)
 {
-	for (const BeamLine& beam : DeckBeams(layout))
+	// 선로는 바닥이 직각으로 꺾여도 둥글게 돈다.
+	RoadLayout bent = layout;
+	bent.Round = HasBend(layout);
+	const std::vector<DeckPoint> way = DeckLine(bent);
+	std::vector<BeamLine> beams;
+	const auto lay = [&](double across, double sink) {
+		LayLine(beams, SegmentsAt(way, across, -sink), Part::Kerb);
+	};
+	for (const double offset : offsets)
 	{
-		if (catalog.Unlocked[SlotOf(0, beam.Kind)])
+		for (const double side : {-1.0, 1.0})
 		{
-			plan.Beams.push_back(beam);
-		}
-		else if (!plan.DeckLocked)
-		{
-			plan.DeckLocked = beam.Kind;
+			lay(offset + side * BallastReach, BallastSink);
+			// 두 선로 사이는 배수로로 비운다.
+			if (offset * side >= 0.0)
+			{
+				lay(offset + side * StepReach, StepSink);
+			}
 		}
 	}
+	const std::vector<DeckPoint> line = DeckLine(layout);
+	const double edge = layout.WidthTiles * TileMeters / 2.0 - TrimInset;
+	for (const double side : {-1.0, 1.0})
+	{
+		LayLine(beams, SegmentsAt(line, side * edge, -CurbSink), Part::Kerb);
+	}
+	LayGirders(beams, line, layout.WidthTiles);
+	return beams;
 }
+
+void AddDeck(Plan& plan, const RoadLayout& layout, const Catalog& catalog) { AddUnlocked(plan, DeckBeams(layout), catalog); }
+
+void AddTrackBed(Plan& plan, const RoadLayout& layout, const std::vector<double>& offsets, const Catalog& catalog) { AddUnlocked(plan, TrackBedBeams(layout, offsets), catalog); }
 }

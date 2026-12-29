@@ -45,6 +45,7 @@ struct FRoadLook
 	int32 Tracks = 0;
 	std::size_t Design = 0;
 	bool bLanes = false;
+	bool bRaisedBed = false;
 };
 
 class SRoadView : public SLeafWidget

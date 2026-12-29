@@ -403,6 +403,9 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_rail"), Menu(Rail), Full);
 	Rail.Rail = {true, true, 5};
 	Save(TEXT("menu_rail_double_720"), Menu(Rail), FIntPoint(1280, 720));
+	Rail.Rail = {true, true, 0, 0, false, true};
+	Save(TEXT("menu_rail_raised"), Menu(Rail), Full);
+	Save(TEXT("menu_rail_raised_720"), Menu(Rail), FIntPoint(1280, 720));
 	Rail.Rail = {true, false, 1, 12};
 	Save(TEXT("menu_rail_signal"), Menu(Rail), Full);
 	Rail.Rail = {true, false, 1, 12, true};

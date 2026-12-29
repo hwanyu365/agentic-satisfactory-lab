@@ -308,6 +308,8 @@ void ACheckActor::BuildRailTrip()
 	Bend.Place.Site = FTransform(RailAt);
 	Bend.Layout.WidthTiles = 2;
 	Bend.Layout.Slices = RailSlices(120.0, 64.0, 2);
+	RoundCorner(Bend.Layout);
+	Bend.Layout.Raised.assign(Bend.Layout.Slices.size(), true);
 	const std::vector<double> Ground(Bend.Layout.Slices.size(), 0.0);
 	std::vector<double> Hill = Ground;
 	for (std::size_t Slice = 3; Slice < 6; ++Slice)
@@ -315,7 +317,7 @@ void ACheckActor::BuildRailTrip()
 		Hill[Slice] = 3.0;
 	}
 	Bend.Layout.Levels = RoadLevels(Bend.Layout.Slices, Hill, 1, true);
-	Bend.Place.Plan = std::get<Plan>(MakeRail(Bend.Layout, {false, true, 4}, Game.Catalog));
+	Bend.Place.Plan = std::get<Plan>(MakeRail(Bend.Layout, {false, true, 4, 0, false, true}, Game.Catalog));
 	BuildRail(Bend);
 	Roads.Add(Bend);
 	CheckDesign(Bend);

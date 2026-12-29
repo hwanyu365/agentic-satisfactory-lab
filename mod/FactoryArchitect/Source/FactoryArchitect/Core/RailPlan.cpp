@@ -1,6 +1,7 @@
 #include "RailPlan.h"
 
 #include "RailSignal.h"
+#include "RoadDeck.h"
 
 #include <algorithm>
 #include <array>
@@ -93,6 +94,8 @@ std::vector<Node> NodesOf(const RoadLayout& layout, double offset)
 	}
 	return nodes;
 }
+
+std::vector<double> OffsetsOf(const RoadLayout& layout) { return layout.WidthTiles == DoubleWidth ? std::vector{-TrackOffset, TrackOffset} : std::vector{0.0}; }
 
 Vector Scaled(const Vector& along, double reach) { return {along.X * reach, along.Y * reach, along.Z * reach}; }
 
@@ -188,7 +191,7 @@ std::vector<double> GroundFromRail(const std::vector<RoadSlice>& slices, std::ve
 std::vector<RailTrack> RailTracks(const RoadLayout& layout, const std::vector<std::size_t>& cuts)
 {
 	using namespace RailGeometry;
-	const std::vector<double> offsets = layout.WidthTiles == DoubleWidth ? std::vector{-TrackOffset, TrackOffset} : std::vector{0.0};
+	const std::vector<double> offsets = OffsetsOf(layout);
 	std::vector<RailTrack> tracks;
 	for (std::size_t line = 0; line < offsets.size(); ++line)
 	{
@@ -232,6 +235,10 @@ std::variant<Plan, Locked> MakeRail(const RoadLayout& layout, const RailRequest&
 				plan->SignalTooShort = isFork && signals.At.empty();
 				plan->SignalBlocked = signals.Blocked;
 			}
+		}
+		if (request.Raised && !isFork)
+		{
+			AddTrackBed(*plan, layout, RailGeometry::OffsetsOf(layout), catalog);
 		}
 		plan->Tracks = RailTracks(layout, signals.At);
 		plan->Signals = SignalPosts(layout, plan->Tracks, signals.At);

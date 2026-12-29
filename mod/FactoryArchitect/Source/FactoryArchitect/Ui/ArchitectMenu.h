@@ -290,6 +290,7 @@ struct FMenuState
 	bool bAsphaltLocked = false;
 	bool bBarrierLocked = false;
 	bool bLanesLocked = false;
+	bool bBedLocked = false;
 	TArray<FMaterialRow> RoadMaterials;
 	TArray<bool> DesignLocked;
 	FText DesignNote;

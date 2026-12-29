@@ -162,6 +162,15 @@ foreach(number 534 535 536 537 538 539 540 542)
   add_test(NAME "TC#${number}" COMMAND deck_tests "TC#${number}")
 endforeach()
 
+add_executable(rail_bed_tests test/FactoryArchitect/Core/RailBed.test.cpp)
+target_include_directories(rail_bed_tests PRIVATE test/support)
+target_link_libraries(rail_bed_tests PRIVATE factory_architect_core)
+
+add_test(NAME "rail bed all" COMMAND rail_bed_tests)
+foreach(number 544 545 546 547 548)
+  add_test(NAME "TC#${number}" COMMAND rail_bed_tests "TC#${number}")
+endforeach()
+
 add_executable(junction_tests test/FactoryArchitect/Core/RoadJunction.test.cpp)
 target_include_directories(junction_tests PRIVATE test/support)
 target_link_libraries(junction_tests PRIVATE factory_architect_core)

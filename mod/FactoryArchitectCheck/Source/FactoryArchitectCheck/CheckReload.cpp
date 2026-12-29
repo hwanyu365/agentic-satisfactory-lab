@@ -369,8 +369,9 @@ void ACheckActor::BuildWays()
 	Pair.Place.Site = FTransform(WaysAt - FVector(0.0, 40000.0, 0.0));
 	Pair.Layout.WidthTiles = 3;
 	Pair.Layout.Slices = RailSlices(304.0, 0.0, 3);
+	Pair.Layout.Raised.assign(Pair.Layout.Slices.size(), true);
 	Pair.Layout.Levels.assign(Pair.Layout.Slices.size() + 1, 0);
-	Pair.Place.Plan = std::get<Plan>(MakeRail(Pair.Layout, {true, false, 0, 12}, Game.Catalog));
+	Pair.Place.Plan = std::get<Plan>(MakeRail(Pair.Layout, {true, true, 0, 12, false, true}, Game.Catalog));
 	BuildRail(Pair);
 
 	FRoad Road;
