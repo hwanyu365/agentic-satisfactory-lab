@@ -67,6 +67,8 @@ enum class Part
 	FreightPlatform,
 	TrainStation,
 	TruckStation,
+	FluidPlatform,
+	FluidTruckStation,
 	// 여기부터는 장식이다. 놓지 못해도 공장은 짓는다.
 	Pier,
 	Canopy,
@@ -82,6 +84,10 @@ enum class Part
 constexpr std::size_t PartCount = static_cast<std::size_t>(Part::Count);
 
 constexpr bool IsRoad(Part part) { return part > Part::Ramp && part < Part::Pier; }
+
+constexpr bool IsCargoPlatform(Part part) { return part == Part::FreightPlatform || part == Part::FluidPlatform; }
+
+constexpr bool IsTruckStop(Part part) { return part == Part::TruckStation || part == Part::FluidTruckStation; }
 
 constexpr bool IsDecor(Part part) { return part >= Part::Pier && part < Part::Count; }
 

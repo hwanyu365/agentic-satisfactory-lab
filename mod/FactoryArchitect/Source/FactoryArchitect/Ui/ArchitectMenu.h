@@ -259,6 +259,8 @@ struct FMenuState
 	TArray<FMinerRow> Miners;
 	bool bStationLocked = false;
 	bool bYardLocked = false;
+	bool bSolidDockLocked = false;
+	bool bFluidDockLocked = false;
 	bool bRailLocked = false;
 	bool bSignalLocked = false;
 	FText RoadBlocked;

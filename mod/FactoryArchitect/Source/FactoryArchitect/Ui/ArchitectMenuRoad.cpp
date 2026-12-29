@@ -163,6 +163,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeDockChoices()
 		return FChoice{Name, Detail, [Count](DockRequest& Dock) { Dock.Yard.Stops = Count; }, [Count](const DockRequest& Dock) { return Dock.Yard.Stops == Count; }, Never};
 	};
 	const auto Floor = [](bool bAsphalt) { return [bAsphalt](DockRequest& Dock) { Dock.Rail.Asphalt = Dock.Yard.Asphalt = bAsphalt; }; };
+	const auto Fluid = [](bool bFluid) { return [bFluid](DockRequest& Dock) { Dock.Rail.Fluid = Dock.Yard.Fluid = bFluid; }; };
 	const auto OnlyFor = [this](bool bTrucks) { return TAttribute<EVisibility>::CreateLambda([this, bTrucks] { return State.Dock.Trucks == bTrucks ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; }); };
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("하역장의 종류"), {
@@ -170,9 +171,16 @@ TSharedRef<SWidget> SArchitectMenu::MakeDockChoices()
 			{TEXT("트럭 정류장"), TEXT("도로 옆에 붙임"), [](DockRequest& Dock) { Dock.Trucks = true; }, [](const DockRequest& Dock) { return Dock.Trucks; }, [](const FMenuState& Now) { return Now.bYardLocked; }}})]
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyFor(false))[Row(TEXT("화물 플랫폼"), {Cars(TEXT("1칸"), TEXT("길이 32 m"), 1), Cars(TEXT("2칸"), TEXT("길이 48 m"), 2), Cars(TEXT("3칸"), TEXT("길이 64 m"), 3), Cars(TEXT("4칸"), TEXT("길이 80 m"), 4)})]]
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyFor(true))[Row(TEXT("정류장"), {Stops(TEXT("1곳"), TEXT("도로 48 m"), 1), Stops(TEXT("2곳"), TEXT("도로 80 m"), 2), Stops(TEXT("3곳"), TEXT("도로 112 m"), 3)})]]
-		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("바닥"), {
-			{TEXT("콘크리트"), TEXT("기본 토대"), Floor(false), [](const DockRequest& Dock) { return !Dock.Rail.Asphalt; }, Never},
-			{TEXT("아스팔트"), TEXT("어두운 포장"), Floor(true), [](const DockRequest& Dock) { return Dock.Rail.Asphalt; }, NoAsphalt}})]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 16, 0)[Row(TEXT("싣는 것"), {
+				{TEXT("물건"), TEXT("벨트로 이음"), Fluid(false), [](const DockRequest& Dock) { return !Dock.Rail.Fluid; }, [](const FMenuState& Now) { return Now.bSolidDockLocked; }},
+				{TEXT("유체"), TEXT("파이프로 이음"), Fluid(true), [](const DockRequest& Dock) { return Dock.Rail.Fluid; }, [](const FMenuState& Now) { return Now.bFluidDockLocked; }}})]
+			+ SHorizontalBox::Slot().FillWidth(1.0f)[Row(TEXT("바닥"), {
+				{TEXT("콘크리트"), TEXT("기본 토대"), Floor(false), [](const DockRequest& Dock) { return !Dock.Rail.Asphalt; }, Never},
+				{TEXT("아스팔트"), TEXT("어두운 포장"), Floor(true), [](const DockRequest& Dock) { return Dock.Rail.Asphalt; }, NoAsphalt}})]
+		]
 		+ SVerticalBox::Slot().AutoHeight()[MakeStyles(DockLook())]
 		+ SVerticalBox::Slot().AutoHeight()[MakeShapes(DockLook())];
 }
@@ -248,7 +256,13 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 			+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyLoop(true))[SNew(SLoopView).Asphalt_Lambda([this] { return State.Rail.Asphalt; })]])
 		: StaticCastSharedRef<SWidget>(SNew(SRoadView).DesiredSize(FVector2D(420, 170)).Look_Lambda([this] { return WayLook(false); }));
 	const auto Step = [&](std::size_t Index) {
-		return TAttribute<FText>::CreateLambda([this, bDock, bRail, Way = Steps[Index], Trucks = Yard[Index], Round = Loop[Index]] { return Text(bDock && State.Dock.Trucks ? Trucks : bRail && State.Rail.Loop ? Round : Way); });
+		return TAttribute<FText>::CreateLambda([this, Index, bDock, bRail, Way = Steps[Index], Trucks = Yard[Index], Round = Loop[Index]] {
+			if (bDock && Index == 1 && State.Dock.Rail.Fluid)
+			{
+				return Text(State.Dock.Trucks ? TEXT("흰 화살표에 파이프를, 주황 화살표에 연료 벨트를 잇습니다. R 키로 도로 반대쪽에 놓습니다.") : TEXT("화살표가 파이프를 이을 쪽입니다. R 키로 반대쪽으로 바꿉니다."));
+			}
+			return Text(bDock && State.Dock.Trucks ? Trucks : bRail && State.Rail.Loop ? Round : Way);
+		});
 	};
 	const auto Guide = [this](const TCHAR* Key, const TAttribute<FText>& What) {
 		return SNew(SHorizontalBox)

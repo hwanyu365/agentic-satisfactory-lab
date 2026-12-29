@@ -118,13 +118,18 @@ std::vector<StationPort> PortsOf(const Placement& platform)
 	{
 		ports = {{Use::BeltIn, {-3.0, 16.0, 1.0}}, {Use::BeltIn, {-3.0, 16.0, 5.0}}, {Use::BeltOut, {3.0, 16.0, 1.0}}, {Use::BeltOut, {3.0, 16.0, 5.0}}, {Use::Power, {0.0, 20.25, 16.65}}};
 	}
+	else if (platform.Kind == Part::FluidPlatform)
+	{
+		ports = {{Use::PipeIn, {-3.0, 16.0, 1.75}}, {Use::PipeIn, {-3.0, 16.0, 5.75}}, {Use::PipeOut, {3.0, 16.0, 1.75}}, {Use::PipeOut, {3.0, 16.0, 5.75}}, {Use::Power, {0.0, 20.25, 16.65}}};
+	}
 	else if (platform.Kind == Part::TrainStation)
 	{
 		ports = {{Use::Power, {-0.26, -16.63, 18.8}}};
 	}
-	else if (platform.Kind == Part::TruckStation)
+	else if (IsTruckStop(platform.Kind))
 	{
-		ports = {{Use::Fuel, {7.0, -10.05, 1.0}}, {Use::BeltIn, {3.0, -10.05, 1.0}}, {Use::BeltIn, {3.0, -10.05, 3.0}}, {Use::BeltOut, {-3.0, -10.06, 1.0}}, {Use::BeltOut, {-3.0, -10.06, 3.0}}, {Use::Power, {-2.51, -9.94, 10.68}}};
+		ports = platform.Kind == Part::FluidTruckStation ? std::vector<StationPort>{{Use::Fuel, {7.0, -10.05, 1.0}}, {Use::PipeIn, {3.0, -10.05, 1.8}}, {Use::PipeIn, {3.0, -10.05, 3.8}}, {Use::PipeOut, {-3.0, -10.06, 1.8}}, {Use::PipeOut, {-3.0, -10.06, 3.8}}, {Use::Power, {-2.51, -9.94, 10.68}}}
+			: std::vector<StationPort>{{Use::Fuel, {7.0, -10.05, 1.0}}, {Use::BeltIn, {3.0, -10.05, 1.0}}, {Use::BeltIn, {3.0, -10.05, 3.0}}, {Use::BeltOut, {-3.0, -10.06, 1.0}}, {Use::BeltOut, {-3.0, -10.06, 3.0}}, {Use::Power, {-2.51, -9.94, 10.68}}};
 		for (StationPort& port : ports)
 		{
 			port.At = {platform.Position.X - port.At.Y, platform.Position.Y + port.At.X, platform.Position.Z + port.At.Z};
@@ -145,13 +150,14 @@ std::variant<Plan, Locked> MakeStation(const StationRequest& request, bool belts
 	floor.Asphalt = request.Asphalt;
 	floor.Barriers = false;
 	const RoadLayout bed = StationLayout(request.Cars, request.Hall.Built);
-	auto made = AlsoNeeds({Part::TrainStation, Part::FreightPlatform}, catalog, MakeRoad(bed, floor, catalog));
+	const Part cargo = request.Fluid ? Part::FluidPlatform : Part::FreightPlatform;
+	auto made = AlsoNeeds({Part::TrainStation, cargo}, catalog, MakeRoad(bed, floor, catalog));
 	if (Plan* plan = std::get_if<Plan>(&made))
 	{
 		for (std::int32_t car = 0; car <= request.Cars; ++car)
 		{
 			const Vector at{(car + 0.5) * PlatformMeters, StationRail(beltsRight, request.Hall.Built), 0.0};
-			plan->Placements.push_back(car == request.Cars ? Placement{Part::TrainStation, at, Direction::Back} : Placement{Part::FreightPlatform, at, beltsRight ? Direction::Right : Direction::Left});
+			plan->Placements.push_back(car == request.Cars ? Placement{Part::TrainStation, at, Direction::Back} : Placement{cargo, at, beltsRight ? Direction::Right : Direction::Left});
 		}
 		if (request.Hall.Built)
 		{
@@ -322,7 +328,8 @@ std::variant<Plan, Locked> MakeYard(const YardRequest& request, const Catalog& c
 	floor.Asphalt = request.Asphalt;
 	floor.Barriers = false;
 	const RoadLayout layout = YardLayout(request.Stops);
-	auto made = AlsoNeeds({Part::TruckStation}, catalog, MakeRoad(layout, floor, catalog));
+	const Part dock = request.Fluid ? Part::FluidTruckStation : Part::TruckStation;
+	auto made = AlsoNeeds({dock}, catalog, MakeRoad(layout, floor, catalog));
 	Plan* plan = std::get_if<Plan>(&made);
 	if (plan == nullptr)
 	{
@@ -330,7 +337,7 @@ std::variant<Plan, Locked> MakeYard(const YardRequest& request, const Catalog& c
 	}
 	for (std::int32_t stop = 0; stop < request.Stops; ++stop)
 	{
-		plan->Placements.push_back({Part::TruckStation, {TruckLane, FirstStop + stop * StopPitch * TileMeters, 0.0}, Direction::Right});
+		plan->Placements.push_back({dock, {TruckLane, FirstStop + stop * StopPitch * TileMeters, 0.0}, Direction::Right});
 	}
 	if (request.Hall.Built)
 	{

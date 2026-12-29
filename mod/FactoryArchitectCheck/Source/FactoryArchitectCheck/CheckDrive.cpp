@@ -57,6 +57,7 @@ constexpr double SlowWithin = 2500.0;
 constexpr double StuckSeconds = 3.0;
 constexpr double BackSeconds = 2.5;
 constexpr int32 Cargo = 400;
+constexpr int32 FluidCargo = 400000;
 constexpr double Litres = 1000.0;
 
 template <typename T>
@@ -299,7 +300,8 @@ void ACheckActor::PowerStation(const FStation& Station)
 void ACheckActor::SendTrain(const FStation& Station, bool bLoads)
 {
 	using namespace DriveCheck;
-	const TArray<AFGBuildableRailroadTrack*> Tracks = Of<AFGBuildableRailroadTrack>(Roads.FindByPredicate([](const FRoad& Road) { return Road.Place.Name == TEXT("bend"); })->Place.Built);
+	const FRoad* Bend = Roads.FindByPredicate([](const FRoad& Road) { return Road.Place.Name == TEXT("bend"); });
+	const TArray<AFGBuildableRailroadTrack*> Tracks = Of<AFGBuildableRailroadTrack>(Bend != nullptr ? Bend->Place.Built : Station.Rail);
 	const TArray<AFGBuildableRailroadStation*> Stops = Of<AFGBuildableRailroadStation>(Station.Built);
 	const TArray<AFGBuildableTrainPlatformCargo*> Docks = Of<AFGBuildableTrainPlatformCargo>(Station.Built);
 	AFGBuildableRailroadTrack* Start = Tracks.IsEmpty() ? nullptr : Tracks[0];
@@ -316,9 +318,9 @@ void ACheckActor::SendTrain(const FStation& Station, bool bLoads)
 		return;
 	}
 	AFGRailroadSubsystem::Get(GetWorld())->CoupleTrains(Engine, Wagon);
-	const TSubclassOf<UFGItemDescriptor> Load = Game.ProductOf(Product::IronPlate);
+	const TSubclassOf<UFGItemDescriptor> Load = TrainLoad(Station);
 	Docks[0]->SetIsInLoadMode(bLoads);
-	(bLoads ? Docks[0]->GetInventory() : Wagon->GetFreightInventory())->AddStack(FInventoryStack(FMath::Min(Cargo, UFGItemDescriptor::GetStackSize(Load)), Load), true);
+	(bLoads ? Docks[0]->GetInventory() : Wagon->GetFreightInventory())->AddStack(FInventoryStack(Station.bFluid ? FluidCargo : FMath::Min(Cargo, UFGItemDescriptor::GetStackSize(Load)), Load), true);
 	AFGTrain* Train = Engine->GetTrain();
 	AFGRailroadTimeTable* Table = Train != nullptr ? Train->NewTimeTable() : nullptr;
 	if (Table == nullptr)
@@ -333,6 +335,8 @@ void ACheckActor::SendTrain(const FStation& Station, bool bLoads)
 	bDocked = false;
 }
 
+TSubclassOf<UFGItemDescriptor> ACheckActor::TrainLoad(const FStation& Station) const { return Game.ProductOf(Station.bFluid ? Product::LiquidFuel : Product::IronPlate); }
+
 bool ACheckActor::HasRidden() const { return Engine == nullptr || (Riding.IsEmpty() && Engine->GetVelocity().Size() < DriveCheck::Standing); }
 
 bool ACheckActor::HasDocked(const FStation& Station, bool bLoads) const
@@ -342,7 +346,7 @@ bool ACheckActor::HasDocked(const FStation& Station, bool bLoads) const
 	{
 		return true;
 	}
-	const TSubclassOf<UFGItemDescriptor> Load = Game.ProductOf(Product::IronPlate);
+	const TSubclassOf<UFGItemDescriptor> Load = TrainLoad(Station);
 	const int32 OnWagon = Wagon->GetFreightInventory()->GetNumItems(Load);
 	const int32 OnDock = Docks[0]->GetInventory()->GetNumItems(Load);
 	return bDocked && (bLoads ? OnWagon > 0 && OnDock == 0 : OnWagon == 0 && OnDock > 0);
@@ -371,7 +375,7 @@ void ACheckActor::CheckTrain(const FStation& Station, bool bLoads)
 		Fail(Station.Name + TEXT(" lost its train"));
 		return;
 	}
-	const TSubclassOf<UFGItemDescriptor> Load = Game.ProductOf(Product::IronPlate);
+	const TSubclassOf<UFGItemDescriptor> Load = TrainLoad(Station);
 	const int32 OnWagon = Wagon->GetFreightInventory()->GetNumItems(Load);
 	const int32 OnDock = Docks[0]->GetInventory()->GetNumItems(Load);
 	const double Away = FVector::Dist(Engine->GetActorLocation(), Of<AFGBuildableRailroadStation>(Station.Built)[0]->GetActorLocation()) / 100.0;
@@ -417,7 +421,7 @@ void ACheckActor::CheckRide()
 	Engine = nullptr;
 }
 
-void ACheckActor::Drive(const TCHAR* Name, const TArray<FVector>& Turns)
+void ACheckActor::Drive(const TCHAR* Name, const TArray<FVector>& Turns, bool bTanker)
 {
 	using namespace DriveCheck;
 	if (Turns.Contains(FVector::ZeroVector))
@@ -426,7 +430,7 @@ void ACheckActor::Drive(const TCHAR* Name, const TArray<FVector>& Turns)
 		return;
 	}
 	AFGCharacterPlayer* Player = Cast<AFGCharacterPlayer>(GetWorld()->GetFirstPlayerController()->GetPawn());
-	UClass* Class = LoadClass<AFGWheeledVehicle>(nullptr, TEXT("/Game/FactoryGame/Buildable/Vehicle/Truck/BP_Truck.BP_Truck_C"));
+	UClass* Class = LoadClass<AFGWheeledVehicle>(nullptr, bTanker ? TEXT("/Game/FactoryGame/Buildable/Vehicle/Truck/BP_FluidTruck.BP_FluidTruck_C") : TEXT("/Game/FactoryGame/Buildable/Vehicle/Truck/BP_Truck.BP_Truck_C"));
 	const FTransform Where((Turns[1] - Turns[0]).Rotation(), Turns[0] + FVector(0.0, 0.0, 250.0));
 	if (Player == nullptr || Class == nullptr)
 	{

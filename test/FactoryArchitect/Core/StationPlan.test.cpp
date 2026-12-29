@@ -704,6 +704,88 @@ Catalog Priced()
 }
 }
 
+TEST_CASE("TC#447 유체 역은 같은 자리에 유체 플랫폼을 놓고 파이프로 잇는다")
+{
+	for (std::int32_t cars = 1; cars <= MaxStationCars; ++cars)
+	{
+		for (const bool right : {false, true})
+		{
+			const Plan solid = Station(cars, right);
+			const Plan fluid = std::get<Plan>(MakeStation({cars, false, {}, true}, right, Everything()));
+			CHECK(fluid.Placements.size() == solid.Placements.size());
+			for (std::size_t index = 0; index < std::min(fluid.Placements.size(), solid.Placements.size()); ++index)
+			{
+				const Placement& one = fluid.Placements[index];
+				const Placement& other = solid.Placements[index];
+				CHECK(one.Kind == (other.Kind == Part::FreightPlatform ? Part::FluidPlatform : other.Kind));
+				CHECK(one.Position.X == other.Position.X && one.Position.Y == other.Position.Y && one.Position.Z == other.Position.Z && one.Facing == other.Facing);
+			}
+			const double side = right ? 1.0 : -1.0;
+			for (const Placement& item : Only(fluid, Part::FluidPlatform))
+			{
+				std::multiset<std::tuple<StationPort::Use, double, double, double>> ports;
+				for (const StationPort& port : PortsOf(item))
+				{
+					ports.insert({port.Kind, (port.At.X - item.Position.X) * side, (port.At.Y - item.Position.Y) * side, port.At.Z});
+				}
+				using Use = StationPort::Use;
+				CHECK((ports == std::multiset<std::tuple<Use, double, double, double>>{{Use::PipeIn, -3.0, 16.0, 1.75}, {Use::PipeIn, -3.0, 16.0, 5.75}, {Use::PipeOut, 3.0, 16.0, 1.75}, {Use::PipeOut, 3.0, 16.0, 5.75}, {Use::Power, 0.0, 20.25, 16.65}}));
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#448 유체 정류장은 같은 자리에 놓고 유체는 파이프로, 연료는 벨트로 잇는다")
+{
+	for (std::int32_t stops = 1; stops <= MaxYardStops; ++stops)
+	{
+		const Plan solid = Yard(stops);
+		const Plan fluid = std::get<Plan>(MakeYard({stops, false, {}, true}, Everything()));
+		CHECK(fluid.Placements.size() == solid.Placements.size());
+		for (std::size_t index = 0; index < std::min(fluid.Placements.size(), solid.Placements.size()); ++index)
+		{
+			const Placement& one = fluid.Placements[index];
+			const Placement& other = solid.Placements[index];
+			CHECK(one.Kind == (other.Kind == Part::TruckStation ? Part::FluidTruckStation : other.Kind));
+			CHECK(one.Position.X == other.Position.X && one.Position.Y == other.Position.Y && one.Position.Z == other.Position.Z && one.Facing == other.Facing);
+		}
+		for (const Placement& item : Only(fluid, Part::FluidTruckStation))
+		{
+			std::multiset<std::tuple<StationPort::Use, int, int>> ports;
+			for (const StationPort& port : PortsOf(item))
+			{
+				CHECK(port.At.X - item.Position.X > 9.9 && port.At.X < 3 * TileMeters);
+				ports.insert({port.Kind, static_cast<int>(std::lround((port.At.Y - item.Position.Y) * 10.0)), static_cast<int>(std::lround(port.At.Z * 10.0))});
+			}
+			using Use = StationPort::Use;
+			CHECK((ports == std::multiset<std::tuple<Use, int, int>>{{Use::Fuel, 70, 10}, {Use::PipeIn, 30, 18}, {Use::PipeIn, 30, 38}, {Use::PipeOut, -30, 18}, {Use::PipeOut, -30, 38}, {Use::Power, -25, 107}}));
+		}
+	}
+}
+
+TEST_CASE("TC#449 유체 부품을 해제하지 않았으면 그 부품만 알리고, 건물 받침은 파이프 자리를 비킨다")
+{
+	for (const Part missing : {Part::FluidPlatform, Part::FluidTruckStation})
+	{
+		Catalog catalog = Everything();
+		catalog.Unlocked[SlotOf(0, missing)] = false;
+		const auto make = [&](bool fluid) { return missing == Part::FluidPlatform ? MakeStation({2, false, {}, fluid}, false, catalog) : MakeYard({2, false, {}, fluid}, catalog); };
+		const auto made = make(true);
+		const Locked* locked = std::get_if<Locked>(&made);
+		CHECK(locked != nullptr && std::get<Part>(locked->Missing) == missing);
+		CHECK(std::holds_alternative<Plan>(make(false)));
+	}
+	Catalog solidLocked = Everything();
+	solidLocked.Unlocked[SlotOf(0, Part::FreightPlatform)] = solidLocked.Unlocked[SlotOf(0, Part::TruckStation)] = false;
+	CHECK(std::holds_alternative<Plan>(MakeStation({2, false, {}, true}, false, solidLocked)));
+	CHECK(std::holds_alternative<Plan>(MakeYard({2, false, {}, true}, solidLocked)));
+	for (const bool open : {false, true})
+	{
+		const auto posts = [&](bool fluid) { return std::get<Plan>(MakeYard({3, false, {true, 0, 0, open}, fluid}, Everything())).Beams.size(); };
+		CHECK(posts(true) == posts(false));
+	}
+}
+
 TEST_CASE("TC#240 건물을 고르지 않으면 벽, 지붕, 받침이 없다")
 {
 	for (std::int32_t count = 1; count <= MaxStationCars; ++count)

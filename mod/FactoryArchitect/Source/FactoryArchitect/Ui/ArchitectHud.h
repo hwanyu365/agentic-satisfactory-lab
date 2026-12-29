@@ -30,6 +30,7 @@ struct FHudState
 	bool bRail = false;
 	bool bDock = false;
 	bool bYard = false;
+	bool bFluid = false;
 	bool bLoop = false;
 	bool bMine = false;
 	// 광맥 대신 출구에서 잇는다.

@@ -84,6 +84,7 @@ private:
 		int32 Cars = 1;
 		bool bRight = false;
 		FactoryArchitect::HallRequest Hall;
+		bool bFluid = false;
 		FTransform RailSite;
 		FTransform Site;
 		FactoryArchitect::Plan Plan;
@@ -102,6 +103,7 @@ private:
 		int32 Stops = 1;
 		bool bShut = false;
 		FactoryArchitect::HallRequest Hall;
+		bool bFluid = false;
 	};
 
 	struct FYard
@@ -249,7 +251,10 @@ private:
 	void PowerStation(const FStation& Station);
 	void SendTrain(const FStation& Station, bool bLoads);
 	void CheckTrain(const FStation& Station, bool bLoads);
-	void Drive(const TCHAR* Name, const TArray<FVector>& Turns);
+	TSubclassOf<UFGItemDescriptor> TrainLoad(const FStation& Station) const;
+	void Drive(const TCHAR* Name, const TArray<FVector>& Turns, bool bTanker = false);
+	FInventoryStack YardLoad(const FYard& Yard) const;
+	void PipeStops(int32 Index);
 	void Steer();
 	void ReportTouching();
 	void CheckDriven(const TCHAR* Name);

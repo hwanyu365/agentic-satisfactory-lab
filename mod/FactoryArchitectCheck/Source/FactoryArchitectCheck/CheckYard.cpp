@@ -7,7 +7,9 @@
 #include "EngineUtils.h"
 #include "FGFactoryConnectionComponent.h"
 #include "FGInventoryComponent.h"
+#include "FGPipeConnectionComponent.h"
 #include "FGPowerConnectionComponent.h"
+#include "Game/PipeFinder.h"
 #include "WheeledVehicles/FGDockingStationIdentifier.h"
 #include "WheeledVehicles/FGVehiclePathNode.h"
 #include "WheeledVehicles/FGWheeledVehicle.h"
@@ -65,6 +67,8 @@ void ACheckActor::StartYards()
 		PutYard(TEXT("glass"), {{2, false, false, true, 2}, 12, 0.0, 50.0, 6.0, 1, true});
 		PutYard(TEXT("hall-2"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {true, 1, 0}});
 		PutYard(TEXT("shed-2"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {true, 1, 6, true}});
+		PutYard(TEXT("fluid-2"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {}, true});
+		PipeStops(6);
 	});
 	Then(3.0, [this] {
 		for (const FYard& Yard : Yards)
@@ -72,8 +76,13 @@ void ACheckActor::StartYards()
 			CheckYard(Yard);
 		}
 	});
+	Snap(TEXT("fluid yard"), [this] {
+		const FTransform& Site = Yards[6].Site;
+		const FVector Eye = Site.TransformPosition(FVector(6500.0, -1500.0, 2200.0));
+		Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(1800.0, 4000.0, 300.0)) - Eye).Rotation());
+	});
 	Snap(TEXT("shed yard"), [this] {
-		const FTransform& Site = Yards.Last().Site;
+		const FTransform& Site = Yards[5].Site;
 		const FVector Eye = Site.TransformPosition(FVector(-3000.0, -2500.0, 1400.0));
 		Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(1600.0, 3500.0, 700.0)) - Eye).Rotation());
 	});
@@ -99,6 +108,13 @@ void ACheckActor::StartYards()
 	Trip(4, 0, true);
 	Trip(5, 1, false);
 	Trip(5, 0, true);
+	Trip(6, 1, false);
+	Trip(6, 0, true);
+	Then(1.0, [this] {
+		const TArray<AFGBuildableDockingStation*> Stops = YardCheck::StopsOf(Yards[6].Built);
+		const int32 Came = Stops.IsValidIndex(1) ? Stops[1]->GetInventory()->GetNumItems(YardLoad(Yards[6]).Item.GetItemClass()) : 0;
+		Expect(Came > 0, FString::Printf(TEXT("fluid unloaded at stop 0 reaches stop 1 through the pipe: %d"), Came));
+	});
 	// 앞 정류장에 트럭이 서 있어도 지나간다.
 	Then(1.0, [this] { DriveIn(0, 0, false); });
 	Then(ArriveSeconds, [this] {
@@ -157,7 +173,7 @@ void ACheckActor::PutYard(const FString& Name, const FYardAsk& Ask)
 	const auto SiteOf = [&](const SitePose& Pose) { return FTransform(FRotator(0.0, Pose.Yaw, 0.0), FVector(Pose.X, Pose.Y, Floor->Top) * 100.0); };
 	const auto IsOpen = [&](const SitePose& Pose) { return std::none_of(Mouths.begin(), Mouths.end(), [&](const RoadMouth& Mouth) { return IsMouthBlocked(*GetWorld(), SiteOf(Pose), Mouth, YardMouthTiles); }); };
 	const std::optional<YardSpot> Spot = Floor ? FindYard(Floors, *Floor, Aim.X / 100.0, Aim.Y / 100.0, Ask.Stops, false, IsOpen) : std::nullopt;
-	const auto Made = MakeYard({Ask.Stops, Ask.Road.Asphalt, Ask.Hall}, Game.Catalog);
+	const auto Made = MakeYard({Ask.Stops, Ask.Road.Asphalt, Ask.Hall, Ask.bFluid}, Game.Catalog);
 	if (Ask.bShut)
 	{
 		Expect(Spot && !Spot->Open, FString::Printf(TEXT("%s has no open side"), *Name));
@@ -234,6 +250,14 @@ void ACheckActor::CheckYard(const FYard& Yard)
 					}
 					continue;
 				}
+				for (const UFGPipeConnectionComponent* Pipe : TInlineComponentArray<UFGPipeConnectionComponent*>(Stop))
+				{
+					const EPipeConnectionType Way = Pipe->GetPipeConnectionType();
+					if ((Port.Kind == StationPort::Use::PipeIn && Way == EPipeConnectionType::PCT_CONSUMER) || (Port.Kind == StationPort::Use::PipeOut && Way == EPipeConnectionType::PCT_PRODUCER))
+					{
+						Nearest = FMath::Min(Nearest, FVector::Dist(Pipe->GetConnectorLocation(), At));
+					}
+				}
 				TArray<const UObject*> ForFuel;
 				if (Fuels != nullptr)
 				{
@@ -264,6 +288,58 @@ void ACheckActor::CheckYard(const FYard& Yard)
 			Fail(Yard.Name + TEXT(" power"));
 		}
 	}
+}
+
+FInventoryStack ACheckActor::YardLoad(const FYard& Yard) const
+{
+	constexpr int32 FluidLitres = 200000;
+	const TSubclassOf<UFGItemDescriptor> Load = Game.ProductOf(Yard.Ask.bFluid ? Product::LiquidFuel : Product::IronPlate);
+	return FInventoryStack(Yard.Ask.bFluid ? FluidLitres : UFGItemDescriptor::GetStackSize(Load), Load);
+}
+
+// 첫 정류장에서 나온 유체를 파이프로 다음 정류장에 넣는다.
+void ACheckActor::PipeStops(int32 Index)
+{
+	if (!Yards.IsValidIndex(Index))
+	{
+		Fail(TEXT("no fluid yard to pipe"));
+		return;
+	}
+	FYard& Yard = Yards[Index];
+	const TArray<AFGBuildableDockingStation*> Stops = YardCheck::StopsOf(Yard.Built);
+	const auto MouthOf = [](const AFGBuildableDockingStation& Stop, EPipeConnectionType Way) {
+		UFGPipeConnectionComponent* Lowest = nullptr;
+		for (UFGPipeConnectionComponent* Port : TInlineComponentArray<UFGPipeConnectionComponent*>(&Stop))
+		{
+			Lowest = Port->GetPipeConnectionType() == Way && (Lowest == nullptr || Port->GetConnectorLocation().Z < Lowest->GetConnectorLocation().Z) ? Port : Lowest;
+		}
+		return Lowest;
+	};
+	UFGPipeConnectionComponent* Out = Stops.IsValidIndex(1) ? MouthOf(*Stops[0], EPipeConnectionType::PCT_PRODUCER) : nullptr;
+	UFGPipeConnectionComponent* In = Stops.IsValidIndex(1) ? MouthOf(*Stops[1], EPipeConnectionType::PCT_CONSUMER) : nullptr;
+	if (Out == nullptr || In == nullptr)
+	{
+		Fail(TEXT("fluid stops have no pipe mouths"));
+		return;
+	}
+	const FVector At = In->GetConnectorLocation();
+	const TOptional<FPipeNear> Near = PipeInletNear(*GetWorld(), At + In->GetConnectorNormal() * 500.0, At, 200.0, *Out);
+	const FPipeNeed Need = NeedOf(SideOf(*In, Game.PipeLift), Game.ProductOf(Product::LiquidFuel));
+	Expect(Near && Near->Port == In && !Need.bRefuses, FString::Printf(TEXT("link tab finds the inlet of a fluid stop %d, refuses fuel %d"), Near && Near->Port == In, Need.bRefuses));
+	const auto Routed = RouteLink(OutletOf(*Out), TargetOf(*In));
+	const LinkRoute* Route = std::get_if<LinkRoute>(&Routed);
+	if (Route == nullptr)
+	{
+		Fail(TEXT("no pipe route between fluid stops"));
+		return;
+	}
+	FPipeLink Link;
+	Link.Outlet = Out;
+	Link.Inlet = In;
+	Link.Route = *Route;
+	const FBuildOutcome Outcome = LinkPipe(*GetWorld(), Game, Link);
+	Yard.Built.Append(Outcome.Built);
+	Expect(Outcome.bSucceeded, FString::Printf(TEXT("piped fluid stops %s"), *Outcome.Problem));
 }
 
 void ACheckActor::StandAt(int32 Index, int32 Stop)
@@ -305,11 +381,11 @@ void ACheckActor::DriveIn(int32 Index, int32 Stop, bool bBack)
 	{
 		Turns.Add(At(4.0, Along - Way * 18.0));
 	}
-	Turns.Add(At(12.0, Along));
-	Drive(*Yard.Name, Turns);
+	// 시험 운전은 끝점보다 조금 앞에 선다. 유체 정류장은 그만큼 못 미친 트럭을 받지 않는다.
+	Turns.Add(At(12.0, Along + (Yard.Ask.bFluid && !bBack ? 3.0 : 0.0)));
+	Drive(*Yard.Name, Turns, Yard.Ask.bFluid);
 	// 반대쪽에서 온 트럭은 실은 것을 내린다.
-	const TSubclassOf<UFGItemDescriptor> Load = Game.ProductOf(Product::IronPlate);
-	const FInventoryStack Full(UFGItemDescriptor::GetStackSize(Load), Load);
+	const FInventoryStack Full = YardLoad(Yard);
 	Stops[Stop]->SetIsInLoadMode(!bBack);
 	Stops[Stop]->GetInventory()->Empty();
 	UFGInventoryComponent* From = !bBack ? Stops[Stop]->GetInventory() : Car != nullptr ? Car->GetStorageInventory() : nullptr;
@@ -342,7 +418,7 @@ void ACheckActor::DriveOut(int32 Index, int32 Stop, bool bBack)
 	{
 		return;
 	}
-	const TSubclassOf<UFGItemDescriptor> Load = Game.ProductOf(Product::IronPlate);
+	const TSubclassOf<UFGItemDescriptor> Load = YardLoad(Yard).Item.GetItemClass();
 	const int32 OnTruck = Car->GetStorageInventory() != nullptr ? Car->GetStorageInventory()->GetNumItems(Load) : 0;
 	const int32 OnStop = Stops[Stop]->GetInventory()->GetNumItems(Load);
 	Expect(bBack ? OnTruck == 0 && OnStop > 0 : OnTruck > 0 && OnStop == 0, FString::Printf(TEXT("truck at %s stop %d %s: truck %d station %d"), *Yard.Name, Stop, bBack ? TEXT("unloads") : TEXT("loads"), OnTruck, OnStop));
