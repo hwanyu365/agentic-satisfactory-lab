@@ -1,4 +1,5 @@
 #include "Buildables/FGBuildableGeneratorFuel.h"
+#include "Buildables/FGBuildableLightSource.h"
 #include "Buildables/FGBuildablePipeline.h"
 #include "CheckActor.h"
 #include "Core/Facade.h"
@@ -8,6 +9,7 @@
 #include "FGPipeNetwork.h"
 #include "FGPipeSubsystem.h"
 #include "FGPowerConnectionComponent.h"
+#include "FGPowerInfoComponent.h"
 #include "Core/RecipeChoice.h"
 
 using namespace FactoryArchitect;
@@ -22,6 +24,8 @@ constexpr double SampleSeconds = 5.0;
 constexpr double WarmSeconds = 240.0;
 constexpr double MeasureSeconds = 240.0;
 constexpr double RemoveSeconds = 20.0;
+// 정격을 넘으면 차단기가 내려간다.
+constexpr double FullLoad = 0.99;
 
 TArray<AFGBuildableGeneratorFuel*> BurnersIn(const TArray<FBuiltPart>& Built)
 {
@@ -34,6 +38,26 @@ TArray<AFGBuildableGeneratorFuel*> BurnersIn(const TArray<FBuiltPart>& Built)
 		}
 	}
 	return Burners;
+}
+
+int32 LeastHeld(const TArray<AFGBuildableGeneratorFuel*>& Burners, TSubclassOf<UFGItemDescriptor> Fuel)
+{
+	int32 Least = MAX_int32;
+	for (const AFGBuildableGeneratorFuel* Burner : Burners)
+	{
+		Least = FMath::Min(Least, Burner->GetFuelInventory()->GetNumItems(Fuel));
+	}
+	return Least;
+}
+
+int32 ShortOf(const TArray<AFGBuildableGeneratorFuel*>& Burners, TSubclassOf<UFGItemDescriptor> Fuel)
+{
+	int32 Short = 0;
+	for (const AFGBuildableGeneratorFuel* Burner : Burners)
+	{
+		Short += UFGItemDescriptor::GetStackSize(Fuel) - Burner->GetFuelInventory()->GetNumItems(Fuel);
+	}
+	return Short;
 }
 }
 
@@ -66,6 +90,8 @@ void ACheckActor::StartPower()
 		Ask(Product::NuclearPower, 1, Rod);
 	}
 	Ask(Product::BiomassPower, 1, RecipeKind::BiomassPower);
+	// 연료가 기본 벨트 하나와 같은 양이라 가장 빠듯하다.
+	Ask(Product::BiomassPower, MaxLinesOf({Product::BiomassPower}), RecipeKind::BiomassPower);
 	Ask(Product::BiomassPower, MaxLinesOf({Product::BiomassPower}), RecipeKind::SolidBiofuelPower);
 	// 외벽 조명은 밤에만 전력을 쓴다.
 	bNight = true;
@@ -108,14 +134,32 @@ void ACheckActor::StartPower()
 			Factory.WaterUsed = 0.0;
 			Factory.MadeBefore = MadeBy(Factory);
 			Factory.IdleSamples = 0;
+			if (Factory.Request.Item == Product::BiomassPower)
+			{
+				LoadFully(Factory);
+			}
 		}
 	});
-	Keep(PowerCheck::MeasureSeconds);
+	Keep(PowerCheck::MeasureSeconds / 2.0);
+	Then(0.0, [this] {
+		for (FFactory& Factory : Factories)
+		{
+			if (Factory.Request.Item == Product::BiomassPower)
+			{
+				Factory.ShortHalfway = PowerCheck::ShortOf(PowerCheck::BurnersIn(Factory.Built), Game.RawsOf(Factory.Request)[0]);
+			}
+		}
+	});
+	Keep(PowerCheck::MeasureSeconds / 2.0);
 	Then(0.0, [this] {
 		DescribeFlow(Factories[0]);
 		for (const FFactory& Factory : Factories)
 		{
 			MeasurePower(Factory);
+			if (Factory.Request.Item == Product::BiomassPower)
+			{
+				MeasureFullLoad(Factory);
+			}
 			Remove(*GetWorld(), Factory.Built);
 		}
 	});
@@ -126,6 +170,55 @@ void ACheckActor::StartPower()
 			Left == 0 ? Report(TEXT("ok removed ") + Factory.Name) : Fail(FString::Printf(TEXT("%s left %d parts"), *Factory.Name, Left));
 		}
 	});
+}
+
+// 조명 하나가 발전소의 남는 전력을 모두 쓰게 한다.
+void ACheckActor::LoadFully(FFactory& Factory)
+{
+	const TArray<AFGBuildableGeneratorFuel*> Burners = PowerCheck::BurnersIn(Factory.Built);
+	const TSubclassOf<UFGItemDescriptor> Fuel = Game.RawsOf(Factory.Request)[0];
+	Factory.LeastFuel = PowerCheck::LeastHeld(Burners, Fuel);
+	for (const AFGBuildableGeneratorFuel* Burner : Burners)
+	{
+		const int32 Missing = UFGItemDescriptor::GetStackSize(Fuel) - Burner->GetFuelInventory()->GetNumItems(Fuel);
+		if (Missing > 0)
+		{
+			Burner->GetFuelInventory()->AddStack(FInventoryStack(Missing, Fuel), true);
+		}
+	}
+	double Others = 0.0;
+	for (const FBuiltPart& One : Factory.Built)
+	{
+		const AFGBuildableLightSource* Light = Cast<AFGBuildableLightSource>(One.Actor.Get());
+		UFGPowerInfoComponent* Info = Light != nullptr ? Light->FindComponentByClass<UFGPowerInfoComponent>() : nullptr;
+		if (Info != nullptr)
+		{
+			Others += Factory.Load.IsValid() ? Info->GetTargetConsumption() : 0.0;
+			Factory.Load = Factory.Load.IsValid() ? Factory.Load : Info;
+		}
+	}
+	if (Factory.Load.IsValid())
+	{
+		const float Extra = Factory.Plan.MaxPerMinute * PowerCheck::FullLoad - Others;
+		Factory.Load->SetMaximumTargetConsumption(Extra);
+		Factory.Load->SetTargetConsumption(Extra);
+	}
+}
+
+void ACheckActor::MeasureFullLoad(const FFactory& Factory)
+{
+	const TArray<AFGBuildableGeneratorFuel*> Burners = PowerCheck::BurnersIn(Factory.Built);
+	const int32 Short = PowerCheck::ShortOf(Burners, Game.RawsOf(Factory.Request)[0]);
+	double Produced = 0.0;
+	for (const AFGBuildableGeneratorFuel* Burner : Burners)
+	{
+		Produced += Burner->GetPowerInfo()->GetRegulatedDynamicProduction();
+	}
+	const double Burned = Factory.Plan.OrePerMinute * PowerCheck::FullLoad * PowerCheck::MeasureSeconds / 2.0 / 60.0;
+	const FString Line = FString::Printf(TEXT("%s full load %.1f of %.1f MW, fuel short %d then %d, %.0f burned between"), *Factory.Name, Produced, Factory.Plan.MaxPerMinute, Factory.ShortHalfway, Short, Burned);
+	// 앞 절반에는 뒤쪽 연소기까지 가는 벨트가 채워지느라 준다. 뒤 절반에는 태우기 시작한 것이 한 대에 하나씩 어긋난다.
+	const bool bFed = Factory.Load.IsValid() && Produced >= Factory.Plan.MaxPerMinute * 0.98 && Short - Factory.ShortHalfway <= Burners.Num() && Burned > Burners.Num();
+	bFed ? Report(TEXT("ok ") + Line) : Fail(Line);
 }
 
 // 물이 모자랄 때 막힌 자리를 찾는다.
@@ -203,11 +296,7 @@ void ACheckActor::MeasurePower(const FFactory& Factory)
 	{
 		// 석탄 발전기에는 처음에 한 묶음을 넣었다. 벨트로 받지 못하면 재는 동안 절반 아래로 준다.
 		const TSubclassOf<UFGItemDescriptor> Solid = Game.RawsOf(Factory.Request)[0];
-		int32 Least = MAX_int32;
-		for (const AFGBuildableGeneratorFuel* Burner : Burners)
-		{
-			Least = FMath::Min(Least, Burner->GetFuelInventory()->GetNumItems(Solid));
-		}
+		const int32 Least = bBiomass ? Factory.LeastFuel : PowerCheck::LeastHeld(Burners, Solid);
 		const int32 Stack = UFGItemDescriptor::GetStackSize(Solid);
 		const FString Held = FString::Printf(TEXT("%s %s planned %.2f/min, belt grade %d, least held %d of %d"), *Factory.Name, *Solid->GetName(), Factory.Plan.OrePerMinute, static_cast<int32>(Factory.Plan.BeltGrade), Least, Stack);
 		Least >= (bBiomass ? 1 : Stack / 2) ? Report(TEXT("ok ") + Held) : Fail(Held);
