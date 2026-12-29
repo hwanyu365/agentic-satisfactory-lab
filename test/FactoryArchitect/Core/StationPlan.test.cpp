@@ -10,6 +10,8 @@
 #include <map>
 #include <numeric>
 #include <optional>
+#include <set>
+#include <tuple>
 #include <utility>
 
 using namespace FactoryArchitect;
@@ -758,6 +760,18 @@ TEST_CASE("TC#444 지붕만 덮으면 처마까지 벽이 없고 기둥과 보�
 		const auto roofs = [](const Plan& from) { return std::count_if(from.Placements.begin(), from.Placements.end(), [](const Placement& item) { return IsRoof(item.Kind); }); };
 		CHECK(roofs(plan) > 0 && roofs(plan) == roofs(walled));
 		CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& item) { return IsWall(item.Kind) && item.Position.Z < eaves; }));
+		const auto above = [&](const Plan& from) {
+			std::multiset<std::tuple<Part, double, double, double, Direction>> walls;
+			for (const Placement& item : from.Placements)
+			{
+				if (IsWall(item.Kind) && item.Position.Z >= eaves)
+				{
+					walls.insert({item.Kind, item.Position.X, item.Position.Y, item.Position.Z, item.Facing});
+				}
+			}
+			return walls;
+		};
+		CHECK(above(plan) == above(walled));
 		int corners = 0;
 		int ties = 0;
 		bool isClear = true;
