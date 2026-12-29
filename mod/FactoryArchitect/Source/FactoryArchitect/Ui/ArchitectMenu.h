@@ -205,6 +205,7 @@ struct FMenuState
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
 	std::size_t Facade = 0;
+	std::size_t Interior = 0;
 	// 장식 말고 부품 일부를 해제하지 않은 스타일.
 	TArray<bool> StyleLocked;
 
@@ -306,6 +307,7 @@ struct FMenuActions
 	TFunction<void(std::size_t)> PickStyle;
 	TFunction<void(std::size_t)> PickShape;
 	TFunction<void(std::size_t)> PickFacade;
+	TFunction<void(std::size_t)> PickInterior;
 	TFunction<void(int32)> PickStoreys;
 	TFunction<void(EMenuPage)> PickPage;
 	TFunction<void(const FactoryArchitect::RailRequest&)> SetRail;
@@ -377,6 +379,7 @@ private:
 	TSharedRef<SWidget> MakeStyles(const FLookChoice& Look) const;
 	TSharedRef<SWidget> MakeShapes(const FLookChoice& Look);
 	TSharedRef<SWidget> MakeFacades(const FLookChoice& Look) const;
+	TSharedRef<SWidget> MakeInteriors() const;
 	TSharedRef<SWidget> MakeShapeCards(const FLookChoice& Look, bool bLandmark) const;
 	TSharedRef<SWidget> MakeStoreys() const;
 	TSharedRef<SWidget> MakeFact(const TAttribute<FText>& Title, TFunction<FText()> Value) const;

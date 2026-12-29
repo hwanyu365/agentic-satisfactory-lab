@@ -1,5 +1,6 @@
 #include "Decoration.h"
 #include "Facade.h"
+#include "Interior.h"
 #include "RecipeChoice.h"
 
 #include <algorithm>
@@ -309,6 +310,29 @@ public:
 		});
 	}
 
+	void AddInterior()
+	{
+		if (!Interiors()[mRequest.Interior].HasAisle)
+		{
+			return;
+		}
+		const auto place = [](Plan& plan, const std::vector<Placement>& parts, std::size_t style) {
+			for (Placement part : parts)
+			{
+				part.Style = style;
+				plan.Placements.push_back(part);
+			}
+		};
+		Add(Decor::AisleFloor, Part::AisleFloor, true, [](Plan& plan, std::size_t style) { PaveAisle(plan, style); });
+		Add(Decor::AisleRails, Part::AisleRail, true, [&](Plan& plan, std::size_t style) { place(plan, AisleRailsOf(plan), style); });
+		if (!HasGallery(mPlan))
+		{
+			return;
+		}
+		const auto isOpen = [this](Part part) { return UsableStyle(mCatalog, mRequest.Style, part).has_value(); };
+		Add(Decor::Gallery, Part::Catwalk, isOpen(Part::CatwalkTurn) && isOpen(Part::CatwalkStairs) && isOpen(Part::AisleRail), [&](Plan& plan, std::size_t style) { place(plan, GalleryOf(plan), style); });
+	}
+
 	Plan Take() { return std::move(mPlan); }
 
 private:
@@ -445,6 +469,7 @@ Plan Decorate(const Plan& plan, const Request& request, const Catalog& catalog, 
 	decorator.AddSpires();
 	decorator.AddFacade();
 	decorator.AddFloodlights();
+	decorator.AddInterior();
 	return decorator.Take();
 }
 }

@@ -15,16 +15,30 @@ void UCheckModule::DispatchLifecycleEvent(ELifecyclePhase Phase)
 	Super::DispatchLifecycleEvent(Phase);
 	FString Scenario;
 	// 이름이 없으면 평소처럼 게임을 하는 중이다.
-	if (Phase == ELifecyclePhase::POST_INITIALIZATION && FParse::Value(FCommandLine::Get(), TEXT("-ArchitectCheck="), Scenario))
+	if (!FParse::Value(FCommandLine::Get(), TEXT("-ArchitectCheck="), Scenario))
 	{
-		const int32 Loaded = ACheckActor::ItemsOnJoinedBelts(*GetWorld());
-		const int32 Mended = ArchitectGame::MendBeltChains(*GetWorld());
+		return;
+	}
+	if (Phase == ELifecyclePhase::INITIALIZATION)
+	{
+		// 배포용 모드도 POST_INITIALIZATION 에서 벨트를 잇는다. 나중에 건 알림이 먼저 불리므로 그보다 앞서 센다.
+		GetWorld()->OnWorldBeginPlay.AddUObject(this, &UCheckModule::MendFirst);
+	}
+	if (Phase == ELifecyclePhase::POST_INITIALIZATION)
+	{
 		if (ACheckActor* Actor = GetWorld()->SpawnActor<ACheckActor>())
 		{
 			Actor->Scenario = Scenario;
 			Actor->LoadedItems = Loaded;
 			Actor->MendedJoints = Mended;
-			Actor->MendedItems = ACheckActor::ItemsOnJoinedBelts(*GetWorld());
+			Actor->MendedItems = MendedItems;
 		}
 	}
+}
+
+void UCheckModule::MendFirst()
+{
+	Loaded = ACheckActor::ItemsOnJoinedBelts(*GetWorld());
+	Mended = ArchitectGame::MendBeltChains(*GetWorld());
+	MendedItems = ACheckActor::ItemsOnJoinedBelts(*GetWorld());
 }

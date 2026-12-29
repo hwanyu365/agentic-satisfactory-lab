@@ -521,6 +521,7 @@ struct Request
 	// 소머슬룹을 넣을 단계의 기본 레시피.
 	std::vector<RecipeKind> Boosted;
 	std::size_t Facade = 0;
+	std::size_t Interior = 0;
 };
 
 // 증폭용 아이템을 가득 넣은 기계 한 대.
@@ -642,7 +643,10 @@ enum class Decor
 	Lights,
 	Spires,
 	Facade,
-	Floodlights
+	Floodlights,
+	AisleFloor,
+	AisleRails,
+	Gallery
 };
 
 enum class DecorState

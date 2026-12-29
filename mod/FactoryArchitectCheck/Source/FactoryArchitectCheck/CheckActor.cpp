@@ -35,6 +35,7 @@
 #include "UnrealClient.h"
 
 #include <algorithm>
+#include <tuple>
 
 using namespace FactoryArchitect;
 using namespace ArchitectGame;
@@ -303,6 +304,16 @@ void ACheckActor::Start()
 		Ask(Product::AdaptiveControlUnit, 3, 0, 0, 3);
 		Ask(Product::ReinforcedPlate, 4, 0, 0, 2, {RecipeKind::IronAlloyIngot});
 		Ask(Product::ReinforcedPlate, 2, 0, 0, 1, {RecipeKind::StitchedPlate}, {}, true);
+		for (const auto& [Name, Item, LineCount, Style, Storeys] : std::initializer_list<std::tuple<const TCHAR*, Product, int32, std::size_t, int32>>{{TEXT("aisle-plate"), Product::IronPlate, 4, 0, 1}, {TEXT("aisle-frame"), Product::HeavyFrame, 2, 3, 1}, {TEXT("aisle-encoder"), Product::NeuralProcessor, 1, 0, 1}, {TEXT("aisle-storeys"), Product::IronPlate, 6, 0, 3}})
+		{
+			Request One;
+			One.Item = Item;
+			One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount * Storeys;
+			One.Style = Style;
+			One.Storeys = Storeys;
+			One.Interior = 1;
+			Add(Name, One);
+		}
 		ShowAll();
 		return;
 	}
@@ -1163,6 +1174,16 @@ void ACheckActor::Photograph(const FFactory& Factory)
 	Look(Factory, TEXT("door"), FVector(-11.0, Door, 2.0), FVector(2.0, Door, 4.0));
 	Look(Factory, TEXT("inside"), FVector(3.0, Width - 3.0, 2.5), FVector(Depth - 4.0, 4.0, 6.0));
 	Look(Factory, TEXT("inside-back"), FVector(Depth - 3.0, 3.0, 2.5), FVector(4.0, Width - 4.0, 6.0));
+	if (Factory.Request.Interior != 0)
+	{
+		Look(Factory, TEXT("aisle"), FVector(1.5, Width - 5.0, 1.8), FVector(Depth, Width - 5.0, 3.0));
+		Look(Factory, TEXT("gallery"), FVector(9.0, Width - 2.25, 5.8), FVector(Depth, Width - 9.0, 3.5));
+		if (Factory.Plan.Storeys > 1)
+		{
+			const double Floor = (Factory.Plan.Storeys - 1) * Factory.Plan.StoreyMeters;
+			Look(Factory, TEXT("top"), FVector(2.0, Width - 12.0, Floor + 5.0), FVector(20.0, Width - 4.0, Floor));
+		}
+	}
 }
 
 void ACheckActor::Finish()

@@ -81,6 +81,11 @@ enum class Part
 	Brace,
 	Floodlight,
 	WallOutlet,
+	AisleFloor,
+	AisleRail,
+	Catwalk,
+	CatwalkTurn,
+	CatwalkStairs,
 	Count
 };
 

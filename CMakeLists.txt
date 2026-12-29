@@ -26,7 +26,7 @@ foreach(number RANGE 1 15)
 endforeach()
 
 set(ARCHITECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mod/FactoryArchitect/Source/FactoryArchitect/Core")
-add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/BuildingShell.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/Facade.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/LinkShare.cpp" "${ARCHITECT_DIR}/LinkSplice.cpp" "${ARCHITECT_DIR}/MineLink.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/PipeLink.cpp" "${ARCHITECT_DIR}/ProductGroup.cpp" "${ARCHITECT_DIR}/ProductionBoost.cpp" "${ARCHITECT_DIR}/RailBranch.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RecipeChoice.cpp" "${ARCHITECT_DIR}/RailSignal.cpp" "${ARCHITECT_DIR}/RawSupply.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/StationPlan.cpp" "${ARCHITECT_DIR}/SupplyPlan.cpp" "${ARCHITECT_DIR}/UnlockSource.cpp" "${ARCHITECT_DIR}/WayDesign.cpp" "${ARCHITECT_DIR}/WireLink.cpp")
+add_library(factory_architect_core STATIC "${ARCHITECT_DIR}/BuildingDesign.cpp" "${ARCHITECT_DIR}/BuildingShell.cpp" "${ARCHITECT_DIR}/Decoration.cpp" "${ARCHITECT_DIR}/Facade.cpp" "${ARCHITECT_DIR}/FactoryPlan.cpp" "${ARCHITECT_DIR}/Interior.cpp" "${ARCHITECT_DIR}/LinkShare.cpp" "${ARCHITECT_DIR}/LinkSplice.cpp" "${ARCHITECT_DIR}/MineLink.cpp" "${ARCHITECT_DIR}/NoticeQueue.cpp" "${ARCHITECT_DIR}/PipeLink.cpp" "${ARCHITECT_DIR}/ProductGroup.cpp" "${ARCHITECT_DIR}/ProductionBoost.cpp" "${ARCHITECT_DIR}/RailBranch.cpp" "${ARCHITECT_DIR}/RailPlan.cpp" "${ARCHITECT_DIR}/RecipeChoice.cpp" "${ARCHITECT_DIR}/RailSignal.cpp" "${ARCHITECT_DIR}/RawSupply.cpp" "${ARCHITECT_DIR}/RoadJunction.cpp" "${ARCHITECT_DIR}/RoadPlan.cpp" "${ARCHITECT_DIR}/SavedChoice.cpp" "${ARCHITECT_DIR}/SitePlacement.cpp" "${ARCHITECT_DIR}/StationPlan.cpp" "${ARCHITECT_DIR}/SupplyPlan.cpp" "${ARCHITECT_DIR}/UnlockSource.cpp" "${ARCHITECT_DIR}/WayDesign.cpp" "${ARCHITECT_DIR}/WireLink.cpp")
 target_include_directories(factory_architect_core PUBLIC "${ARCHITECT_DIR}")
 # 언리얼은 소스를 한 묶음으로 컴파일하므로 파일끼리 이름이 겹치면 여기서 먼저 실패하게 한다.
 get_target_property(architect_sources factory_architect_core SOURCES)
@@ -79,6 +79,15 @@ target_link_libraries(decoration_tests PRIVATE factory_architect_core)
 add_test(NAME "decoration all" COMMAND decoration_tests)
 foreach(number 88 89 90 91 92 93 94 116 121 134 144 145 155 303 331 337 342 352 366 373)
   add_test(NAME "TC#${number}" COMMAND decoration_tests "TC#${number}")
+endforeach()
+
+add_executable(interior_tests test/FactoryArchitect/Core/Interior.test.cpp)
+target_include_directories(interior_tests PRIVATE test/support)
+target_link_libraries(interior_tests PRIVATE factory_architect_core)
+
+add_test(NAME "interior all" COMMAND interior_tests)
+foreach(number RANGE 516 521)
+  add_test(NAME "TC#${number}" COMMAND interior_tests "TC#${number}")
 endforeach()
 
 add_executable(site_tests test/FactoryArchitect/Core/SitePlacement.test.cpp)
@@ -176,7 +185,7 @@ target_include_directories(choice_tests PRIVATE test/support)
 target_link_libraries(choice_tests PRIVATE factory_architect_core)
 
 add_test(NAME "choice all" COMMAND choice_tests)
-foreach(number 139 140 141 272 280 313)
+foreach(number 139 140 141 272 280 313 522)
   add_test(NAME "TC#${number}" COMMAND choice_tests "TC#${number}")
 endforeach()
 

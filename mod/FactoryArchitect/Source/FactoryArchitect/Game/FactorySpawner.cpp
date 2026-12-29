@@ -589,7 +589,7 @@ FVector ToLocal(const Vector& Position) { return FVector(Position.X, Position.Y,
 FTransform LocalTransform(const Placement& Item)
 {
 	FVector Local = ToLocal(Item.Position);
-	if (Item.Kind == Part::Floor || Item.Kind == Part::AsphaltFloor)
+	if (Item.Kind == Part::Floor || Item.Kind == Part::AsphaltFloor || Item.Kind == Part::AisleFloor)
 	{
 		Local.Z -= FloorHalfHeight;
 	}

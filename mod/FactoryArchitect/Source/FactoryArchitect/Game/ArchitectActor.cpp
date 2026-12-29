@@ -90,21 +90,27 @@ const TCHAR* NameOf(Decor Kind)
 	case Decor::Spires: return TEXT("첨탑");
 	case Decor::Facade: return TEXT("외벽");
 	case Decor::Floodlights: return TEXT("외벽 조명");
+	case Decor::AisleFloor: return TEXT("통로 바닥");
+	case Decor::AisleRails: return TEXT("난간");
+	case Decor::Gallery: return TEXT("2층 통로");
 	default: return TEXT("천장 조명");
 	}
 }
 
-Part PartOf(Decor Kind)
+std::vector<Part> DecorParts(Decor Kind)
 {
 	switch (Kind)
 	{
-	case Decor::Piers: return Part::Pier;
-	case Decor::Canopy: return Part::Canopy;
-	case Decor::Sign: return Part::Sign;
-	case Decor::Spires: return Part::Spire;
-	case Decor::Facade: return Part::Brace;
-	case Decor::Floodlights: return Part::Floodlight;
-	default: return Part::CeilingLight;
+	case Decor::Piers: return {Part::Pier};
+	case Decor::Canopy: return {Part::Canopy};
+	case Decor::Sign: return {Part::Sign};
+	case Decor::Spires: return {Part::Spire};
+	case Decor::Facade: return {Part::Brace};
+	case Decor::Floodlights: return {Part::Floodlight, Part::WallOutlet};
+	case Decor::AisleFloor: return {Part::AisleFloor};
+	case Decor::AisleRails: return {Part::AisleRail};
+	case Decor::Gallery: return {Part::Catwalk, Part::CatwalkTurn, Part::CatwalkStairs, Part::AisleRail};
+	default: return {Part::CeilingLight};
 	}
 }
 
@@ -123,14 +129,12 @@ FString DroppedDecor(const FGameParts& Game, const Plan& Chosen, DecorState Why)
 		if (One.State == Why)
 		{
 			Names.Add(NameOf(One.Kind));
-			const bool bNeedsOutlet = One.Kind == Decor::Floodlights && !Game.Catalog.Unlocked[SlotOf(0, Part::WallOutlet)];
-			if (bNeedsOutlet)
+			for (const Part Kind : DecorParts(One.Kind))
 			{
-				Recipes.Add(Game.PartOf(Part::WallOutlet).Recipe);
-			}
-			if (!bNeedsOutlet || !Game.Catalog.Unlocked[SlotOf(0, Part::Floodlight)])
-			{
-				Recipes.Add(Game.PartOf(PartOf(One.Kind)).Recipe);
+				if (!Game.Catalog.Unlocked[SlotOf(0, Kind)])
+				{
+					Recipes.AddUnique(Game.PartOf(Kind).Recipe);
+				}
 			}
 		}
 	}
@@ -1489,6 +1493,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
 	State.Facade = Request.Facade;
+	State.Interior = Request.Interior;
 	const auto IsUsed = [&](Part Kind) { return !IsDecor(Kind) && !IsRoad(Kind) && (State.Storeys > 1 || (Kind != Part::Ramp && (Kind != Part::WideBeltWall || (State.bPower && !State.bFuelPower) || FactsOf(RecipeOf(Request)).Machine == Part::Blender || FactsOf(RecipeOf(Request)).Machine == Part::QuantumEncoder || FactsOf(RecipeOf(Request)).Machine == Part::Converter || FactsOf(RecipeOf(Request)).Machine == Part::Packager))); };
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
@@ -1795,6 +1800,7 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	Actions.PickStyle = Change([](AArchitectActor& Actor, std::size_t Style) { Actor.Request.Style = Style; });
 	Actions.PickShape = Change([](AArchitectActor& Actor, std::size_t Shape) { Actor.Request.Shape = Shape; });
 	Actions.PickFacade = Change([](AArchitectActor& Actor, std::size_t Facade) { Actor.Request.Facade = Facade; });
+	Actions.PickInterior = Change([](AArchitectActor& Actor, std::size_t Interior) { Actor.Request.Interior = Interior; });
 	Actions.PickStoreys = Change([](AArchitectActor& Actor, int32 Storeys) {
 		Actor.Request.Storeys = Storeys;
 		Actor.LimitRate();
