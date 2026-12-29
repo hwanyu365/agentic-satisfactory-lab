@@ -27,5 +27,5 @@ ArchitectGame::FBuildOutcome LinkMine(UWorld& World, const ArchitectGame::FGameP
 ArchitectGame::FBuildOutcome LinkPipe(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FPipeLink& Link);
 ArchitectGame::FBuildOutcome LinkWire(UWorld& World, const ArchitectGame::FGameParts& Game, const ArchitectGame::FWireLink& Link);
 bool JoinFork(UWorld& World, const ArchitectGame::FRailFork& Plan, ArchitectGame::FBuildOutcome& Branch);
-ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars);
+ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars, const FString& BundleName = FString());
 }

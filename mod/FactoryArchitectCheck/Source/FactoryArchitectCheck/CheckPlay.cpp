@@ -250,8 +250,10 @@ void ACheckActor::ClickBuild(const FString& Name)
 	int32 Refunds = 0;
 	int32 Bad = 0;
 	int32 Inside = 0;
+	int32 Unbound = 0;
 	for (AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
 	{
+		Unbound += !Old.Contains(One) && One->GetBlueprintProxy() == nullptr ? 1 : 0;
 		Inside += Old.Contains(One) ? 0 : ShardsIn(*One, Play->Game);
 		const int32 Slot = Old.Contains(One) ? INDEX_NONE : Play->Game.Parts.IndexOfByPredicate([&](const FPart& Part) { return Part.Class == One->GetClass(); });
 		if (Slot == INDEX_NONE)
@@ -288,6 +290,7 @@ void ACheckActor::ClickBuild(const FString& Name)
 	}
 	Expect(Refunds > 0 && Bad == 0, FString::Printf(TEXT("%s refunds %d parts, %d off"), *Name, Refunds, Bad));
 	Expect(Inside == Shards, FString::Printf(TEXT("%s returns %d somersloops of %d"), *Name, Inside, Shards));
+	Expect(Unbound == 0, FString::Printf(TEXT("%s leaves %d parts out of its bundle"), *Name, Unbound));
 }
 
 void ACheckActor::CheckLocks()

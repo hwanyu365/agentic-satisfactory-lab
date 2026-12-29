@@ -512,6 +512,16 @@ void ACheckActor::Start()
 		StartReuse();
 		return;
 	}
+	if (Scenario == TEXT("bundle"))
+	{
+		StartBundles();
+		return;
+	}
+	if (Scenario == TEXT("bundle-reloaded"))
+	{
+		StartBundlesReloaded();
+		return;
+	}
 	if (Scenario == TEXT("mine-reloaded"))
 	{
 		StartMineReloaded();
@@ -626,7 +636,7 @@ void ACheckActor::BuildAll()
 {
 	for (FFactory& Factory : Factories)
 	{
-		FBuildOutcome Outcome = Build(*GetWorld(), Game, Factory.Plan, Factory.Site, {});
+		FBuildOutcome Outcome = Build(*GetWorld(), Game, Factory.Plan, Factory.Site, {}, Factory.Name);
 		Factory.Built = MoveTemp(Outcome.Built);
 		if (!Outcome.bSucceeded)
 		{

@@ -301,6 +301,12 @@ private:
 	double AimYaw = 0.0;
 	void StartReload();
 	void StartReloaded();
+	int32 CheckBundle(const FString& Name, const TCHAR* When, int32 Wanted);
+	ArchitectGame::FBuildOutcome CutBeltOf(const FString& Name);
+	ArchitectGame::FBuildOutcome CutLink;
+	void StartBundles();
+	void StartBundlesReloaded();
+	TMap<UClass*, int32> PartsBefore;
 	// 저장한 뒤 모드가 없는 게임이 이어서 돌렸는가.
 	bool RanWithoutMods() const { return Scenario.StartsWith(TEXT("nomod")); }
 	void CheckStock();

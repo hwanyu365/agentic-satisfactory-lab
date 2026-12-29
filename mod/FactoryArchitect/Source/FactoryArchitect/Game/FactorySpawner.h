@@ -208,8 +208,10 @@ TOptional<FTransform> OpenRailEnd(UWorld& World, const FVector& Near, double Rad
 // 맞닿은 건물의 벽이 이미 서 있는 자리의 벽 번호.
 std::vector<std::size_t> CoveredWalls(UWorld& World, const FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site);
 
-// Pillars 는 부지 기준 위치다.
-FBuildOutcome Build(UWorld& World, const FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars);
+inline const TCHAR* const BuildingBundle = TEXT("FactoryArchitect");
+
+// Pillars 는 부지 기준 위치다. BundleName 이 있으면 게임의 청사진 해체로 한 번에 치울 수 있게 묶는다.
+FBuildOutcome Build(UWorld& World, const FGameParts& Game, const FactoryArchitect::Plan& Plan, const FTransform& Site, const TArray<FVector>& Pillars, const FString& BundleName = FString());
 
 // 승강기와 벨트가 따로 묶인 자리를 한 줄로 다시 묶고 그 수를 돌려준다. 첫 프레임 전에 불러야 게임이 멈추지 않는다.
 int32 MendBeltChains(UWorld& World);

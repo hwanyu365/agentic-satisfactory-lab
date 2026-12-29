@@ -18,6 +18,7 @@
 #include "Play/PlayActor.h"
 #include "PlayInput.h"
 #include "Ui/ArchitectHud.h"
+#include "WheeledVehicles/FGVehiclePathNode.h"
 
 #include <algorithm>
 
@@ -82,6 +83,8 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		const std::size_t Design = Play->OnRail() ? Play->Rail.Design : Play->Road.Design;
 		const std::size_t Framed = Chosen.DesignLocked || Play->OnDock() || Play->RoadFork ? 0 : FrameOf(Play->RoadCheck.Layout, Design).Beams.size();
 		const int32 Braces = static_cast<int32>(Chosen.Beams.size() - Framed);
+		const bool bBundles = Play->OnDock() && !Play->OnLoop();
+		const TSet<AFGBuildable*> Old(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef());
 		const bool bTaken = Play->HandleMouse(EKeys::LeftMouseButton);
 		if (!bBuilds)
 		{
@@ -97,6 +100,21 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 			Spent += Used;
 			Off += Used == One.Amount ? 0 : 1;
 		}
+		TArray<FString> Wrong;
+		for (const AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
+		{
+			if (Old.Contains(One) || One->IsA<AFGVehiclePathNode>())
+			{
+				continue;
+			}
+			// 플랫폼에 딸린 선로는 해체 도구가 따로 해체할 수 없다.
+			const bool bWanted = bBundles && !One->IsA<AFGBuildableRailroadTrack>();
+			if ((One->GetBlueprintProxy() != nullptr) != bWanted)
+			{
+				Wrong.Add(One->GetClass()->GetName());
+			}
+		}
+		Expect(Wrong.IsEmpty(), FString::Printf(TEXT("%s bundles %d, wrong parts: %s"), *Name, bBundles, *FString::Join(Wrong, TEXT(" "))));
 		const int32 Highest = Levels.empty() ? 0 : *std::max_element(Levels.begin(), Levels.end());
 		const int32 Lowest = Levels.empty() ? 0 : *std::min_element(Levels.begin(), Levels.end());
 		LastRise = Highest - Lowest;

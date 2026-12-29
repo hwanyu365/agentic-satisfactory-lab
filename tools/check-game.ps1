@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('looks', 'machines', 'rates', 'slow', 'costs', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'first', 'ways', 'reload', 'nomod', 'mine', 'chain', 'reuse', 'pipe', 'dock', 'wire', 'facades', 'drive', 'yard', 'crossing', 'power')]
+    [ValidateSet('looks', 'machines', 'rates', 'slow', 'costs', 'roads', 'rails', 'fork', 'station', 'signals', 'forksignals', 'play', 'first', 'ways', 'reload', 'bundle', 'nomod', 'mine', 'chain', 'reuse', 'pipe', 'dock', 'wire', 'facades', 'drive', 'yard', 'crossing', 'power')]
     [string]$Scenario = 'looks',
     [int]$TimeoutMinutes = 35,
     [switch]$SkipBuild,
@@ -75,6 +75,7 @@ try {
     if ($Scenario -eq 'nomod') { $runs += @('', "?loadgame=${session}_reload"), @('nomod-reloaded', '') }
     if ($Scenario -eq 'mine') { $runs += , @('mine-reloaded', "?loadgame=${session}_reload") }
     if ($Scenario -eq 'pipe') { $runs += , @('pipe-reloaded', "?loadgame=${session}_reload") }
+    if ($Scenario -eq 'bundle') { $runs += , @('bundle-reloaded', "?loadgame=${session}_reload") }
     if ($Scenario -eq 'reload') { $runs += , @('reloaded', "?loadgame=${session}_reload") }
     foreach ($run in $runs) {
         if ($run[0] -ne $Scenario -and -not (Get-ChildItem -LiteralPath $saves -Recurse -File -Filter "${session}_reload.sav")) { Write-Output 'FAIL nothing was saved'; break }

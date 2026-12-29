@@ -190,7 +190,7 @@ void ACheckActor::BuildStation(FStation& Station)
 	{
 		Fail(Station.Name + TEXT(" overlaps its own rail"));
 	}
-	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Station.Plan, Station.Site, {});
+	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Station.Plan, Station.Site, {}, Station.Name);
 	Station.Built = Outcome.Built;
 	Outcome.bSucceeded ? Report(TEXT("built ") + Station.Name) : Fail(Station.Name + TEXT(" build: ") + Outcome.Problem);
 	RoadOverlaps(*GetWorld(), Station.Site, Bed, Height) ? Report(TEXT("ok ") + Station.Name + TEXT(" blocks a second one")) : Fail(Station.Name + TEXT(" does not block a second one"));
