@@ -255,6 +255,8 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::FreightPlatform, L"Buildable/Factory/Train/Station/Recipe_TrainDockingStation"},
 				{Part::TrainStation, L"Buildable/Factory/Train/Station/Recipe_TrainStation"},
 				{Part::TruckStation, BUILDINGS L"Recipe_TruckStation"},
+				{Part::FluidPlatform, L"Buildable/Factory/Train/Station/Recipe_TrainDockingStationLiquid"},
+				{Part::FluidTruckStation, BUILDINGS L"Recipe_FluidTruckStation"},
 				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Metal"},
 				{Part::Canopy, ROOF L"Recipe_Roof_Orange_01"},
 				{Part::Sign, BUILDINGS L"Recipe_StandaloneWidgetSign_Portrait"},

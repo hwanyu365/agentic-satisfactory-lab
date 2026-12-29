@@ -28,7 +28,7 @@ constexpr double Tall = 2100.0;
 constexpr double HalfDeep = 1720.0;
 constexpr double LoopHeadroom = 700.0;
 
-FString NameOf(const DockRequest& Request) { return Request.Trucks ? FString::Printf(TEXT("트럭 정류장 %d곳"), Request.Yard.Stops) : FString::Printf(TEXT("기차역 · 화물 %d칸"), Request.Rail.Cars); }
+FString NameOf(const DockRequest& Request) { return Request.Trucks ? FString::Printf(TEXT("%s %d곳"), Request.Yard.Fluid ? TEXT("유체 트럭 정류장") : TEXT("트럭 정류장"), Request.Yard.Stops) : FString::Printf(TEXT("기차역 · %s %d칸"), Request.Rail.Fluid ? TEXT("유체") : TEXT("화물"), Request.Rail.Cars); }
 
 FString HallNote(const FGameParts& Game, const Plan& Chosen, std::size_t Style, bool bOpen)
 {
@@ -57,7 +57,7 @@ FBox OutlineOf(const Placement& One)
 {
 	const FVector Center = FVector(One.Position.X, One.Position.Y, One.Position.Z) * 100.0;
 	const FVector Half(PlatformMeters * 50.0 - 20.0, 1700.0, 0.0);
-	return One.Kind == Part::TruckStation ? FBox(Center + FVector(-243.0, -533.0, 0.0), Center + FVector(1197.0, 1051.0, 1110.0)) : FBox(Center - Half, Center + Half + FVector(0.0, 0.0, 600.0));
+	return IsTruckStop(One.Kind) ? FBox(Center + FVector(-243.0, -533.0, 0.0), Center + FVector(1197.0, 1051.0, 1110.0)) : FBox(Center - Half, Center + Half + FVector(0.0, 0.0, 600.0));
 }
 }
 
@@ -123,7 +123,7 @@ void AArchitectActor::PlanDock()
 	{
 		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
-	RoadCheck.Advice = TEXT("벨트는 화살표, 전력은 노란 표시에 이어 주세요.");
+	RoadCheck.Advice = Dock.Rail.Fluid ? TEXT("파이프는 화살표, 전력은 노란 표시에 이어 주세요.") : TEXT("벨트는 화살표, 전력은 노란 표시에 이어 주세요.");
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
 	CheckShortage();
 }
@@ -232,7 +232,7 @@ void AArchitectActor::PlanYard()
 		Posts.push_back({{Post}});
 	}
 	PlaceSupports(Posts, false);
-	RoadCheck.Advice = TEXT("벨트는 흰 화살표, 연료는 주황 화살표, 전력은 노란 표시에 이어 주세요.");
+	RoadCheck.Advice = FString::Printf(TEXT("%s는 흰 화살표, 연료 벨트는 주황 화살표, 전력은 노란 표시에 이어 주세요."), Dock.Yard.Fluid ? TEXT("파이프") : TEXT("벨트"));
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
 	if (!RoadCheck.Cleared.IsEmpty())
 	{
@@ -278,8 +278,8 @@ void AArchitectActor::DrawDock()
 	}
 	for (const Placement& One : RoadCheck.Chosen.Placements)
 	{
-		const bool bTruck = One.Kind == Part::TruckStation;
-		if (One.Kind != Part::FreightPlatform && One.Kind != Part::TrainStation && !bTruck)
+		const bool bTruck = IsTruckStop(One.Kind);
+		if (!IsCargoPlatform(One.Kind) && One.Kind != Part::TrainStation && !bTruck)
 		{
 			continue;
 		}
@@ -308,7 +308,7 @@ void AArchitectActor::DrawDock()
 			}
 			const FVector Away = bTruck ? FVector(1.0, 0.0, 0.0) : FVector(0.0, At.Y > Center.Y ? 1.0 : -1.0, 0.0);
 			const FVector Aside(Away.Y, Away.X, 0.0);
-			const bool bLeaves = Port.Kind == StationPort::Use::BeltOut;
+			const bool bLeaves = Port.Kind == StationPort::Use::BeltOut || Port.Kind == StationPort::Use::PipeOut;
 			const FVector Tip = bLeaves ? At + Away * ArrowLength : At;
 			const FVector Tail = bLeaves ? At : At + Away * ArrowLength;
 			const FVector Back = (Tail - Tip).GetSafeNormal() * ArrowHead;
@@ -359,6 +359,7 @@ FHudState AArchitectActor::DockHudState() const
 	State.bRoad = true;
 	State.bDock = true;
 	State.bYard = OnYard();
+	State.bFluid = OnYard() ? Dock.Yard.Fluid : Dock.Rail.Fluid;
 	State.bLoop = OnLoop();
 	State.Title = FText::FromString(OnLoop() ? FString(TEXT("되돌림 고리")) : ArchitectDock::NameOf(Dock));
 	if (!bAiming || !RoadCheck.bPlanned)
@@ -374,8 +375,11 @@ FHudState AArchitectActor::DockHudState() const
 
 void AArchitectActor::FillDockMenu(FMenuState& State) const
 {
-	State.bStationLocked = !Game.Catalog.Unlocked[SlotOf(0, Part::TrainStation)] || !Game.Catalog.Unlocked[SlotOf(0, Part::FreightPlatform)];
-	State.bYardLocked = !Game.Catalog.Unlocked[SlotOf(0, Part::TruckStation)];
+	const auto IsLocked = [this](Part Kind) { return !Game.Catalog.Unlocked[SlotOf(0, Kind)]; };
+	State.bStationLocked = IsLocked(Part::TrainStation) || (IsLocked(Part::FreightPlatform) && IsLocked(Part::FluidPlatform));
+	State.bYardLocked = IsLocked(Part::TruckStation) && IsLocked(Part::FluidTruckStation);
+	State.bSolidDockLocked = IsLocked(OnYard() ? Part::TruckStation : Part::FreightPlatform);
+	State.bFluidDockLocked = IsLocked(OnYard() ? Part::FluidTruckStation : Part::FluidPlatform);
 	const auto Made = OnYard() ? MakeYard(Dock.Yard, Game.Catalog) : MakeStation(Dock.Rail, false, Game.Catalog);
 	if (const Locked* Missing = std::get_if<Locked>(&Made))
 	{

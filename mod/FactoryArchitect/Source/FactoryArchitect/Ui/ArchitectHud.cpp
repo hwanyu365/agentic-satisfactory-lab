@@ -148,7 +148,7 @@ TSharedRef<SWidget> SArchitectHud::MakeRoadKeys() const
 	const TSharedRef<SVerticalBox> Rows = SNew(SVerticalBox);
 	const auto Add = [&](const TSharedRef<SWidget>& Row) { Rows->AddSlot().AutoHeight().Padding(0, 4)[Row]; };
 	Add(KeyRow({TEXT("왼쪽 클릭")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bMine ? (State.bHasStart ? (State.bWire ? TEXT("전력선 짓기") : TEXT("입구까지 짓기")) : TEXT("이을 곳 고르기")) : State.bDock ? TEXT("짓기") : State.bHasStart ? TEXT("끝점까지 짓기") : TEXT("시작점 고르기")); })));
-	Add(SNew(SBox).Visibility_Lambda([this] { return ShownIf(!State.bLoop && !State.bMine); })[KeyRow({TEXT("R")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bYard ? TEXT("도로 반대쪽에 놓기") : State.bDock ? TEXT("벨트 쪽 바꾸기") : TEXT("꺾는 방향 바꾸기")); }))]);
+	Add(SNew(SBox).Visibility_Lambda([this] { return ShownIf(!State.bLoop && !State.bMine); })[KeyRow({TEXT("R")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bYard ? TEXT("도로 반대쪽에 놓기") : State.bDock ? (State.bFluid ? TEXT("파이프 쪽 바꾸기") : TEXT("벨트 쪽 바꾸기")) : TEXT("꺾는 방향 바꾸기")); }))]);
 	Add(SNew(SBox).Visibility_Lambda([this] { return ShownIf(!State.bDock && !State.bMine); })[KeyRow({TEXT("Ctrl")}, Say(TEXT("전체 격자에 맞추기")))]);
 	Add(KeyRow({TEXT("오른쪽 클릭")}, TAttribute<FText>::CreateLambda([this] { return Say(State.bHasStart ? State.bMine ? TEXT("다시 고르기") : TEXT("시작점 다시 고르기") : TEXT("선택 화면으로")); })));
 	Add(KeyRow({TEXT("Esc")}, Say(TEXT("취소"))));

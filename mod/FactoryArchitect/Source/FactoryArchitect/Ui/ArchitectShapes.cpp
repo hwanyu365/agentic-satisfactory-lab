@@ -582,7 +582,7 @@ int32 SStationView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const 
 		const float From = static_cast<float>(Car * PlatformMeters) + 0.6f;
 		const float To = From + static_cast<float>(PlatformMeters) - 1.2f;
 		const bool bStation = Car == Now.Cars;
-		const FLinearColor Tint = Color::Rgb(bStation ? 0x4C9A6A : 0x5B84B1);
+		const FLinearColor Tint = Color::Rgb(bStation ? 0x4C9A6A : Now.Fluid ? 0x3F9FA6 : 0x5B84B1);
 		Box(Layer + 2, From, To, RailAt + 4.0f, RailAt + 15.0f, 0.0f, bStation ? 9.0f : 4.0f, Tint);
 		Box(Layer + 3, From, To, RailAt - 15.0f, RailAt - 4.0f, 0.0f, bStation ? 2.0f : 6.0f, Tint);
 		if (bStation)
@@ -645,7 +645,7 @@ int32 SStationView::PaintYard(const FGeometry& Geometry, FSlateWindowElementList
 	{
 		const float From = Mouth * (1.0f + 2.0f * Stop);
 		Box(Layer + 3, From + 2.0f, From + 10.0f, Lane - 1.3f, Lane + 1.3f, 0.0f, 3.0f, Color::Rgb(0xD9A441));
-		Box(Layer + 4, From, From + Mouth, 12.0f, Lane - 2.5f, 0.0f, 9.0f, Color::Rgb(0x5B84B1));
+		Box(Layer + 4, From, From + Mouth, 12.0f, Lane - 2.5f, 0.0f, 9.0f, Color::Rgb(Now.Fluid ? 0x3F9FA6 : 0x5B84B1));
 		Arrow(Layer + 5, FVector2f(From + Mouth * 0.2f, 2.0f), FVector2f(From + Mouth * 0.2f, 11.0f), Color::Accent);
 		Arrow(Layer + 5, FVector2f(From + Mouth * 0.5f, 2.0f), FVector2f(From + Mouth * 0.5f, 11.0f), FLinearColor::White);
 		Arrow(Layer + 5, FVector2f(From + Mouth * 0.8f, 11.0f), FVector2f(From + Mouth * 0.8f, 2.0f), FLinearColor::White);

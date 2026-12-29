@@ -6,6 +6,7 @@
 #include "Core/StationPlan.h"
 #include "Engine/World.h"
 #include "FGFactoryConnectionComponent.h"
+#include "FGPipeConnectionComponent.h"
 #include "FGPowerConnectionComponent.h"
 #include "FGRailroadTrackConnectionComponent.h"
 #include "FGTrainPlatformConnection.h"
@@ -19,6 +20,7 @@ const FVector FirstRail(-140000.0, -200000.0, 60000.0);
 constexpr double RailMeters = 80.0;
 constexpr double SameSpot = 30.0;
 constexpr double Tall = 2100.0;
+constexpr double RideSeconds = 180.0;
 
 template <typename T>
 TArray<T*> Of(const TArray<FBuiltPart>& Built)
@@ -66,6 +68,15 @@ void ACheckActor::StartStations()
 	Shed.Cars = 2;
 	Shed.Hall = {true, 1, 6, true};
 	Shed.RailSite = FTransform(FRotator(0.0, 0.0, 0.0), FirstRail + FVector(0.0, 130000.0, 0.0));
+	for (const bool bRight : {false, true})
+	{
+		FStation& Fluid = Stations.AddDefaulted_GetRef();
+		Fluid.Name = bRight ? TEXT("station-fluid-right") : TEXT("station-fluid-left");
+		Fluid.bRight = bRight;
+		Fluid.bFluid = true;
+		Fluid.Cars = 1;
+		Fluid.RailSite = FTransform(FRotator(0.0, 0.0, 0.0), FirstRail + FVector(0.0, bRight ? 210000.0 : 170000.0, 0.0));
+	}
 	Then(1.0, [this] {
 		for (FStation& Station : Stations)
 		{
@@ -93,12 +104,17 @@ void ACheckActor::StartStations()
 		}
 	});
 	Snap(TEXT("shed station"), [this] {
-		const FTransform& Site = Stations.Last().Site;
+		const FTransform& Site = Stations[3].Site;
 		const FVector Eye = Site.TransformPosition(FVector(-3500.0, -4500.0, 1800.0));
 		Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(2400.0, 2400.0, 1200.0)) - Eye).Rotation());
 	});
-	Snap(TEXT("shed station platform"), [this] {
+	Snap(TEXT("fluid station"), [this] {
 		const FTransform& Site = Stations.Last().Site;
+		const FVector Eye = Site.TransformPosition(FVector(-1000.0, 9000.0, 2600.0));
+		Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(2400.0, 2000.0, 600.0)) - Eye).Rotation());
+	});
+	Snap(TEXT("shed station platform"), [this] {
+		const FTransform& Site = Stations[3].Site;
 		const FVector Eye = Site.TransformPosition(FVector(-1500.0, 2400.0, 500.0));
 		Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(2400.0, 2400.0, 1600.0)) - Eye).Rotation());
 	});
@@ -131,7 +147,18 @@ void ACheckActor::StartStations()
 	Then(2.0, [this] {
 		const int32 Left = CountRemaining(*GetWorld(), Loose);
 		Left == 0 ? Report(TEXT("ok undone station leaves nothing")) : Fail(FString::Printf(TEXT("undone station leaves %d"), Left));
+		for (const int32 Index : {4, 5})
+		{
+			BuildStation(Stations[Index]);
+			PowerStation(Stations[Index]);
+		}
 	});
+	for (const bool bLoads : {true, false})
+	{
+		const int32 Index = bLoads ? 4 : 5;
+		Then(2.0, [this, Index, bLoads] { SendTrain(Stations[Index], bLoads); });
+		Until(RideSeconds, [this, Index, bLoads] { return HasDocked(Stations[Index], bLoads); }, [this, Index, bLoads] { CheckTrain(Stations[Index], bLoads); });
+	}
 }
 
 TArray<FBuiltPart> ACheckActor::LayRail(const FString& Name, const FTransform& Site)
@@ -149,7 +176,7 @@ void ACheckActor::BuildStation(FStation& Station)
 {
 	using namespace StationCheck;
 	const TOptional<FTransform> Open = OpenRailEnd(*GetWorld(), EndOf(Station.Rail) + FVector(200.0, 300.0, 0.0), 1000.0, false);
-	const auto Made = MakeStation({Station.Cars, Station.bRight, Station.Hall}, Station.bRight, Game.Catalog);
+	const auto Made = MakeStation({Station.Cars, Station.bRight, Station.Hall, Station.bFluid}, Station.bRight, Game.Catalog);
 	if (!Open || std::holds_alternative<Locked>(Made))
 	{
 		Fail(Station.Name + (Open ? TEXT(" is locked") : TEXT(" found no rail end")));
@@ -207,10 +234,19 @@ void ACheckActor::CheckStation(const FStation& Station)
 					}
 					continue;
 				}
+				for (const UFGPipeConnectionComponent* Pipe : TInlineComponentArray<UFGPipeConnectionComponent*>(Platform))
+				{
+					const EPipeConnectionType Way = Pipe->GetPipeConnectionType();
+					if ((Port.Kind == StationPort::Use::PipeIn && Way == EPipeConnectionType::PCT_CONSUMER) || (Port.Kind == StationPort::Use::PipeOut && Way == EPipeConnectionType::PCT_PRODUCER))
+					{
+						Nearest = FMath::Min(Nearest, FVector::Dist(Pipe->GetConnectorLocation(), At));
+					}
+				}
 				TInlineComponentArray<UFGFactoryConnectionComponent*> Belts(Platform);
 				for (const UFGFactoryConnectionComponent* Belt : Belts)
 				{
-					if (Belt->GetDirection() == (Port.Kind == StationPort::Use::BeltIn ? EFactoryConnectionDirection::FCD_INPUT : EFactoryConnectionDirection::FCD_OUTPUT))
+					const EFactoryConnectionDirection Way = Belt->GetDirection();
+					if ((Port.Kind == StationPort::Use::BeltIn && Way == EFactoryConnectionDirection::FCD_INPUT) || (Port.Kind == StationPort::Use::BeltOut && Way == EFactoryConnectionDirection::FCD_OUTPUT))
 					{
 						Nearest = FMath::Min(Nearest, FVector::Dist(Belt->GetConnectorLocation(), At));
 					}

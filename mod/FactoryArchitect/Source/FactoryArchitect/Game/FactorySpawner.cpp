@@ -521,7 +521,8 @@ double AssetYaw(Part Kind)
 	case Part::TriangleHighRight:
 	case Part::SteepTriangleHighRight:
 	case Part::TrainStation: return 180.0;
-	case Part::FreightPlatform: return -90.0;
+	case Part::FreightPlatform:
+	case Part::FluidPlatform: return -90.0;
 	case Part::OilRefinery:
 	case Part::CoalGenerator:
 	case Part::NuclearGenerator:
@@ -619,7 +620,7 @@ private:
 	const FArrayProperty* Observed;
 };
 
-bool IsPlatform(Part Kind) { return Kind == Part::TrainStation || Kind == Part::FreightPlatform; }
+bool IsPlatform(Part Kind) { return Kind == Part::TrainStation || IsCargoPlatform(Kind); }
 
 class FSpawner
 {
@@ -1463,7 +1464,7 @@ void FGameParts::LoadStation(bool bUsable)
 {
 	PlatformTrack = bUsable ? LoadPart(TEXT("Recipes/Buildings/Recipe_RailroadTrackIntegrated")) : FPart();
 	const bool bTrack = PlatformTrack.IsValid() && PlatformTrack.Class->IsChildOf<AFGBuildableRailroadTrack>();
-	for (const Part Kind : {Part::TrainStation, Part::FreightPlatform})
+	for (const Part Kind : {Part::TrainStation, Part::FreightPlatform, Part::FluidPlatform})
 	{
 		FPart& Platform = Parts[static_cast<int32>(SlotOf(0, Kind))];
 		if (Platform.IsValid() && (!bTrack || !Platform.Class->IsChildOf<AFGBuildableTrainPlatform>() || !FPlatformFields(Platform.Class).IsValid()))
@@ -1878,7 +1879,7 @@ FText FGameParts::NameOf(const LockedKind& Locked) const
 	if (const Part* Kind = std::get_if<Part>(&Locked))
 	{
 		const FText& Name = PartOf(*Kind).Name;
-		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::FuelGenerator ? TEXT("연료 발전기") : *Kind == Part::NuclearGenerator ? TEXT("원자력 발전소") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : *Kind == Part::TrainStation ? TEXT("기차역") : *Kind == Part::FreightPlatform ? TEXT("화물 플랫폼") : *Kind == Part::TruckStation ? TEXT("트럭 정류장") : TEXT("");
+		const TCHAR* Unloaded = *Kind == Part::Lift ? TEXT("컨베이어 승강기") : *Kind == Part::CoalGenerator ? TEXT("석탄 발전기") : *Kind == Part::FuelGenerator ? TEXT("연료 발전기") : *Kind == Part::NuclearGenerator ? TEXT("원자력 발전소") : *Kind == Part::Pipe ? TEXT("파이프") : *Kind == Part::PipeJunction ? TEXT("파이프 분기") : *Kind == Part::TrainStation ? TEXT("기차역") : *Kind == Part::FreightPlatform ? TEXT("화물 플랫폼") : *Kind == Part::TruckStation ? TEXT("트럭 정류장") : *Kind == Part::FluidPlatform ? TEXT("유체 화물 플랫폼") : *Kind == Part::FluidTruckStation ? TEXT("유체 트럭 정류장") : TEXT("");
 		return Name.IsEmpty() ? FText::FromString(Unloaded) : Name;
 	}
 	return NameOf(std::get<RecipeKind>(Locked));

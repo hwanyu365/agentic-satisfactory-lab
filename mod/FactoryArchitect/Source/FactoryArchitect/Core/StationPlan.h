@@ -20,6 +20,7 @@ struct StationRequest
 	std::int32_t Cars = 2;
 	bool Asphalt = false;
 	HallRequest Hall;
+	bool Fluid = false;
 };
 
 constexpr std::int32_t MaxStationCars = 4;
@@ -30,6 +31,7 @@ struct YardRequest
 	std::int32_t Stops = 1;
 	bool Asphalt = false;
 	HallRequest Hall;
+	bool Fluid = false;
 };
 
 // 가장 긴 정류장의 한쪽 끝을 조준해도 반대쪽 끝의 바닥까지 닿는 거리.
@@ -55,6 +57,8 @@ struct StationPort
 	{
 		BeltIn,
 		BeltOut,
+		PipeIn,
+		PipeOut,
 		Fuel,
 		Power
 	};

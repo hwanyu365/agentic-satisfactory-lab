@@ -65,7 +65,7 @@ ArchitectGame::FBuildOutcome Build(UWorld& World, const ArchitectGame::FGamePart
 	const bool bShards = BreakShards();
 	BreakNext() = BreakShards() = false;
 	FactoryArchitect::Plan Broken = Plan;
-	const bool bStation = std::any_of(Broken.Placements.begin(), Broken.Placements.end(), [](const Placement& One) { return One.Kind == Part::TrainStation || One.Kind == Part::FreightPlatform; });
+	const bool bStation = std::any_of(Broken.Placements.begin(), Broken.Placements.end(), [](const Placement& One) { return One.Kind == Part::TrainStation || IsCargoPlatform(One.Kind); });
 	if (bShards)
 	{
 		// 앞 기계는 이미 채워져 있고, 이 기계의 자리보다 하나 많다.
