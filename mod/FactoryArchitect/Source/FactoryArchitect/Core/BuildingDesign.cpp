@@ -205,6 +205,21 @@ Crown TwinTowers(int widthTiles, int depthTiles)
 	return crown;
 }
 
+Crown SteppedTower(int widthTiles, int depthTiles)
+{
+	constexpr int Tiers = 3;
+	constexpr int TierRows = 4;
+	Crown crown = EmptyCrown(widthTiles, depthTiles);
+	TileBox box;
+	for (int tier = 0; tier < Tiers; ++tier)
+	{
+		box = {tier * std::max(1, depthTiles / Tiers), depthTiles, std::min(tier * std::max(1, widthTiles / Tiers), widthTiles - 1), widthTiles};
+		Raise(crown, box, (tier + 1) * TierRows);
+	}
+	AddSpire(crown, box, Tiers * TierRows);
+	return crown;
+}
+
 #define WALLS L"Recipes/Buildings/Walls/"
 #define BUILDINGS L"Recipes/Buildings/"
 #define PILLARS L"Buildable/Building/Pillars/"
@@ -332,6 +347,28 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::Brace, BEAMS L"Recipe_Beam_Concrete"},
 				{Part::Canopy, ROOF L"Recipe_Roof_A_01"},
 			}},
+		{L"혼합", {0xB7B3A9, 0xC4E6F4, 0x3B4149},
+			{
+				{Part::Wall, CONCRETE_SET L"Recipe_Wall_Concrete_8x4"},
+				{Part::WindowWall, WALLS L"Recipe_Wall_Window_Thin_8x4_01"},
+				{Part::BeltWall, CONCRETE_SET L"Recipe_Wall_Concrete_8x4_ConveyorHole_01"},
+				{Part::WideBeltWall, CONCRETE_SET L"Recipe_Wall_Concrete_8x4_ConveyorHole_03"},
+				{Part::LowWall, CONCRETE_SET L"Recipe_Wall_Concrete_8x1"},
+				{Part::GentleTriangleHighLeft, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x1"},
+				{Part::GentleTriangleHighRight, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x1"},
+				{Part::TriangleHighLeft, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x2"},
+				{Part::TriangleHighRight, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x2"},
+				{Part::SteepTriangleHighLeft, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x4"},
+				{Part::SteepTriangleHighRight, CONCRETE_SET L"Recipe_Wall_Concrete_Tris_8x4"},
+				{Part::FlatRoof, ROOF L"Recipe_Roof_Tar_01"},
+				{Part::GentleRoof, ROOF L"Recipe_Roof_Tar_02"},
+				{Part::SlopedRoof, ROOF L"Recipe_Roof_Tar_03"},
+				{Part::SteepRoof, ROOF L"Recipe_Roof_Tar_04"},
+				{Part::Pier, PILLARS L"Recipe_Pillar_Small_Frame"},
+				{Part::Spire, PILLARS L"Recipe_Pillar_Small_Frame"},
+				{Part::Brace, BEAMS L"Recipe_Beam_H"},
+				{Part::Canopy, ROOF L"Recipe_Roof_Window_01"},
+			}},
 	};
 	return styles;
 }
@@ -351,6 +388,7 @@ const std::vector<ShapeDefinition>& Shapes()
 		{L"계단 피라미드", &Flat, true, &Pyramid},
 		{L"성채", &Flat, true, &Fortress},
 		{L"쌍둥이 탑", &Flat, true, &TwinTowers},
+		{L"층계탑", &Flat, true, &SteppedTower},
 	};
 	return shapes;
 }
