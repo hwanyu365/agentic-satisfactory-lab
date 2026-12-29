@@ -314,6 +314,9 @@ struct FLookChoice
 	TFunction<void(bool)> SetBuilt;
 	TFunction<void(std::size_t)> PickStyle;
 	TFunction<void(std::size_t)> PickShape;
+	// 지붕만 덮는 선택지가 없으면 비워 둔다.
+	TFunction<bool()> IsOpen;
+	TFunction<void(bool)> SetOpen;
 	const TCHAR* Toggle = TEXT("");
 	bool bHasStoreys = false;
 	bool bHasSpires = false;

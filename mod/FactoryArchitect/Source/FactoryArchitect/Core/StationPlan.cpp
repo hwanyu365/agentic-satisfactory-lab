@@ -30,9 +30,9 @@ Plan MakeHall(const HallRequest& request, std::int32_t length, std::int32_t acro
 	hall.WidthTiles = across;
 	hall.HeightMeters = rows * WallMeters;
 	Shell shell(hall, catalog, request.Style, request.Shape, hall.HeightMeters);
-	const auto wallAt = [openEnds](Direction facing, std::int32_t, std::int32_t row, Part usual) -> std::optional<Part> {
+	const auto wallAt = [&](Direction facing, std::int32_t, std::int32_t row, Part usual) -> std::optional<Part> {
 		const bool isEnd = facing == Direction::Front || facing == Direction::Back;
-		return (isEnd ? openEnds : row < ArcadeRows) ? std::nullopt : std::optional<Part>(usual);
+		return request.Open || (isEnd ? openEnds : row < ArcadeRows) ? std::nullopt : std::optional<Part>(usual);
 	};
 	if (shell.AddWalls(true, HallWindowRows, wallAt))
 	{
@@ -43,8 +43,14 @@ Plan MakeHall(const HallRequest& request, std::int32_t length, std::int32_t acro
 
 // Turn 은 건물의 자리와 방향을 바닥의 것으로 옮긴다.
 template <typename Turn>
-void AddHall(Plan& plan, const Plan& hall, const std::vector<Vector>& posts, const Catalog& catalog, const Turn& turn)
+void AddHall(Plan& plan, const Plan& hall, bool isOpen, double eaves, const std::vector<Vector>& posts, const Catalog& catalog, const Turn& turn)
 {
+	const bool canPost = catalog.Unlocked[SlotOf(0, Part::Beam)];
+	if (isOpen && hall.HasWalls && !canPost)
+	{
+		plan.Missing.push_back(Part::Beam);
+		return;
+	}
 	for (Placement item : hall.Placements)
 	{
 		turn(item);
@@ -57,15 +63,38 @@ void AddHall(Plan& plan, const Plan& hall, const std::vector<Vector>& posts, con
 		return;
 	}
 	plan.HeightMeters = hall.HeightMeters;
-	if (!catalog.Unlocked[SlotOf(0, Part::Beam)])
+	if (!canPost)
 	{
 		plan.Missing.push_back(Part::Beam);
 		return;
 	}
 	for (const Vector& foot : posts)
 	{
-		plan.Beams.push_back({Part::Beam, foot, {foot.X, foot.Y, ArcadeRows * WallMeters}});
+		plan.Beams.push_back({Part::Beam, foot, {foot.X, foot.Y, isOpen ? eaves : ArcadeRows * WallMeters}});
 	}
+}
+
+// 벽이 없는 건물의 처마를 두르는 보와, 양 끝을 뺀 16 m 마다 건너는 보.
+void AddTies(Plan& plan, double fromX, double toX, double fromY, double toY, bool acrossY, double eaves)
+{
+	constexpr double Below = 0.5;
+	constexpr double Every = 16.0;
+	if (plan.Beams.empty())
+	{
+		return;
+	}
+	const auto tie = [&](double x1, double y1, double x2, double y2) { plan.Beams.push_back({Part::Beam, {x1, y1, eaves - Below}, {x2, y2, eaves - Below}}); };
+	tie(fromX, fromY, toX, fromY);
+	tie(fromX, toY, toX, toY);
+	tie(fromX, fromY, fromX, toY);
+	tie(toX, fromY, toX, toY);
+	const double from = acrossY ? fromX : fromY;
+	const double to = acrossY ? toX : toY;
+	for (double at = from + Every; at < to; at += Every)
+	{
+		acrossY ? tie(at, fromY, at, toY) : tie(fromX, at, toX, at);
+	}
+	plan.Beams = SplitBeams(plan.Beams);
 }
 }
 
@@ -133,7 +162,11 @@ std::variant<Plan, Locked> MakeStation(const StationRequest& request, bool belts
 				posts.push_back({joint * TileMeters, 0.0, 0.0});
 				posts.push_back({joint * TileMeters, bed.WidthTiles * TileMeters, 0.0});
 			}
-			AddHall(*plan, MakeHall(request.Hall, length, bed.WidthTiles, StationHallRows, true, catalog), posts, catalog, [](Placement&) {});
+			AddHall(*plan, MakeHall(request.Hall, length, bed.WidthTiles, StationHallRows, true, catalog), request.Hall.Open, StationHallRows * WallMeters, posts, catalog, [](Placement&) {});
+			if (request.Hall.Open)
+			{
+				AddTies(*plan, 0.0, length * TileMeters, 0.0, bed.WidthTiles * TileMeters, true, StationHallRows * WallMeters);
+			}
 		}
 	}
 	return made;
@@ -275,7 +308,11 @@ void AddYardHall(Plan& plan, const YardRequest& request, const Catalog& catalog)
 		case Direction::Right: item.Facing = Direction::Back; break;
 		}
 	};
-	AddHall(plan, MakeHall(request.Hall, length, YardDepth - 1, YardHallRows, false, catalog), posts, catalog, turn);
+	AddHall(plan, MakeHall(request.Hall, length, YardDepth - 1, YardHallRows, false, catalog), request.Hall.Open, YardHallRows * WallMeters, posts, catalog, turn);
+	if (request.Hall.Open)
+	{
+		AddTies(plan, TileMeters, back, 0.0, width, false, YardHallRows * WallMeters);
+	}
 }
 }
 
@@ -304,7 +341,7 @@ std::variant<Plan, Locked> MakeYard(const YardRequest& request, const Catalog& c
 		constexpr double Inset = 0.3;
 		constexpr double Length = 4.0;
 		const double width = layout.WidthTiles * TileMeters;
-		const double end = (plan->HeightMeters > 0.0 ? 1 : YardDepth - 1) * TileMeters;
+		const double end = (plan->HeightMeters > 0.0 && !request.Hall.Open ? 1 : YardDepth - 1) * TileMeters;
 		for (double out = Length / 2.0; out < end; out += Length)
 		{
 			plan->Placements.push_back({Part::Barrier, {out, Inset, 0.0}, Direction::Left});

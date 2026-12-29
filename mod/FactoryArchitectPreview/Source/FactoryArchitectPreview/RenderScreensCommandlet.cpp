@@ -431,6 +431,11 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Dock.Dock.Rail.Cars = 3;
 	Dock.Dock.Rail.Hall.Shape = 11;
 	Save(TEXT("menu_dock_landmark"), Menu(Dock), Full);
+	Dock.Dock.Rail.Hall = Dock.Dock.Yard.Hall = {true, 1, 6, true};
+	Save(TEXT("menu_dock_shed_720"), Menu(Dock), FIntPoint(1280, 720));
+	Dock.Dock.Trucks = true;
+	Save(TEXT("menu_yard_shed"), Menu(Dock), Full);
+	Dock.Dock.Trucks = false;
 	Dock.Dock.Rail = {1, false};
 	Dock.Dock.Yard = {1, false};
 	Dock.HallLocked.Reset();

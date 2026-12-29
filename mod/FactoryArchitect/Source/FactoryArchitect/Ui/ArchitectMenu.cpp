@@ -551,30 +551,39 @@ TSharedRef<SWidget> SArchitectMenu::MakeStyles(const FLookChoice& Look) const
 				])
 		];
 	}
-	const TSharedRef<SWidget> Toggle = SNew(SCheckBox)
-		.IsChecked_Lambda([IsBuilt = Look.IsBuilt] { return IsBuilt() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-		.OnCheckStateChanged_Lambda([SetBuilt = Look.SetBuilt](ECheckBoxState Next) { SetBuilt(Next == ECheckBoxState::Checked); })
-		.Style(&Theme->Bare)
-		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)[Label(Say(Look.Toggle), 12, Color::Ink)]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+	const auto Switch = [this](const TCHAR* Name, const TFunction<bool()>& IsOn, const TFunction<void(bool)>& Set, const TAttribute<bool>& Enabled) -> TSharedRef<SWidget> {
+		return SNew(SCheckBox)
+			.IsEnabled(Enabled)
+			.IsChecked_Lambda([IsOn] { return IsOn() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+			.OnCheckStateChanged_Lambda([Set](ECheckBoxState Next) { Set(Next == ECheckBoxState::Checked); })
+			.Style(&Theme->Bare)
 			[
-				SNew(SBox).WidthOverride(38).HeightOverride(20)
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)[Label(Say(Name), 12, Color::Ink)]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[
-					SNew(SBorder).BorderImage(&Theme->Track).Padding(2)
-					.HAlign(HAlign_Fill)
-					.BorderBackgroundColor_Lambda([IsBuilt = Look.IsBuilt] { return FSlateColor(IsBuilt() ? Color::Accent : Color::Hovered); })
+					SNew(SBox).WidthOverride(38).HeightOverride(20)
 					[
-						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([IsBuilt = Look.IsBuilt] { return IsBuilt() ? 1.0f : 0.0f; }))
-						+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(16).HeightOverride(16)[SNew(SImage).Image(&Theme->Knob)]]
-						+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([IsBuilt = Look.IsBuilt] { return IsBuilt() ? 0.0f : 1.0f; }))
+						SNew(SBorder).BorderImage(&Theme->Track).Padding(2)
+						.HAlign(HAlign_Fill)
+						.BorderBackgroundColor_Lambda([IsOn] { return FSlateColor(IsOn() ? Color::Accent : Color::Hovered); })
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([IsOn] { return IsOn() ? 1.0f : 0.0f; }))
+							+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(16).HeightOverride(16)[SNew(SImage).Image(&Theme->Knob)]]
+							+ SHorizontalBox::Slot().FillWidth(TAttribute<float>::CreateLambda([IsOn] { return IsOn() ? 0.0f : 1.0f; }))
+						]
 					]
 				]
-			]
-		];
-	return Section(Say(TEXT("건물 스타일")), Toggle, FlushRight(Grid));
+			];
+	};
+	const TSharedRef<SHorizontalBox> Switches = SNew(SHorizontalBox);
+	if (Look.SetOpen)
+	{
+		Switches->AddSlot().AutoWidth().Padding(0, 0, 18, 0)[Switch(TEXT("지붕만"), Look.IsOpen, Look.SetOpen, HasBuilding)];
+	}
+	Switches->AddSlot().AutoWidth()[Switch(Look.Toggle, Look.IsBuilt, Look.SetBuilt, true)];
+	return Section(Say(TEXT("건물 스타일")), Switches, FlushRight(Grid));
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeShapeCards(const FLookChoice& Look, bool bLandmark) const

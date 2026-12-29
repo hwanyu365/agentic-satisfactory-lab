@@ -30,11 +30,15 @@ constexpr double LoopHeadroom = 700.0;
 
 FString NameOf(const DockRequest& Request) { return Request.Trucks ? FString::Printf(TEXT("트럭 정류장 %d곳"), Request.Yard.Stops) : FString::Printf(TEXT("기차역 · 화물 %d칸"), Request.Rail.Cars); }
 
-FString HallNote(const FGameParts& Game, const Plan& Chosen, std::size_t Style)
+FString HallNote(const FGameParts& Game, const Plan& Chosen, std::size_t Style, bool bOpen)
 {
 	if (std::find(Chosen.Missing.begin(), Chosen.Missing.end(), Part::Wall) != Chosen.Missing.end())
 	{
 		return FString::Printf(TEXT("해제하지 않아 건물 없이 짓습니다: %s"), *Game.LockedText(Locked{Part::Wall}));
+	}
+	if (bOpen && std::find(Chosen.Missing.begin(), Chosen.Missing.end(), Part::Beam) != Chosen.Missing.end())
+	{
+		return FString::Printf(TEXT("해제하지 않아 건물 없이 짓습니다: %s"), *Game.LockedText(Locked{Part::Beam}));
 	}
 	TArray<FString> Notes;
 	if (!Chosen.Substituted.empty())
@@ -379,11 +383,11 @@ void AArchitectActor::FillDockMenu(FMenuState& State) const
 		return;
 	}
 	const Plan& Chosen = std::get<Plan>(Made);
-	State.DesignNote = FText::FromString(ArchitectDock::HallNote(Game, Chosen, OnYard() ? Dock.Yard.Hall.Style : Dock.Rail.Hall.Style));
+	State.DesignNote = FText::FromString(ArchitectDock::HallNote(Game, Chosen, OnYard() ? Dock.Yard.Hall.Style : Dock.Rail.Hall.Style, OnYard() ? Dock.Yard.Hall.Open : Dock.Rail.Hall.Open));
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		DockRequest Tried = Dock;
-		Tried.Rail.Hall = Tried.Yard.Hall = {true, Style, Dock.Rail.Hall.Shape};
+		Tried.Rail.Hall = Tried.Yard.Hall = {true, Style, Dock.Rail.Hall.Shape, Dock.Rail.Hall.Open};
 		const auto Hall = OnYard() ? MakeYard(Tried.Yard, Game.Catalog) : MakeStation(Tried.Rail, false, Game.Catalog);
 		const Plan* Covered = std::get_if<Plan>(&Hall);
 		State.HallLocked.Add(Covered != nullptr && (!Covered->Substituted.empty() || !Covered->Missing.empty()));

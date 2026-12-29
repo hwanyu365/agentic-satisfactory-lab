@@ -1,5 +1,6 @@
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "Buildables/FGBuildableTrainPlatform.h"
+#include "Camera/CameraActor.h"
 #include "CheckActor.h"
 #include "Core/RailPlan.h"
 #include "Core/StationPlan.h"
@@ -60,6 +61,11 @@ void ACheckActor::StartStations()
 	Covered.Cars = 2;
 	Covered.Hall = {true, 1, Shapes().size() - 1};
 	Covered.RailSite = FTransform(FRotator(0.0, 180.0, 0.0), FirstRail + FVector(0.0, 90000.0, 0.0));
+	FStation& Shed = Stations.AddDefaulted_GetRef();
+	Shed.Name = TEXT("station-shed");
+	Shed.Cars = 2;
+	Shed.Hall = {true, 1, 6, true};
+	Shed.RailSite = FTransform(FRotator(0.0, 0.0, 0.0), FirstRail + FVector(0.0, 130000.0, 0.0));
 	Then(1.0, [this] {
 		for (FStation& Station : Stations)
 		{
@@ -85,6 +91,16 @@ void ACheckActor::StartStations()
 			}
 			Station.Next = LayRail(Station.Name + TEXT("-next"), FTransform(Open->GetRotation(), Open->TransformPosition(FVector(0.0, -800.0, 0.0))));
 		}
+	});
+	Snap(TEXT("shed station"), [this] {
+		const FTransform& Site = Stations.Last().Site;
+		const FVector Eye = Site.TransformPosition(FVector(-3500.0, -4500.0, 1800.0));
+		Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(2400.0, 2400.0, 1200.0)) - Eye).Rotation());
+	});
+	Snap(TEXT("shed station platform"), [this] {
+		const FTransform& Site = Stations.Last().Site;
+		const FVector Eye = Site.TransformPosition(FVector(-1500.0, 2400.0, 500.0));
+		Camera->SetActorLocationAndRotation(Eye, (Site.TransformPosition(FVector(2400.0, 2400.0, 1600.0)) - Eye).Rotation());
 	});
 	Then(3.0, [this] {
 		for (const FStation& Station : Stations)
