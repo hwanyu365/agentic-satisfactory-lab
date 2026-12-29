@@ -1,4 +1,5 @@
 #include "Decoration.h"
+#include "Entrance.h"
 #include "Facade.h"
 #include "Interior.h"
 #include "RecipeChoice.h"
@@ -333,6 +334,36 @@ public:
 		Add(Decor::Gallery, Part::Catwalk, isOpen(Part::CatwalkTurn) && isOpen(Part::CatwalkStairs) && isOpen(Part::AisleRail), [&](Plan& plan, std::size_t style) { place(plan, GalleryOf(plan), style); });
 	}
 
+	void AddEntrance()
+	{
+		if (!Entrances()[mRequest.Entrance].HasForecourt)
+		{
+			return;
+		}
+		const std::optional<std::size_t> wall = UsableStyle(mCatalog, mRequest.Style, Part::Wall);
+		Add(Decor::Gate, Part::Gate, wall.has_value(), [&](Plan& plan, std::size_t style) {
+			const double y = mWidth - TileMeters / 2.0;
+			plan.Placements.push_back({Part::Gate, {0.0, y, 0.0}, Direction::Front, std::nullopt, style});
+			plan.Placements.push_back({Part::Wall, {0.0, y, WallMeters}, Direction::Front, std::nullopt, *wall});
+		});
+		const auto place = [](Plan& plan, std::vector<Placement> parts, std::size_t style) {
+			for (Placement& part : parts)
+			{
+				part.Style = style;
+				plan.Placements.push_back(part);
+			}
+		};
+		Add(Decor::Containers, Part::Container, mPlan.ForecourtMeters > 0.0, [&](Plan& plan, std::size_t style) {
+			place(plan, ContainersOf(plan), style);
+			place(plan, ContainerFloorOf(plan), 0);
+		});
+		const std::vector<Placement> signs = PortSignsOf(mPlan, mRequest, mCatalog);
+		if (!signs.empty())
+		{
+			Add(Decor::PortSigns, Part::InletSign, UsableStyle(mCatalog, mRequest.Style, Part::OutletSign).has_value(), [&](Plan& plan, std::size_t style) { place(plan, signs, style); });
+		}
+	}
+
 	Plan Take() { return std::move(mPlan); }
 
 private:
@@ -470,6 +501,7 @@ Plan Decorate(const Plan& plan, const Request& request, const Catalog& catalog, 
 	decorator.AddFacade();
 	decorator.AddFloodlights();
 	decorator.AddInterior();
+	decorator.AddEntrance();
 	return decorator.Take();
 }
 }

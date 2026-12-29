@@ -160,6 +160,7 @@ private:
 	bool bNight = false;
 	void Photograph(const FFactory& Factory);
 	// 게임의 표시와 함께 찍는다. 화면을 그리지 않으면 아무 단계도 더하지 않는다.
+	void ReportForecourt(const FFactory& Factory);
 	void Snap(const FString& Name, TFunction<void()> Point);
 	void SnapFrom(const FString& Name, const FVector& Eye, const FVector& Aim);
 	void StartMeasuring(double Warm, double Measure);
@@ -355,6 +356,7 @@ private:
 	void CheckPillars(const FString& Name);
 	void CheckOrder(const FString& Name, const std::vector<FactoryArchitect::ItemAmount>& Cost, bool bBagFirst, int32 Bag, int32 Stored);
 	void CheckPlacing();
+	void CheckForecourt();
 	void CheckWorldGrid(const FVector& Aim);
 	void Give(int32 Each);
 	void Expect(bool bGood, const FString& Line);

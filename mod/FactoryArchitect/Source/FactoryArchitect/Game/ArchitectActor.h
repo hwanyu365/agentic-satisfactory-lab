@@ -318,6 +318,7 @@ private:
 	std::vector<FactoryArchitect::ItemAmount> Owned() const;
 	bool CanPlace() const;
 	FSiteCheck CheckSite(const FSpot& At);
+	bool IsYardBlocked(const FTransform& Site, double Width) const;
 	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings = false) const;
 	ESurface Classify(const FHitResult& Hit) const;
 
@@ -400,6 +401,7 @@ private:
 	FString ShortageText;
 	FString DecorText;
 	bool bHasCanopy = false;
+	bool bHasContainers = false;
 	std::vector<FactoryArchitect::BeamLine> FacadeBeams;
 	double NextShortageCheck = 0.0;
 	FactoryArchitect::NoticeQueue Notices;

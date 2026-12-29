@@ -1,6 +1,7 @@
 #include "ArchitectMenu.h"
 
 #include "../Core/Facade.h"
+#include "../Core/Entrance.h"
 #include "../Core/Interior.h"
 #include "../Core/FactoryPlan.h"
 #include "../Core/ProductGroup.h"
@@ -660,20 +661,25 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacades(const FLookChoice& Look) const
 
 TSharedRef<SWidget> SArchitectMenu::MakeInteriors() const
 {
-	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 	const TAttribute<bool> HasWalls = TAttribute<bool>::CreateLambda([this] { return State.bWithBuilding; });
-	for (std::size_t Index = 0; Index < Interiors().size(); ++Index)
-	{
-		Row->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
-		[
-			SNew(SBox).WidthOverride(80)
+	const auto Choices = [&](const auto& Names, std::size_t FMenuState::*Picked, TFunction<void(std::size_t)> FMenuActions::*Pick) {
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		for (std::size_t Index = 0; Index < Names.size(); ++Index)
+		{
+			Row->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
 			[
-				Card([this, Index] { return State.Interior == Index; }, HasWalls, [this, Index] { Actions.PickInterior(Index); },
-					SNew(SBox).HAlign(HAlign_Center)[Label(Say(Interiors()[Index].Name), 12, Color::Ink)])
-			]
-		];
-	}
-	return Section(Say(TEXT("내부")), Row, SNullWidget::NullWidget);
+				SNew(SBox).WidthOverride(76)
+				[
+					Card([this, Index, Picked] { return State.*Picked == Index; }, HasWalls, [this, Index, Pick] { (Actions.*Pick)(Index); },
+						SNew(SBox).HAlign(HAlign_Center)[Label(Say(Names[Index].Name), 12, Color::Ink)])
+				]
+			];
+		}
+		return Row;
+	};
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 20, 0)[Section(Say(TEXT("내부")), Choices(Interiors(), &FMenuState::Interior, &FMenuActions::PickInterior), SNullWidget::NullWidget)]
+		+ SHorizontalBox::Slot().FillWidth(1.0f)[Section(Say(TEXT("입구")), Choices(Entrances(), &FMenuState::Entrance, &FMenuActions::PickEntrance), SNullWidget::NullWidget)];
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
@@ -771,7 +777,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 	})];
 	Facts->AddSlot(1, 1)[MakeFact(Title([this] { return FString(State.bStore ? TEXT("벨트 속도") : State.bFuelPower || State.bBiomassPower ? TEXT("한 대의 연료") : BigMachine().Key); }), [this] { return Say(State.bStore ? FString::Printf(TEXT("분당 %s개"), *Tidy(State.BeltPerMinute)) : State.bFuelPower ? FString::Printf(TEXT("분당 %s m³"), *Tidy(State.FluidsPerMinute / FMath::Max(1, State.Generators))) : State.bBiomassPower ? FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute / FMath::Max(1, State.Generators))) : FString::Printf(TEXT("%d대"), BigMachine().Value)); })];
 	Facts->AddSlot(2, 1)[MakeFact(Title([this] { return FString(State.HeightMeters > 0.0 ? TEXT("폭 × 깊이 × 높이") : TEXT("폭 × 깊이")); }), [this] {
-		const FString Ground = FString::Printf(TEXT("%.0f × %.0f"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters);
+		const FString Ground = FString::Printf(TEXT("%.0f × %.0f"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters + State.ForecourtMeters);
 		return Say(State.HeightMeters > 0.0 ? FString::Printf(TEXT("%s × %.0f m"), *Ground, State.HeightMeters) : Ground + TEXT(" m"));
 	})];
 	return Facts;

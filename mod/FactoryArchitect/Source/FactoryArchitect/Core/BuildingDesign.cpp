@@ -286,6 +286,11 @@ const std::vector<StyleDefinition>& Styles()
 				{Part::Catwalk, CATWALKS L"Recipe_Catwalk_Straight"},
 				{Part::CatwalkTurn, CATWALKS L"Recipe_Catwalk_Turn"},
 				{Part::CatwalkStairs, CATWALKS L"Recipe_Catwalk_Stairs"},
+				{Part::ForecourtFloor, L"Buildable/Building/Foundation/ConcreteSet/Recipe_Foundation_Concrete_8x1"},
+				{Part::Gate, L"Buildable/Building/Doors/Recipe_Gate_Automated_8x4"},
+				{Part::Container, BUILDINGS L"Recipe_StorageContainerMk1"},
+				{Part::InletSign, BUILDINGS L"Recipe_StandaloneWidgetSign_Small"},
+				{Part::OutletSign, BUILDINGS L"Recipe_StandaloneWidgetSign_Small"},
 			}},
 		{L"강철", {0x8E98A4, 0xA9D3E6, 0x3B4149},
 			{

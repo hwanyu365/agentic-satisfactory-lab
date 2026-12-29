@@ -314,6 +314,18 @@ void ACheckActor::Start()
 			One.Interior = 1;
 			Add(Name, One);
 		}
+		// 앞의 모습이 다른 배치마다 하나씩: 벨트만, 벨트와 재료 여럿, 파이프와 폐기물, 여러 층.
+		for (const auto& [Name, Item, LineCount, Style, Storeys, Facade] : std::initializer_list<std::tuple<const TCHAR*, Product, int32, std::size_t, int32, std::size_t>>{{TEXT("yard-plate"), Product::IronPlate, 4, 0, 1, 0}, {TEXT("yard-frame"), Product::HeavyFrame, 2, 3, 1, 4}, {TEXT("yard-nuclear"), Product::NuclearPower, 1, 1, 1, 0}, {TEXT("yard-storeys"), Product::IronPlate, 6, 2, 3, 2}})
+		{
+			Request One;
+			One.Item = Item;
+			One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount * Storeys;
+			One.Style = Style;
+			One.Storeys = Storeys;
+			One.Facade = Facade;
+			One.Entrance = 1;
+			Add(Name, One);
+		}
 		ShowAll();
 		return;
 	}
@@ -983,7 +995,9 @@ void ACheckActor::CheckSign(const FFactory& Factory)
 		const FString Line = FString::Printf(TEXT("%s sign %s name '%s' shown %d icon shown %d"), *Factory.Name, *GetNameSafe(Layout), Written != nullptr ? **Written : TEXT(""), bName, bIcon);
 		bName && bIcon ? Report(TEXT("ok ") + Line) : Fail(Line);
 	}
-	if (Signs != 1)
+	const std::vector<Placement>& Parts = Factory.Plan.Placements;
+	const int32 PortSigns = static_cast<int32>(std::count_if(Parts.begin(), Parts.end(), [](const Placement& One) { return One.Kind == Part::InletSign || One.Kind == Part::OutletSign; }));
+	if (Signs != 1 + PortSigns)
 	{
 		Fail(FString::Printf(TEXT("%s signs %d"), *Factory.Name, Signs));
 	}
@@ -1161,6 +1175,33 @@ void ACheckActor::ShowAll()
 	});
 }
 
+void ACheckActor::ReportForecourt(const FFactory& Factory)
+{
+	int32 Gates = 0;
+	for (const FBuiltPart& One : Factory.Built)
+	{
+		const AFGBuildable* Building = One.Actor.Get();
+		const bool bGate = One.Class == Game.PartOf(Part::Gate).Class;
+		if (Building == nullptr || (!bGate && One.Class != Game.PartOf(Part::InletSign).Class && One.Class != Game.PartOf(Part::Container).Class))
+		{
+			continue;
+		}
+		Gates += bGate ? 1 : 0;
+		FBox Box(ForceInit);
+		for (const UActorComponent* Piece : Building->GetComponents())
+		{
+			const UPrimitiveComponent* Solid = Cast<UPrimitiveComponent>(Piece);
+			if (Solid != nullptr && Solid->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+			{
+				Box += Solid->Bounds.GetBox().InverseTransformBy(Factory.Site);
+			}
+		}
+		TInlineComponentArray<const UFGPowerConnectionComponent*> Sockets(Building);
+		Report(FString::Printf(TEXT("  %s %s at %s box %s ~ %s sockets %d"), *Factory.Name, *One.Class->GetName(), *Factory.Site.InverseTransformPosition(Building->GetActorLocation()).ToCompactString(), *Box.Min.ToCompactString(), *Box.Max.ToCompactString(), Sockets.Num()));
+	}
+	Gates == 1 ? Report(FString::Printf(TEXT("ok %s has a gate"), *Factory.Name)) : Fail(FString::Printf(TEXT("%s has %d gates"), *Factory.Name, Gates));
+}
+
 void ACheckActor::Photograph(const FFactory& Factory)
 {
 	const double Width = Factory.Plan.WidthTiles * TileMeters;
@@ -1174,6 +1215,18 @@ void ACheckActor::Photograph(const FFactory& Factory)
 	Look(Factory, TEXT("door"), FVector(-11.0, Door, 2.0), FVector(2.0, Door, 4.0));
 	Look(Factory, TEXT("inside"), FVector(3.0, Width - 3.0, 2.5), FVector(Depth - 4.0, 4.0, 6.0));
 	Look(Factory, TEXT("inside-back"), FVector(Depth - 3.0, 3.0, 2.5), FVector(4.0, Width - 4.0, 6.0));
+	if (Factory.Request.Entrance != 0)
+	{
+		ReportForecourt(Factory);
+		Look(Factory, TEXT("forecourt"), FVector(-26.0, Width + 14.0, 11.0), FVector(0.0, Width * 0.55, 3.0));
+		Look(Factory, TEXT("containers"), FVector(-14.0, Width + 1.0, 3.0), FVector(0.0, Width + 5.0, 3.5));
+		Look(Factory, TEXT("inlets"), FVector(-7.0, 9.0, 3.0), FVector(0.0, 5.0, 3.0));
+		Look(Factory, TEXT("outlets"), FVector(Depth + 12.0, Width * 0.5 + 6.0, 4.0), FVector(Depth, Width * 0.5, 3.0));
+		const FVector Mat = Factory.Site.TransformPosition(FVector(-1.5, Door, 1.2) * 100.0);
+		Then(0.0, [this, Mat] { GetWorld()->GetFirstPlayerController()->GetPawn()->TeleportTo(Mat, FRotator::ZeroRotator); });
+		Then(2.0, [] {});
+		Look(Factory, TEXT("door-open"), FVector(-11.0, Door, 2.0), FVector(2.0, Door, 2.5));
+	}
 	if (Factory.Request.Interior != 0)
 	{
 		Look(Factory, TEXT("aisle"), FVector(1.5, Width - 5.0, 1.8), FVector(Depth, Width - 5.0, 3.0));

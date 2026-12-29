@@ -1,4 +1,5 @@
 #include "FactoryPlan.h"
+#include "Entrance.h"
 
 #include "BuildingShell.h"
 #include "ProductionBoost.h"
@@ -440,7 +441,7 @@ class Builder
 {
 public:
 	Builder(Plan& plan, const Catalog& catalog, const Production& production, const Request& request)
-		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
+		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mHasForecourt(Entrances()[request.Entrance].HasForecourt), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
 	{
 	}
 
@@ -513,12 +514,14 @@ public:
 		mPlan.Missing.clear();
 		mPlan.HasWalls = false;
 		mPlan.HasRoof = false;
+		mPlan.ForecourtMeters = 0.0;
 		if (!mShell.Use(Part::Floor))
 		{
 			return;
 		}
 		mPlan.HeightMeters = EavesOf(mPlan);
 		AddFloors();
+		AddForecourt();
 		const std::int32_t rowsPerStorey = mPlan.Storeys > 1 ? static_cast<std::int32_t>(mPlan.StoreyMeters / WallMeters) : static_cast<std::int32_t>(WindowStepMeters(mPlan.TopMeters) / WallMeters);
 		if (!mShell.AddWalls(withWindows, rowsPerStorey, [this](Direction facing, std::int32_t tile, std::int32_t row, Part usual) { return WallAt(facing, tile, row, usual); }))
 		{
@@ -838,6 +841,19 @@ private:
 			{
 				mShell.Place(Part::Ramp, {CenterY(FirstRampTile + step), CenterY(mPlan.WidthTiles - 1), z + (step + 0.5) * WallMeters});
 			}
+		}
+	}
+
+	void AddForecourt()
+	{
+		if (!mHasForecourt || !mShell.Use(Part::ForecourtFloor))
+		{
+			return;
+		}
+		mPlan.ForecourtMeters = TileMeters;
+		for (std::int32_t y = 0; y < mPlan.WidthTiles; ++y)
+		{
+			mShell.Place(Part::ForecourtFloor, {-TileMeters / 2.0, CenterY(y), 0.0});
 		}
 	}
 
@@ -1277,6 +1293,7 @@ private:
 	const Catalog& mCatalog;
 	const Production& mProduction;
 	bool mWithBuilding;
+	bool mHasForecourt;
 	Shell mShell;
 	Vector mOrigin;
 	std::vector<std::size_t> mTrunk;

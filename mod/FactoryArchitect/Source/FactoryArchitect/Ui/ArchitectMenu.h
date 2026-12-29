@@ -206,6 +206,7 @@ struct FMenuState
 	std::size_t Shape = 0;
 	std::size_t Facade = 0;
 	std::size_t Interior = 0;
+	std::size_t Entrance = 0;
 	// 장식 말고 부품 일부를 해제하지 않은 스타일.
 	TArray<bool> StyleLocked;
 
@@ -215,6 +216,7 @@ struct FMenuState
 	TArray<FUnlockRow> Unlocks;
 	int32 WidthTiles = 0;
 	int32 DepthTiles = 0;
+	double ForecourtMeters = 0.0;
 	double HeightMeters = 0.0;
 	double StoreyMeters = 0.0;
 	double TopMeters = FactoryArchitect::EavesMeters;
@@ -308,6 +310,7 @@ struct FMenuActions
 	TFunction<void(std::size_t)> PickShape;
 	TFunction<void(std::size_t)> PickFacade;
 	TFunction<void(std::size_t)> PickInterior;
+	TFunction<void(std::size_t)> PickEntrance;
 	TFunction<void(int32)> PickStoreys;
 	TFunction<void(EMenuPage)> PickPage;
 	TFunction<void(const FactoryArchitect::RailRequest&)> SetRail;
