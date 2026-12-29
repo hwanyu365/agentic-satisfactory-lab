@@ -288,6 +288,26 @@ TEST_CASE("TC#548 뜬 구간에만 거더가 지난다")
 	}
 }
 
+TEST_CASE("TC#550 돋움을 고르면 아스팔트가 되고 콘크리트를 고르면 기본으로 돌아간다")
+{
+	RailRequest rail;
+	rail.Double = true;
+	rail.SignalTiles = 12;
+	const auto is = [&](bool raised, bool asphalt) { return rail.Raised == raised && rail.Asphalt == asphalt && rail.Double && rail.SignalTiles == 12; };
+	CHECK(is(false, false));
+	ChooseShape(rail, true);
+	CHECK(is(true, true));
+	ChooseFloor(rail, true);
+	CHECK(is(true, true));
+	ChooseFloor(rail, false);
+	CHECK(is(false, false));
+	ChooseFloor(rail, true);
+	CHECK(is(false, true));
+	ChooseShape(rail, true);
+	ChooseShape(rail, false);
+	CHECK(is(false, true));
+}
+
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);

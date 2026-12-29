@@ -153,6 +153,18 @@ void AddArc(std::vector<Node>& nodes, double& heading, double turn, int pieces)
 }
 }
 
+void ChooseShape(RailRequest& request, bool raised)
+{
+	request.Raised = raised;
+	request.Asphalt = request.Asphalt || raised;
+}
+
+void ChooseFloor(RailRequest& request, bool asphalt)
+{
+	request.Asphalt = asphalt;
+	request.Raised = request.Raised && asphalt;
+}
+
 RoadRequest BedOf(const RailRequest& request)
 {
 	return {request.Double ? RailGeometry::DoubleWidth : RailGeometry::SingleWidth, false, request.Asphalt, false, request.Design};

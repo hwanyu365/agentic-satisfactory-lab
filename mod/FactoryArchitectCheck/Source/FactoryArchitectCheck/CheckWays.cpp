@@ -84,7 +84,8 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		const Plan& Chosen = Play->RoadCheck.Chosen;
 		const std::size_t Design = Play->OnRail() ? Play->Rail.Design : Play->Road.Design;
 		const std::size_t Framed = Chosen.DesignLocked || Play->OnDock() || Play->RoadFork ? 0 : FrameOf(Play->RoadCheck.Layout, Design).Beams.size() + (Play->Page == EMenuPage::Road && Play->Road.Lanes ? DeckBeams(Play->RoadCheck.Layout).size() : 0);
-		const int32 Braces = static_cast<int32>(Chosen.Beams.size() - Framed);
+		const auto Raised = Play->OnRail() ? std::count_if(Chosen.Beams.begin(), Chosen.Beams.end(), [](const BeamLine& Beam) { return Beam.Kind == Part::Kerb || Beam.Kind == Part::Girder; }) : 0;
+		const int32 Braces = static_cast<int32>(Chosen.Beams.size() - Framed - Raised);
 		const bool bStation = Play->OnDock() && !Play->OnLoop();
 		const TSet<AFGBuildable*> Old(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef());
 		const bool bTaken = Play->HandleMouse(EKeys::LeftMouseButton);
@@ -558,6 +559,30 @@ void ACheckActor::StartWays()
 	SnapFrom(TEXT("round road above"), G + FVector(2000.0, 7000.0, 4000.0), G + FVector(6000.0, 1000.0, 0.0));
 	CloseWay();
 	Then(0.0, [] { PlayInput::Actions().SetRoad({}); });
+	const auto TellsRaised = [this](const TCHAR* Name, bool bRaised) {
+		Then(Settle, [this, Name, bRaised] {
+			const FHudState Hud = Play->HudState();
+			const std::vector<BeamLine>& Beams = Play->RoadCheck.Chosen.Beams;
+			const auto Kerbs = std::count_if(Beams.begin(), Beams.end(), [](const BeamLine& Beam) { return Beam.Kind == Part::Kerb; });
+			Expect(Hud.Placing == EPlacing::Ready && Hud.Title.ToString().Contains(TEXT("돋움")) == bRaised && (Kerbs > 0) == bRaised && Hud.Advice.ToString().Contains(TEXT("기본 모양으로")) != bRaised, FString::Printf(TEXT("%s shows %s, %d kerbs, %s%s"), Name, *Hud.Title.ToString(), static_cast<int32>(Kerbs), *Hud.Reason.ToString(), *Hud.Advice.ToString()));
+		});
+	};
+	Then(0.0, [] { PlayInput::Actions().SetRail({false, true, 0, 0, false, true}); });
+	Then(0.0, [this] { Give(FullBag); });
+	const FVector H = G + FVector(0.0, 12000.0, 0.0);
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("raised rail"));
+	ClickWay(TEXT("raised rail"), H, false);
+	Then(0.0, [this, H] { AimAt(H + FVector(12000.0, 0.0, 0.0)); });
+	TellsRaised(TEXT("raised rail"), true);
+	ClickWay(TEXT("raised rail"), H + FVector(12000.0, 0.0, 0.0), true);
+	CloseWay();
+	OpenWay(EMenuPage::Rail, 0.0, TEXT("fork of a raised rail"));
+	ClickWay(TEXT("fork of a raised rail"), H + FVector(4000.0, 0.0, 150.0), false);
+	Then(0.0, [this, H] { AimAt(H + FVector(12000.0, 7000.0, 0.0)); });
+	TellsRaised(TEXT("fork of a raised rail"), false);
+	ClickWay(TEXT("fork of a raised rail"), H + FVector(12000.0, 7000.0, 0.0), true);
+	CloseWay();
+	Then(0.0, [] { PlayInput::Actions().SetRail({}); });
 	Kind(true, {true, 1, 0, false, 2});
 	OpenWay(EMenuPage::Dock, 0.0, TEXT("yard with a hall"));
 	const auto HasFacade = [this] {

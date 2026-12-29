@@ -694,7 +694,7 @@ FHudState AArchitectActor::RoadHudState() const
 	{
 		Name += TEXT(" · 차선");
 	}
-	if (OnRail() && Rail.Raised)
+	if (OnRail() && Rail.Raised && !RoadFork)
 	{
 		Name += TEXT(" · 돋움");
 	}

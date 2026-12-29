@@ -123,12 +123,12 @@ TSharedRef<SWidget> SArchitectMenu::MakeRailChoices() const
 			{TEXT("복선"), TEXT("두 줄, 폭 24 m"), [](RailRequest& Rail) { Rail.Double = true; Rail.Loop = false; }, [](const RailRequest& Rail) { return Rail.Double && !Rail.Loop; }, Locked},
 			{TEXT("되돌림 고리"), TEXT("복선 끝을 이음"), [](RailRequest& Rail) { Rail.Loop = true; }, [](const RailRequest& Rail) { return Rail.Loop; }, Locked}})]
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnBed)[Row(TEXT("철도 모양"), {
-			{TEXT("기본"), TEXT("바닥만"), [](RailRequest& Rail) { Rail.Raised = false; }, [](const RailRequest& Rail) { return !Rail.Raised; }, Never},
-			{TEXT("돋움"), TEXT("노반, 턱, 거더"), [](RailRequest& Rail) { Rail.Raised = Rail.Asphalt = true; }, [](const RailRequest& Rail) { return Rail.Raised; }, [](const FMenuState& Now) { return Now.bBedLocked || Now.bAsphaltLocked; }}})]]
+			{TEXT("기본"), TEXT("바닥만"), [](RailRequest& Rail) { ChooseShape(Rail, false); }, [](const RailRequest& Rail) { return !Rail.Raised; }, Never},
+			{TEXT("돋움"), TEXT("노반, 턱, 거더"), [](RailRequest& Rail) { ChooseShape(Rail, true); }, [](const RailRequest& Rail) { return Rail.Raised; }, [](const FMenuState& Now) { return Now.bBedLocked || Now.bAsphaltLocked; }}})]]
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnDouble)[Section(Text(TEXT("신호")), Label(Text(TEXT("세우면 선로마다 한 방향. 양 끝에 되돌림 고리를 이어야 돌아옵니다.")), 12, Color::Muted), MakeWayCards(TArray<FChoice>{Signals(TEXT("없음"), TEXT("선로만"), 0), Signals(TEXT("96 m 마다"), TEXT("짧은 기차 여러 대"), 12), Signals(TEXT("192 m 마다"), TEXT("긴 기차"), 24)}, [this] { return State.Rail; }, [this](const RailRequest& Next) { Actions.SetRail(Next); }))]]
 		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("바닥"), {
-			{TEXT("콘크리트"), TEXT("기본 토대"), [](RailRequest& Rail) { Rail.Asphalt = Rail.Raised = false; }, [](const RailRequest& Rail) { return !Rail.Asphalt; }, Never},
-			{TEXT("아스팔트"), TEXT("어두운 포장"), [](RailRequest& Rail) { Rail.Asphalt = true; }, [](const RailRequest& Rail) { return Rail.Asphalt; }, NoAsphalt}})];
+			{TEXT("콘크리트"), TEXT("기본 토대"), [](RailRequest& Rail) { ChooseFloor(Rail, false); }, [](const RailRequest& Rail) { return !Rail.Asphalt; }, Never},
+			{TEXT("아스팔트"), TEXT("어두운 포장"), [](RailRequest& Rail) { ChooseFloor(Rail, true); }, [](const RailRequest& Rail) { return Rail.Asphalt; }, NoAsphalt}})];
 }
 
 FLookChoice SArchitectMenu::DockLook() const
