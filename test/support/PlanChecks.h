@@ -125,6 +125,8 @@ inline Catalog FullCatalog()
 	catalog.Recipes[Index(RecipeKind::CoalPower)] = ProductionRecipe{4.0, 1.0, 75.0, 3.0};
 	catalog.Recipes[Index(RecipeKind::CompactedCoalPower)] = ProductionRecipe{8.4, 1.0, 75.0, 6.3};
 	catalog.Recipes[Index(RecipeKind::PetroleumCokePower)] = ProductionRecipe{2.4, 1.0, 75.0, 1.8};
+	catalog.Recipes[Index(RecipeKind::BiomassPower)] = ProductionRecipe{6.0, 1.0, 30.0};
+	catalog.Recipes[Index(RecipeKind::SolidBiofuelPower)] = ProductionRecipe{15.0, 1.0, 30.0};
 	catalog.Recipes[Index(RecipeKind::FuelPower)] = ProductionRecipe{3.0, 1.0, 250.0};
 	catalog.Recipes[Index(RecipeKind::NuclearPower)] = ProductionRecipe{300.0, 1.0, 2500.0, 1200.0};
 	catalog.Recipes[Index(RecipeKind::PetroleumCoke)] = ProductionRecipe{6.0, 4.0, 12.0, 0.0, {0.0, 0.0}};
@@ -178,7 +180,7 @@ bool TellsAllLocked(const Catalog& open, Make make)
 	{
 		// 게임에 레시피가 없는 발전은 잠기지 않는다.
 		const Part machine = FactsOf(static_cast<RecipeKind>(index)).Machine;
-		if (machine != Part::CoalGenerator && machine != Part::FuelGenerator)
+		if (machine != Part::CoalGenerator && machine != Part::FuelGenerator && machine != Part::BiomassGenerator)
 		{
 			none.Recipes[index].reset();
 		}

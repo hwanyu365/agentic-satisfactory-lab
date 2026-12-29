@@ -1111,6 +1111,300 @@ TEST_CASE("TC#484 고른 연료를 저장하고 연료가 없는 저장은 석�
 	CHECK(BoostStepsOf(WithRecipe(PowerRequest(1), RecipeKind::PetroleumCokePower), SolidCatalog()).empty());
 }
 
+namespace
+{
+constexpr double BurnerMegawatts = 30.0;
+constexpr Burnt Gathered[] = {{RecipeKind::BiomassPower, 10.0}, {RecipeKind::SolidBiofuelPower, 4.0}};
+
+Catalog BurnerCatalog()
+{
+	Catalog catalog = SolidCatalog();
+	for (const Burnt& fuel : Gathered)
+	{
+		catalog.Recipes[static_cast<std::size_t>(fuel.Kind)] = ProductionRecipe{60.0 / fuel.PerMinute, 1.0, BurnerMegawatts};
+	}
+	return catalog;
+}
+
+Request BurnerRequest(int burners, RecipeKind fuel = RecipeKind::BiomassPower, std::size_t style = 0, std::size_t shape = 0)
+{
+	return WithRecipe({Product::BiomassPower, burners * BurnerMegawatts, true, style, shape, 1}, fuel);
+}
+
+// 게임이 겹침을 재는 상자에 굴뚝의 높이를 더했다.
+Box BurnerOf(const Vector& at) { return {at.X - 4.0, at.X + 4.0, at.Y - 4.0, at.Y + 4.0, at.Z, at.Z + 10.0}; }
+
+Catalog StarterCatalog()
+{
+	Catalog catalog = BurnerCatalog();
+	std::fill(catalog.Unlocked.begin(), catalog.Unlocked.end(), false);
+	for (const Part part : {Part::BiomassGenerator, Part::Belt, Part::PowerPole, Part::PowerLine})
+	{
+		catalog.Unlocked[SlotOf(0, part)] = true;
+	}
+	catalog.Recipes[static_cast<std::size_t>(RecipeKind::SolidBiofuelPower)].reset();
+	return catalog;
+}
+}
+
+TEST_CASE("TC#505 바이오매스 발전소의 연소기 수와 분당 연료, 크기를 낸다")
+{
+	CHECK(MakesPower(Product::BiomassPower) && MaxLinesOf({Product::BiomassPower}) == 6 && MaxStoreysOf({Product::BiomassPower}) == 1);
+	for (int burners = 1; burners <= 6; ++burners)
+	{
+		for (const Burnt& fuel : Gathered)
+		{
+			Request request = BurnerRequest(burners, fuel.Kind);
+			request.Storeys = 3;
+			const Plan plan = FuelPlan(request, BurnerCatalog());
+			CHECK(Count(plan, Part::BiomassGenerator) == burners && plan.Lines == burners && plan.Storeys == 1);
+			CHECK(Near(plan.MaxPerMinute, burners * BurnerMegawatts) && Near(plan.MaxMegawatts, 0.0) && Near(plan.OrePerMinute, burners * fuel.PerMinute));
+			CHECK(plan.Raws.size() == 1 && plan.Raws.front().Recipe == fuel.Kind && !IsFluid(plan.Raws.front()) && Near(plan.SecondOrePerMinute, 0.0) && Near(plan.WastePerMinute, 0.0));
+			CHECK(plan.WidthTiles == burners + 1 && plan.DepthTiles == 4 && Near(plan.TopMeters, 12.0));
+			CHECK(OutsideEnds(plan, Part::Pipe) == 0 && Count(plan, Part::PipeJunction) == 0 && Count(plan, Part::PipeWallHole) == 0);
+			request.WithBuilding = false;
+			CHECK(Near(OccupiedHeightMeters(FuelPlan(request, BurnerCatalog())), 10.0));
+		}
+	}
+	const PlanResult over = MakePlan(BurnerRequest(7), BurnerCatalog(), {});
+	CHECK(std::holds_alternative<TooLarge>(over) && Near(std::get<TooLarge>(over).MaxPerMinute, 180.0));
+	const std::vector<RecipeStep> steps = RecipeStepsOf(BurnerRequest(1), BurnerCatalog());
+	CHECK(steps.size() == 1 && steps.front().Chosen == RecipeKind::BiomassPower && steps.front().Choices.size() == 2 && steps.front().Locked == 0);
+}
+
+TEST_CASE("TC#506 연료 벨트 하나를 모든 연소기에 나눈다")
+{
+	for (const bool isQuick : {false, true})
+	{
+		Catalog catalog = BurnerCatalog();
+		catalog.FasterBelts = QuickCatalog(isQuick).FasterBelts;
+		for (int burners = 1; burners <= 6; ++burners)
+		{
+			for (const Burnt& fuel : Gathered)
+			{
+				const Plan plan = FuelPlan(BurnerRequest(burners, fuel.Kind), catalog);
+				CHECK(plan.BeltGrade == 0 && OutsideEnds(plan, Part::Belt) == 1 && OutsideBeltsOf(plan).Ore == 1 && OutsideBeltsOf(plan).Water == 0);
+				CHECK(Count(plan, Part::Splitter) == (burners > 1 ? burners : 0));
+				const std::set<std::size_t> reached = ReachedFromOutside(plan, Part::Belt);
+				for (const std::size_t burner : Every(plan, Part::BiomassGenerator))
+				{
+					CHECK(reached.count(burner) == 1);
+				}
+				const auto entry = std::find_if(plan.Connections.begin(), plan.Connections.end(), [](const Connection& link) { return link.Kind == Part::Belt && !link.From.Placement; });
+				CHECK(entry != plan.Connections.end() && std::any_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& part) { return part.Kind == Part::WideBeltWall && Near(part.Position.X, 0.0) && Near(std::abs(part.Position.Y - entry->From.Position.Y), 2.0); }));
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#507 연소기가 건물과 겹치지 않고 모든 칸에 지붕이 있다")
+{
+	const Catalog catalog = BurnerCatalog();
+	for (std::size_t style = 0; style < Styles().size(); ++style)
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			for (int burners = 1; burners <= 6; ++burners)
+			{
+				Request request = BurnerRequest(burners, RecipeKind::BiomassPower, style, shape);
+				request.Facade = (style + shape) % Facades().size();
+				const Plan plan = Decorate(FuelPlan(request, catalog), request, catalog, {}, 0);
+				CHECK(plan.HasRoof && plan.Openings.empty() && Count(plan, Part::CeilingLight) > 0);
+				std::vector<Box> bodies;
+				for (const std::size_t burner : Every(plan, Part::BiomassGenerator))
+				{
+					const Box body = BurnerOf(plan.Placements[burner].Position);
+					CHECK(body.FromX >= 1.0 && body.ToX <= plan.DepthTiles * TileMeters - 1.0 && body.FromY >= 1.0 && body.ToY <= plan.WidthTiles * TileMeters - 1.0);
+					CHECK(std::none_of(bodies.begin(), bodies.end(), [&](const Box& other) { return Overlap(other, body); }));
+					bodies.push_back(body);
+				}
+				CHECK(static_cast<int>(bodies.size()) == burners);
+				const auto isHit = [&](const Box& box) { return std::any_of(bodies.begin(), bodies.end(), [&](const Box& body) { return Overlap(body, box); }); };
+				std::set<std::pair<int, int>> covered;
+				for (const Placement& part : plan.Placements)
+				{
+					const Vector& at = part.Position;
+					double halfX = 0.25;
+					double halfY = 0.25;
+					double height = WallMeters;
+					switch (part.Kind)
+					{
+					case Part::FlatRoof:
+					case Part::GentleRoof:
+					case Part::SlopedRoof:
+					case Part::SteepRoof:
+						halfX = halfY = TileMeters / 2.0;
+						covered.insert({static_cast<int>(at.X / TileMeters), static_cast<int>(at.Y / TileMeters)});
+						break;
+					case Part::Wall:
+					case Part::WindowWall:
+					case Part::WideBeltWall:
+					case Part::LowWall: (part.Facing == Direction::Front || part.Facing == Direction::Back ? halfY : halfX) = TileMeters / 2.0; break;
+					case Part::CeilingLight:
+						halfX = 1.0;
+						halfY = 6.5;
+						height = -1.0;
+						break;
+					case Part::Spire:
+					case Part::Pier: halfX = halfY = 1.0; break;
+					case Part::PowerPole:
+						halfX = halfY = 0.4;
+						height = 7.6;
+						CHECK(at.Y >= 0.5 && at.X <= plan.DepthTiles * TileMeters - 0.5);
+						break;
+					case Part::Splitter: halfX = halfY = 2.0; break;
+					default: continue;
+					}
+					CHECK(!isHit({at.X - halfX, at.X + halfX, at.Y - halfY, at.Y + halfY, std::min(at.Z, at.Z + height), std::max(at.Z, at.Z + height)}));
+				}
+				CHECK(static_cast<int>(covered.size()) == plan.DepthTiles * plan.WidthTiles);
+				std::vector<Connection> wires = plan.LightWires;
+				std::copy_if(plan.Connections.begin(), plan.Connections.end(), std::back_inserter(wires), [](const Connection& link) { return link.Kind == Part::PowerLine; });
+				for (const Connection& wire : wires)
+				{
+					constexpr int Steps = 100;
+					const Vector& from = wire.From.Position;
+					const Vector& to = wire.To.Position;
+					const std::optional<std::size_t> plugged = plan.Placements[*wire.To.Placement].Kind == Part::BiomassGenerator ? wire.To.Placement : std::nullopt;
+					for (int step = 0; step <= Steps; ++step)
+					{
+						const double part = static_cast<double>(step) / Steps;
+						const Vector at{from.X + (to.X - from.X) * part, from.Y + (to.Y - from.Y) * part, from.Z + (to.Z - from.Z) * part};
+						const Box dot{at.X - 0.05, at.X + 0.05, at.Y - 0.05, at.Y + 0.05, at.Z - 0.05, at.Z + 0.05};
+						// 꽂히는 끝은 제 몸체의 안에 있다.
+						CHECK(!isHit(dot) || (plugged && Overlap(BurnerOf(plan.Placements[*plugged].Position), dot)));
+					}
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#508 바이오매스 발전소에 드는 것만 해제를 묻는다")
+{
+	const Catalog starter = StarterCatalog();
+	for (const bool withBuilding : {false, true})
+	{
+		Request one = BurnerRequest(1);
+		one.WithBuilding = withBuilding;
+		const PlanResult made = MakePlan(one, starter, {});
+		CHECK(std::holds_alternative<Plan>(made) && Count(std::get<Plan>(made), Part::BiomassGenerator) == 1 && !std::get<Plan>(made).HasWalls);
+		Request two = BurnerRequest(2);
+		two.WithBuilding = withBuilding;
+		const PlanResult told = MakePlan(two, starter, {});
+		CHECK(std::holds_alternative<Locked>(told) && std::get<Locked>(told).Missing == LockedKind(Part::Splitter) && std::get<Locked>(told).Rest.empty());
+	}
+	for (const Part part : {Part::BiomassGenerator, Part::Belt, Part::PowerPole, Part::PowerLine})
+	{
+		Catalog catalog = BurnerCatalog();
+		catalog.Unlocked[SlotOf(0, part)] = false;
+		const PlanResult told = MakePlan(BurnerRequest(2), catalog, {});
+		CHECK(std::holds_alternative<Locked>(told) && std::get<Locked>(told).Missing == LockedKind(part) && std::get<Locked>(told).Rest.empty());
+	}
+	Catalog catalog = BurnerCatalog();
+	for (const Part part : {Part::CoalGenerator, Part::FuelGenerator, Part::NuclearGenerator, Part::Pipe, Part::PipeJunction, Part::PipeWallHole, Part::Merger, Part::Constructor})
+	{
+		catalog.Unlocked[SlotOf(0, part)] = false;
+	}
+	const PlanResult plain = MakePlan(BurnerRequest(6), catalog, {});
+	CHECK(std::holds_alternative<Plan>(plain) && std::get<Plan>(plain).Missing.empty());
+	Catalog coal = BurnerCatalog();
+	coal.Unlocked[SlotOf(0, Part::BiomassGenerator)] = false;
+	CHECK(std::holds_alternative<Plan>(MakePlan(PowerRequest(2), coal, {})));
+
+	Request solid = BurnerRequest(1, RecipeKind::SolidBiofuelPower);
+	const PlanResult told = MakePlan(solid, starter, {});
+	CHECK(std::holds_alternative<Locked>(told) && std::get<Locked>(told).Missing == LockedKind(RecipeKind::SolidBiofuelPower));
+	const std::vector<RecipeStep> steps = RecipeStepsOf(BurnerRequest(1), starter);
+	CHECK(steps.size() == 1 && steps.front().Choices.size() == 1 && steps.front().Locked == 1);
+	DropLockedRecipes(solid, starter);
+	CHECK(solid.Recipes.empty() && RecipeOf(solid) == RecipeKind::BiomassPower);
+}
+
+TEST_CASE("TC#515 바이오매스 발전소의 조명은 연소기 한 대로 켜진다")
+{
+	Catalog catalog = BurnerCatalog();
+	catalog.LightMegawatts = 2.0;
+	catalog.FloodlightMegawatts = 6.0;
+	for (std::size_t facade = 0; facade < Facades().size(); ++facade)
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			for (int burners = 1; burners <= 6; ++burners)
+			{
+				Request request = BurnerRequest(burners, RecipeKind::BiomassPower, 0, shape);
+				request.Facade = facade;
+				const Plan plan = Decorate(FuelPlan(request, catalog), request, catalog, {}, 0);
+				CHECK(Count(plan, Part::CeilingLight) > 0 && Count(plan, Part::Floodlight) == 0);
+				CHECK(plan.MaxMegawatts == Count(plan, Part::CeilingLight) * 2.0 && plan.MaxMegawatts <= 30.0);
+				CHECK(std::none_of(plan.Decorations.begin(), plan.Decorations.end(), [](const DecorResult& one) { return one.Kind == Decor::Floodlights; }));
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#509 바이오매스 발전소의 재료를 세고 연소기와 조명을 한 전력망으로 묶는다")
+{
+	constexpr ItemId Generator = 11;
+	Catalog catalog = BurnerCatalog();
+	catalog.Cost[SlotOf(0, Part::BiomassGenerator)] = {{Generator, 15}};
+	for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+	{
+		for (int burners = 1; burners <= 6; ++burners)
+		{
+			const Request request = BurnerRequest(burners, RecipeKind::BiomassPower, 0, shape);
+			const Plan bare = FuelPlan(request, catalog);
+			CHECK(AmountIn(bare, catalog, Generator) == burners * 15 && AmountIn(bare, catalog, SlowBelt) > 0);
+			const Plan plan = Decorate(bare, request, catalog, {}, 0);
+			std::vector<Connection> lines = plan.LightWires;
+			std::copy_if(plan.Connections.begin(), plan.Connections.end(), std::back_inserter(lines), [](const Connection& link) { return link.Kind == Part::PowerLine; });
+			std::map<std::size_t, int> wires;
+			std::set<std::size_t> joined = {plan.ExternalPowerPole};
+			for (const Connection& wire : lines)
+			{
+				++wires[*wire.From.Placement];
+				++wires[*wire.To.Placement];
+			}
+			for (std::size_t before = 0; before != joined.size();)
+			{
+				before = joined.size();
+				for (const Connection& wire : lines)
+				{
+					if (joined.count(*wire.From.Placement) + joined.count(*wire.To.Placement) > 0)
+					{
+						joined.insert({*wire.From.Placement, *wire.To.Placement});
+					}
+				}
+			}
+			CHECK(plan.Placements[plan.ExternalPowerPole].Kind == Part::PowerPole && wires[plan.ExternalPowerPole] < 4 && Count(plan, Part::CeilingLight) > 0);
+			for (std::size_t index = 0; index < plan.Placements.size(); ++index)
+			{
+				const Part kind = plan.Placements[index].Kind;
+				CHECK((kind != Part::BiomassGenerator && kind != Part::CeilingLight && kind != Part::PowerPole) || joined.count(index) == 1);
+				CHECK(kind != Part::PowerPole || wires[index] <= 4);
+				CHECK(kind != Part::BiomassGenerator || wires[index] == 1);
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#510 고른 연료를 저장하고 연료가 없는 저장은 바이오매스로 읽는다")
+{
+	for (const Burnt& fuel : Gathered)
+	{
+		const Request request = BurnerRequest(2, fuel.Kind);
+		const Request read = ReadChoice(WriteChoice(request), {});
+		CHECK(read.Item == Product::BiomassPower && read.Recipes == request.Recipes && RecipeOf(read) == fuel.Kind);
+		CHECK(ReadChoice("boosted=" + std::to_string(static_cast<std::size_t>(fuel.Kind)) + "\n", {}).Boosted.empty());
+		CHECK(BoostStepsOf(request, BurnerCatalog()).empty());
+	}
+	const Request old = ReadChoice("product=" + std::to_string(static_cast<std::size_t>(Product::BiomassPower)) + "\nrate=60\nrecipes=\n", {});
+	CHECK(old.Item == Product::BiomassPower && Near(old.PerMinute, 60.0) && RecipeOf(old) == RecipeKind::BiomassPower);
+	CHECK(static_cast<int>(Product::BiomassPower) == static_cast<int>(Product::AlienDnaCapsule) + 1);
+	CHECK(static_cast<int>(RecipeKind::BiomassPower) == static_cast<int>(RecipeKind::PetroleumCokePower) + 1);
+	CHECK(static_cast<int>(RecipeKind::SolidBiofuelPower) == static_cast<int>(RecipeKind::PetroleumCokePower) + 2);
+}
+
 int main(int argc, char** argv)
 {
 	return TestRunner::Main(argc, argv);

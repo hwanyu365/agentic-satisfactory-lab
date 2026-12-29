@@ -143,7 +143,7 @@ Request Picking(Product product, std::initializer_list<RecipeKind> recipes)
 
 std::string MachinesOf(const std::vector<RecipeKind>& recipes)
 {
-	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::FuelGenerator, 'G'}, {Part::NuclearGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}, {Part::QuantumEncoder, 'Q'}, {Part::Converter, 'V'}, {Part::Packager, 'K'}};
+	const std::map<Part, char> letters = {{Part::Smelter, 'S'}, {Part::Constructor, 'C'}, {Part::Assembler, 'A'}, {Part::Foundry, 'F'}, {Part::CoalGenerator, 'G'}, {Part::FuelGenerator, 'G'}, {Part::NuclearGenerator, 'G'}, {Part::BiomassGenerator, 'G'}, {Part::Manufacturer, 'M'}, {Part::ParticleAccelerator, 'P'}, {Part::Blender, 'B'}, {Part::OilRefinery, 'R'}, {Part::QuantumEncoder, 'Q'}, {Part::Converter, 'V'}, {Part::Packager, 'K'}};
 	std::string text;
 	for (const RecipeKind recipe : recipes)
 	{
@@ -430,6 +430,7 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::StingerProtein, Product::AlienProtein, "C"},
 		{RecipeKind::CompactedCoalPower, Product::CoalPower, "G"},
 		{RecipeKind::PetroleumCokePower, Product::CoalPower, "G"},
+		{RecipeKind::SolidBiofuelPower, Product::BiomassPower, "G"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)

@@ -189,11 +189,13 @@ struct FMenuState
 	int32 MaxLines = 0;
 	int32 Storeys = 1;
 	int32 MaxStoreys = FactoryArchitect::MaxStoreys;
-	// 물건 대신 전력을 만든다. 생산량의 단위가 MW 이고 둘째 원료가 물(m³)이다.
+	// 물건 대신 전력을 만든다. 생산량의 단위가 MW 이고, 아래에 따로 적은 것이 아니면 둘째 원료가 물(m³)이다.
 	bool bPower = false;
 	// 연료 발전은 물 없이 파이프 하나만 받는다.
 	bool bFuelPower = false;
 	bool bNuclearPower = false;
+	// 바이오매스 발전은 물 없이 벨트 하나만 받는다.
+	bool bBiomassPower = false;
 	bool bWithBuilding = true;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;

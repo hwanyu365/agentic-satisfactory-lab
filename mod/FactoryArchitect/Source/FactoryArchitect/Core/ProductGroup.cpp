@@ -22,9 +22,9 @@ const std::vector<ProductGroup>& ProductGroups()
 		{L"유류", {Product::CrudeOil, Product::HeavyOilResidue, Product::LiquidFuel, Product::LiquidBiofuel, Product::TurboFuel, Product::RocketFuel, Product::IonizedFuel}},
 		{L"액체통", {Product::PackagedWater, Product::PackagedOil, Product::PackagedResidue, Product::PackagedFuel, Product::PackagedBiofuel, Product::PackagedTurboFuel, Product::PackagedAlumina, Product::PackagedSulfuricAcid}},
 		{L"가스통", {Product::PackagedNitrogen, Product::PackagedNitricAcid, Product::PackagedRocketFuel, Product::PackagedIonizedFuel}},
-		{L"발전", {Product::CoalPower, Product::FuelPower, Product::NuclearPower, Product::PetroleumCoke, Product::CompactedCoal, Product::SolidBiofuel, Product::PowerShard, Product::AlienPowerMatrix}},
+		{L"발전", {Product::CoalPower, Product::FuelPower, Product::NuclearPower, Product::BiomassPower, Product::PetroleumCoke, Product::CompactedCoal, Product::PowerShard, Product::AlienPowerMatrix}},
 		{L"핵연료", {Product::UraniumOre, Product::UraniumCell, Product::UraniumRod, Product::NonFissileUranium, Product::PlutoniumPellet, Product::PlutoniumCell, Product::PlutoniumRod, Product::FicsoniumRod}},
-		{L"보급", {Product::GasFilter, Product::HazmatFilter, Product::Fabric, Product::PortableMiner, Product::Biomass, Product::AlienProtein, Product::AlienDnaCapsule}},
+		{L"보급", {Product::GasFilter, Product::HazmatFilter, Product::Fabric, Product::PortableMiner, Product::Biomass, Product::SolidBiofuel, Product::AlienProtein, Product::AlienDnaCapsule}},
 		{L"탄약", {Product::RifleAmmo, Product::HomingAmmo, Product::TurboAmmo, Product::IronRebar, Product::StunRebar, Product::ShatterRebar, Product::ExplosiveRebar}},
 		{L"폭약", {Product::SmokelessPowder, Product::Nobelisk, Product::GasNobelisk, Product::PulseNobelisk, Product::ClusterNobelisk, Product::NukeNobelisk}},
 	};

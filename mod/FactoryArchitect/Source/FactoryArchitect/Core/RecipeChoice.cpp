@@ -294,6 +294,8 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::AlienDnaCapsule, Part::Constructor, 1, RecipeKind::AlienDnaCapsule, std::nullopt},
 	{RecipeKind::CompactedCoalPower, Part::CoalGenerator, 2, RecipeKind::CoalPower, std::nullopt, 1},
 	{RecipeKind::PetroleumCokePower, Part::CoalGenerator, 2, RecipeKind::CoalPower, std::nullopt, 1},
+	{RecipeKind::BiomassPower, Part::BiomassGenerator, 1, RecipeKind::BiomassPower, std::nullopt},
+	{RecipeKind::SolidBiofuelPower, Part::BiomassGenerator, 1, RecipeKind::BiomassPower, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -442,6 +444,7 @@ RecipeKind BaseOf(Product product)
 	case Product::Biomass: return RecipeKind::Biomass;
 	case Product::AlienProtein: return RecipeKind::HogProtein;
 	case Product::AlienDnaCapsule: return RecipeKind::AlienDnaCapsule;
+	case Product::BiomassPower: return RecipeKind::BiomassPower;
 	default: return RecipeKind::Concrete;
 	}
 }
@@ -490,7 +493,7 @@ const RecipeFacts& FactsOf(RecipeKind recipe) { return RecipeTable[static_cast<s
 
 bool MakesFluid(Product product) { return FactsOf(RecipeOf({product})).MakesFluid; }
 
-bool Generates(Part machine) { return machine == Part::CoalGenerator || machine == Part::FuelGenerator || machine == Part::NuclearGenerator; }
+bool Generates(Part machine) { return machine == Part::CoalGenerator || machine == Part::FuelGenerator || machine == Part::NuclearGenerator || machine == Part::BiomassGenerator; }
 
 bool IsAlternate(RecipeKind recipe) { return FactsOf(recipe).Base != recipe; }
 

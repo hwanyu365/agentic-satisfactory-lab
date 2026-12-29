@@ -212,6 +212,7 @@ FMenuState SampleMenu()
 		{FText::FromString(TEXT("바이오매스")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("외계 단백질")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
 		{FText::FromString(TEXT("외계 DNA 캡슐")), LoadIcon(TEXT("Parts/IronPlate/Desc_IronPlate"))},
+		{FText::FromString(TEXT("바이오매스 발전")), nullptr},
 	};
 	State.Raw = FText::FromString(TEXT("철 광석"));
 	State.PerMinute = 60;
@@ -833,6 +834,25 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Fuel.WidthTiles = 7;
 	Fuel.Notes = {FText::FromString(TEXT("터보 연료 파이프를 건물 앞의 입구 하나에 이어 주세요. 물은 필요 없습니다."))};
 	Save(TEXT("menu_fuel_power_720"), Menu(Fuel), FIntPoint(1280, 720));
+
+	FMenuState Bio = Power;
+	Bio.bBiomassPower = true;
+	Bio.Product = static_cast<int32>(FactoryArchitect::Product::BiomassPower);
+	Bio.Supplies.Empty();
+	Bio.Raw = FText::FromString(TEXT("고체 바이오 연료"));
+	Bio.SecondRaw = FText::GetEmpty();
+	Bio.PerLine = 30;
+	Bio.PerMinute = Bio.MaxPerMinute = 180;
+	Bio.Lines = Bio.MaxLines = Bio.Generators = 6;
+	Bio.OrePerMinute = 24;
+	Bio.SecondOrePerMinute = 0;
+	Bio.Extractors = 0;
+	Bio.Belts = {1, 0, 0, 0};
+	Bio.WidthTiles = 7;
+	Bio.DepthTiles = 4;
+	Bio.Recipes = {{FText::FromString(TEXT("바이오매스 연소기")), nullptr, 1, {Card(0, TEXT("바이오매스"), TEXT("한 대에 30 MW"), TEXT("바이오매스 10개")), Card(1, TEXT("고체 바이오 연료"), TEXT("한 대에 30 MW"), TEXT("고체 바이오 연료 4개"))}}};
+	Bio.Notes = {FText::FromString(TEXT("쓰는 전력만큼만 연료를 태웁니다. 물은 필요 없습니다."))};
+	Save(TEXT("menu_bio_power_720"), Menu(Bio), FIntPoint(1280, 720));
 
 	FMenuState Nuclear = Power;
 	Nuclear.bNuclearPower = true;
