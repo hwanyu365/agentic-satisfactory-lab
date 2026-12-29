@@ -711,11 +711,11 @@ TEST_CASE("TC#468 층계탑은 세 덩어리가 한쪽 구석으로 물러나며
 			const Crown crown = Shapes()[shape].CrownOf(width, depth);
 			CHECK(crown.Rows.size() == static_cast<std::size_t>(width));
 			std::set<int> heights;
-			std::set<int> front;
+			std::set<int> tallSide;
 			for (std::size_t y = 0; y < crown.Rows.size(); ++y)
 			{
 				CHECK(crown.Rows[y].size() == static_cast<std::size_t>(depth));
-				front.insert(crown.Rows[y].back());
+				tallSide.insert(crown.Rows[y].back());
 				for (std::size_t x = 0; x < crown.Rows[y].size(); ++x)
 				{
 					heights.insert(crown.Rows[y][x]);
@@ -725,7 +725,7 @@ TEST_CASE("TC#468 층계탑은 세 덩어리가 한쪽 구석으로 물러나며
 			}
 			CHECK(heights == tiers);
 			CHECK(crown.Rows.front().front() == 4 && crown.Rows.back().back() == 12);
-			CHECK(width < 3 || front == tiers);
+			CHECK(width < 3 || tallSide == tiers);
 			CHECK(crown.Spires.size() == 1);
 			const SpireSpot& spire = crown.Spires.front();
 			CHECK(spire.Row == 12);
