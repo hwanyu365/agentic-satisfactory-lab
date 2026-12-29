@@ -504,7 +504,6 @@ TEST_CASE("TC#403 a plan survives being written, and broken values drop out")
 	SetAmount(wanted.Goals, Product::Cable, 0.0);
 	CHECK(wanted.Goals.size() == 1 && Near(AmountOf(wanted.Goals, Product::Cable), 0.0));
 }
-}
 
 TEST_CASE("TC#454 a power plant goal brings its fuel down to what comes from outside")
 {
@@ -600,6 +599,23 @@ TEST_CASE("TC#456 power goals are kept apart from amounts per minute")
 	const std::string coal = std::to_string(static_cast<std::size_t>(Product::CoalPower));
 	const SupplyRequest broken = ReadSupply("power=" + motor + ",5\npower=" + coal + ",-3\npower=" + coal + ",nan\npower=,\npower=" + coal + ",75\n");
 	CHECK(broken.Goals.empty() && broken.Power.size() == 1 && Near(AmountOf(broken.Power, Product::CoalPower), 75.0));
+}
+
+TEST_CASE("TC#459 biomass in a plan goes down to what is gathered by hand")
+{
+	const Catalog catalog = GameCatalog();
+	SupplyRequest wanted = Goals({{Product::SolidBiofuel, 60.0}});
+	const auto given = [&](const char* name) { return OutsideOf(PlanSupply(wanted, Bare(), catalog), name, OutsideReason::Unmade); };
+	const SupplyPlan leaves = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* biomass = Find(leaves, Product::Biomass);
+	CHECK(biomass && Near(biomass->NeedPerMinute, 120.0) && leaves.Factories.size() == 2);
+	CHECK(biomass && Near(given("Leaves"), biomass->MaxPerMinute * 2.0));
+	PinRecipe(wanted, Product::Biomass, RecipeKind::WoodBiomass);
+	CHECK(given("Wood") > 0.0 && Near(given("Leaves"), 0.0));
+	PinRecipe(wanted, Product::Biomass, RecipeKind::ProteinBiomass);
+	const SupplyPlan protein = PlanSupply(wanted, Bare(), catalog);
+	CHECK(Find(protein, Product::AlienProtein) && given("HogParts") > 0.0);
+}
 }
 
 int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }

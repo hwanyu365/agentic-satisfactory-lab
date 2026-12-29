@@ -457,6 +457,8 @@ void ACheckActor::Start()
 		AskRate(Product::LiquidFuel, 1, 0, 0, 1, {RecipeKind::UnpackedFuel});
 		AskRate(Product::TurboFuel, 1, 0, 0, 1, {RecipeKind::TurboBlendFuel}, {RecipeKind::TurboBlendFuel});
 		AskRate(Product::PackagedWater, 4, 0, 0, 1);
+		AskRate(Product::Biomass, 2, 0, 0, 1, {RecipeKind::WoodBiomass});
+		AskRate(Product::Biomass, 1, 0, 0, 1, {RecipeKind::MyceliaBiomass});
 		AskRate(Product::Water, 4, 0, 0, 1);
 		AskRate(Product::TurboAmmo, 1, 0, 0, 1, {RecipeKind::PackagedTurboAmmo});
 		AskRate(Product::ModularFrame, 1, 0, 0, 1, {RecipeKind::StitchedPlate});
