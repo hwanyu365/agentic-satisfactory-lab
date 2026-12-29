@@ -10,6 +10,7 @@
 #include "CheckActor.h"
 #include "Core/Facade.h"
 #include "Core/RailPlan.h"
+#include "Core/RoadDeck.h"
 #include "Core/StationPlan.h"
 #include "Core/WayDesign.h"
 #include "Components/StaticMeshComponent.h"
@@ -147,7 +148,7 @@ TArray<FString> Census(UWorld& World)
 		{
 			if (One.BuiltWithRecipe != nullptr)
 			{
-				Lines.Add(FString::Printf(TEXT("%s %s light by %s"), *GetPathNameSafe(Class), *Place(One.Transform), *GetPathNameSafe(One.BuiltWithRecipe)));
+				Lines.Add(FString::Printf(TEXT("%s %s light by %s in %s %s"), *GetPathNameSafe(Class), *Place(One.Transform), *GetPathNameSafe(One.BuiltWithRecipe), *GetNameSafe(One.CustomizationData.SwatchDesc), *One.CustomizationData.OverrideColorData.PrimaryColor.ToString()));
 			}
 		}
 	}
@@ -375,9 +376,11 @@ void ACheckActor::BuildWays()
 	FRoad Road;
 	Road.Place.Name = TEXT("saved-road");
 	Road.Place.Site = FTransform(WaysAt - FVector(0.0, 30000.0, 0.0));
-	const RoadRequest Request{2, false, false, true, 1};
+	const RoadRequest Request{2, false, true, true, 1, true};
 	Road.Layout.WidthTiles = Request.WidthTiles;
-	Road.Layout.Slices = RoadSlices(104.0, 0.0, Request.WidthTiles);
+	Road.Layout.Slices = RoadSlices(72.0, 72.0, Request.WidthTiles);
+	RoundCorner(Road.Layout);
+	Road.Layout.Raised.assign(Road.Layout.Slices.size(), true);
 	Road.Layout.Levels.assign(Road.Layout.Slices.size() + 1, 0);
 	Road.Place.Plan = std::get<Plan>(MakeRoad(Road.Layout, Request, Game.Catalog));
 	const FBuildOutcome Outcome = Build(*GetWorld(), Game, Road.Place.Plan, Road.Place.Site, {});

@@ -1,4 +1,5 @@
 #include "RoadPlan.h"
+#include "RoadDeck.h"
 #include "SitePlacement.h"
 #include "WayDesign.h"
 
@@ -6,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <set>
 
 namespace FactoryArchitect
@@ -159,6 +161,8 @@ std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest&
 	Plan plan;
 	std::vector<LockedKind> missing;
 	std::set<Tile> covered;
+	const std::optional<DeckArc> arc = ArcOf(layout);
+	const auto onArc = [&](std::size_t slice) { return arc && slice >= arc->First && slice < arc->End; };
 	for (std::size_t index = 0; index < layout.Slices.size(); ++index)
 	{
 		const RoadSlice& slice = layout.Slices[index];
@@ -171,20 +175,35 @@ std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest&
 		for (const Vector& at : TilesOf(slice, layout.WidthTiles, (layout.Levels[index] + layout.Levels[index + 1]) / 2.0))
 		{
 			covered.insert(TileAt(at));
-			plan.Placements.push_back({part, at, rise < 0 ? Opposite(slice.Travel) : slice.Travel});
+			if (!onArc(index))
+			{
+				plan.Placements.push_back({part, at, rise < 0 ? Opposite(slice.Travel) : slice.Travel});
+			}
 		}
 	}
 	if (const std::optional<Locked> locked = LockedAmong(missing))
 	{
 		return *locked;
 	}
+	const std::vector<Placement> paved = PaveArc(layout, flat);
+	plan.Placements.insert(plan.Placements.end(), paved.begin(), paved.end());
 	AddDesign(plan, layout, request.Design, catalog);
+	if (request.Lanes)
+	{
+		AddDeck(plan, layout, catalog);
+	}
 	if (!request.Barriers || !catalog.Unlocked[SlotOf(0, Part::Barrier)])
 	{
 		return plan;
 	}
+	const std::vector<Placement> fences = ArcBarriers(layout);
+	plan.Placements.insert(plan.Placements.end(), fences.begin(), fences.end());
 	for (std::size_t index = 0; index < layout.Slices.size(); ++index)
 	{
+		if (onArc(index))
+		{
+			continue;
+		}
 		const RoadSlice& slice = layout.Slices[index];
 		const double from = layout.Levels[index];
 		const double rise = layout.Levels[index + 1] - from;
@@ -216,9 +235,30 @@ std::variant<Plan, Locked> MakeRoad(const RoadLayout& layout, const RoadRequest&
 
 std::vector<RoadSupport> RoadSupports(const RoadLayout& layout)
 {
+	constexpr double PillarSpacing = 2.0 * TileMeters;
+	// 돌리지 않은 기둥의 모서리가 굽은 가장자리를 넘지 않게 한다.
+	constexpr double ArcInset = 0.7;
 	std::vector<RoadSupport> supports;
+	const std::optional<DeckArc> arc = ArcOf(layout);
 	for (std::size_t index = 0; index < layout.Slices.size(); ++index)
 	{
+		if (arc && index == arc->First)
+		{
+			const double reach = layout.WidthTiles == 1 ? 0.0 : layout.WidthTiles * TileMeters / 2.0 - PostInset - ArcInset;
+			const auto count = std::max(1L, std::lround(arc->Radius * std::numbers::pi / 2.0 / PillarSpacing));
+			for (long one = 0; one < count; ++one)
+			{
+				const double turned = (one + 0.5) * 90.0 / count;
+				RoadSupport& support = supports.emplace_back(RoadSupport{{}, arc->In, reach, arc->Sign * turned});
+				for (const double offset : layout.WidthTiles == 1 ? std::vector{0.0} : std::vector{-reach, reach})
+				{
+					const Vector at = arc->At(turned, offset);
+					support.Posts.push_back({at.X, at.Y, at.Z - SlabMeters});
+				}
+			}
+			index = arc->End - 1;
+			continue;
+		}
 		if (index % 2 == 1 && index + 1 != layout.Slices.size())
 		{
 			continue;
@@ -280,7 +320,9 @@ SupportFrame RaiseSupport(const RoadSupport& support, const std::vector<std::opt
 	{
 		return frame;
 	}
-	const Stride ahead = StrideOf(support.Travel);
+	const Stride travel = StrideOf(support.Travel);
+	const double turn = support.Turn * std::numbers::pi / 180.0;
+	const Vector ahead{travel.X * std::cos(turn) - travel.Y * std::sin(turn), travel.X * std::sin(turn) + travel.Y * std::cos(turn), 0.0};
 	const RoadPost& first = support.Posts.front();
 	const RoadPost& last = support.Posts.back();
 	const Vector middle{(first.X + last.X) / 2.0, (first.Y + last.Y) / 2.0, first.Top};

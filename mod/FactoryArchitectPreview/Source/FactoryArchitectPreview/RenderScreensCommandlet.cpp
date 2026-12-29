@@ -386,6 +386,9 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	}
 	Road.Road = {3, true, true, true, 5};
 	Save(TEXT("menu_road_wide_design"), Menu(Road), Full);
+	Road.Road = {2, false, true, true, 0, true};
+	Save(TEXT("menu_road_lanes"), Menu(Road), Full);
+	Save(TEXT("menu_road_lanes_720"), Menu(Road), FIntPoint(1280, 720));
 	Road.Road = {3, true, true, true, 3};
 	Road.DesignLocked = {false, false, false, true, true, true};
 	Road.DesignNote = FText::FromString(TEXT("H 빔 (AWESOME 상점: 빔 확장 패키지) 부품을 해제하지 않아 트러스 다리 없이 짓습니다."));

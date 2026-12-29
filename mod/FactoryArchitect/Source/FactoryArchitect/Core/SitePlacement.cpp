@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace FactoryArchitect
 {
@@ -140,6 +141,23 @@ SitePose MoveAhead(const SitePose& pose, double meters)
 {
 	const Point step = Rotate({meters, 0.0}, pose.Yaw);
 	return {pose.X + step.X, pose.Y + step.Y, pose.Yaw};
+}
+
+std::vector<FloorTile> WithoutTurned(const std::vector<FloorTile>& floors)
+{
+	constexpr double SameYaw = 0.1;
+	constexpr double Apart = TileMeters - 0.2;
+	std::vector<FloorTile> kept;
+	const auto isTurned = [](const FloorTile& one, const FloorTile& other) { return std::abs(std::remainder(one.Yaw - other.Yaw, 90.0)) > SameYaw; };
+	if (std::none_of(floors.begin(), floors.end(), [&](const FloorTile& one) { return isTurned(one, floors.front()); }))
+	{
+		return floors;
+	}
+	// 곧은 칸에는 호의 맨 끝 칸 하나만 겹치고, 호의 칸에는 앞뒤의 두 칸이 겹친다.
+	std::copy_if(floors.begin(), floors.end(), std::back_inserter(kept), [&](const FloorTile& one) {
+		return std::count_if(floors.begin(), floors.end(), [&](const FloorTile& other) { return isTurned(one, other) && std::abs(one.Top - other.Top) < JoinTolerance && std::hypot(one.X - other.X, one.Y - other.Y) < Apart; }) < 2;
+	});
+	return kept;
 }
 
 std::vector<LocalFloor> LocalFloors(const SitePose& pose, const std::vector<FloorTile>& floors)

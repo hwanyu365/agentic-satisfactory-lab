@@ -41,7 +41,8 @@ struct Obstacle
 constexpr double MaxObstacleMeters = 12.0;
 
 // 그 위를 건너는 길의 윗면이 넘어야 하는 높이. 건너기에 너무 높으면 비어 있다.
-std::optional<double> DeckOver(const Obstacle& below);
+// under 는 바닥 밑에 매달린 거더의 깊이다.
+std::optional<double> DeckOver(const Obstacle& below, double under = 0.0);
 
 // 치우는 부품 count 개의 재료를 뺀다.
 std::vector<ItemAmount> WithRefund(std::vector<ItemAmount> cost, const std::vector<ItemAmount>& part, std::int32_t count);

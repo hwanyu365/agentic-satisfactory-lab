@@ -3,6 +3,7 @@
 #include "MineFinder.h"
 #include "PipeFinder.h"
 #include "WireFinder.h"
+#include "../Core/RoadDeck.h"
 
 #include "AbstractInstanceManager.h"
 #include "Algo/AnyOf.h"
@@ -28,6 +29,7 @@
 #include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
 #include "Engine/OverlapResult.h"
+#include "FGFactoryColoringTypes.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGBlueprintProxy.h"
@@ -596,13 +598,27 @@ FTransform LocalTransform(const Placement& Item)
 	{
 		Local.Z -= FloorHalfHeight;
 	}
-	const FQuat Turned = FRotator(0.0, YawOf(Item.Facing) + AssetYaw(Item.Kind), 0.0).Quaternion();
+	const FQuat Turned = FRotator(0.0, YawOf(Item.Facing) + Item.Turn + AssetYaw(Item.Kind), 0.0).Quaternion();
 	if (Item.Kind == Part::Barrier)
 	{
 		constexpr double Long = 4.0;
 		return FTransform(FRotationMatrix::MakeFromXY(Turned.GetAxisX(), Turned.GetAxisY() * Long + FVector(0.0, 0.0, Item.Rise)).ToQuat(), Local);
 	}
 	return FTransform(Turned, Local);
+}
+
+// 부품에 직접 칠한 색은 플레이어가 기본 색을 바꿔도 남는다.
+void PaintLine(AFGBuildable& Line, Part Kind)
+{
+	if (Kind != Part::WhiteLine && Kind != Part::YellowLine)
+	{
+		return;
+	}
+	const FLinearColor Tint = Kind == Part::WhiteLine ? FLinearColor(0.75f, 0.75f, 0.75f) : FLinearColor(0.85f, 0.45f, 0.01f);
+	FFactoryCustomizationData Paint;
+	Paint.SwatchDesc = LoadClass<UFGFactoryCustomizationDescriptor_Swatch>(nullptr, TEXT("/Game/FactoryGame/Buildable/-Shared/Customization/Swatches/SwatchDesc_Custom.SwatchDesc_Custom_C"));
+	Paint.OverrideColorData = FFactoryCustomizationColorSlot(Tint, Tint);
+	Line.SetCustomizationData_Native(Paint);
 }
 
 FQuat BeamRotation(const FVector& Along)
@@ -1102,6 +1118,7 @@ public:
 		}
 		Line->SetBuiltWithRecipe(What.Recipe);
 		Line->SetLength(Along.Size());
+		PaintLine(*Line, Item.Kind);
 		Into.Add({Line, What.Class, What.Recipe, Transform});
 		Line->FinishSpawning(Transform);
 		return true;
@@ -1306,11 +1323,12 @@ bool FGameParts::Load(UWorld& World)
 	const bool bUseSignal = bUseRail && SizeMatches<AFGBuildableRailroadSignal>();
 	const bool bUseBeam = SizeMatches<AFGBuildableBeam>() && StructMatches(*FBuildableBeamLightweightData::StaticStruct(), static_cast<int32>(sizeof(FBuildableBeamLightweightData)));
 	const bool bUseStation = bUseRail && SizeMatches<AFGBuildableTrainPlatform>() && SizeMatches<UFGTrainPlatformConnection>();
-	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam || Kind == Part::Brace; };
+	const auto IsBeam = [](Part Kind) { return Kind == Part::Beam || Kind == Part::ConcreteBeam || Kind == Part::CableBeam || Kind == Part::Brace || Kind == Part::WhiteLine || Kind == Part::YellowLine || Kind == Part::Girder; };
+	const bool bUsePaint = StructMatches(*FFactoryCustomizationData::StaticStruct(), static_cast<int32>(sizeof(FFactoryCustomizationData)));
 	const auto LoadInto = [&](std::size_t Style, Part Kind, const TCHAR* Recipe) {
 		const std::size_t Slot = SlotOf(Style, Kind);
 		FPart& Target = Parts[static_cast<int32>(Slot)];
-		const bool bUsable = ((Kind != Part::Sign && Kind != Part::InletSign && Kind != Part::OutletSign) || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Floodlight || bUseFloodlight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::BiomassGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
+		const bool bUsable = ((Kind != Part::Sign && Kind != Part::InletSign && Kind != Part::OutletSign) || bUseSign) && (Kind != Part::CeilingLight || bUseLight) && (Kind != Part::Floodlight || bUseFloodlight) && (Kind != Part::Lift || bUseLift) && (Kind != Part::RailTrack || bUseRail) && ((Kind != Part::RailSignal && Kind != Part::PathSignal) || bUseSignal) && (!IsBeam(Kind) || bUseBeam) && ((Kind != Part::WhiteLine && Kind != Part::YellowLine) || bUsePaint) && ((Kind != Part::CoalGenerator && Kind != Part::NuclearGenerator && Kind != Part::BiomassGenerator && Kind != Part::Pipe && Kind != Part::PipeJunction) || bUsePower);
 		Target = bUsable ? LoadPart(Recipe) : FPart();
 		if (!Target.IsValid())
 		{
@@ -1499,7 +1517,7 @@ bool FGameParts::Load(UWorld& World)
 		}
 	}
 	LoadStation(bUseStation);
-	std::vector<std::size_t> BeamSlots = {SlotOf(0, Part::Beam), SlotOf(0, Part::ConcreteBeam), SlotOf(0, Part::CableBeam)};
+	std::vector<std::size_t> BeamSlots = {SlotOf(0, Part::Beam), SlotOf(0, Part::ConcreteBeam), SlotOf(0, Part::CableBeam), SlotOf(0, Part::WhiteLine), SlotOf(0, Part::YellowLine), SlotOf(0, Part::Girder)};
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		BeamSlots.push_back(SlotOf(Style, Part::Brace));
@@ -2193,7 +2211,7 @@ bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout&
 		const bool bAlong = Slice.Travel == Direction::Back;
 		const FVector Half((bAlong ? 0.5 : Layout.WidthTiles / 2.0) * Tile, (bAlong ? Layout.WidthTiles / 2.0 : 0.5) * Tile, 0.0);
 		const FVector Center(Slice.X * Meter, Slice.Y * Meter, 0.0);
-		const double Low = FMath::Min(Layout.Levels[Index], Layout.Levels[Index + 1]) * Meter - Slab;
+		const double Low = FMath::Min(Layout.Levels[Index], Layout.Levels[Index + 1]) * Meter - Slab - (Index < Layout.Raised.size() && Layout.Raised[Index] ? GirderMeters * Meter : 0.0);
 		const double Top = FMath::Max(Layout.Levels[Index], Layout.Levels[Index + 1]) * Meter;
 		if (OverlapsBuilding(World, Site, FBox(Center - Half + FVector(0, 0, Low), Center + Half + FVector(0, 0, Top + Headroom))))
 		{
@@ -2207,6 +2225,11 @@ bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout&
 		{
 			return true;
 		}
+	}
+	if (const std::optional<RoadSlice> Inner = InnerCorner(Layout))
+	{
+		const std::int32_t Level = Layout.Levels[ArcOf(Layout)->First];
+		return RoadOverlaps(World, Site, {1, {*Inner}, {Level, Level}, false, {!Layout.Raised.empty() && Layout.Raised[ArcOf(Layout)->First]}}, Headroom, Structure);
 	}
 	return false;
 }
@@ -2343,7 +2366,7 @@ std::vector<FloorTile> NearbyFloors(UWorld& World, const FVector& Center, double
 			Floors.push_back({Location.X / Meter, Location.Y / Meter, (Location.Z + Defaults->mHeight / 2.0) / Meter, Data.Transform.Rotator().Yaw});
 		}
 	}
-	return Floors;
+	return WithoutTurned(Floors);
 }
 
 // 선로 끝의 방향은 선로 밖을 향한다.

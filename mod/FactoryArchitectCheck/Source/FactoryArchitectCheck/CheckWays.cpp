@@ -4,6 +4,7 @@
 #include "Buildables/FGBuildableRailroadSwitchControl.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
 #include "CheckActor.h"
+#include "Core/RoadDeck.h"
 #include "Core/WayDesign.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -82,7 +83,7 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 		const int32 Pillars = Play->RoadCheck.Pillars.Num();
 		const Plan& Chosen = Play->RoadCheck.Chosen;
 		const std::size_t Design = Play->OnRail() ? Play->Rail.Design : Play->Road.Design;
-		const std::size_t Framed = Chosen.DesignLocked || Play->OnDock() || Play->RoadFork ? 0 : FrameOf(Play->RoadCheck.Layout, Design).Beams.size();
+		const std::size_t Framed = Chosen.DesignLocked || Play->OnDock() || Play->RoadFork ? 0 : FrameOf(Play->RoadCheck.Layout, Design).Beams.size() + (Play->Page == EMenuPage::Road && Play->Road.Lanes ? DeckBeams(Play->RoadCheck.Layout).size() : 0);
 		const int32 Braces = static_cast<int32>(Chosen.Beams.size() - Framed);
 		const bool bStation = Play->OnDock() && !Play->OnLoop();
 		const TSet<AFGBuildable*> Old(AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef());
@@ -523,6 +524,38 @@ void ACheckActor::StartWays()
 	OpenWay(EMenuPage::Road, 0.0, TEXT("lit road"));
 	ClickWay(TEXT("lit road"), E, false);
 	ClickWay(TEXT("lit road"), E + FVector(4800.0, 0.0, 0.0), true);
+	CloseWay();
+	Then(0.0, [] { PlayInput::Actions().SetRoad({2, false, true, true, 1, true}); });
+	Then(0.0, [this] { Give(FullBag); });
+	const FVector G = Flat + FVector(17000.0, 10000.0, 0.0);
+	OpenWay(EMenuPage::Road, 0.0, TEXT("round road"));
+	ClickWay(TEXT("round road"), G, false);
+	Then(0.0, [this, G] { AimAt(G + FVector(1600.0, 7200.0, 0.0)); });
+	Then(Settle, [this] {
+		const FHudState Hud = Play->HudState();
+		Expect(Hud.Placing == EPlacing::Ready && !Play->RoadCheck.Layout.Round && Hud.Advice.ToString().Contains(TEXT("직각으로 꺾습니다")), TEXT("short bend stays square: ") + Hud.Reason.ToString() + Hud.Advice.ToString());
+	});
+	Then(0.0, [this, G] { AimAt(G + FVector(7200.0, 7200.0, 0.0)); });
+	Then(Settle, [this] {
+		const std::optional<RoadSlice> Inner = InnerCorner(Play->RoadCheck.Layout);
+		Expect(Inner.has_value(), TEXT("long bend is round"));
+		if (Inner)
+		{
+			PutFloor(Play->RoadCheck.Site.TransformPosition(FVector(Inner->X * 100.0, Inner->Y * 100.0, 300.0)));
+		}
+	});
+	Then(Settle, [this, G] {
+		const RoadLayout& Layout = Play->RoadCheck.Layout;
+		const std::optional<DeckArc> Arc = ArcOf(Layout);
+		const double Top = Arc ? Play->RoadCheck.Site.GetLocation().Z + Layout.Levels[Arc->First] * 100.0 - G.Z : 0.0;
+		Expect(Top > 900.0, FString::Printf(TEXT("round bend passes %.0f cm above the ground over its inner corner"), Top));
+	});
+	CloseWay();
+	Then(0.0, [this] { Remove(*GetWorld(), Loose); });
+	OpenWay(EMenuPage::Road, 0.0, TEXT("round road again"));
+	ClickWay(TEXT("round road again"), G, false);
+	ClickWay(TEXT("round road again"), G + FVector(7200.0, 7200.0, 0.0), true);
+	SnapFrom(TEXT("round road above"), G + FVector(2000.0, 7000.0, 4000.0), G + FVector(6000.0, 1000.0, 0.0));
 	CloseWay();
 	Then(0.0, [] { PlayInput::Actions().SetRoad({}); });
 	Kind(true, {true, 1, 0, false, 2});

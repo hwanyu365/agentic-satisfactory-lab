@@ -72,6 +72,9 @@ enum class Part
 	TruckStation,
 	FluidPlatform,
 	FluidTruckStation,
+	WhiteLine,
+	YellowLine,
+	Girder,
 	// 여기부터는 장식이다. 놓지 못해도 공장은 짓는다.
 	Pier,
 	Canopy,

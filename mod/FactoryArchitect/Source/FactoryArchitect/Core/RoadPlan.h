@@ -11,6 +11,8 @@ struct RoadRequest
 	bool Asphalt = false;
 	bool Barriers = true;
 	std::size_t Design = 0;
+	// 차선, 거더, 둥근 굽이.
+	bool Lanes = false;
 };
 
 // 진행 방향으로 한 칸(8 m)씩 자른 조각. 위치는 조각의 가운데다.
@@ -30,6 +32,10 @@ struct RoadLayout
 	std::vector<RoadSlice> Slices;
 	// 조각의 앞뒤 경계마다 윗면 높이(m). 시작하는 바닥이 0 이고 조각보다 하나 많다.
 	std::vector<std::int32_t> Levels;
+	// 굽이를 호로 깐다. RoundCorner 가 정한다.
+	bool Round = false;
+	// 조각마다 바닥 밑에 거더가 지날 만큼 떠 있는지. 비어 있으면 모두 땅에 붙은 것이다.
+	std::vector<bool> Raised;
 };
 
 struct RoadPost
@@ -46,6 +52,8 @@ struct RoadSupport
 	std::vector<RoadPost> Posts;
 	Direction Travel = Direction::Back;
 	double Reach = 0.0;
+	// Travel 에서 오른쪽으로 더 돌린 각도(도).
+	double Turn = 0.0;
 };
 
 struct SupportFrame

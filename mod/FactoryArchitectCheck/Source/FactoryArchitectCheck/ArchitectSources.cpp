@@ -17,6 +17,7 @@
 #include "Core/RailSignal.cpp"
 #include "Core/RawSupply.cpp"
 #include "Core/RecipeChoice.cpp"
+#include "Core/RoadDeck.cpp"
 #include "Core/RoadJunction.cpp"
 #include "Core/RoadPlan.cpp"
 #include "Core/SavedChoice.cpp"

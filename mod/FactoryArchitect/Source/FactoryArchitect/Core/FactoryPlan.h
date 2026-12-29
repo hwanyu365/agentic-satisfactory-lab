@@ -622,6 +622,8 @@ struct Placement
 	std::int32_t Shards = 0;
 	// 입출구 간판이 보이는 품목.
 	ItemId Shows = NoItem;
+	// Facing 에서 오른쪽으로 더 돌린 각도(도).
+	double Turn = 0.0;
 };
 
 struct Endpoint
@@ -791,6 +793,8 @@ struct Plan
 	// 고른 길 디자인이 빠졌으면 그 이유다. 해제하지 않은 부품은 SlotOf 의 값이다.
 	std::optional<std::size_t> DesignLocked;
 	bool DesignTooShort = false;
+	// 차선이나 거더가 빠졌으면 해제하지 않은 부품이다.
+	std::optional<Part> DeckLocked;
 	// 고른 신호가 빠진 이유다.
 	std::optional<Part> SignalLocked;
 	bool SignalBlocked = false;

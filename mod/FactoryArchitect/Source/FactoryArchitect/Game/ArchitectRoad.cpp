@@ -1,4 +1,5 @@
 #include "../Core/RailSignal.h"
+#include "../Core/RoadDeck.h"
 #include "../Core/WayDesign.h"
 #include "../Ui/ArchitectHud.h"
 #include "../Ui/ArchitectMenu.h"
@@ -61,6 +62,22 @@ FString WhyUnsignalled(const FGameParts& Game, const Plan& Chosen, std::size_t D
 		return TEXT("가지가 짧아 신호 없이 짓습니다. 끝점을 더 멀리 고르면 세울 수 있습니다.");
 	}
 	return Chosen.SignalBlocked ? FString::Printf(TEXT("%s의 구조물에 막혀 신호 없이 짓습니다."), WayDesigns()[Design].Name) : FString();
+}
+
+// 차선을 고른 도로에서 빠진 것을 알린다.
+FString WhyPlainDeck(const FGameParts& Game, const Plan& Chosen, const RoadLayout& Layout, bool bLanes)
+{
+	FString Why;
+	if (Chosen.DeckLocked)
+	{
+		const FString Name = Game.LockedText(std::vector<std::size_t>{SlotOf(0, *Chosen.DeckLocked)});
+		Why = FString::Printf(TEXT("%s 해제하지 않아 %s 없이 짓습니다."), Name.IsEmpty() ? TEXT("드는 부품을") : *FString::Printf(TEXT("%s 부품을"), *Name), *Chosen.DeckLocked == Part::Girder ? TEXT("거더") : TEXT("차선"));
+	}
+	if (bLanes && HasBend(Layout) && !Layout.Round)
+	{
+		Why += FString(Why.IsEmpty() ? TEXT("") : TEXT(" ")) + TEXT("자리가 좁아 직각으로 꺾습니다. 굽이의 앞뒤로 16 m 이상 곧게 두면 둥글게 굽습니다.");
+	}
+	return Why;
 }
 
 // 신호 가운데 기차가 지날 높이보다 위로 솟은 자리. 이은 자리에서는 기존 길의 처마가 나와 있으므로 그 앞만 본다.
@@ -243,19 +260,23 @@ void AArchitectActor::PlanRoad()
 		return;
 	}
 
+	const bool bLanes = !OnRail() && Bed.Lanes;
+	if (bLanes)
+	{
+		RoundCorner(Layout);
+	}
+	const std::optional<DeckArc> Arc = ArcOf(Layout);
 	const std::vector<LocalFloor> OldBed = bFork ? LocalFloors(Pose, StartFloors) : std::vector<LocalFloor>();
 	const std::size_t Laid = bFork ? LaidSlices(Layout, OldBed, Fixed.Get(0.0) / 100.0) : 0;
 	bool bOnBuilding = false;
 	double Near = From.Z;
 	TArray<double> Highest;
 	TArray<double> Decks;
-	for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
-	{
-		const RoadSlice& Slice = Layout.Slices[Index];
+	const auto GroundUnder = [&](const RoadSlice& Slice, std::int32_t Tiles) -> TOptional<double> {
 		const bool bAlong = Slice.Travel == Direction::Back;
-		const FVector Half((bAlong ? 0.5 : Width / 2.0) * ArchitectRoad::Tile - ArchitectRoad::Inset, (bAlong ? Width / 2.0 : 0.5) * ArchitectRoad::Tile - ArchitectRoad::Inset, 0.0);
-		const int32 StepsX = bAlong ? 2 : Width * 2;
-		const int32 StepsY = bAlong ? Width * 2 : 2;
+		const FVector Half((bAlong ? 0.5 : Tiles / 2.0) * ArchitectRoad::Tile - ArchitectRoad::Inset, (bAlong ? Tiles / 2.0 : 0.5) * ArchitectRoad::Tile - ArchitectRoad::Inset, 0.0);
+		const int32 StepsX = bAlong ? 2 : Tiles * 2;
+		const int32 StepsY = bAlong ? Tiles * 2 : 2;
 		double Top = -MAX_dbl;
 		for (int32 X = 0; X <= StepsX; ++X)
 		{
@@ -267,21 +288,45 @@ void AArchitectActor::PlanRoad()
 				ESurface Surface = ESurface::Ground;
 				if (!TraceSurface(Point + FVector(0, 0, ArchitectRoad::SearchUp), Point - FVector(0, 0, ArchitectRoad::SearchDown), Hit, Surface, true))
 				{
-					RoadCheck.Problem = FString::Printf(TEXT("시작점에서 %.0f m 떨어진 곳의 땅을 찾을 수 없습니다."), Highest.Num() * TileMeters);
-					return;
+					return {};
 				}
 				Top = FMath::Max(Top, Hit.Z);
 			}
 		}
+		return Top;
+	};
+	for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
+	{
+		const std::optional<RoadSlice> Inner = Arc && Index == Arc->First ? InnerCorner(Layout) : std::nullopt;
+		const TOptional<double> Under = GroundUnder(Layout.Slices[Index], Width);
+		const TOptional<double> Beside = Inner ? GroundUnder(*Inner, 1) : Under;
+		if (!Under || !Beside)
+		{
+			RoadCheck.Problem = FString::Printf(TEXT("시작점에서 %.0f m 떨어진 곳의 땅을 찾을 수 없습니다."), Highest.Num() * TileMeters);
+			return;
+		}
+		const double Top = FMath::Max(*Under, *Beside);
 		Highest.Add(Top);
 		Near = Top;
 		const bool bLast = Index + 1 == Layout.Slices.size();
 		// 기존 바닥에 이은 칸의 높이는 이미 정해져 있다.
 		const bool bHeld = (Index == 0 && Fixed.IsSet()) || (bLast && bJoins) || Index < Laid;
-		const std::optional<Obstacle> Below = bHeld ? std::optional<Obstacle>() : ObstacleOn(*GetWorld(), RoadCheck.Site, Layout, Index, Top, OnRail() ? ArchitectRoad::RailHeadroom : ArchitectRoad::Headroom);
-		const std::optional<double> Deck = Below ? DeckOver({Below->Ground / 100.0, Below->Top / 100.0, Below->Rail}) : std::optional<double>();
-		bOnBuilding |= Below && (Index == 0 || bLast || !Deck);
-		Decks.Add(Deck ? *Deck * 100.0 : Top);
+		const double Clear = OnRail() ? ArchitectRoad::RailHeadroom : ArchitectRoad::Headroom;
+		double Wanted = Top;
+		const auto RiseOver = [&](const std::optional<Obstacle>& Below) {
+			const std::optional<double> Deck = Below ? DeckOver({Below->Ground / 100.0, Below->Top / 100.0, Below->Rail}, bLanes ? GirderMeters : 0.0) : std::optional<double>();
+			bOnBuilding |= Below && (Index == 0 || bLast || !Deck);
+			Wanted = Deck ? FMath::Max(Wanted, *Deck * 100.0) : Wanted;
+		};
+		if (!bHeld)
+		{
+			RiseOver(ObstacleOn(*GetWorld(), RoadCheck.Site, Layout, Index, Top, Clear));
+		}
+		if (Inner)
+		{
+			RiseOver(ObstacleOn(*GetWorld(), RoadCheck.Site, {1, {*Inner}, {}}, 0, Top, Clear));
+		}
+		Decks.Add(Wanted);
 	}
 	double Base = Fixed.Get(Highest[0] + RoadClearance * 100.0);
 	std::optional<std::int32_t> End;
@@ -312,6 +357,14 @@ void AArchitectActor::PlanRoad()
 		std::for_each(Ground.begin(), Ground.end(), [](double& Top) { Top += RoadClearance; });
 	}
 	Layout.Levels = RoadLevels(Layout.Slices, Ground, Bed.Steep ? 2 : 1, Fixed.IsSet(), End);
+	if (bLanes)
+	{
+		constexpr double GirderRoom = 2.0;
+		for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
+		{
+			Layout.Raised.push_back(FMath::Min(Layout.Levels[Index], Layout.Levels[Index + 1]) - (Highest[static_cast<int32>(Index)] - Base) / 100.0 > GirderRoom);
+		}
+	}
 
 	const std::size_t Design = bFork ? 0 : Bed.Design;
 	const std::int32_t SignalTiles = (bFork && !RoadFork) || !OnRail() || !Rail.Double ? 0 : Rail.SignalTiles;
@@ -381,6 +434,7 @@ void AArchitectActor::PlanRoad()
 	}
 	if (RoadStart)
 	{
+		ArchitectRoad::AddLine(RoadCheck.Advice, ArchitectRoad::WhyPlainDeck(Game, RoadCheck.Chosen, Layout, bLanes));
 		ArchitectRoad::AddLine(RoadCheck.Advice, !Unsignalled.IsEmpty() ? Unsignalled : ArchitectRoad::WhyUnsignalled(Game, RoadCheck.Chosen, Design));
 	}
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
@@ -426,7 +480,8 @@ void AArchitectActor::PlaceSupports(const std::vector<RoadSupport>& Supports, bo
 		const double Across = Support.Reach > 0.0 ? Support.Reach : ArchitectRoad::ForkHalf;
 		const bool bAlongX = Support.Travel == Direction::Back || Support.Travel == Direction::Front;
 		const FVector Half = FVector(bAlongX ? PillarMeters / 2.0 : Across, bAlongX ? Across : PillarMeters / 2.0, 0.0) * 100.0;
-		const bool bOpen = Beam && !OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(Middle - Half - FVector(0, 0, ArchitectRoad::SupportRoom * 100.0), Middle + Half));
+		const FTransform Here = FTransform(FRotator(0.0, Support.Turn, 0.0), Middle) * RoadCheck.Site;
+		const bool bOpen = Beam && !OverlapsBuilding(*GetWorld(), Here, FBox(-Half - FVector(0, 0, ArchitectRoad::SupportRoom * 100.0), Half));
 		const SupportFrame Frame = RaiseSupport(Support, Drops, bOpen ? Beam : std::nullopt);
 		for (const Vector& At : Frame.Pillars)
 		{
@@ -466,8 +521,13 @@ void AArchitectActor::DrawRoad()
 	};
 	const RoadLayout& Layout = RoadCheck.Layout;
 	const double Side = Layout.WidthTiles * ArchitectRoad::Tile / 2.0;
+	const std::optional<DeckArc> Arc = ArcOf(Layout);
 	for (std::size_t Index = 0; Index < Layout.Slices.size(); ++Index)
 	{
+		if (Arc && Index >= Arc->First && Index < Arc->End)
+		{
+			continue;
+		}
 		const RoadSlice& Slice = Layout.Slices[Index];
 		const FVector Ahead = Slice.Travel == Direction::Back ? FVector(1, 0, 0) : FVector(0, Slice.Travel == Direction::Right ? 1 : -1, 0);
 		const FVector Across(-Ahead.Y, Ahead.X, 0.0);
@@ -483,6 +543,15 @@ void AArchitectActor::DrawRoad()
 		}
 	}
 	const auto Local = [](const Vector& At) { return FVector(At.X, At.Y, At.Z) * 100.0; };
+	for (std::int32_t Piece = 0; Arc && Piece < Arc->Pieces; ++Piece)
+	{
+		const double Step = 90.0 / Arc->Pieces;
+		for (const double Across : {-Side / 100.0, Side / 100.0})
+		{
+			Draw(Local(Arc->At(Piece * Step, Across)), Local(Arc->At((Piece + 1) * Step, Across)), Ink, Thick);
+		}
+		Draw(Local(Arc->At(Piece * Step, -Side / 100.0)), Local(Arc->At(Piece * Step, Side / 100.0)), Ink, Thick / 3);
+	}
 	const FVector Above(0, 0, 30.0);
 	for (const RailTrack& Track : RoadCheck.Chosen.Tracks)
 	{
@@ -500,7 +569,8 @@ void AArchitectActor::DrawRoad()
 	}
 	for (const BeamLine& Beam : RoadCheck.Chosen.Beams)
 	{
-		Draw(Local(Beam.From), Local(Beam.To), Ink, Thick / 2);
+		const FLinearColor Tint = !bGood ? Ink : Beam.Kind == Part::WhiteLine ? FLinearColor::White : Beam.Kind == Part::YellowLine ? FLinearColor(1.0f, 0.7f, 0.0f) : Ink;
+		Draw(Local(Beam.From), Local(Beam.To), Tint, Thick / 2);
 	}
 	for (const Placement& One : RoadCheck.Chosen.Placements)
 	{
@@ -620,6 +690,10 @@ FHudState AArchitectActor::RoadHudState() const
 	{
 		Name += FString::Printf(TEXT(" · %s"), WayDesigns()[Design].Name);
 	}
+	if (!OnRail() && Road.Lanes)
+	{
+		Name += TEXT(" · 차선");
+	}
 	State.Title = FText::FromString(RoadStart ? FString::Printf(TEXT("%s · 길이 %.0f m"), *Name, RoadCheck.Layout.Slices.size() * TileMeters) : Name);
 	if (!bAiming || !RoadCheck.bPlanned)
 	{
@@ -641,6 +715,7 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	const auto IsLocked = [&](Part Kind) { return !Game.Catalog.Unlocked[SlotOf(0, Kind)]; };
 	State.bAsphaltLocked = IsLocked(Part::AsphaltFloor) || IsLocked(Part::AsphaltRamp) || IsLocked(Part::SteepAsphaltRamp);
 	State.bBarrierLocked = IsLocked(Part::Barrier);
+	State.bLanesLocked = IsLocked(Part::WhiteLine) || IsLocked(Part::YellowLine);
 	const AFGCharacterPlayer* Character = GetCharacter();
 	State.bFree = Character != nullptr && Character->GetInventory() != nullptr && Character->GetInventory()->GetNoBuildCost();
 	State.bRailLocked = IsLocked(Part::RailTrack);
@@ -697,6 +772,7 @@ void AArchitectActor::FillRoadMenu(FMenuState& State) const
 	const auto Made = OnRail() ? MakeRail(Sample, Rail, Game.Catalog, Rail.SignalTiles * TileMeters) : MakeRoad(Sample, Road, Game.Catalog);
 	FString Note = ArchitectRoad::WhyBare(Game, std::get<Plan>(Made), Bed.Design);
 	ArchitectRoad::AddLine(Note, ArchitectRoad::WhyUnsignalled(Game, std::get<Plan>(Made), Bed.Design));
+	ArchitectRoad::AddLine(Note, ArchitectRoad::WhyPlainDeck(Game, std::get<Plan>(Made), Sample, !OnRail() && Road.Lanes));
 	State.DesignNote = FText::FromString(Note);
 	FillWayMaterials(State, TotalCost(std::get<Plan>(Made), Game.Catalog, 0));
 }

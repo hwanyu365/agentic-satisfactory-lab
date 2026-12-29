@@ -44,6 +44,7 @@ struct FRoadLook
 	bool bBarriers = true;
 	int32 Tracks = 0;
 	std::size_t Design = 0;
+	bool bLanes = false;
 };
 
 class SRoadView : public SLeafWidget
