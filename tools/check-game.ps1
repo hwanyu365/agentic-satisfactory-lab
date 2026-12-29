@@ -91,7 +91,9 @@ try {
             $run[1] = "?loadgame=$($autosave.BaseName)"
         }
         $first = "-ini:Engine:[$maps]:GameDefaultMap=/Game/FactoryGame/Map/GameLevel01/Persistent_Level.Persistent_Level,[$maps]:LocalMapOptions=$($run[1])"
-        Start-Process (Join-Path $game 'FactoryGameSteam.exe') @('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', $display, '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$($run[0])", "-ArchitectPhotos=$Photos", $first)
+        # 값이 비면 게임이 다음 옵션을 값으로 읽는다.
+        $chosen = @(if ($Photos) { "-ArchitectPhotos=$Photos" })
+        Start-Process (Join-Path $game 'FactoryGameSteam.exe') (@('-NO_EOS_OVERLAY', '-Multiprocess', '-nosound', $display, '-ResX=1280', '-ResY=720', '-WinX=0', '-WinY=0', "-ArchitectCheck=$($run[0])", $first) + $chosen)
         $started = Get-Date
         while ($true) {
             Start-Sleep -Seconds 2
