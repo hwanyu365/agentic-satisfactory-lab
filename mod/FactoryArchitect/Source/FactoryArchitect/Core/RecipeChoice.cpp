@@ -283,6 +283,15 @@ constexpr RecipeFacts RecipeTable[] = {
 	{RecipeKind::UnpackedRocketFuel, Part::Packager, 1, RecipeKind::RocketFuel, std::nullopt, 0, true, true},
 	{RecipeKind::UnpackedIonizedFuel, Part::Packager, 1, RecipeKind::IonizedFuel, std::nullopt, 0, true, true},
 	{RecipeKind::PackagedTurboAmmo, Part::Manufacturer, 3, RecipeKind::TurboAmmo, std::nullopt},
+	{RecipeKind::Biomass, Part::Constructor, 1, RecipeKind::Biomass, std::nullopt},
+	{RecipeKind::WoodBiomass, Part::Constructor, 1, RecipeKind::Biomass, std::nullopt},
+	{RecipeKind::MyceliaBiomass, Part::Constructor, 1, RecipeKind::Biomass, std::nullopt},
+	{RecipeKind::ProteinBiomass, Part::Constructor, 1, RecipeKind::Biomass, std::nullopt},
+	{RecipeKind::HogProtein, Part::Constructor, 1, RecipeKind::HogProtein, std::nullopt},
+	{RecipeKind::SpitterProtein, Part::Constructor, 1, RecipeKind::HogProtein, std::nullopt},
+	{RecipeKind::HatcherProtein, Part::Constructor, 1, RecipeKind::HogProtein, std::nullopt},
+	{RecipeKind::StingerProtein, Part::Constructor, 1, RecipeKind::HogProtein, std::nullopt},
+	{RecipeKind::AlienDnaCapsule, Part::Constructor, 1, RecipeKind::AlienDnaCapsule, std::nullopt},
 };
 static_assert(std::size(RecipeTable) == RecipeCount);
 
@@ -428,6 +437,9 @@ RecipeKind BaseOf(Product product)
 	case Product::PackagedIonizedFuel: return RecipeKind::PackagedIonizedFuel;
 	case Product::Water: return RecipeKind::Water;
 	case Product::CrudeOil: return RecipeKind::CrudeOil;
+	case Product::Biomass: return RecipeKind::Biomass;
+	case Product::AlienProtein: return RecipeKind::HogProtein;
+	case Product::AlienDnaCapsule: return RecipeKind::AlienDnaCapsule;
 	default: return RecipeKind::Concrete;
 	}
 }

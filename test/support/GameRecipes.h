@@ -290,6 +290,15 @@ inline const std::vector<GameRecipe>& GameRecipes()
 		{RecipeKind::UnpackedRocketFuel, 1.0, {{"PackagedRocketFuel", 1.0, false}}, {{"RocketFuel", 2.0, true}, {"GasTank", 1.0, false}}},
 		{RecipeKind::UnpackedIonizedFuel, 3.0, {{"PackagedIonizedFuel", 2.0, false}}, {{"IonizedFuel", 4.0, true}, {"GasTank", 2.0, false}}},
 		{RecipeKind::PackagedTurboAmmo, 12.0, {{"CartridgeStandard", 25.0, false}, {"AluminumCasing", 3.0, false}, {"TurboFuel", 3.0, false}}, {{"CartridgeChaos", 50.0, false}}},
+		{RecipeKind::Biomass, 5.0, {{"Leaves", 10.0, false}}, {{"GenericBiomass", 5.0, false}}},
+		{RecipeKind::WoodBiomass, 4.0, {{"Wood", 4.0, false}}, {{"GenericBiomass", 20.0, false}}},
+		{RecipeKind::MyceliaBiomass, 4.0, {{"Mycelia", 1.0, false}}, {{"GenericBiomass", 10.0, false}}},
+		{RecipeKind::ProteinBiomass, 4.0, {{"AlienProtein", 1.0, false}}, {{"GenericBiomass", 100.0, false}}},
+		{RecipeKind::HogProtein, 3.0, {{"HogParts", 1.0, false}}, {{"AlienProtein", 1.0, false}}},
+		{RecipeKind::SpitterProtein, 3.0, {{"SpitterParts", 1.0, false}}, {{"AlienProtein", 1.0, false}}},
+		{RecipeKind::HatcherProtein, 3.0, {{"HatcherParts", 1.0, false}}, {{"AlienProtein", 1.0, false}}},
+		{RecipeKind::StingerProtein, 3.0, {{"StingerParts", 1.0, false}}, {{"AlienProtein", 1.0, false}}},
+		{RecipeKind::AlienDnaCapsule, 6.0, {{"AlienProtein", 1.0, false}}, {{"AlienDNACapsule", 1.0, false}}},
 	};
 	return recipes;
 }

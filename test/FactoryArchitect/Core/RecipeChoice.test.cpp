@@ -422,6 +422,12 @@ TEST_CASE("TC#267 고른 대체 레시피의 기계와 단계로 계획한다")
 		{RecipeKind::UnpackedRocketFuel, Product::RocketFuel, "K"},
 		{RecipeKind::UnpackedIonizedFuel, Product::IonizedFuel, "K"},
 		{RecipeKind::PackagedTurboAmmo, Product::TurboAmmo, "M"},
+		{RecipeKind::WoodBiomass, Product::Biomass, "C"},
+		{RecipeKind::MyceliaBiomass, Product::Biomass, "C"},
+		{RecipeKind::ProteinBiomass, Product::Biomass, "C"},
+		{RecipeKind::SpitterProtein, Product::AlienProtein, "C"},
+		{RecipeKind::HatcherProtein, Product::AlienProtein, "C"},
+		{RecipeKind::StingerProtein, Product::AlienProtein, "C"},
 	};
 	std::size_t alternates = 0;
 	for (std::size_t index = 0; index < RecipeCount; ++index)

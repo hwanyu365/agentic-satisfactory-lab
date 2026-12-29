@@ -151,6 +151,9 @@ enum class Product
 	PackagedIonizedFuel,
 	Water,
 	CrudeOil,
+	Biomass,
+	AlienProtein,
+	AlienDnaCapsule,
 	Count
 };
 
@@ -432,6 +435,15 @@ enum class RecipeKind
 	UnpackedRocketFuel,
 	UnpackedIonizedFuel,
 	PackagedTurboAmmo,
+	Biomass,
+	WoodBiomass,
+	MyceliaBiomass,
+	ProteinBiomass,
+	HogProtein,
+	SpitterProtein,
+	HatcherProtein,
+	StingerProtein,
+	AlienDnaCapsule,
 	Count
 };
 

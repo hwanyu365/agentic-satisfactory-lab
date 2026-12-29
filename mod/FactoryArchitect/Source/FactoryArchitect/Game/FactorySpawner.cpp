@@ -378,6 +378,15 @@ const FRecipeSource RecipeSources[] = {
 	{RecipeKind::UnpackedRocketFuel, TEXT("Packager/"), TEXT("Recipe_UnpackageRocketFuel")},
 	{RecipeKind::UnpackedIonizedFuel, TEXT("Packager/"), TEXT("Recipe_UnpackageIonizedFuel")},
 	{RecipeKind::PackagedTurboAmmo, TEXT("/Equipment/Rifle/Ammo/"), TEXT("Recipe_CartridgeChaos_Packaged")},
+	{RecipeKind::Biomass, TEXT("Constructor/"), TEXT("Recipe_Biomass_Leaves")},
+	{RecipeKind::WoodBiomass, TEXT("Constructor/"), TEXT("Recipe_Biomass_Wood")},
+	{RecipeKind::MyceliaBiomass, TEXT("Constructor/"), TEXT("Recipe_Biomass_Mycelia")},
+	{RecipeKind::ProteinBiomass, TEXT("Constructor/"), TEXT("Recipe_Biomass_AlienProtein")},
+	{RecipeKind::HogProtein, TEXT("Constructor/"), TEXT("Recipe_Protein_Hog")},
+	{RecipeKind::SpitterProtein, TEXT("Constructor/"), TEXT("Recipe_Protein_Spitter")},
+	{RecipeKind::HatcherProtein, TEXT("Constructor/"), TEXT("Recipe_Protein_Crab")},
+	{RecipeKind::StingerProtein, TEXT("Constructor/"), TEXT("Recipe_Protein_Stinger")},
+	{RecipeKind::AlienDnaCapsule, TEXT("Constructor/"), TEXT("Recipe_AlienDNACapsule")},
 };
 
 struct FFuelSource

@@ -2653,6 +2653,36 @@ TEST_CASE("TC#406 유체, 포장 품목, 광석, 주괴의 레시피마다 게�
 	CHECK(seen > 70);
 }
 
+TEST_CASE("TC#458 what is gathered by hand becomes biomass, protein and capsules")
+{
+	const Catalog catalog = GameCatalog();
+	struct Expected
+	{
+		Product Item;
+		RecipeKind Recipe;
+		double Made;
+		double Raw;
+	};
+	const Expected expected[] = {
+		{Product::Biomass, RecipeKind::Biomass, 30.0, 60.0},
+		{Product::Biomass, RecipeKind::WoodBiomass, 60.0, 12.0},
+		{Product::Biomass, RecipeKind::MyceliaBiomass, 60.0, 6.0},
+		{Product::Biomass, RecipeKind::ProteinBiomass, 60.0, 0.6},
+		{Product::AlienProtein, RecipeKind::HogProtein, 20.0, 20.0},
+		{Product::AlienProtein, RecipeKind::SpitterProtein, 20.0, 20.0},
+		{Product::AlienProtein, RecipeKind::HatcherProtein, 20.0, 20.0},
+		{Product::AlienProtein, RecipeKind::StingerProtein, 20.0, 20.0},
+		{Product::AlienDnaCapsule, RecipeKind::AlienDnaCapsule, 10.0, 10.0}};
+	for (const Expected& one : expected)
+	{
+		const Request request = WithRecipe({one.Item, 0.1}, one.Recipe);
+		const Plan plan = std::get<Plan>(MakePlan(request, catalog, Plenty()));
+		CHECK(plan.Lines == 1 && Near(plan.MaxPerMinute, one.Made) && Near(plan.OrePerMinute, one.Raw) && Near(plan.MaxMegawatts, 4.0));
+		CHECK(Count(plan, Part::Constructor) == 1 && Inlets(plan) == 1 && Outlets(plan) == 1);
+		CHECK(MaxStoreysOf(request) == MaxStoreys);
+	}
+}
+
 TEST_CASE("TC#407 유체를 만드는 공장과 포장기 공장의 벨트와 파이프가 줄마다 연결구와 벽의 구멍에 닿는다")
 {
 	const Catalog catalog = GameCatalog();
