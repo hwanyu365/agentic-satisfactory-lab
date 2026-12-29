@@ -65,12 +65,19 @@ void ACheckActor::StartPower()
 	{
 		Ask(Product::NuclearPower, 1, Rod);
 	}
+	Ask(Product::BiomassPower, 1, RecipeKind::BiomassPower);
+	Ask(Product::BiomassPower, MaxLinesOf({Product::BiomassPower}), RecipeKind::SolidBiofuelPower);
 	// 외벽 조명은 밤에만 전력을 쓴다.
 	bNight = true;
 	Then(0.0, [this] {
 		BuildAll();
 		for (FFactory& Factory : Factories)
 		{
+			// 연소기는 쓰는 전력만큼만 태운다. 미리 넣으면 벨트가 끊겨도 줄지 않아 알 수 없다.
+			if (Factory.Request.Item == Product::BiomassPower)
+			{
+				continue;
+			}
 			// 앞쪽 발전기의 연료 칸이 차는 동안에는 뒤쪽이 덜 받는다. 다 찬 뒤의 정격을 잰다.
 			for (const AFGBuildableGeneratorFuel* Burner : PowerCheck::BurnersIn(Factory.Built))
 			{
@@ -184,25 +191,26 @@ void ACheckActor::MeasurePower(const FFactory& Factory)
 		Need += Burner->GetSupplementalConsumptionRateMaximum() * 60.0;
 	}
 	const bool bFuel = Factory.Request.Item == Product::FuelPower;
+	const bool bBiomass = Factory.Request.Item == Product::BiomassPower;
 	const double Planned = bFuel ? Factory.Plan.OrePerMinute : Factory.Plan.SecondOrePerMinute;
 	const double Water = Factory.WaterUsed * 60.0 / PowerCheck::MeasureSeconds;
 	const FString Line = FString::Printf(TEXT("%s generators %d power %.1f planned %.1f MW, poured %.2f supplemental %.1f planned %.2f, idle samples %d"), *Factory.Name, Burners.Num(), Megawatts, Factory.Plan.MaxPerMinute, Water, Need, Planned, Factory.IdleSamples);
 	// 발전기는 연료를 1 m³ 씩 태운다 → 재는 구간의 양 끝에서 한 대에 1 m³ 씩 어긋날 수 있다.
 	const double Slack = Planned * 0.05 + (bFuel ? Burners.Num() * 60.0 / PowerCheck::MeasureSeconds : 0.0);
-	const bool bRight = Burners.Num() == Factory.Plan.Lines && FMath::IsNearlyEqual(Megawatts, Factory.Plan.MaxPerMinute, 0.1) && FMath::IsNearlyEqual(Need, bFuel ? 0.0 : Planned, 0.1) && Planned > 0.0 && FMath::Abs(Water - Planned) <= Slack;
+	const bool bRight = Burners.Num() == Factory.Plan.Lines && FMath::IsNearlyEqual(Megawatts, Factory.Plan.MaxPerMinute, 0.1) && FMath::IsNearlyEqual(Need, bFuel ? 0.0 : Planned, 0.1) && (Planned > 0.0) != bBiomass && FMath::Abs(Water - Planned) <= Slack;
 	bRight && Factory.IdleSamples == 0 ? Report(TEXT("ok ") + Line) : Fail(Line);
-	if (Factory.Request.Item == Product::CoalPower)
+	if (Factory.Request.Item == Product::CoalPower || bBiomass)
 	{
-		// 처음에 한 묶음을 넣었다. 벨트로 받지 못하면 재는 동안 절반 아래로 준다.
+		// 석탄 발전기에는 처음에 한 묶음을 넣었다. 벨트로 받지 못하면 재는 동안 절반 아래로 준다.
 		const TSubclassOf<UFGItemDescriptor> Solid = Game.RawsOf(Factory.Request)[0];
 		int32 Least = MAX_int32;
 		for (const AFGBuildableGeneratorFuel* Burner : Burners)
 		{
 			Least = FMath::Min(Least, Burner->GetFuelInventory()->GetNumItems(Solid));
 		}
-		const int32 Half = UFGItemDescriptor::GetStackSize(Solid) / 2;
-		const FString Held = FString::Printf(TEXT("%s %s planned %.2f/min, belt grade %d, least held %d of %d"), *Factory.Name, *Solid->GetName(), Factory.Plan.OrePerMinute, static_cast<int32>(Factory.Plan.BeltGrade), Least, Half * 2);
-		Least >= Half ? Report(TEXT("ok ") + Held) : Fail(Held);
+		const int32 Stack = UFGItemDescriptor::GetStackSize(Solid);
+		const FString Held = FString::Printf(TEXT("%s %s planned %.2f/min, belt grade %d, least held %d of %d"), *Factory.Name, *Solid->GetName(), Factory.Plan.OrePerMinute, static_cast<int32>(Factory.Plan.BeltGrade), Least, Stack);
+		Least >= (bBiomass ? 1 : Stack / 2) ? Report(TEXT("ok ") + Held) : Fail(Held);
 	}
 	if (Factory.Request.Item == Product::NuclearPower)
 	{

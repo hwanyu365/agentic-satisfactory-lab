@@ -106,6 +106,16 @@ constexpr double ReactorCornerY = 1.0;
 constexpr double ReactorTopMeters = 40.0;
 constexpr std::int32_t ReactorDepthTiles = 8;
 constexpr std::int32_t PowerDepthTiles = 5;
+constexpr double BurnerIn = 3.0;
+// 받침이 벽에 닿지 않게 칸 가운데에서 비켜난다.
+constexpr double BurnerAside = 2.0;
+constexpr double BurnerPoleX = 6.5;
+constexpr double BurnerPoleSide = -5.0;
+// 연소기 뒤의 자리 → 조명으로 가는 전선이 연소기 위를 지나지 않는다.
+constexpr double BurnerCornerX = 28.0;
+constexpr std::int32_t BurnerDepthTiles = 4;
+// 가장 느린 벨트 하나가 바이오매스를 대는 수.
+constexpr std::int32_t MaxBurners = 6;
 
 std::size_t Index(Part part) { return static_cast<std::size_t>(part); }
 std::size_t Index(RecipeKind recipe) { return static_cast<std::size_t>(recipe); }
@@ -136,12 +146,21 @@ const GeneratorLayout& GeneratorOf(Part machine)
 	static const GeneratorLayout Coal{21.0, 2, 11.42, -2.0, PipePortZ, {13.12, -2.67, 9.38}, 1, 0, -2.79, 32.0};
 	static const GeneratorLayout Fuel{20.0, 3, 8.6, 0.0, PipePortZ, {5.38, 0.0, 9.2}, 2, 1, 0.0, 26.6};
 	static const GeneratorLayout Nuclear{32.0, 5, 20.65, 0.0, 5.75, {18.99, -6.62, 8.89}, 0, 0, 0.0, 38.52};
-	return machine == Part::NuclearGenerator ? Nuclear : machine == Part::FuelGenerator ? Fuel : Coal;
+	static const GeneratorLayout Biomass{14.0, 1, 0.0, 0.0, 0.0, {-3.16, 1.57, 6.4}, 0, 0, 0.0, 10.0};
+	switch (machine)
+	{
+	case Part::NuclearGenerator: return Nuclear;
+	case Part::FuelGenerator: return Fuel;
+	case Part::BiomassGenerator: return Biomass;
+	default: return Coal;
+	}
 }
 
 std::int32_t OutsideInputs(const std::vector<RecipeKind>& lane) { return FactsOf(lane.front()).OutsideInputs; }
 
 bool SplitsAtoms(const Production& production) { return MachineOf(production.Lanes.front().front()) == Part::NuclearGenerator; }
+
+bool BurnsBiomass(const Production& production) { return MachineOf(production.Lanes.front().front()) == Part::BiomassGenerator; }
 
 bool Manufactures(const Production& production) { return MachineOf(production.Lanes.front().front()) == Part::Manufacturer; }
 
@@ -234,7 +253,7 @@ std::int32_t DepthTilesOf(const Production& production)
 	constexpr std::int32_t Depths[] = {4, 5, 7};
 	if (MakesPower(production))
 	{
-		return SplitsAtoms(production) ? ReactorDepthTiles : PowerDepthTiles;
+		return SplitsAtoms(production) ? ReactorDepthTiles : BurnsBiomass(production) ? BurnerDepthTiles : PowerDepthTiles;
 	}
 	if (Manufactures(production))
 	{
@@ -381,7 +400,8 @@ double MegawattsOf(RecipeKind recipe, const Catalog& catalog)
 	case Part::Converter: return catalog.Recipes[Index(recipe)]->Megawatts;
 	case Part::CoalGenerator:
 	case Part::FuelGenerator:
-	case Part::NuclearGenerator: return 0.0;
+	case Part::NuclearGenerator:
+	case Part::BiomassGenerator: return 0.0;
 	default: return catalog.AssemblerMegawatts;
 	}
 }
@@ -420,6 +440,11 @@ public:
 			AddReactor(recipe, layout);
 			return;
 		}
+		if (BurnsBiomass(mProduction))
+		{
+			AddBurners(recipe, layout, fuelPerLine);
+			return;
+		}
 		std::vector<std::vector<std::size_t>> generators;
 		for (std::int32_t line = 0; line < mPlan.Lines; ++line)
 		{
@@ -429,7 +454,7 @@ public:
 		}
 		if (MachineOf(recipe) == Part::CoalGenerator)
 		{
-			AddCoal(generators, LinesPerBelt(Part::Splitter, fuelPerLine));
+			AddSolidFuel(generators, LinesPerBelt(Part::Splitter, fuelPerLine), CoalIn, CoalSide);
 		}
 		AddGeneratorPipes(generators, layout);
 		std::optional<std::size_t> previous;
@@ -509,6 +534,27 @@ private:
 		Wire(Top(pole), Top(corner));
 		mPlan.LightPoles.push_back(corner);
 		mPlan.ExternalPowerPole = corner;
+	}
+
+	void AddBurners(RecipeKind recipe, const GeneratorLayout& layout, double fuelPerLine)
+	{
+		std::vector<std::vector<std::size_t>> burners;
+		for (std::int32_t line = 0; line < mPlan.Lines; ++line)
+		{
+			burners.push_back({Place(Part::BiomassGenerator, {layout.X, CenterY(line) + BurnerAside, 0.0}, Direction::Back, recipe)});
+		}
+		AddSolidFuel(burners, LinesPerBelt(Part::Splitter, fuelPerLine), BurnerIn, 0.0);
+		const double cornerY = mPlan.Placements[burners.front().front()].Position.Y + BurnerPoleSide;
+		std::size_t previous = Place(Part::PowerPole, {BurnerCornerX, cornerY, 0.0});
+		mPlan.LightPoles.push_back(previous);
+		for (const std::vector<std::size_t>& burner : burners)
+		{
+			const std::size_t pole = Place(Part::PowerPole, {BurnerPoleX, mPlan.Placements[burner.front()].Position.Y + BurnerPoleSide, 0.0});
+			Wire(Top(pole), At(burner.front(), layout.Power.X, layout.Power.Y, layout.Power.Z));
+			Wire(Top(previous), Top(pole));
+			previous = pole;
+		}
+		mPlan.ExternalPowerPole = previous;
 	}
 
 	void AddAccelerator()
@@ -655,14 +701,14 @@ private:
 		AddPower(machines);
 	}
 
-	void AddCoal(const std::vector<std::vector<std::size_t>>& generators, std::size_t groupSize)
+	void AddSolidFuel(const std::vector<std::vector<std::size_t>>& generators, std::size_t groupSize, double along, double side)
 	{
-		const auto in = [this](std::size_t generator) { return At(generator, -CoalIn, CoalSide, BeltZ); };
+		const auto in = [&](std::size_t generator) { return At(generator, -along, side, BeltZ); };
 		std::size_t previous = 0;
 		for (std::size_t line = 0; line < generators.size(); ++line)
 		{
 			const std::size_t generator = generators[line].front();
-			const double y = mPlan.Placements[generator].Position.Y + CoalSide;
+			const double y = mPlan.Placements[generator].Position.Y + side;
 			if (generators.size() == 1)
 			{
 				BringIn(y, in(generator));
@@ -1203,7 +1249,7 @@ private:
 };
 }
 
-bool MakesPower(Product product) { return product == Product::CoalPower || product == Product::FuelPower || product == Product::NuclearPower; }
+bool MakesPower(Product product) { return product == Product::CoalPower || product == Product::FuelPower || product == Product::NuclearPower || product == Product::BiomassPower; }
 
 // 위층으로 올리는 유체에는 펌프가 든다.
 std::int32_t MaxStoreysOf(const Request& request)
@@ -1252,7 +1298,11 @@ std::vector<double> RawsPerMinute(const Plan& plan)
 	return raws;
 }
 
-std::int32_t MaxLinesOf(const Request& request) { return MaxLanes / TilesPerLine(ProductionOf(request)); }
+std::int32_t MaxLinesOf(const Request& request)
+{
+	const Production production = ProductionOf(request);
+	return BurnsBiomass(production) ? MaxBurners : MaxLanes / TilesPerLine(production);
+}
 
 bool OwnsPart(std::size_t style, Part part)
 {
@@ -1318,7 +1368,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		return isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Merger || !production.Assemblies.empty() || Accelerates(production) || (OutsideInputs(production.Lanes.front()) > 1 && !UsesPipedMachine(production) && !MakesPower(production));
 	};
 	std::vector<LockedKind> missing;
-	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::Converter, Part::Packager, Part::CoalGenerator, Part::FuelGenerator, Part::NuclearGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Manufacturer, Part::ParticleAccelerator, Part::Blender, Part::OilRefinery, Part::QuantumEncoder, Part::Converter, Part::Packager, Part::CoalGenerator, Part::FuelGenerator, Part::NuclearGenerator, Part::BiomassGenerator, Part::Merger, Part::Belt, Part::Pipe, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
 	{
 		if (!catalog.Unlocked[Index(part)] && needs(part))
 		{
@@ -1356,7 +1406,8 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	const double lines = linesPerStorey * storeys;
 	for (const Part part : {Part::PipeJunction, Part::Splitter})
 	{
-		const bool isUsed = part == Part::PipeJunction || OutsideInputs(production.Lanes.front()) > 1;
+		const RecipeKind first = production.Lanes.front().front();
+		const bool isUsed = part == Part::PipeJunction ? FactsOf(first).Fluids > 0 : TakesSolids(first);
 		if (MakesPower(request.Item) && isUsed && lines > 1.0 && !catalog.Unlocked[Index(part)])
 		{
 			missing.push_back(part);
@@ -1586,7 +1637,8 @@ double OccupiedHeightMeters(const Plan& plan)
 		case Part::ParticleAccelerator: height = std::max(height, 33.0); break;
 		case Part::CoalGenerator:
 		case Part::FuelGenerator:
-		case Part::NuclearGenerator: height = std::max(height, GeneratorOf(placement.Kind).ChimneyTop); break;
+		case Part::NuclearGenerator:
+		case Part::BiomassGenerator: height = std::max(height, GeneratorOf(placement.Kind).ChimneyTop); break;
 		default: break;
 		}
 	}

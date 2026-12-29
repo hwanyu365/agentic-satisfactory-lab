@@ -154,6 +154,7 @@ enum class Product
 	Biomass,
 	AlienProtein,
 	AlienDnaCapsule,
+	BiomassPower,
 	Count
 };
 
@@ -446,6 +447,8 @@ enum class RecipeKind
 	AlienDnaCapsule,
 	CompactedCoalPower,
 	PetroleumCokePower,
+	BiomassPower,
+	SolidBiofuelPower,
 	Count
 };
 

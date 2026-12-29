@@ -1154,6 +1154,11 @@ void AArchitectActor::BuildHere()
 		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute)));
 		return;
 	}
+	if (Request.Item == Product::BiomassPower)
+	{
+		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(최대 분당 %s개)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute)));
+		return;
+	}
 	if (MakesPower(Request.Item))
 	{
 		const FString FuelBelts = Belts.Ore > 1 ? FString::Printf(TEXT(" %d개(합계 분당 %s개)"), Belts.Ore, *Tidy(Chosen.OrePerMinute)) : FString::Printf(TEXT("(분당 %s개)"), *Tidy(Chosen.OrePerMinute));
@@ -1464,6 +1469,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.bPower = MakesPower(Request.Item);
 	State.bFuelPower = Request.Item == Product::FuelPower;
 	State.bNuclearPower = Request.Item == Product::NuclearPower;
+	State.bBiomassPower = Request.Item == Product::BiomassPower;
 	State.StoreyMeters = StoreyMetersOf(Request);
 	State.TopMeters = TopMetersOf(Request);
 	State.Style = Request.Style;
@@ -1543,6 +1549,14 @@ FMenuState AArchitectActor::MenuState() const
 		if (State.bFuelPower)
 		{
 			Note(FString::Printf(TEXT("%s 파이프를 건물 앞의 입구 하나에 이어 주세요. 물은 필요 없습니다."), *State.Raw.ToString()));
+		}
+		else if (State.bBiomassPower)
+		{
+			Note(TEXT("쓰는 전력만큼만 연료를 태웁니다. 물은 필요 없습니다."));
+			if (Request.WithBuilding && Facades()[Request.Facade].HasLights)
+			{
+				Note(TEXT("외벽 조명은 전력을 많이 써서 달지 않습니다."));
+			}
 		}
 		else
 		{

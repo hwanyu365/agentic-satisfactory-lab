@@ -34,6 +34,8 @@ Catalog PowerCatalog()
 	catalog.Items[Index(RecipeKind::FuelPower)] = {{IdOf("LiquidFuel"), NoItem, NoItem, NoItem}, IdOf("GeneratorFuel"), NoItem};
 	catalog.Items[Index(RecipeKind::TurboFuelPower)] = {{IdOf("LiquidTurboFuel"), NoItem, NoItem, NoItem}, IdOf("GeneratorFuel"), NoItem};
 	catalog.Items[Index(RecipeKind::NuclearPower)] = {{IdOf("NuclearFuelRod"), IdOf("Water"), NoItem, NoItem}, IdOf("GeneratorNuclear"), IdOf("NuclearWaste")};
+	catalog.Items[Index(RecipeKind::BiomassPower)] = {{IdOf("GenericBiomass"), NoItem, NoItem, NoItem}, IdOf("GeneratorBiomass"), NoItem};
+	catalog.Items[Index(RecipeKind::SolidBiofuelPower)] = {{IdOf("Biofuel"), NoItem, NoItem, NoItem}, IdOf("GeneratorBiomass"), NoItem};
 	catalog.Recipes[Index(RecipeKind::TurboFuelPower)] = ProductionRecipe{8.0, 1.0, 250.0};
 	catalog.Recipes[Index(RecipeKind::NuclearPower)]->WastePerCycle = 50.0;
 	return catalog;
@@ -585,6 +587,37 @@ TEST_CASE("TC#485 a coal plant goal brings in the factory of the fuel that was p
 	}
 }
 
+TEST_CASE("TC#511 a biomass plant goal goes down to what is gathered by hand")
+{
+	const Catalog catalog = PowerCatalog();
+	SupplyRequest wanted;
+	wanted.Power = {{Product::BiomassPower, 180.0}};
+	for (const bool saves : {false, true})
+	{
+		wanted.SavesRaw = saves;
+		const SupplyPlan plan = PlanSupply(ReadSupply(WriteSupply(wanted)), Bare(), catalog);
+		const SupplyFactory* plant = Find(plan, Product::BiomassPower);
+		const SupplyFactory* biomass = Find(plan, Product::Biomass);
+		CHECK(plant && plant->Factories == 1 && Near(plant->MaxPerMinute, 180.0) && Near(plant->Megawatts, 0.0) && Near(plan.GeneratedMegawatts, 180.0));
+		CHECK(biomass && Near(biomass->NeedPerMinute, 60.0) && plan.Factories.size() == 2 && Near(OutsideOf(plan, "Water"), 0.0));
+		CHECK(saves || (biomass && Near(OutsideOf(plan, "Leaves", OutsideReason::Unmade), biomass->MaxPerMinute * 2.0)));
+	}
+	PinRecipe(wanted, Product::BiomassPower, RecipeKind::SolidBiofuelPower);
+	for (const bool saves : {false, true})
+	{
+		wanted.SavesRaw = saves;
+		const SupplyPlan plan = PlanSupply(ReadSupply(WriteSupply(wanted)), Bare(), catalog);
+		const SupplyFactory* solid = Find(plan, Product::SolidBiofuel);
+		const SupplyFactory* biomass = Find(plan, Product::Biomass);
+		CHECK(Find(plan, Product::BiomassPower) && solid && Near(solid->NeedPerMinute, 24.0) && plan.Factories.size() == 3);
+		CHECK(solid && biomass && Near(biomass->NeedPerMinute, solid->MaxPerMinute * 2.0));
+	}
+	Catalog locked = catalog;
+	locked.Unlocked[SlotOf(0, Part::BiomassGenerator)] = false;
+	const SupplyPlan blocked = PlanSupply(wanted, Bare(), locked);
+	CHECK(blocked.Factories.empty() && blocked.Outside.size() == 1 && blocked.Outside.front().Why == OutsideReason::Locked && blocked.Outside.front().Maker == Product::BiomassPower);
+}
+
 TEST_CASE("TC#455 nuclear waste is given, and feeds the factories that use it")
 {
 	const Catalog catalog = PowerCatalog();
@@ -754,6 +787,23 @@ TEST_CASE("TC#472 power that is already there comes off first")
 	other.MeetsPower = false;
 	SetGoal(other, Product::CoalPower, 0.0);
 	CHECK(!Find(PlanSupply(other, Bare(), catalog), Product::CoalPower));
+}
+
+TEST_CASE("TC#512 power from a biomass plant comes off before another plant is added")
+{
+	const Catalog catalog = PowerCatalog();
+	SupplyRequest wanted = Powered(Product::CoalPower);
+	wanted.Power = {{Product::BiomassPower, 180.0}};
+	const SupplyPlan part = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* coal = Find(part, Product::CoalPower);
+	const SupplyFactory* burners = Find(part, Product::BiomassPower);
+	CHECK(part.Matched == PowerMatch::Met && burners && Near(burners->MaxPerMinute, 180.0) && part.Megawatts > 400.0);
+	CHECK(coal && Near(coal->NeedPerMinute, part.Megawatts - 180.0) && part.GeneratedMegawatts >= part.Megawatts);
+
+	wanted.Power = {{Product::BiomassPower, 900.0}};
+	const SupplyPlan enough = PlanSupply(wanted, Bare(), catalog);
+	const SupplyFactory* spare = Find(enough, Product::CoalPower);
+	CHECK(enough.Matched == PowerMatch::Met && Near(enough.GeneratedMegawatts, 900.0) && (!spare || spare->Factories == 0));
 }
 
 TEST_CASE("TC#473 fuel that takes as much power as it gives is told, not chased")

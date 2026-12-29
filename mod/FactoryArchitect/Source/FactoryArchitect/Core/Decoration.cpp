@@ -183,7 +183,7 @@ public:
 			const std::int32_t rows = (plan.DepthTiles - (isStacked ? 2 : 0) - front) / 2;
 			const double width = mWidth - (isStacked ? TileMeters : 0.0);
 			// 처마 바로 밑까지 차는 기계는 조명에서 바닥으로 내린 전선이 지난다 → 줄마다 뒤쪽 바닥의 전봇대에서 올린다.
-			const bool isTall = std::any_of(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return p.Kind == Part::NuclearGenerator; });
+			const bool isTall = std::any_of(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return p.Kind == Part::NuclearGenerator || p.Kind == Part::BiomassGenerator; });
 			std::vector<Vector> spots;
 			for (std::int32_t index = across * (ahead / 2) - 1; index >= 0; --index)
 			{
@@ -256,7 +256,8 @@ public:
 	void AddFloodlights()
 	{
 		const bool isRaised = std::any_of(mPlan.Decorations.begin(), mPlan.Decorations.end(), [](const DecorResult& one) { return one.Kind == Decor::Facade && one.State == DecorState::Placed; });
-		if (!isRaised || !Facades()[mRequest.Facade].HasLights)
+		// 외벽 조명은 연소기 한 대의 발전량을 거의 다 쓴다 → 연료가 한 대씩 차는 동안 차단기가 내려간다.
+		if (!isRaised || !Facades()[mRequest.Facade].HasLights || mRequest.Item == Product::BiomassPower)
 		{
 			return;
 		}

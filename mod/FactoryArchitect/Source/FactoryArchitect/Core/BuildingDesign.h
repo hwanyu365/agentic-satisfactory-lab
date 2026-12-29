@@ -28,6 +28,7 @@ enum class Part
 	CoalGenerator,
 	FuelGenerator,
 	NuclearGenerator,
+	BiomassGenerator,
 	Pipe,
 	PipeJunction,
 	PipeWallHole,
