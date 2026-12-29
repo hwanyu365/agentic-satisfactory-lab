@@ -290,8 +290,12 @@ void AArchitectActor::ClickPipe()
 	if (!Outcome.bSucceeded)
 	{
 		StopPreview();
-		RejoinPipes(*GetWorld(), Game, Outcome);
+		const int32 Broken = RejoinPipes(*GetWorld(), Game, Outcome);
 		UndoBuild(Outcome);
+		if (Broken > 0)
+		{
+			Notify(NoticeKind::Error, TEXT("파이프가 끊긴 채 남았습니다"), TEXT("접합부를 끼우려던 자리를 직접 이어 주세요."));
+		}
 		return;
 	}
 	Game.Consume(*Character, Cost);

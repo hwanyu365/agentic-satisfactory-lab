@@ -735,13 +735,12 @@ public:
 		const FVector Local = Site.InverseTransformVectorNoScale(Span);
 		const FVector Axis = FMath::Abs(Local.X) >= FMath::Abs(Local.Y) ? FVector(FMath::Sign(Local.X), 0.0, 0.0) : FVector(0.0, FMath::Sign(Local.Y), 0.0);
 		const FVector Way = Site.TransformVectorNoScale(Axis) * Span.Size();
-		return LayPipe(Start, Span, Way, Way, Out, In, Into);
+		return LayPipe(Game.PartOf(Part::Pipe), Start, Span, Way, Way, Out, In, Into);
 	}
 
 	// Leave 와 Arrive 는 양 끝에서 곡선이 나아가는 방향이다.
-	AFGBuildablePipeline* LayPipe(const FVector& Start, const FVector& Span, const FVector& Leave, const FVector& Arrive, UFGPipeConnectionComponent* Out, UFGPipeConnectionComponent* In, TArray<FBuiltPart>& Into)
+	AFGBuildablePipeline* LayPipe(const FPart& What, const FVector& Start, const FVector& Span, const FVector& Leave, const FVector& Arrive, UFGPipeConnectionComponent* Out, UFGPipeConnectionComponent* In, TArray<FBuiltPart>& Into)
 	{
-		const FPart& What = Game.PartOf(Part::Pipe);
 		const FTransform Transform(Start);
 		AFGBuildablePipeline* Line = Cast<AFGBuildablePipeline>(AFGBuildableSubsystem::Get(&World)->BeginSpawnBuildable(What.Class, Transform));
 		if (Line == nullptr)
@@ -2504,8 +2503,9 @@ FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& L
 	return Outcome;
 }
 
-void RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome)
+int32 RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome)
 {
+	int32 Broken = 0;
 	for (int32 Index = Outcome.Cuts.Num() - 1; Index >= 0; --Index)
 	{
 		AFGBuildableConveyorBelt* Before = Outcome.Cuts[Index].Before.Get();
@@ -2513,6 +2513,7 @@ void RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Out
 		if (Before == nullptr || After == nullptr)
 		{
 			Step(TEXT("FAIL a half of a cut belt is gone"));
+			++Broken;
 			continue;
 		}
 		Before->GetConnection1()->ClearConnection();
@@ -2527,12 +2528,14 @@ void RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Out
 			AFGBuildableConveyorBelt* Middle = Spawner.Lay({Before->GetBuiltWithRecipe(), Before->GetClass()}, From, Span, Span, Span, Before->GetConnection1(), After->GetConnection0(), Mended.Built);
 			if (Middle == nullptr)
 			{
+				++Broken;
 				continue;
 			}
 			Parts.Insert(Middle, 1);
 		}
 		else if (!Spawner.Join(*Before->GetConnection1(), *After->GetConnection0()))
 		{
+			++Broken;
 			continue;
 		}
 		AFGBuildableConveyorBelt* Whole = AFGBuildableConveyorBelt::Merge(Parts);
@@ -2542,10 +2545,12 @@ void RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Out
 			Spawner.Rechain(*Whole);
 		}
 	}
+	return Broken;
 }
 
-void RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome)
+int32 RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome)
 {
+	int32 Broken = 0;
 	for (int32 Index = Outcome.CutPipes.Num() - 1; Index >= 0; --Index)
 	{
 		AFGBuildablePipeline* Before = Outcome.CutPipes[Index].Before.Get();
@@ -2553,6 +2558,7 @@ void RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Out
 		if (Before == nullptr || After == nullptr)
 		{
 			Step(TEXT("FAIL a half of a cut pipe is gone"));
+			++Broken;
 			continue;
 		}
 		Before->GetPipeConnection1()->ClearConnection();
@@ -2564,20 +2570,23 @@ void RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Out
 		TArray<AFGBuildablePipeline*> Parts{Before, After};
 		if (Span.Size() > PortTolerance)
 		{
-			AFGBuildablePipeline* Middle = Spawner.LayPipe(From, Span, Span, Span, Before->GetPipeConnection1(), After->GetPipeConnection0(), Mended.Built);
+			AFGBuildablePipeline* Middle = Spawner.LayPipe({Before->GetBuiltWithRecipe(), Before->GetClass()}, From, Span, Span, Span, Before->GetPipeConnection1(), After->GetPipeConnection0(), Mended.Built);
 			if (Middle == nullptr)
 			{
+				++Broken;
 				continue;
 			}
 			Parts.Insert(Middle, 1);
 		}
 		else if (!Spawner.JoinPipes(*Before->GetPipeConnection1(), *After->GetPipeConnection0()))
 		{
+			++Broken;
 			continue;
 		}
 		const AFGBuildablePipeline* Whole = AFGBuildablePipeline::Merge(Parts);
 		Step(FString::Printf(TEXT("rejoined a pipe from %d parts, merged=%d"), Parts.Num(), Whole != nullptr));
 	}
+	return Broken;
 }
 
 FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& Link)
@@ -2614,7 +2623,7 @@ FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& L
 		for (std::size_t Index = 0; Index < Pipes.size(); ++Index)
 		{
 			const LinkBelt& One = Pipes[Index];
-			const AFGBuildablePipeline* Line = Spawner.LayPipe(ToLocal(One.From), ToLocal(One.To) - ToLocal(One.From), ToLocal(One.Leave), ToLocal(One.Arrive), Out, Index + 1 == Pipes.size() ? In : nullptr, Outcome.Built);
+			const AFGBuildablePipeline* Line = Spawner.LayPipe(Game.PartOf(Part::Pipe), ToLocal(One.From), ToLocal(One.To) - ToLocal(One.From), ToLocal(One.Leave), ToLocal(One.Arrive), Out, Index + 1 == Pipes.size() ? In : nullptr, Outcome.Built);
 			if (Line == nullptr)
 			{
 				return false;

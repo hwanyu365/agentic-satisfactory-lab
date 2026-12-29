@@ -780,8 +780,12 @@ void AArchitectActor::ClickMine()
 	if (!Outcome.bSucceeded)
 	{
 		StopPreview();
-		RejoinBelts(*GetWorld(), Game, Outcome);
+		const int32 Broken = RejoinBelts(*GetWorld(), Game, Outcome);
 		UndoBuild(Outcome);
+		if (Broken > 0)
+		{
+			Notify(NoticeKind::Error, TEXT("벨트가 끊긴 채 남았습니다"), TEXT("분배기나 병합기를 끼우려던 자리를 직접 이어 주세요."));
+		}
 		return;
 	}
 	Game.Consume(*Character, Cost);

@@ -104,6 +104,6 @@ TArray<FBeltBox> PipeBoxes(const FPipeLink& Link);
 
 FBuildOutcome LinkPipe(UWorld& World, const FGameParts& Game, const FPipeLink& Link);
 
-// 짓다가 나눈 파이프를 다시 하나로 잇는다. 끼운 것을 해체하기 전에 부른다.
-void RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome);
+// 짓다가 나눈 파이프를 다시 하나로 잇는다. 끼운 것을 해체하기 전에 부른다. 잇지 못한 수를 낸다.
+int32 RejoinPipes(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome);
 }

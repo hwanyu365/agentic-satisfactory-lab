@@ -160,6 +160,6 @@ FVector PointOn(const FactoryArchitect::LinkBelt& Belt, double Share);
 
 FBuildOutcome LinkMine(UWorld& World, const FGameParts& Game, const FMineLink& Link);
 
-// 짓다가 나눈 벨트를 다시 하나로 잇는다. 끼운 것을 해체하기 전에 부른다.
-void RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome);
+// 짓다가 나눈 벨트를 다시 하나로 잇는다. 끼운 것을 해체하기 전에 부른다. 잇지 못한 수를 낸다.
+int32 RejoinBelts(UWorld& World, const FGameParts& Game, const FBuildOutcome& Outcome);
 }
