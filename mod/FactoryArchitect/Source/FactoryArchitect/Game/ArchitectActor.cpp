@@ -5,6 +5,7 @@
 #include "../Core/SavedChoice.h"
 #include "../Ui/ArchitectHud.h"
 #include "../Ui/ArchitectMenu.h"
+#include "Buildables/FGBuildable.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LineBatchComponent.h"
 #include "Engine/GameViewportClient.h"

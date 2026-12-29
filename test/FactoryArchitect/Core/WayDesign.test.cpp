@@ -364,6 +364,73 @@ TEST_CASE("TC#436 굽이의 모서리와 바깥쪽 변에 구조물이 선다")
 	}
 }
 
+TEST_CASE("TC#442 아치 길은 길 양옆을 따라 건너는 아치와 바닥을 매단 줄로 선다")
+{
+	std::size_t design = 0;
+	while (std::wstring(WayDesigns()[design].Name) != L"아치 길")
+	{
+		++design;
+	}
+	for (const std::int32_t width : {1, 2, 3})
+	{
+		for (std::int32_t tiles = WayDesigns()[design].MinTiles; tiles <= 30; ++tiles)
+		{
+			const Way way = RoadOf(tiles * TileMeters, 0.0, width, false);
+			const double edge = width * TileMeters / 2.0 - 1.0;
+			const double middle = way.Layout.Slices.front().Y;
+			std::map<int, std::map<long, double>> ribs;
+			int hangers = 0;
+			int braces = 0;
+			bool isShaped = true;
+			for (const BeamLine& beam : FrameOf(way.Layout, design).Beams)
+			{
+				const double from = beam.From.Y - middle;
+				const double to = beam.To.Y - middle;
+				if (beam.From.X == beam.To.X && from != to)
+				{
+					++braces;
+					isShaped = isShaped && std::abs(from + to) < 1e-6 && std::abs(from) > edge && beam.From.Z == beam.To.Z && beam.From.Z >= 7.5;
+					continue;
+				}
+				isShaped = isShaped && from == to && std::abs(from) > edge;
+				if (beam.From.X == beam.To.X)
+				{
+					++hangers;
+					isShaped = isShaped && std::abs(std::min(beam.From.Z, beam.To.Z)) < 1e-6;
+					continue;
+				}
+				std::map<long, double>& rib = ribs[from > 0.0 ? 1 : -1];
+				rib[std::lround(beam.From.X * 100.0)] = beam.From.Z;
+				rib[std::lround(beam.To.X * 100.0)] = beam.To.Z;
+			}
+			CHECK(isShaped && hangers > 0 && braces > 0);
+			CHECK(ribs.size() == 2 && ribs[1] == ribs[-1]);
+			std::vector<double> heights;
+			std::vector<double> feet;
+			for (const auto& [along, up] : ribs[1])
+			{
+				heights.push_back(up);
+				if (up < 1e-6)
+				{
+					feet.push_back(along / 100.0);
+				}
+			}
+			CHECK(heights.front() < 1e-6 && heights.back() < 1e-6 && feet.size() >= 2);
+			int crowns = 0;
+			for (std::size_t joint = 1; joint + 1 < heights.size(); ++joint)
+			{
+				crowns += heights[joint] > heights[joint - 1] && heights[joint] > heights[joint + 1] ? 1 : 0;
+			}
+			CHECK(crowns + 1 == static_cast<int>(feet.size()));
+			for (std::size_t foot = 1; foot < feet.size(); ++foot)
+			{
+				CHECK(feet[foot] - feet[foot - 1] >= 20.0 && feet[foot] - feet[foot - 1] <= 96.0);
+			}
+			CHECK(*std::max_element(heights.begin(), heights.end()) >= 8.0);
+		}
+	}
+}
+
 TEST_CASE("TC#198 짧은 구간에는 서지 않고 모두 짧으면 알린다")
 {
 	const Catalog catalog = Everything();

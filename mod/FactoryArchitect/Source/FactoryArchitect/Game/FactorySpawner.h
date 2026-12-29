@@ -34,7 +34,7 @@ struct FPart
 	TSubclassOf<AFGBuildable> Class;
 	FText Name;
 
-	bool IsValid() const { return Recipe && Class; }
+	bool IsValid() const;
 };
 
 struct FFasterBelt
