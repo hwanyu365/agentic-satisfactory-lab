@@ -73,6 +73,7 @@ enum class Part
 	Sign,
 	CeilingLight,
 	Spire,
+	Brace,
 	Count
 };
 

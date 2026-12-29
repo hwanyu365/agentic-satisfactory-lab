@@ -1,4 +1,5 @@
 #include "Decoration.h"
+#include "Facade.h"
 #include "RecipeChoice.h"
 
 #include <algorithm>
@@ -59,6 +60,7 @@ public:
 	{
 		mPlan.Decorations.clear();
 		mPlan.LightWires.clear();
+		mPlan.Beams.clear();
 	}
 
 	template <typename AddParts>
@@ -141,6 +143,21 @@ public:
 					plan.Placements.push_back({Part::Spire, {spot.X * TileMeters, spot.Y * TileMeters, roof + (level + 0.5) * PierMeters}, Direction::Front, std::nullopt, style});
 				}
 				plan.HeightMeters = std::max(plan.HeightMeters, roof + SpireLevels * PierMeters);
+			}
+		});
+	}
+
+	void AddFacade()
+	{
+		if (Facades()[mRequest.Facade].Raise == nullptr)
+		{
+			return;
+		}
+		Add(Decor::Facade, Part::Brace, true, [this](Plan& plan, std::size_t style) {
+			plan.Beams = SplitBeams(Facades()[mRequest.Facade].Raise(plan, mColumns));
+			for (BeamLine& beam : plan.Beams)
+			{
+				beam.Style = style;
 			}
 		});
 	}
@@ -343,6 +360,7 @@ Plan Decorate(const Plan& plan, const Request& request, const Catalog& catalog, 
 	decorator.AddSign();
 	decorator.AddLights();
 	decorator.AddSpires();
+	decorator.AddFacade();
 	return decorator.Take();
 }
 }

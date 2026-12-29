@@ -1,3 +1,4 @@
+#include "Facade.h"
 #include "RecipeChoice.h"
 #include "SavedChoice.h"
 #include "TestRunner.h"
@@ -15,7 +16,7 @@ const Request Chosen{Product::Silica, 112.5, false, 2, 5, 3};
 
 bool Same(const Request& a, const Request& b)
 {
-	return a.Item == b.Item && a.PerMinute == b.PerMinute && a.WithBuilding == b.WithBuilding && a.Style == b.Style && a.Shape == b.Shape && a.Storeys == b.Storeys && a.Recipes == b.Recipes && a.Boosted == b.Boosted;
+	return a.Item == b.Item && a.PerMinute == b.PerMinute && a.WithBuilding == b.WithBuilding && a.Style == b.Style && a.Shape == b.Shape && a.Storeys == b.Storeys && a.Recipes == b.Recipes && a.Boosted == b.Boosted && a.Facade == b.Facade;
 }
 
 std::string Replaced(std::string text, const std::string& from, const std::string& to)
@@ -152,6 +153,27 @@ TEST_CASE("TC#280 소머슬룹을 넣을 단계를 저장하고, 읽을 수 없�
 		CHECK(broken == screw || read(broken).empty());
 	}
 	CHECK(read(",,").empty());
+}
+
+TEST_CASE("TC#430 고른 외벽을 저장하고, 읽을 수 없으면 처음 값으로 둔다")
+{
+	const std::wstring names[] = {L"기본", L"골조", L"버팀대", L"사선"};
+	CHECK(Facades().size() == std::size(names));
+	for (std::size_t facade = 0; facade < std::size(names); ++facade)
+	{
+		CHECK(Facades().at(facade).Name == names[facade]);
+		Request request = Chosen;
+		request.Facade = facade;
+		CHECK(Same(ReadChoice(WriteChoice(request), Fallback), request));
+	}
+	Request first = Fallback;
+	first.Facade = 2;
+	const std::string saved = WriteChoice(Chosen);
+	for (const char* line : {"", "facade=\n", "facade=4\n", "facade=-1\n", "facade=a\n"})
+	{
+		CHECK(ReadChoice(Replaced(saved, "facade=0\n", line), first).Facade == 2);
+	}
+	CHECK(ReadChoice(saved, first).Facade == 0);
 }
 
 TEST_CASE("TC#141 저장에 쓰는 번호가 가리키는 품목, 스타일, 형태는 바뀌지 않는다")

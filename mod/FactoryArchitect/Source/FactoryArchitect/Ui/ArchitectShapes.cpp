@@ -1,6 +1,7 @@
 #include "ArchitectShapes.h"
 
 #include "../Core/Decoration.h"
+#include "../Core/Facade.h"
 #include "../Core/WayDesign.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
@@ -120,7 +121,8 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
 	const float WidthMeters = Now.WidthTiles * TileMetersAcross;
 	const float HeightMeters = Now.bWithBuilding ? EavesHeight + Tallest + FMath::Max(Parapet, SpireTop) : 8.0f;
-	const float Scale = FMath::Min(Area.X / (WidthMeters + 4.0f), Area.Y / (HeightMeters + 2.0f));
+	const float Reach = Now.bWithBuilding ? static_cast<float>(Facades()[Now.Facade].Reach) : 0.0f;
+	const float Scale = FMath::Min(Area.X / (WidthMeters + 4.0f + Reach * 2.0f), Area.Y / (HeightMeters + 2.0f));
 	const float OriginX = (Area.X - WidthMeters * Scale) / 2.0f;
 	const float Ground = Area.Y - Scale;
 	const auto At = [&](float X, float Z) { return FVector2f(OriginX + X * Scale, Ground - Z * Scale); };
@@ -215,6 +217,20 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 		Block(3.0f, 5.0f, 4.5f, 7.5f, Tint(0x15181D));
 		Block(3.5f, 4.5f, 5.8f, 6.8f, Tint(0xE59344));
 		Block(3.4f, 4.6f, 5.0f, 5.3f, Tint(0xE59344));
+	}
+	if (Reach > 0.0f)
+	{
+		Plan Whole;
+		Whole.Storeys = Now.Storeys;
+		Whole.StoreyMeters = Now.StoreyMeters;
+		Whole.TopMeters = Now.TopMeters;
+		Whole.WidthTiles = Now.WidthTiles;
+		Whole.DepthTiles = 1;
+		for (const BeamLine& Beam : Facades()[Now.Facade].Raise(Whole, Columns))
+		{
+			const auto Point = [&](const Vector& End) { return At(static_cast<float>(End.Y), FMath::Max(0.0f, static_cast<float>(End.Z))); };
+			Stroke(Out, Layer + 4, Geometry, {Point(Beam.From), Point(Beam.To)}, Tint(Colors.Roof, 0.8f), FMath::Max(1.0f, Scale));
+		}
 	}
 	Stroke(Out, Layer + 4, Geometry, Roof, Tint(Colors.Roof), bDetailed ? 5.0f : 2.5f);
 	return Layer + 4;

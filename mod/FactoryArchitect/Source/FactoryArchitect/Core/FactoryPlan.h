@@ -497,6 +497,7 @@ struct Request
 	std::vector<RecipeKind> Recipes;
 	// 소머슬룹을 넣을 단계의 기본 레시피.
 	std::vector<RecipeKind> Boosted;
+	std::size_t Facade = 0;
 };
 
 // 증폭용 아이템을 가득 넣은 기계 한 대.
@@ -613,7 +614,8 @@ enum class Decor
 	Canopy,
 	Sign,
 	Lights,
-	Spires
+	Spires,
+	Facade
 };
 
 enum class DecorState
@@ -677,6 +679,7 @@ struct BeamLine
 	Part Kind = Part::Beam;
 	Vector From;
 	Vector To;
+	std::size_t Style = 0;
 };
 
 constexpr double TileMeters = 8.0;
@@ -840,4 +843,6 @@ std::int32_t CostUnits(double meters, double metersPerCost);
 // 게임은 벨트, 선로, 파이프, 전선을 반올림해 센다.
 std::int32_t RoundedUnits(double meters, double metersPerCost);
 std::int32_t BeamUnits(double meters, double metersPerCost);
+// 게임이 빔 하나에 허락하는 길이로 나눈다.
+std::vector<BeamLine> SplitBeams(const std::vector<BeamLine>& beams);
 }

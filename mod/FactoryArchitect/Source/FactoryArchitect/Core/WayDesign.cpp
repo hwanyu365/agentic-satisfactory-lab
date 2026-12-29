@@ -16,8 +16,6 @@ constexpr double SideInset = 0.9;
 constexpr double RoofMeters = 8.0;
 constexpr std::size_t GlassStyle = 2;
 constexpr std::int32_t LampTiles = 4;
-// 게임이 빔 하나에 허락하는 길이.
-constexpr double MaxBeamMeters = 40.0;
 
 // 전력 연결구는 등이 뻗은 쪽의 반대편에 있다.
 Vector LampPort(const Placement& lamp)
@@ -28,25 +26,6 @@ Vector LampPort(const Placement& lamp)
 	(lamp.Facing == Direction::Back || lamp.Facing == Direction::Front ? at.X : at.Y) += lamp.Facing == Direction::Back || lamp.Facing == Direction::Right ? -Reach : Reach;
 	at.Z += Up;
 	return at;
-}
-
-void SplitBeams(std::vector<BeamLine>& beams)
-{
-	std::vector<BeamLine> pieces;
-	for (const BeamLine& beam : beams)
-	{
-		const Vector way{beam.To.X - beam.From.X, beam.To.Y - beam.From.Y, beam.To.Z - beam.From.Z};
-		const auto count = static_cast<std::int32_t>(std::ceil(std::hypot(way.X, way.Y, way.Z) / MaxBeamMeters));
-		const auto at = [&](std::int32_t piece) {
-			const double part = static_cast<double>(piece) / count;
-			return Vector{beam.From.X + way.X * part, beam.From.Y + way.Y * part, beam.From.Z + way.Z * part};
-		};
-		for (std::int32_t piece = 0; piece < count; ++piece)
-		{
-			pieces.push_back({beam.Kind, at(piece), at(piece + 1)});
-		}
-	}
-	beams = std::move(pieces);
 }
 
 double Mouth(const WayRun& run, double along) { return std::clamp(along, MouthInset, run.Meters() - MouthInset); }
@@ -299,7 +278,7 @@ WayFrame FrameOf(const RoadLayout& layout, std::size_t design)
 			chosen.Corner(one.At(TileMeters / 2.0, (across + 0.5) * TileMeters - one.Half(), 0.0), frame);
 		}
 	}
-	SplitBeams(frame.Beams);
+	frame.Beams = SplitBeams(frame.Beams);
 	WireLamps(layout, frame);
 	return frame;
 }

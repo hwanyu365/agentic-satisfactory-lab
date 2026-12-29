@@ -499,6 +499,11 @@ void ACheckActor::Start()
 		StartPipeReloaded();
 		return;
 	}
+	if (Scenario == TEXT("facades"))
+	{
+		StartFacades();
+		return;
+	}
 	if (Scenario == TEXT("reuse"))
 	{
 		StartReuse();

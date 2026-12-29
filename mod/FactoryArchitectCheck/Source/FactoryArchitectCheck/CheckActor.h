@@ -206,6 +206,9 @@ private:
 	void ResetFuses();
 	void StartPipeReloaded();
 	void StartReuse();
+	void StartFacades();
+	void CheckFacadeBeams(const FFactory& Factory);
+	void PlaceFacade(std::size_t Facade, const FVector& Aim);
 	void BuildReuse();
 	void JoinReuse();
 	void ReportStocks();
