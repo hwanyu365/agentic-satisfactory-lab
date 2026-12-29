@@ -425,7 +425,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Dock.Dock.Rail = {1, false};
 	Dock.Dock.Yard = {1, false};
 	Save(TEXT("menu_yard"), Menu(Dock), Full);
-	Dock.Dock.Rail.Hall = Dock.Dock.Yard.Hall = {true, 2, 0};
+	Dock.Dock.Rail.Hall = Dock.Dock.Yard.Hall = {true, 2, 0, false, 2};
 	Dock.HallLocked = {false, false, true, false, false, false};
 	Dock.DesignNote = FText::FromString(TEXT("해제하지 않아 창고 부품으로 대신합니다: 유리 지붕\n해제하지 않아 빠지는 건물 부품: 채색 보"));
 	Save(TEXT("menu_yard_hall"), Menu(Dock), Full);
@@ -433,6 +433,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_dock_hall_720"), Menu(Dock), FIntPoint(1280, 720));
 	Dock.Dock.Rail.Cars = 3;
 	Dock.Dock.Rail.Hall.Shape = 11;
+	Dock.Dock.Rail.Hall.Facade = 3;
 	Save(TEXT("menu_dock_landmark"), Menu(Dock), Full);
 	Dock.Dock.Rail.Hall = Dock.Dock.Yard.Hall = {true, 1, 6, true};
 	Save(TEXT("menu_dock_shed_720"), Menu(Dock), FIntPoint(1280, 720));

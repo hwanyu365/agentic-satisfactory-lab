@@ -1,3 +1,4 @@
+#include "../Core/Facade.h"
 #include "../Core/StationPlan.h"
 #include "../Ui/ArchitectHud.h"
 #include "../Ui/ArchitectMenu.h"
@@ -82,6 +83,31 @@ double AArchitectActor::GroundAbove(double Length, double Width) const
 	return Highest;
 }
 
+// 외벽이 놓일 옆자리가 막혔으면 외벽만 빼고 다시 계산한다.
+void AArchitectActor::DropBlockedFacade(HallRequest Hall, const TFunction<std::variant<Plan, Locked>(const HallRequest&)>& Make)
+{
+	std::vector<BeamLine>& Beams = RoadCheck.Chosen.Beams;
+	const double Reach = Facades()[Hall.Facade].Reach * 100.0;
+	if (!Hall.Built || Hall.Open || std::none_of(Beams.begin(), Beams.end(), [](const BeamLine& Beam) { return Beam.Kind == Part::Brace; }))
+	{
+		return;
+	}
+	const FVector Low(OnYard() ? TileMeters * 100.0 : 0.0, 0.0, ArcadeMeters * 100.0);
+	const FVector High(RoadCheck.Layout.Slices.size() * TileMeters * 100.0, RoadCheck.Layout.WidthTiles * TileMeters * 100.0, RoadCheck.Chosen.HeightMeters * 100.0);
+	const FVector Out = OnYard() ? FVector(Reach, 0.0, 0.0) : FVector(0.0, Reach, 0.0);
+	const FVector Along = OnYard() ? FVector(0.0, High.Y, 0.0) : FVector(High.X, 0.0, 0.0);
+	const FVector Up(0.0, 0.0, High.Z - Low.Z);
+	const FVector Far = OnYard() ? FVector(High.X, 0.0, Low.Z) : FVector(0.0, High.Y, Low.Z);
+	// 겹침 판정이 상자를 30 cm 씩 줄인다.
+	const FVector Inset = Out.GetSafeNormal() * 30.0;
+	if (OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(Low - Out - Inset, Low + Along + Up)) || OverlapsBuilding(*GetWorld(), RoadCheck.Site, FBox(Far, Far + Along + Up + Out + Inset)))
+	{
+		Hall.Facade = 0;
+		RoadCheck.Chosen = std::get<Plan>(Make(Hall));
+		RoadCheck.Advice = TEXT("옆자리가 막혀 외벽 없이 짓습니다. ");
+	}
+}
+
 void AArchitectActor::PlanDock()
 {
 	using namespace ArchitectDock;
@@ -106,6 +132,11 @@ void AArchitectActor::PlanDock()
 		return;
 	}
 	RoadCheck.Chosen = std::get<Plan>(Made);
+	DropBlockedFacade(Dock.Rail.Hall, [&](const HallRequest& Hall) {
+		StationRequest Plain = Dock.Rail;
+		Plain.Hall = Hall;
+		return MakeStation(Plain, bRight, Game.Catalog);
+	});
 	for (const double Side : {-LaneGap, LaneGap})
 	{
 		const FVector Beside = End.TransformPosition(FVector(0.0, Side, 0.0));
@@ -123,7 +154,7 @@ void AArchitectActor::PlanDock()
 	{
 		RoadCheck.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
-	RoadCheck.Advice = Dock.Rail.Fluid ? TEXT("파이프는 화살표, 전력은 노란 표시에 이어 주세요.") : TEXT("벨트는 화살표, 전력은 노란 표시에 이어 주세요.");
+	RoadCheck.Advice += Dock.Rail.Fluid ? TEXT("파이프는 화살표, 전력은 노란 표시에 이어 주세요.") : TEXT("벨트는 화살표, 전력은 노란 표시에 이어 주세요.");
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
 	CheckShortage();
 }
@@ -210,6 +241,11 @@ void AArchitectActor::PlanYard()
 		return;
 	}
 	RoadCheck.Chosen = std::get<Plan>(Made);
+	DropBlockedFacade(Dock.Yard.Hall, [&](const HallRequest& Hall) {
+		YardRequest Plain = Dock.Yard;
+		Plain.Hall = Hall;
+		return MakeYard(Plain, Game.Catalog);
+	});
 	if (const double Highest = GroundAbove(RoadCheck.Layout.Slices.size() * TileMeters * 100.0, Width); Highest > BuriedLimit)
 	{
 		RoadCheck.Problem = FString::Printf(TEXT("옆의 땅이 도로보다 %.1f m 높습니다. 도로의 반대쪽이나 평평한 곳을 골라 주세요."), Highest / 100.0);
@@ -232,7 +268,7 @@ void AArchitectActor::PlanYard()
 		Posts.push_back({{Post}});
 	}
 	PlaceSupports(Posts, false);
-	RoadCheck.Advice = FString::Printf(TEXT("%s는 흰 화살표, 연료 벨트는 주황 화살표, 전력은 노란 표시에 이어 주세요."), Dock.Yard.Fluid ? TEXT("파이프") : TEXT("벨트"));
+	RoadCheck.Advice += FString::Printf(TEXT("%s는 흰 화살표, 연료 벨트는 주황 화살표, 전력은 노란 표시에 이어 주세요."), Dock.Yard.Fluid ? TEXT("파이프") : TEXT("벨트"));
 	RoadCheck.Cost = TotalCost(RoadCheck.Chosen, Game.Catalog, RoadCheck.Pillars.Num());
 	if (!RoadCheck.Cleared.IsEmpty())
 	{
@@ -265,6 +301,13 @@ void AArchitectActor::DrawDock()
 		{
 			Draw(Corners[Corner], Corners[Corner] + Top, FLinearColor(0.6f, 0.8f, 1.0f));
 			Draw(Corners[Corner] + Top, Corners[(Corner + 1) % 4] + Top, FLinearColor(0.6f, 0.8f, 1.0f));
+		}
+		for (const BeamLine& Beam : RoadCheck.Chosen.Beams)
+		{
+			if (Beam.Kind == Part::Brace)
+			{
+				Lines->DrawLine(RoadCheck.Site.TransformPosition(Local(Beam.From)), RoadCheck.Site.TransformPosition(Local(Beam.To)), bGood ? FLinearColor(0.6f, 0.8f, 1.0f) : Bad, SDPG_World, Thick / 3, Life);
+			}
 		}
 	}
 	if (OnYard() && RoadCheck.bSnapped)
@@ -391,7 +434,7 @@ void AArchitectActor::FillDockMenu(FMenuState& State) const
 	for (std::size_t Style = 0; Style < Styles().size(); ++Style)
 	{
 		DockRequest Tried = Dock;
-		Tried.Rail.Hall = Tried.Yard.Hall = {true, Style, Dock.Rail.Hall.Shape, Dock.Rail.Hall.Open};
+		Tried.Rail.Hall = Tried.Yard.Hall = {true, Style, Dock.Rail.Hall.Shape, Dock.Rail.Hall.Open, Dock.Rail.Hall.Facade};
 		const auto Hall = OnYard() ? MakeYard(Tried.Yard, Game.Catalog) : MakeStation(Tried.Rail, false, Game.Catalog);
 		const Plan* Covered = std::get_if<Plan>(&Hall);
 		State.HallLocked.Add(Covered != nullptr && (!Covered->Substituted.empty() || !Covered->Missing.empty()));

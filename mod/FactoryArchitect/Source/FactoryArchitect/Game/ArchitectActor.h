@@ -259,6 +259,7 @@ private:
 	void PlanLoop();
 	void CheckLevelSite(double Headroom);
 	void PlanYard();
+	void DropBlockedFacade(FactoryArchitect::HallRequest Hall, const TFunction<std::variant<FactoryArchitect::Plan, FactoryArchitect::Locked>(const FactoryArchitect::HallRequest&)>& Make);
 	double GroundAbove(double Length, double Width) const;
 	void DrawDock();
 	void BuildDock();

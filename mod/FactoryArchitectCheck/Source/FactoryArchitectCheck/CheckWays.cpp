@@ -506,11 +506,25 @@ void ACheckActor::StartWays()
 	ClickWay(TEXT("lit road"), E + FVector(4800.0, 0.0, 0.0), true);
 	CloseWay();
 	Then(0.0, [] { PlayInput::Actions().SetRoad({}); });
-	Kind(true, {true, 1, 0});
+	Kind(true, {true, 1, 0, false, 2});
 	OpenWay(EMenuPage::Dock, 0.0, TEXT("yard with a hall"));
+	const auto HasFacade = [this] {
+		const std::vector<BeamLine>& Beams = Play->RoadCheck.Chosen.Beams;
+		return std::any_of(Beams.begin(), Beams.end(), [](const BeamLine& Beam) { return Beam.Kind == Part::Brace; });
+	};
 	Then(Settle, [this, D] { AimAt(D + FVector(6000.0, 400.0, 20.0)); });
-	Then(Settle, [this] {
+	Then(Settle, [this, HasFacade] {
 		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("hall fits beside the road ") + Play->HudState().Reason.ToString());
+		Expect(HasFacade() && !Play->RoadCheck.Advice.Contains(TEXT("외벽 없이")), TEXT("hall has a facade ") + Play->RoadCheck.Advice);
+		// 벨트 쪽 벽의 바로 밖.
+		Plan Beside;
+		Beside.Placements.push_back({Part::Floor, {37.0, 20.0, 12.0}, Direction::Back});
+		Loose = Build(*GetWorld(), Play->Game, Beside, Play->RoadCheck.Site, {}).Built;
+	});
+	Then(Settle, [this, D] { AimAt(D + FVector(6050.0, 400.0, 20.0)); });
+	Then(Settle, [this, HasFacade] {
+		Expect(!HasFacade() && Play->HudState().Placing == EPlacing::Ready && Play->RoadCheck.Advice.Contains(TEXT("외벽 없이")), TEXT("blocked facade is left out ") + Play->RoadCheck.Advice + Play->HudState().Reason.ToString());
+		Remove(*GetWorld(), Loose);
 		// 정류장보다 높고 건물보다 낮은 자리.
 		Plan Slab;
 		Slab.Placements.push_back({Part::Floor, {20.0, 20.0, 15.5}, Direction::Back});

@@ -53,6 +53,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayCards(const TArray<T>& Choices, auto 
 					SNew(STextBlock).Font(Theme->Font(11))
 					.Text_Lambda([this, Choice] { return RoadMenu::Text(Choice.IsLocked(State) ? TEXT("해제 필요") : Choice.Detail); })
 					.ColorAndOpacity_Lambda([this, Choice] { return FSlateColor(Choice.IsLocked(State) ? Color::Warning : Color::Muted); })
+					.Visibility_Lambda([this, Choice] { return *Choice.Detail == 0 && !Choice.IsLocked(State) ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
 				])
 		];
 	}
@@ -147,6 +148,8 @@ FLookChoice SArchitectMenu::DockLook() const
 	Look.PickShape = Change([](HallRequest& Hall, std::size_t Shape) { Hall.Shape = Shape; });
 	Look.IsOpen = [this] { return State.Dock.Rail.Hall.Open; };
 	Look.SetOpen = Change([](HallRequest& Hall, bool bOpen) { Hall.Open = bOpen; });
+	Look.Facade = [this] { return State.Dock.Rail.Hall.Facade; };
+	Look.PickFacade = Change([](HallRequest& Hall, std::size_t Facade) { Hall.Facade = Facade; });
 	Look.Toggle = TEXT("건물로 덮기");
 	return Look;
 }
@@ -155,7 +158,8 @@ TSharedRef<SWidget> SArchitectMenu::MakeDockChoices()
 {
 	using namespace RoadMenu;
 	using FChoice = TChoice<DockRequest>;
-	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, MakeWayCards(Choices, [this] { return State.Dock; }, [this](const DockRequest& Next) { Actions.SetDock(Next); })); };
+	const auto Cards = [this](const TArray<FChoice>& Choices) { return MakeWayCards(Choices, [this] { return State.Dock; }, [this](const DockRequest& Next) { Actions.SetDock(Next); }); };
+	const auto Row = [&](const TCHAR* Title, const TArray<FChoice>& Choices) { return Section(Text(Title), SNullWidget::NullWidget, Cards(Choices)); };
 	const auto Cars = [](const TCHAR* Name, const TCHAR* Detail, int32 Count) {
 		return FChoice{Name, Detail, [Count](DockRequest& Dock) { Dock.Rail.Cars = Count; }, [Count](const DockRequest& Dock) { return Dock.Rail.Cars == Count; }, Never};
 	};
@@ -166,7 +170,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeDockChoices()
 	const auto Fluid = [](bool bFluid) { return [bFluid](DockRequest& Dock) { Dock.Rail.Fluid = Dock.Yard.Fluid = bFluid; }; };
 	const auto OnlyFor = [this](bool bTrucks) { return TAttribute<EVisibility>::CreateLambda([this, bTrucks] { return State.Dock.Trucks == bTrucks ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; }); };
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[Row(TEXT("하역장의 종류"), {
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)[Cards({
 			{TEXT("기차역"), TEXT("선로 끝에 이음"), [](DockRequest& Dock) { Dock.Trucks = false; }, [](const DockRequest& Dock) { return !Dock.Trucks; }, [](const FMenuState& Now) { return Now.bStationLocked; }},
 			{TEXT("트럭 정류장"), TEXT("도로 옆에 붙임"), [](DockRequest& Dock) { Dock.Trucks = true; }, [](const DockRequest& Dock) { return Dock.Trucks; }, [](const FMenuState& Now) { return Now.bYardLocked; }}})]
 		+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnlyFor(false))[Row(TEXT("화물 플랫폼"), {Cars(TEXT("1칸"), TEXT("길이 32 m"), 1), Cars(TEXT("2칸"), TEXT("길이 48 m"), 2), Cars(TEXT("3칸"), TEXT("길이 64 m"), 3), Cars(TEXT("4칸"), TEXT("길이 80 m"), 4)})]]
@@ -175,14 +179,15 @@ TSharedRef<SWidget> SArchitectMenu::MakeDockChoices()
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 16, 0)[Row(TEXT("싣는 것"), {
-				{TEXT("물건"), TEXT("벨트로 이음"), Fluid(false), [](const DockRequest& Dock) { return !Dock.Rail.Fluid; }, [](const FMenuState& Now) { return Now.bSolidDockLocked; }},
-				{TEXT("유체"), TEXT("파이프로 이음"), Fluid(true), [](const DockRequest& Dock) { return Dock.Rail.Fluid; }, [](const FMenuState& Now) { return Now.bFluidDockLocked; }}})]
+				{TEXT("물건"), TEXT(""), Fluid(false), [](const DockRequest& Dock) { return !Dock.Rail.Fluid; }, [](const FMenuState& Now) { return Now.bSolidDockLocked; }},
+				{TEXT("유체"), TEXT(""), Fluid(true), [](const DockRequest& Dock) { return Dock.Rail.Fluid; }, [](const FMenuState& Now) { return Now.bFluidDockLocked; }}})]
 			+ SHorizontalBox::Slot().FillWidth(1.0f)[Row(TEXT("바닥"), {
-				{TEXT("콘크리트"), TEXT("기본 토대"), Floor(false), [](const DockRequest& Dock) { return !Dock.Rail.Asphalt; }, Never},
-				{TEXT("아스팔트"), TEXT("어두운 포장"), Floor(true), [](const DockRequest& Dock) { return Dock.Rail.Asphalt; }, NoAsphalt}})]
+				{TEXT("콘크리트"), TEXT(""), Floor(false), [](const DockRequest& Dock) { return !Dock.Rail.Asphalt; }, Never},
+				{TEXT("아스팔트"), TEXT(""), Floor(true), [](const DockRequest& Dock) { return Dock.Rail.Asphalt; }, NoAsphalt}})]
 		]
 		+ SVerticalBox::Slot().AutoHeight()[MakeStyles(DockLook())]
-		+ SVerticalBox::Slot().AutoHeight()[MakeShapes(DockLook())];
+		+ SVerticalBox::Slot().AutoHeight()[MakeShapes(DockLook())]
+		+ SVerticalBox::Slot().AutoHeight()[MakeFacades(DockLook())];
 }
 
 void SArchitectMenu::FillMiners()

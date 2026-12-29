@@ -13,6 +13,8 @@ struct HallRequest
 	std::size_t Shape = 0;
 	// 벽 없이 기둥과 지붕만 세운다.
 	bool Open = false;
+	// 벽이 있을 때만 두른다.
+	std::size_t Facade = 0;
 };
 
 struct StationRequest
@@ -22,6 +24,12 @@ struct StationRequest
 	HallRequest Hall;
 	bool Fluid = false;
 };
+
+// 건물의 긴 양옆에서 벨트와 차가 지나도록 비우는 높이.
+constexpr double ArcadeMeters = 8.0;
+
+// x 가 용마루를 따라가는 건물의 외벽. 비운 높이 위의 벽에만 붙는다.
+std::vector<BeamLine> HallFacade(const HallRequest& request, std::int32_t length, std::int32_t across, double eaves);
 
 constexpr std::int32_t MaxStationCars = 4;
 constexpr double PlatformMeters = 16.0;

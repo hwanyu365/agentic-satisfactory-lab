@@ -11,8 +11,6 @@ constexpr double SheetOut = WallHalf + BeamHalf;
 constexpr double LegOut = 2.25;
 constexpr double EavesOut = SheetOut + 2.0 * BeamHalf;
 constexpr double BracketDrop = 3.5;
-// 토대의 두께만큼 내려 바닥 옆면까지 가린다.
-constexpr double FootZ = -1.0;
 
 struct Side
 {
@@ -20,6 +18,7 @@ struct Side
 	std::vector<BeamLine>& Beams;
 	bool IsRight = false;
 	double Top = 0.0;
+	double Foot = GroundFoot;
 
 	Vector At(double along, double out, double z) const { return {along, IsRight ? Whole.WidthTiles * TileMeters + out : -out, z}; }
 	void Add(const Vector& from, const Vector& to) const { Beams.push_back({Part::Brace, from, to}); }
@@ -29,7 +28,7 @@ struct Side
 	{
 		for (std::int32_t joint = 0; joint <= Whole.DepthTiles; ++joint)
 		{
-			Add(At(Joint(joint), SheetOut, FootZ), At(Joint(joint), SheetOut, Top));
+			Add(At(Joint(joint), SheetOut, Foot), At(Joint(joint), SheetOut, Top));
 		}
 	}
 
@@ -56,6 +55,7 @@ struct Side
 		{
 			heads.insert(heads.begin() + static_cast<std::ptrdiff_t>(below), head);
 		}
+		std::erase_if(heads, [this](double head) { return head <= Foot; });
 		return heads;
 	}
 };
@@ -76,15 +76,17 @@ void RaiseFrame(const Side& side)
 
 void RaiseButtress(const Side& side)
 {
-	const double knee = side.Top / 2.0;
+	const bool isGrounded = side.Foot < 0.0;
+	const double knee = (std::max(0.0, side.Foot) + side.Top) / 2.0;
 	for (std::int32_t joint = 0; joint <= side.Whole.DepthTiles; ++joint)
 	{
 		const double along = side.Joint(joint);
-		side.Add(side.At(along, LegOut, FootZ), side.At(along, LegOut, knee));
+		side.Add(isGrounded ? side.At(along, LegOut, side.Foot) : side.At(along, SheetOut, side.Foot + BeamHalf), side.At(along, LegOut, knee));
 		side.Add(side.At(along, LegOut, knee), side.At(along, SheetOut, side.Top - BeamHalf));
-		for (const double z : {FootZ + BeamHalf, knee})
+		side.Add(side.At(along, WallHalf, knee), side.At(along, LegOut - BeamHalf, knee));
+		if (isGrounded)
 		{
-			side.Add(side.At(along, WallHalf, z), side.At(along, LegOut - BeamHalf, z));
+			side.Add(side.At(along, WallHalf, side.Foot + BeamHalf), side.At(along, LegOut - BeamHalf, side.Foot + BeamHalf));
 		}
 	}
 }
@@ -94,7 +96,7 @@ void RaiseBraces(const Side& side)
 	side.AddPosts();
 	std::vector<double> heads = side.Heads();
 	heads.back() = side.Top;
-	double floor = 0.0;
+	double floor = std::max(0.0, side.Foot + BeamHalf);
 	for (const double head : heads)
 	{
 		side.AddRail(head);
@@ -122,12 +124,12 @@ void RaiseEaves(const Side& side)
 }
 
 template <void (*Raise)(const Side&)>
-std::vector<BeamLine> OnBothSides(const Plan& plan, const std::vector<RoofColumn>& columns)
+std::vector<BeamLine> OnBothSides(const Plan& plan, const std::vector<RoofColumn>& columns, double foot)
 {
 	std::vector<BeamLine> beams;
 	for (const bool isRight : {false, true})
 	{
-		Raise({plan, beams, isRight, SideMeters(columns, isRight, EavesOf(plan))});
+		Raise({plan, beams, isRight, SideMeters(columns, isRight, EavesOf(plan)), foot});
 	}
 	return beams;
 }

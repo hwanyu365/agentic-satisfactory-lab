@@ -1,6 +1,7 @@
 #include "StationPlan.h"
 
 #include "BuildingShell.h"
+#include "Facade.h"
 
 #include <algorithm>
 #include <array>
@@ -19,7 +20,7 @@ constexpr double TruckLane = 12.0;
 constexpr double FirstStop = 21.4;
 constexpr std::int32_t StationHallRows = 6;
 constexpr std::int32_t YardHallRows = 4;
-constexpr std::int32_t ArcadeRows = 2;
+constexpr std::int32_t ArcadeRows = static_cast<std::int32_t>(ArcadeMeters / WallMeters);
 constexpr std::int32_t HallWindowRows = 2;
 
 // 칸 수가 정해진 건물의 벽과 지붕. x 가 용마루를 따라간다.
@@ -37,6 +38,14 @@ Plan MakeHall(const HallRequest& request, std::int32_t length, std::int32_t acro
 	if (shell.AddWalls(true, HallWindowRows, wallAt))
 	{
 		shell.AddRoof();
+		if (!request.Open && Facades()[request.Facade].Raise != nullptr && shell.Use(Part::Brace))
+		{
+			hall.Beams = HallFacade(request, length, across, rows * WallMeters);
+			for (BeamLine& beam : hall.Beams)
+			{
+				beam.Style = *UsableStyle(catalog, request.Style, Part::Brace);
+			}
+		}
 	}
 	return hall;
 }
@@ -63,6 +72,16 @@ void AddHall(Plan& plan, const Plan& hall, bool isOpen, double eaves, const std:
 		return;
 	}
 	plan.HeightMeters = hall.HeightMeters;
+	for (BeamLine beam : hall.Beams)
+	{
+		for (Vector* end : {&beam.From, &beam.To})
+		{
+			Placement moved{beam.Kind, *end};
+			turn(moved);
+			*end = moved.Position;
+		}
+		plan.Beams.push_back(beam);
+	}
 	if (!canPost)
 	{
 		plan.Missing.push_back(Part::Beam);
@@ -96,6 +115,17 @@ void AddTies(Plan& plan, double fromX, double toX, double fromY, double toY, boo
 	}
 	plan.Beams = SplitBeams(plan.Beams);
 }
+}
+
+std::vector<BeamLine> HallFacade(const HallRequest& request, std::int32_t length, std::int32_t across, double eaves)
+{
+	// 창문 한 줄을 한 층으로 보아 외벽의 가로 줄을 창문에 맞춘다.
+	Plan frame;
+	frame.DepthTiles = length;
+	frame.WidthTiles = across;
+	frame.StoreyMeters = frame.TopMeters = HallWindowRows * WallMeters;
+	frame.Storeys = static_cast<std::int32_t>(eaves / frame.StoreyMeters);
+	return SplitBeams(Facades()[request.Facade].Raise(frame, Shapes()[request.Shape].Columns(across), ArcadeMeters));
 }
 
 RoadLayout StationLayout(std::int32_t cars, bool withHall)
