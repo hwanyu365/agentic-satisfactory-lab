@@ -459,6 +459,46 @@ TEST_CASE("TC#438 빔이 없거나 낮거나 한쪽이 서지 못하면 곧은 �
 	CHECK(!SupportBeam(catalog));
 }
 
+TEST_CASE("TC#441 비탈의 난간은 길과 나란하고 이웃한 난간과 층이 지지 않는다")
+{
+	ForEveryRoad([](const RoadLayout& layout, int, const std::vector<double>&) {
+		const auto made = MakeRoad(layout, {layout.WidthTiles, true, false, true}, Everything());
+		CHECK(std::holds_alternative<Plan>(made));
+		std::map<std::pair<long, long>, double> ends;
+		for (const Placement& item : std::get<Plan>(made).Placements)
+		{
+			if (item.Kind != Part::Barrier)
+			{
+				continue;
+			}
+			const bool isAlongY = item.Facing == Direction::Back || item.Facing == Direction::Front;
+			const double right = item.Facing == Direction::Back || item.Facing == Direction::Left ? 1.0 : -1.0;
+			for (const double end : {-2.0, 2.0})
+			{
+				const double x = item.Position.X + (isAlongY ? 0.0 : end * right);
+				const double y = item.Position.Y + (isAlongY ? end * right : 0.0);
+				const double z = item.Position.Z + item.Rise * end / 4.0;
+				double nearest = 1e9;
+				for (std::size_t index = 0; index < layout.Slices.size(); ++index)
+				{
+					const RoadSlice& slice = layout.Slices[index];
+					const bool isAhead = slice.Travel == Direction::Back;
+					const double along = isAhead ? x - slice.X : slice.Travel == Direction::Right ? y - slice.Y : slice.Y - y;
+					const double across = isAhead ? y - slice.Y : x - slice.X;
+					if (std::abs(along) <= 4.0 + 1e-6 && std::abs(across) <= layout.WidthTiles * 4.0 + 1e-6)
+					{
+						nearest = std::min(nearest, std::abs(std::lerp(static_cast<double>(layout.Levels[index]), static_cast<double>(layout.Levels[index + 1]), along / 8.0 + 0.5) - z));
+					}
+				}
+				CHECK(nearest < 1e-6);
+				const auto [found, isNew] = ends.try_emplace({std::lround(x * 10.0), std::lround(y * 10.0)}, z);
+				CHECK(isNew || Close(found->second, z));
+			}
+		}
+		CHECK(!ends.empty());
+	});
+}
+
 TEST_CASE("TC#162 기둥은 도로 밑면에 닿고 두 칸을 넘게 비우지 않는다")
 {
 	ForEveryRoad([](const RoadLayout& layout, int, const std::vector<double>&) {
