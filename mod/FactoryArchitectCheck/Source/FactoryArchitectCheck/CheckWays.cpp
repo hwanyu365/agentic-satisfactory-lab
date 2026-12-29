@@ -109,13 +109,13 @@ void ACheckActor::ClickWay(const FString& Name, const FVector& At, bool bBuilds)
 				continue;
 			}
 			// 플랫폼에 딸린 선로는 해체 도구가 따로 해체할 수 없다.
-			const bool bWanted = !bStation || !One->IsA<AFGBuildableRailroadTrack>();
+			const bool bWanted = !Play->OnMine() && (!bStation || !One->IsA<AFGBuildableRailroadTrack>());
 			if ((One->GetBlueprintProxy() != nullptr) != bWanted)
 			{
 				Wrong.Add(One->GetClass()->GetName());
 			}
 		}
-		Expect(Wrong.IsEmpty(), FString::Printf(TEXT("%s is bundled, wrong parts: %s"), *Name, *FString::Join(Wrong, TEXT(" "))));
+		Expect(Wrong.IsEmpty(), FString::Printf(TEXT("%s is %s, wrong parts: %s"), *Name, Play->OnMine() ? TEXT("left loose") : TEXT("bundled"), *FString::Join(Wrong, TEXT(" "))));
 		const int32 Highest = Levels.empty() ? 0 : *std::max_element(Levels.begin(), Levels.end());
 		const int32 Lowest = Levels.empty() ? 0 : *std::min_element(Levels.begin(), Levels.end());
 		LastRise = Highest - Lowest;
