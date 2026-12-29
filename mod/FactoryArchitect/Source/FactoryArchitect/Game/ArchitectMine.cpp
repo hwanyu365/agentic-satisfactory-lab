@@ -135,6 +135,20 @@ void AArchitectActor::PlanMine(double Seconds)
 		return;
 	}
 	MineCheck.Inlet = Inlet->Port;
+	if (MineCheck.bDock && !MineCheck.Item)
+	{
+		TArray<TSubclassOf<UFGItemDescriptor>> Wanted = WantedAt(*Inlet->Port);
+		if (Outlet->IsConnected())
+		{
+			Wanted.RemoveAll([&](const TSubclassOf<UFGItemDescriptor>& One) { return UseOf(*Outlet->GetConnection(), One).bRefuses; });
+		}
+		RoadCheck.Problem = ChooseDocked({}, Wanted, MineCheck.Item);
+		if (!RoadCheck.Problem.IsEmpty())
+		{
+			return;
+		}
+		MineCheck.Load.Used = UsedFrom(*Outlet, MineCheck.Item);
+	}
 	const FString Name = NameOf(MineCheck.Item);
 	const FInletUse Use = UseOf(*Inlet->Port, MineCheck.Item);
 	if (Use.bRefuses || Use.bFed)
@@ -307,7 +321,7 @@ void AArchitectActor::PlanMine(double Seconds)
 			}
 		}
 		const std::optional<double> Carried = MineCheck.Flow ? MineCheck.Flow->PerMinute : MineCheck.Need;
-		MineCheck.Link.Grades = Outlet != nullptr ? GradesFrom(bForks ? *Carried : MineCheck.Most, Carried, Game.Catalog) : *GradesFor(Carried, MineCheck.Purity.Speed, Game.Catalog);
+		MineCheck.Link.Grades = MineCheck.bDock ? DockGrades(Carried, Game.Catalog) : Outlet != nullptr ? GradesFrom(bForks ? *Carried : MineCheck.Most, Carried, Game.Catalog) : *GradesFor(Carried, MineCheck.Purity.Speed, Game.Catalog);
 		for (int32 Each = 0; Each < One.Count; ++Each)
 		{
 			MineCheck.Link.Inlets.Add(Chosen[Each].Port);
@@ -364,7 +378,7 @@ FString AArchitectActor::AimAtOutlet(UFGFactoryConnectionComponent& Outlet)
 		return FString::Printf(TEXT("이미 이어진 출구입니다. 나누어 이으려면 먼저 해제해야 합니다: %s"), *Game.LockedText(Locked{Part::Splitter}));
 	}
 	const FOutletFlow Flow = FlowOf(Outlet);
-	if (Flow.bUnknown || Flow.Items.IsEmpty())
+	if (!Flow.bDock && (Flow.bUnknown || Flow.Items.IsEmpty()))
 	{
 		return TEXT("무엇이 나올지 알 수 없는 출구입니다. 제품이 정해진 기계의 출구를 골라 주세요.");
 	}
@@ -372,10 +386,21 @@ FString AArchitectActor::AimAtOutlet(UFGFactoryConnectionComponent& Outlet)
 	{
 		return FString::Printf(TEXT("두 가지 이상이 섞여 나오는 출구입니다 (%s, %s). 다른 출구를 골라 주세요."), *ArchitectMine::NameOf(Flow.Items[0]), *ArchitectMine::NameOf(Flow.Items[1]));
 	}
-	MineCheck.Item = Flow.Items[0];
-	MineCheck.Most = Flow.PerMinute;
-	MineCheck.Link.Grades = GradesFrom(Flow.PerMinute, std::nullopt, Game.Catalog);
-	MineCheck.Load.Used = UsedFrom(Outlet, MineCheck.Item);
+	MineCheck.bDock = Flow.bDock;
+	if (!Flow.Held.IsEmpty() && Flow.bDock)
+	{
+		if (const FString Problem = ChooseDocked(Flow.Held, {}, MineCheck.Item); !Problem.IsEmpty())
+		{
+			return Problem;
+		}
+	}
+	else if (!Flow.bDock)
+	{
+		MineCheck.Item = Flow.Items[0];
+	}
+	MineCheck.Link.Grades = Flow.bDock ? DockGrades(std::nullopt, Game.Catalog) : GradesFrom(Flow.PerMinute, std::nullopt, Game.Catalog);
+	MineCheck.Most = Flow.bDock ? MineCheck.Link.Grades.PerMinute : Flow.PerMinute;
+	MineCheck.Load.Used = MineCheck.Item ? UsedFrom(Outlet, MineCheck.Item) : 0.0;
 	if (Outlet.IsConnected())
 	{
 		const FBeltLine Line = LineAt(Outlet);
@@ -830,11 +855,11 @@ FHudState AArchitectActor::MineHudState() const
 		return State;
 	}
 	const LinkGrades& Grades = MineCheck.Link.Grades;
-	const FString Raw = !State.bOutlet ? FString::Printf(TEXT("%s · %s"), *NameOf(Node->GetResourceClass()), *PurityOf(*Node).Name.ToString()) : MineCheck.Item ? NameOf(MineCheck.Item) : FString(TEXT("출구"));
+	const FString Raw = !State.bOutlet ? FString::Printf(TEXT("%s · %s"), *NameOf(Node->GetResourceClass()), *PurityOf(*Node).Name.ToString()) : MineCheck.Item ? NameOf(MineCheck.Item) : FString(MineCheck.bDock ? TEXT("하역장") : TEXT("출구"));
 	const bool bHasInlet = MineCheck.Inlet.IsValid();
 	State.Title = FText::FromString(Raw);
 	const double Rest = FMath::Max(0.0, FMath::Min(MineCheck.Most, MineCheck.Load.FromRate) - MineCheck.Load.Used);
-	const FString Given = FString::Printf(TEXT("분당 %s개%s"), *Tidy(MineCheck.Most), State.bOutlet ? MineCheck.Load.Used > 0.0 ? *FString::Printf(TEXT(" · 남는 양 %s개"), *Tidy(Rest)) : TEXT("") : TEXT("까지"));
+	const FString Given = MineCheck.bDock ? FString(MineCheck.Item ? TEXT("내린 물건을 보냅니다") : TEXT("입구가 쓰는 재료를 보냅니다")) : FString::Printf(TEXT("분당 %s개%s"), *Tidy(MineCheck.Most), State.bOutlet ? MineCheck.Load.Used > 0.0 ? *FString::Printf(TEXT(" · 남는 양 %s개"), *Tidy(Rest)) : TEXT("") : TEXT("까지"));
 	const FString Through = MineCheck.Link.Fork && MineCheck.Link.Join ? TEXT(" · 분배기와 병합기") : MineCheck.Link.Fork ? TEXT(" · 분배기") : MineCheck.Link.Join ? TEXT(" · 병합기") : TEXT("");
 	if (!bAiming || (RoadStart && !bHasInlet && RoadCheck.Problem.IsEmpty()))
 	{
@@ -863,7 +888,11 @@ FHudState AArchitectActor::MineHudState() const
 		}
 		const double Spare = Grades.PerMinute - MineCheck.Need.value_or(Grades.PerMinute);
 		TArray<FString> Notes;
-		if (MineCheck.Most - Grades.PerMinute > 0.5)
+		if (MineCheck.bDock && MineCheck.Need && Grades.Missing <= 0.5)
+		{
+			Notes.Add(FString::Printf(TEXT("기계가 쉬지 않으려면 하역장에 분당 %s개를 내려야 합니다."), *Tidy(*MineCheck.Need)));
+		}
+		if (!MineCheck.bDock && MineCheck.Most - Grades.PerMinute > 0.5)
 		{
 			Notes.Add(FString::Printf(TEXT("출구에서는 분당 %s개가 나오지만 해제한 벨트로는 %s개까지 나릅니다."), *Tidy(MineCheck.Most), *Tidy(Grades.PerMinute)));
 		}

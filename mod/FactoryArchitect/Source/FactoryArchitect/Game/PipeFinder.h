@@ -71,6 +71,9 @@ struct FPipeSupply
 	double Used = 0.0;
 	// 무엇을 내보낼지 알 수 없는 건물이 닿는다.
 	bool bUnknown = false;
+	// 닿는 것이 하역장뿐이다. 하역장과 파이프에 든 유체는 Held 다.
+	bool bDock = false;
+	TArray<TSubclassOf<UFGItemDescriptor>> Held;
 };
 
 struct FPipeNeed
@@ -92,9 +95,13 @@ TArray<FPipeSplice> PipeSplicesAt(const UFGPipeConnectionComponent& Port);
 // Lift 는 기계가 액체를 밀어 올리는 높이다(m).
 FPipeSide SideOf(const UFGPipeConnectionComponent& Start, double Lift);
 
-FPipeSupply SupplyOf(const FPipeSide& Side);
+// Docked 는 하역장에서 보내기로 정한 유체다.
+FPipeSupply SupplyOf(const FPipeSide& Side, TSubclassOf<UFGItemDescriptor> Docked = nullptr);
 
 FPipeNeed NeedOf(const FPipeSide& Side, TSubclassOf<UFGItemDescriptor> Item);
+
+// 닿는 기계가 모두 받고 아직 모자라는 유체.
+TArray<TSubclassOf<UFGItemDescriptor>> WantedAt(const FPipeSide& Side);
 
 FactoryArchitect::LinkOutlet OutletOf(const UFGPipeConnectionComponent& Port);
 FactoryArchitect::LinkTarget TargetOf(const UFGPipeConnectionComponent& Port);

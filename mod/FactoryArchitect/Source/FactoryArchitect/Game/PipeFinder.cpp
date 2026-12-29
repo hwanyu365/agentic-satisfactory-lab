@@ -291,11 +291,13 @@ TArray<FPipeSplice> PipeSplicesAt(const UFGPipeConnectionComponent& Port)
 
 FPipeSide SideOf(const UFGPipeConnectionComponent& Start, double Lift) { return PipePorts::Follow(Start, true, Lift); }
 
-FPipeSupply SupplyOf(const FPipeSide& Side)
+FPipeSupply SupplyOf(const FPipeSide& Side, TSubclassOf<UFGItemDescriptor> Docked)
 {
 	FPipeSupply Supply;
+	int32 Docks = 0;
 	for (const UFGPipeConnectionComponent* Port : Side.Makers)
 	{
+		Docks += HeldAt(*Port->GetOwner(), true, Supply.Held) ? 1 : 0;
 		const PipePorts::FFlows Flows = PipePorts::MadeAt(*Port);
 		Supply.bUnknown |= Flows.IsEmpty();
 		for (const TPair<TSubclassOf<UFGItemDescriptor>, double>& One : Flows)
@@ -303,6 +305,15 @@ FPipeSupply SupplyOf(const FPipeSide& Side)
 			Supply.Items.AddUnique(One.Key);
 			Supply.Made += One.Value;
 		}
+	}
+	Supply.bDock = Docks > 0 && Docks == Side.Makers.Num();
+	if (Side.Held)
+	{
+		Supply.Held.AddUnique(Side.Held);
+	}
+	if (Docked)
+	{
+		Supply.Items = {Docked};
 	}
 	for (const UFGPipeConnectionComponent* Port : Side.Takers)
 	{
@@ -332,6 +343,37 @@ FPipeNeed NeedOf(const FPipeSide& Side, TSubclassOf<UFGItemDescriptor> Item)
 	}
 	Need.PerMinute = Need.PerMinute ? FMath::Max(0.0, *Need.PerMinute - Coming) : Need.PerMinute;
 	return Need;
+}
+
+TArray<TSubclassOf<UFGItemDescriptor>> WantedAt(const FPipeSide& Side)
+{
+	TArray<TSubclassOf<UFGItemDescriptor>> Wanted;
+	if (Side.Held)
+	{
+		Wanted.Add(Side.Held);
+	}
+	for (const UFGPipeConnectionComponent* Port : Side.Takers)
+	{
+		const AFGBuildableGeneratorFuel* Generator = Cast<AFGBuildableGeneratorFuel>(Port->GetOwner());
+		if (Generator != nullptr && Generator->GetRequiresSupplementalResource())
+		{
+			Wanted.AddUnique(Generator->GetSupplementalResourceClass());
+		}
+		const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(Port->GetOwner());
+		if (Machine == nullptr || !Machine->GetCurrentRecipe())
+		{
+			continue;
+		}
+		for (const TPair<TSubclassOf<UFGItemDescriptor>, double>& One : PipePorts::FlowsAt(*Machine, const_cast<UFGPipeConnectionComponent&>(*Port), UFGRecipe::GetIngredients(Machine->GetWorld(), Machine->GetCurrentRecipe()), 1.0))
+		{
+			Wanted.AddUnique(One.Key);
+		}
+	}
+	Wanted.RemoveAll([&](const TSubclassOf<UFGItemDescriptor>& Item) {
+		const FPipeNeed Need = NeedOf(Side, Item);
+		return Need.bRefuses || Need.PerMinute.value_or(1.0) <= 0.0;
+	});
+	return Wanted;
 }
 
 LinkOutlet OutletOf(const UFGPipeConnectionComponent& Port)

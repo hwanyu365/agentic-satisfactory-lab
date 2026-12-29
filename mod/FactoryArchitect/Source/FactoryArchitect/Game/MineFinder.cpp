@@ -3,14 +3,17 @@
 #include "Buildables/FGBuildableConveyorAttachment.h"
 #include "Buildables/FGBuildableConveyorBase.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
+#include "Buildables/FGBuildableDockingStation.h"
 #include "Buildables/FGBuildablePipeBase.h"
 #include "Buildables/FGBuildableGeneratorFuel.h"
 #include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildableResourceExtractor.h"
 #include "Buildables/FGBuildableSplitterSmart.h"
+#include "Buildables/FGBuildableTrainPlatformCargo.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "FGFactoryConnectionComponent.h"
+#include "FGInventoryComponent.h"
 #include "PortSearch.h"
 #include "Resources/FGResourceNode.h"
 
@@ -143,6 +146,11 @@ bool Gives(const AActor& Source, TSubclassOf<UFGItemDescriptor> Raw)
 	{
 		const AFGResourceNode* Node = Cast<AFGResourceNode>(Miner->GetExtractableResource().GetObject());
 		return Node != nullptr && Node->GetResourceClass() == Raw;
+	}
+	TArray<TSubclassOf<UFGItemDescriptor>> Held;
+	if (HeldAt(Source, false, Held))
+	{
+		return Held.Contains(Raw);
 	}
 	const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(&Source);
 	return Machine != nullptr && Machine->GetCurrentRecipe() && UFGRecipe::GetProducts(Machine->GetCurrentRecipe()).ContainsByPredicate([&](const FItemAmount& One) { return One.ItemClass == Raw; });
@@ -280,9 +288,59 @@ double RunsAt(const AFGBuildableManufacturer& Machine, FRunning& Running)
 }
 }
 
+bool HeldAt(const AActor& One, bool bFluid, TArray<TSubclassOf<UFGItemDescriptor>>& Held)
+{
+	const AFGBuildableDockingStation* Stop = Cast<AFGBuildableDockingStation>(&One);
+	const AFGBuildableTrainPlatformCargo* Platform = Cast<AFGBuildableTrainPlatformCargo>(&One);
+	const UFGInventoryComponent* Load = Stop != nullptr ? Stop->GetInventory() : Platform != nullptr ? Platform->GetInventory() : nullptr;
+	if (Load != nullptr)
+	{
+		TArray<FInventoryStack> Stacks;
+		Load->GetInventoryStacks(Stacks);
+		for (const FInventoryStack& Stack : Stacks)
+		{
+			const TSubclassOf<UFGItemDescriptor> Item = Stack.Item.GetItemClass();
+			if (Stack.HasItems() && (UFGItemDescriptor::GetForm(Item) != EResourceForm::RF_SOLID) == bFluid)
+			{
+				Held.AddUnique(Item);
+			}
+		}
+	}
+	return Stop != nullptr || Platform != nullptr;
+}
+
+FString ChooseDocked(const TArray<TSubclassOf<UFGItemDescriptor>>& Held, const TArray<TSubclassOf<UFGItemDescriptor>>& Wanted, TSubclassOf<UFGItemDescriptor>& Item)
+{
+	TArray<TSubclassOf<UFGItemDescriptor>> Known;
+	const auto Number = [&Known](const TArray<TSubclassOf<UFGItemDescriptor>>& Items) {
+		std::vector<std::size_t> Numbers;
+		for (const TSubclassOf<UFGItemDescriptor>& One : Items)
+		{
+			Numbers.push_back(static_cast<std::size_t>(Known.AddUnique(One)));
+		}
+		return Numbers;
+	};
+	const std::vector<std::size_t> Loaded = Number(Held);
+	const std::variant<std::size_t, DockProblem> Sent = DockItem(Loaded, Number(Wanted));
+	const auto TwoOf = [](const TArray<TSubclassOf<UFGItemDescriptor>>& Items) { return FString::Printf(TEXT("%s, %s"), *UFGItemDescriptor::GetItemName(Items[0]).ToString(), *UFGItemDescriptor::GetItemName(Items[1]).ToString()); };
+	if (const std::size_t* Found = std::get_if<std::size_t>(&Sent))
+	{
+		Item = Known[static_cast<int32>(*Found)];
+		return FString();
+	}
+	switch (std::get<DockProblem>(Sent))
+	{
+	case DockProblem::Mixed: return FString::Printf(TEXT("하역장에 두 가지 이상이 실려 있습니다 (%s). 한 가지만 남기고 다시 골라 주세요."), *TwoOf(Held));
+	case DockProblem::SeveralWanted: return FString::Printf(TEXT("이 입구는 여러 재료를 받습니다 (%s). 하역장에 보낼 것을 먼저 내린 뒤 이어 주세요."), *TwoOf(Wanted));
+	default: return TEXT("이 입구에 무엇을 보낼지 알 수 없습니다. 하역장에 보낼 것을 먼저 내린 뒤 이어 주세요.");
+	}
+}
+
 FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet)
 {
 	FRunning Running;
+	int32 Docks = 0;
+	int32 Others = 0;
 	FOutletFlow Flow;
 	const auto Give = [&](TSubclassOf<UFGItemDescriptor> Item, double PerMinute) {
 		if (UFGItemDescriptor::GetForm(Item) == EResourceForm::RF_SOLID)
@@ -297,6 +355,13 @@ FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet)
 		{
 			continue;
 		}
+		if (HeldAt(*One, false, Flow.Held))
+		{
+			++Docks;
+			Flow.bUnknown = true;
+			continue;
+		}
+		++Others;
 		if (const AFGBuildableResourceExtractor* Miner = Cast<AFGBuildableResourceExtractor>(One))
 		{
 			const AFGResourceNode* Node = Cast<AFGResourceNode>(Miner->GetExtractableResource().GetObject());
@@ -316,6 +381,7 @@ FOutletFlow FlowOf(const UFGFactoryConnectionComponent& Outlet)
 			Give(Product.ItemClass, GivenBy(*Machine, Product.ItemClass, Running));
 		}
 	}
+	Flow.bDock = Docks > 0 && Others == 0;
 	return Flow;
 }
 
@@ -498,6 +564,31 @@ FInletUse UseOf(const UFGFactoryConnectionComponent& Inlet, TSubclassOf<UFGItemD
 		Use.PerMinute = Use.PerMinute.value_or(0.0) + Eaten;
 	}
 	return Use;
+}
+
+TArray<TSubclassOf<UFGItemDescriptor>> WantedAt(const UFGFactoryConnectionComponent& Inlet)
+{
+	TArray<TSubclassOf<UFGItemDescriptor>> Wanted;
+	for (const AActor* One : Follow(*Inlet.GetOwner(), false))
+	{
+		const AFGBuildableManufacturer* Machine = Cast<AFGBuildableManufacturer>(One);
+		if (Machine == nullptr || !Machine->GetCurrentRecipe())
+		{
+			continue;
+		}
+		for (const FItemAmount& Needed : UFGRecipe::GetIngredients(Machine->GetWorld(), Machine->GetCurrentRecipe()))
+		{
+			if (UFGItemDescriptor::GetForm(Needed.ItemClass) == EResourceForm::RF_SOLID)
+			{
+				Wanted.AddUnique(Needed.ItemClass);
+			}
+		}
+	}
+	Wanted.RemoveAll([&](const TSubclassOf<UFGItemDescriptor>& Item) {
+		const FInletUse Use = UseOf(Inlet, Item);
+		return Use.bRefuses || Use.bFed;
+	});
+	return Wanted;
 }
 
 FTransform MinerTransform(const AFGResourceNode& Node, const LinkRoute& Route)

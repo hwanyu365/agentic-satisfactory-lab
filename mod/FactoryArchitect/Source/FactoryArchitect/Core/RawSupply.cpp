@@ -123,4 +123,24 @@ LinkGrades GradesFrom(double made, std::optional<double> need, const Catalog& ca
 	const double sent = std::min(made, RateOf(belts, belt));
 	return {0, belt, sent, std::max(0.0, need.value_or(0.0) - sent)};
 }
+
+std::variant<std::size_t, DockProblem> DockItem(const std::vector<std::size_t>& held, const std::vector<std::size_t>& wanted)
+{
+	if (held.size() > 1)
+	{
+		return DockProblem::Mixed;
+	}
+	const std::vector<std::size_t>& known = held.empty() ? wanted : held;
+	if (known.empty())
+	{
+		return DockProblem::NothingWanted;
+	}
+	if (known.size() > 1)
+	{
+		return DockProblem::SeveralWanted;
+	}
+	return known.front();
+}
+
+LinkGrades DockGrades(std::optional<double> need, const Catalog& catalog) { return GradesFrom(need.value_or(BeltsIn(catalog).back().PerMinute), need, catalog); }
 }

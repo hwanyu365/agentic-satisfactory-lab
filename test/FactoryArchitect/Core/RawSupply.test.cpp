@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <variant>
 #include <vector>
 
 using namespace FactoryArchitect;
@@ -177,3 +178,43 @@ TEST_CASE("TC#386 a feeder says how many factories it takes")
 }
 
 int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }
+
+TEST_CASE("TC#451 a dock sends what it holds, or the one thing the inlet can use")
+{
+	const auto sends = [](const std::vector<std::size_t>& held, const std::vector<std::size_t>& wanted, std::size_t item) {
+		const auto sent = DockItem(held, wanted);
+		const std::size_t* found = std::get_if<std::size_t>(&sent);
+		return found != nullptr && *found == item;
+	};
+	const auto fails = [](const std::vector<std::size_t>& held, const std::vector<std::size_t>& wanted, DockProblem problem) {
+		const auto sent = DockItem(held, wanted);
+		const DockProblem* found = std::get_if<DockProblem>(&sent);
+		return found != nullptr && *found == problem;
+	};
+	CHECK(sends({7}, {7}, 7));
+	CHECK(sends({7}, {3, 7}, 7));
+	CHECK(sends({7}, {}, 7));
+	CHECK(sends({7}, {3}, 7));
+	CHECK(sends({}, {3}, 3));
+	CHECK(fails({7, 3}, {3}, DockProblem::Mixed));
+	CHECK(fails({}, {3, 7}, DockProblem::SeveralWanted));
+	CHECK(fails({}, {}, DockProblem::NothingWanted));
+}
+
+TEST_CASE("TC#452 the belt from a dock follows what the inlet needs")
+{
+	const LinkGrades slow = DockGrades(45.0, Unlocked(1, 4));
+	CHECK(slow.Belt == 0);
+	CHECK(std::abs(slow.PerMinute - 45.0) < 1e-6);
+	CHECK(slow.Missing == 0.0);
+	const LinkGrades middle = DockGrades(200.0, Unlocked(1, 4));
+	CHECK(middle.Belt == 2);
+	const LinkGrades over = DockGrades(500.0, Unlocked(1, 3));
+	CHECK(over.Belt == 2);
+	CHECK(std::abs(over.PerMinute - 270.0) < 1e-6);
+	CHECK(std::abs(over.Missing - 230.0) < 1e-6);
+	const LinkGrades unknown = DockGrades(std::nullopt, Unlocked(1, 3));
+	CHECK(unknown.Belt == 2);
+	CHECK(std::abs(unknown.PerMinute - 270.0) < 1e-6);
+	CHECK(unknown.Missing == 0.0);
+}

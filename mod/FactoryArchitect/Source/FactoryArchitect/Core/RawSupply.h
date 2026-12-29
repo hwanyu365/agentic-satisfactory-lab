@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <variant>
+#include <vector>
 
 namespace FactoryArchitect
 {
@@ -52,4 +54,19 @@ Feeder FeederFor(Product item, double perMinute, const Request& user, const Cata
 
 // 분당 made 개가 나오는 출구에 잇는 벨트. 채굴기는 쓰지 않는다.
 LinkGrades GradesFrom(double made, std::optional<double> need, const Catalog& catalog);
+
+enum class DockProblem
+{
+	// 여러 물건이 실려 있다.
+	Mixed,
+	// 비어 있고, 입구가 쓰는 것이 여럿이라 정할 수 없다.
+	SeveralWanted,
+	NothingWanted,
+};
+
+// 하역장에서 보낼 물건. held 는 실린 것, wanted 는 입구가 쓰는 것이다.
+std::variant<std::size_t, DockProblem> DockItem(const std::vector<std::size_t>& held, const std::vector<std::size_t>& wanted);
+
+// 하역장에서 나가는 벨트. 얼마나 실려 올지 알 수 없어 입구가 쓰는 양에 맞추고, 그것도 모르면 가장 빠른 벨트다.
+LinkGrades DockGrades(std::optional<double> need, const Catalog& catalog);
 }

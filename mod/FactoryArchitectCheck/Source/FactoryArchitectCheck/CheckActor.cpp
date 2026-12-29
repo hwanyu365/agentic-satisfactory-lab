@@ -540,6 +540,11 @@ void ACheckActor::Start()
 		StartPipe();
 		return;
 	}
+	if (Scenario == TEXT("dock"))
+	{
+		StartDocks();
+		return;
+	}
 	if (Scenario == TEXT("wire"))
 	{
 		StartWire();

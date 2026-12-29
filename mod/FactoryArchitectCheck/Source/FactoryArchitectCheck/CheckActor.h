@@ -194,6 +194,10 @@ private:
 	void StartMine();
 	void StartMineReloaded();
 	void StartWire();
+	void StartDocks();
+	void LinkStop();
+	void LinkPlatform();
+	AFGBuildable* PutOne(FactoryArchitect::Part Kind, const FTransform& At, FactoryArchitect::RecipeKind Recipe = {});
 	void CheckWiring();
 	UFGPowerConnectionComponent* PutPole(const FVector& At, double Megawatts, int32 Generators = 1);
 	void StartChain();
