@@ -206,13 +206,17 @@ void TurnCables(const WayTurn& turn, WayFrame& frame)
 {
 	const Corners corners(turn);
 	frame.Beams.push_back({Part::ConcreteBeam, corners.Outside(0.0), corners.Outside(TowerMeters)});
+	for (const bool isFirst : {true, false})
+	{
+		frame.Beams.push_back({Part::ConcreteBeam, corners.Beside(isFirst, 2.0 * turn.Half, 0.0), corners.Beside(isFirst, 2.0 * turn.Half, RoofMeters)});
+	}
 	const std::int32_t cables = static_cast<std::int32_t>(std::lround(2.0 * turn.Half / TileMeters));
 	for (std::int32_t cable = 1; cable <= cables; ++cable)
 	{
 		const Vector from = corners.Outside(LowestCable + (TowerMeters - 1.0 - LowestCable) * cable / cables);
 		for (const bool isFirst : {true, false})
 		{
-			frame.Beams.push_back({Part::CableBeam, from, corners.Beside(isFirst, 2.0 * turn.Half, 0.0)});
+			frame.Beams.push_back({Part::CableBeam, from, corners.Beside(isFirst, 2.0 * turn.Half, RoofMeters)});
 		}
 	}
 }

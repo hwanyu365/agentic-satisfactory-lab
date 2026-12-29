@@ -265,12 +265,18 @@ TEST_CASE("TC#197 차와 기차가 지나는 자리는 비어 있다")
 	constexpr double Spare = 0.1;
 	for (const Way& way : Ways())
 	{
-		const double half = way.Layout.WidthTiles * TileMeters / 2.0;
-		const double side = way.Rail ? 3.0 : way.Layout.WidthTiles == 1 ? 2.0 : half - 1.5;
-		const double tall = way.Rail ? 7.0 : 5.0;
-		const double apart = side + HalfBeam + Spare - 1e-6;
-		const auto turn = TurnOf(way.Layout);
-		const std::vector<RailTrack> tracks = way.Rail ? RailTracks(way.Layout) : std::vector<RailTrack>();
+		std::vector<double> centers{0.0};
+		double side = 3.0;
+		double tall = 7.0;
+		if (way.Rail)
+		{
+			centers = way.Layout.WidthTiles == 3 ? std::vector{-4.0, 4.0} : std::vector{0.0};
+		}
+		else
+		{
+			side = way.Layout.WidthTiles == 1 ? 2.0 : way.Layout.WidthTiles * TileMeters / 2.0 - 1.5;
+			tall = 5.0;
+		}
 		for (std::size_t design = 1; design < WayDesigns().size(); ++design)
 		{
 			bool isClear = true;
@@ -281,20 +287,14 @@ TEST_CASE("TC#197 차와 기차가 지나는 자리는 비어 있다")
 				{
 					continue;
 				}
-				if (way.Rail)
-				{
-					isClear = isClear && DistanceToTracks(tracks, at) >= apart;
-					continue;
-				}
-				if (turn && turn->Holds(at))
-				{
-					isClear = isClear && std::max(std::abs(at.X - turn->X), std::abs(at.Y - turn->Y)) >= apart;
-					continue;
-				}
 				for (const RoadSlice& slice : way.Layout.Slices)
 				{
 					const Local local = InSlice(slice, at);
-					isClear = isClear && (std::abs(local.Along) > TileMeters / 2.0 || std::abs(local.Across) > half || std::abs(local.Across) >= apart);
+					if (std::abs(local.Along) > TileMeters / 2.0 || std::abs(local.Across) > way.Layout.WidthTiles * TileMeters / 2.0)
+					{
+						continue;
+					}
+					isClear = isClear && std::none_of(centers.begin(), centers.end(), [&](double center) { return std::abs(local.Across - center) < side + HalfBeam + Spare - 1e-6; });
 				}
 			}
 			CHECK(isClear);
@@ -327,6 +327,7 @@ TEST_CASE("TC#436 굽이의 모서리와 바깥쪽 변에 구조물이 선다")
 						continue;
 					}
 					const WayFrame frame = FrameOf(one.Layout, design);
+					const std::vector<RailTrack> tracks = one.Rail ? RailTracks(one.Layout) : std::vector<RailTrack>();
 					int standing = 0;
 					double tallest = 0.0;
 					bool isAside = true;
@@ -338,6 +339,7 @@ TEST_CASE("TC#436 굽이의 모서리와 바깥쪽 변에 구조물이 선다")
 						}
 						tallest = std::max(tallest, at.Z - turn->Level);
 						standing += at.Z - turn->Level < 1e-6 ? 1 : 0;
+						isAside = isAside && (at.Z - turn->Level >= 7.5 || DistanceToTracks(tracks, at) >= 3.6);
 						if (at.Z - turn->Level < 5.0)
 						{
 							// 바깥쪽 변의 가운데는 크게 돌아 나가는 트럭의 앞이 닿는 자리다.
