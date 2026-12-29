@@ -751,6 +751,67 @@ TEST_CASE("TC#241 역의 건물은 플랫폼과 기차를 비켜 모든 칸을 �
 	}
 }
 
+TEST_CASE("TC#444 지붕만 덮으면 처마까지 벽이 없고 기둥과 보가 지붕을 받친다")
+{
+	const auto check = [](const Plan& plan, const Plan& walled, double eaves, double fromX, double toX, double width, const std::vector<Box>& clear) {
+		CHECK(plan.HeightMeters == walled.HeightMeters && FloorsOf(plan) == FloorsOf(walled));
+		const auto roofs = [](const Plan& from) { return std::count_if(from.Placements.begin(), from.Placements.end(), [](const Placement& item) { return IsRoof(item.Kind); }); };
+		CHECK(roofs(plan) > 0 && roofs(plan) == roofs(walled));
+		CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& item) { return IsWall(item.Kind) && item.Position.Z < eaves; }));
+		int corners = 0;
+		int ties = 0;
+		bool isClear = true;
+		for (const BeamLine& beam : plan.Beams)
+		{
+			const bool isPost = beam.From.X == beam.To.X && beam.From.Y == beam.To.Y;
+			CHECK(isPost ? beam.From.Z == 0.0 && beam.To.Z == eaves : beam.From.Z == beam.To.Z && beam.From.Z > eaves - 1.0 && beam.From.Z < eaves);
+			CHECK(std::hypot(beam.To.X - beam.From.X, beam.To.Y - beam.From.Y, beam.To.Z - beam.From.Z) <= 40.0);
+			corners += isPost && (beam.From.X == fromX || beam.From.X == toX) && (beam.From.Y == 0.0 || beam.From.Y == width) ? 1 : 0;
+			ties += isPost ? 0 : 1;
+			const Box body{{std::min(beam.From.X, beam.To.X) - 0.5, std::min(beam.From.Y, beam.To.Y) - 0.5, std::min(beam.From.Z, beam.To.Z) - (isPost ? 0.0 : 0.5)}, {std::max(beam.From.X, beam.To.X) + 0.5, std::max(beam.From.Y, beam.To.Y) + 0.5, std::max(beam.From.Z, beam.To.Z)}};
+			isClear = isClear && !AnyTouches(clear, body);
+		}
+		CHECK(corners == 4 && ties >= 4 && isClear);
+	};
+	EveryHall([&](std::size_t style, std::size_t shape) {
+		for (const std::int32_t count : {1, 3})
+		{
+			for (const bool right : {false, true})
+			{
+				const Plan plan = std::get<Plan>(MakeStation({count, false, {true, style, shape, true}}, right, Everything()));
+				const double length = static_cast<double>(StationLayout(count, true).Slices.size()) * TileMeters;
+				check(plan, HallStation(count, right, style, shape), 24.0, 0.0, length, 48.0, {{{-8.0, 24.0 - 17.14, 0.0}, {length + 8.0, 24.0 + 17.14, 20.7}}});
+			}
+			const Plan yard = std::get<Plan>(MakeYard({count, false, {true, style, shape, true}}, Everything()));
+			const double width = YardLayout(count).WidthTiles * TileMeters;
+			std::vector<Box> clear{{{0.0, 1.0, 0.0}, {TileMeters + 1.0, width - 1.0, 12.5}}};
+			for (const Placement& stop : StopsOf(yard))
+			{
+				for (const StationPort& port : PortsOf(stop))
+				{
+					clear.push_back({{port.At.X, port.At.Y - 1.0, port.At.Z}, {40.0, port.At.Y + 1.0, port.At.Z + 1.0}});
+				}
+			}
+			check(yard, HallYard(count, style, shape), 16.0, TileMeters, 4 * TileMeters, width, clear);
+			const auto barriers = [](const Plan& from) { return std::count_if(from.Placements.begin(), from.Placements.end(), [](const Placement& item) { return item.Kind == Part::Barrier; }); };
+			CHECK(barriers(yard) == barriers(std::get<Plan>(MakeYard({count, false}, Everything()))));
+		}
+	});
+}
+
+TEST_CASE("TC#445 지붕만 덮을 때 기둥을 해제하지 않았으면 건물 없이 짓고 알린다")
+{
+	Catalog catalog = Everything();
+	catalog.Unlocked[SlotOf(0, Part::Beam)] = false;
+	const HallRequest shed{true, 0, 0, true};
+	for (const auto& [plan, bare] : {std::pair{std::get<Plan>(MakeStation({2, false, shed}, false, catalog)), std::get<Plan>(MakeStation({2, false}, false, catalog))}, std::pair{std::get<Plan>(MakeYard({2, false, shed}, catalog)), std::get<Plan>(MakeYard({2, false}, catalog))}})
+	{
+		CHECK(plan.Missing == std::vector<Part>{Part::Beam});
+		CHECK(plan.Substituted.empty() && plan.Beams.empty() && plan.HeightMeters == bare.HeightMeters);
+		CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [](const Placement& item) { return IsWall(item.Kind) || IsRoof(item.Kind); }));
+	}
+}
+
 TEST_CASE("TC#242 창고는 도로에 붙은 칸, 정류장, 드나드는 트럭을 비켜 나머지 칸을 덮는다")
 {
 	constexpr double Lane = 4.0;

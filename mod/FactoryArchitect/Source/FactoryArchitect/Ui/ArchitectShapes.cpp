@@ -372,10 +372,11 @@ int32 PaintHall(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 L
 		Result.A = Alpha;
 		return Result;
 	};
+	OpenTo = Hall.Open ? Eaves : OpenTo;
 	const int32 Tiles = static_cast<int32>(Tops.size() / 2);
 	constexpr float Tile = static_cast<float>(TileMeters);
 	const float Width = Tiles * Tile;
-	for (int32 Index = 0; !bOpenEnds && Index < Tiles; ++Index)
+	for (int32 Index = 0; !bOpenEnds && !Hall.Open && Index < Tiles; ++Index)
 	{
 		const float Y = Index * Tile;
 		Quad(Out, Layer + 1, Geometry, {At(Length, Y, Eaves), At(Length, Y + Tile, Eaves), At(Length, Y + Tile, 0.0f), At(Length, Y, 0.0f)}, Ink(Colors.Wall, 0.55f, 0.55f));
@@ -392,8 +393,11 @@ int32 PaintHall(const FGeometry& Geometry, FSlateWindowElementList& Out, int32 L
 			Quad(Out, Layer + 1, Geometry, {At(0.0f, Y, Near), At(Length, Y, Near), At(Length, Y, Before), At(0.0f, Y, Before)}, Ink(Colors.Wall, 0.8f, 0.55f));
 		}
 	}
-	Quad(Out, Layer + 2, Geometry, {At(0.0f, 0.0f, Eaves), At(Length, 0.0f, Eaves), At(Length, 0.0f, OpenTo), At(0.0f, 0.0f, OpenTo)}, Ink(Colors.Wall, 0.8f, 0.6f));
-	Quad(Out, Layer + 3, Geometry, {At(0.0f, 0.0f, Eaves - 0.7f), At(Length, 0.0f, Eaves - 0.7f), At(Length, 0.0f, Eaves - 3.3f), At(0.0f, 0.0f, Eaves - 3.3f)}, Ink(Colors.Window, 1.0f, 0.8f));
+	if (!Hall.Open)
+	{
+		Quad(Out, Layer + 2, Geometry, {At(0.0f, 0.0f, Eaves), At(Length, 0.0f, Eaves), At(Length, 0.0f, OpenTo), At(0.0f, 0.0f, OpenTo)}, Ink(Colors.Wall, 0.8f, 0.6f));
+		Quad(Out, Layer + 3, Geometry, {At(0.0f, 0.0f, Eaves - 0.7f), At(Length, 0.0f, Eaves - 0.7f), At(Length, 0.0f, Eaves - 3.3f), At(0.0f, 0.0f, Eaves - 3.3f)}, Ink(Colors.Window, 1.0f, 0.8f));
+	}
 	for (int32 Joint = 0; Joint <= LengthTiles; ++Joint)
 	{
 		Stroke(Out, Layer + 2, Geometry, {At(Joint * Tile, 0.0f, 0.0f), At(Joint * Tile, 0.0f, OpenTo)}, Ink(Colors.Wall, 0.8f, 1.0f), 2.0f);

@@ -145,6 +145,8 @@ FLookChoice SArchitectMenu::DockLook() const
 	Look.SetBuilt = Change([](HallRequest& Hall, bool bBuilt) { Hall.Built = bBuilt; });
 	Look.PickStyle = Change([](HallRequest& Hall, std::size_t Style) { Hall.Style = Style; });
 	Look.PickShape = Change([](HallRequest& Hall, std::size_t Shape) { Hall.Shape = Shape; });
+	Look.IsOpen = [this] { return State.Dock.Rail.Hall.Open; };
+	Look.SetOpen = Change([](HallRequest& Hall, bool bOpen) { Hall.Open = bOpen; });
 	Look.Toggle = TEXT("건물로 덮기");
 	return Look;
 }

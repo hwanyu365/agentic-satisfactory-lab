@@ -11,6 +11,8 @@ struct HallRequest
 	bool Built = false;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
+	// 벽 없이 기둥과 지붕만 세운다.
+	bool Open = false;
 };
 
 struct StationRequest
