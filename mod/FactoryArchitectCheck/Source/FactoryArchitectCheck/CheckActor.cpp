@@ -334,6 +334,17 @@ void ACheckActor::Start()
 			One.Entrance = 1;
 			Add(Name, One);
 		}
+		for (const auto& [Name, Item, LineCount, Style, Storeys, Facade] : std::initializer_list<std::tuple<const TCHAR*, Product, int32, std::size_t, int32, std::size_t>>{{TEXT("depot-frame"), Product::HeavyFrame, 2, 3, 1, 4}, {TEXT("depot-plate"), Product::IronPlate, 4, 0, 1, 0}})
+		{
+			Request One;
+			One.Item = Item;
+			One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount * Storeys;
+			One.Style = Style;
+			One.Storeys = Storeys;
+			One.Facade = Facade;
+			One.Entrance = 2;
+			Add(Name, One);
+		}
 		ShowAll();
 		return;
 	}
@@ -1228,6 +1239,11 @@ void ACheckActor::Photograph(const FFactory& Factory)
 		ReportForecourt(Factory);
 		Look(Factory, TEXT("forecourt"), FVector(-26.0, Width + 14.0, 11.0), FVector(0.0, Width * 0.55, 3.0));
 		Look(Factory, TEXT("containers"), FVector(-14.0, Width + 1.0, 3.0), FVector(0.0, Width + 5.0, 3.5));
+		if (Factory.Plan.HasYard)
+		{
+			Look(Factory, TEXT("side"), FVector(-22.0, Width + 34.0, 16.0), FVector(Depth * 0.45, Width + 4.0, 3.0));
+			Look(Factory, TEXT("lane"), FVector(-6.0, Width + 5.9, 2.2), FVector(Depth, Width + 6.5, 3.5));
+		}
 		Look(Factory, TEXT("inlets"), FVector(-7.0, 9.0, 3.0), FVector(0.0, 5.0, 3.0));
 		Look(Factory, TEXT("outlets"), FVector(Depth + 12.0, Width * 0.5 + 6.0, 4.0), FVector(Depth, Width * 0.5, 3.0));
 		const FVector Mat = Factory.Site.TransformPosition(FVector(-1.5, Door, 1.2) * 100.0);

@@ -441,7 +441,7 @@ class Builder
 {
 public:
 	Builder(Plan& plan, const Catalog& catalog, const Production& production, const Request& request)
-		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mHasForecourt(Entrances()[request.Entrance].HasForecourt), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
+		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mHasForecourt(Entrances()[request.Entrance].HasForecourt), mHasYard(Entrances()[request.Entrance].HasYard), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
 	{
 	}
 
@@ -515,6 +515,7 @@ public:
 		mPlan.HasWalls = false;
 		mPlan.HasRoof = false;
 		mPlan.ForecourtMeters = 0.0;
+		mPlan.HasYard = false;
 		if (!mShell.Use(Part::Floor))
 		{
 			return;
@@ -851,6 +852,7 @@ private:
 			return;
 		}
 		mPlan.ForecourtMeters = TileMeters;
+		mPlan.HasYard = mHasYard;
 		for (std::int32_t y = 0; y < mPlan.WidthTiles; ++y)
 		{
 			mShell.Place(Part::ForecourtFloor, {-TileMeters / 2.0, CenterY(y), 0.0});
@@ -1294,6 +1296,7 @@ private:
 	const Production& mProduction;
 	bool mWithBuilding;
 	bool mHasForecourt;
+	bool mHasYard;
 	Shell mShell;
 	Vector mOrigin;
 	std::vector<std::size_t> mTrunk;

@@ -769,6 +769,7 @@ struct Plan
 	std::int32_t DepthTiles = 0;
 	// 앞벽에서 앞으로 나온 바닥의 깊이. 없으면 0 이다.
 	double ForecourtMeters = 0.0;
+	bool HasYard = false;
 	double HeightMeters = 0.0;
 	bool WindowsReplaced = false;
 	// 고른 건물에 드는 부품 중 첫 스타일로 대신한 것과 대신할 것도 없어 빠진 것. 빠진 장식은 Decorations 에 담는다.

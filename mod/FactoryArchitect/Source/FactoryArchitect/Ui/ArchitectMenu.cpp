@@ -679,7 +679,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeInteriors() const
 	};
 	return SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 20, 0)[Section(Say(TEXT("내부")), Choices(Interiors(), &FMenuState::Interior, &FMenuActions::PickInterior), SNullWidget::NullWidget)]
-		+ SHorizontalBox::Slot().FillWidth(1.0f)[Section(Say(TEXT("입구")), Choices(Entrances(), &FMenuState::Entrance, &FMenuActions::PickEntrance), SNullWidget::NullWidget)];
+		+ SHorizontalBox::Slot().FillWidth(1.5f)[Section(Say(TEXT("입구")), Choices(Entrances(), &FMenuState::Entrance, &FMenuActions::PickEntrance), SNullWidget::NullWidget)];
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
