@@ -267,6 +267,7 @@ private:
 	void ReportPlanning();
 	void PutBarrier(const FVector& Center);
 	void GiveShards(int32 Count);
+	void CheckPlatform();
 	void CheckHeights();
 	void StartWays();
 	void LooseRail(const FVector& At);

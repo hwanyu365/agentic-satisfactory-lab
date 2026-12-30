@@ -711,6 +711,107 @@ void ACheckActor::CheckYard()
 	});
 }
 
+void ACheckActor::CheckPlatform()
+{
+	using namespace PlayCheck;
+	constexpr double Tile = TileMeters * 100.0;
+	constexpr double Shelf = 250.0;
+	constexpr double Top = Shelf + 40.0;
+	const FVector Middle = Plate + FVector(0.0, -150000.0, 0.0);
+	const auto CornerOf = [Middle](int32 Site) { return Middle + FVector(-5000.0, -12000.0 + Site * 8000.0, Top); };
+	const auto Choose = [this](bool bBuilding) {
+		Give(FullBag);
+		Play->OpenMenu();
+		PlayInput::Actions().SetBuilding(bBuilding);
+		PlayInput::Actions().Place();
+	};
+	const auto Tiles = [this] { return FIntPoint(FMath::RoundToInt32(Play->SizeOfSite().Depth / TileMeters), FMath::RoundToInt32(Play->SizeOfSite().Width / TileMeters)); };
+	const auto Lay = [this](const FVector& Corner, int32 Deep, int32 Wide) {
+		for (int32 X = 0; X < Deep; ++X)
+		{
+			for (int32 Y = 0; Y < Wide; ++Y)
+			{
+				PutFloor(Corner + FVector((X + 0.5) * Tile, (Y + 0.5) * Tile, 0.0));
+			}
+		}
+	};
+	const auto FloorsIn = [](const Plan& Chosen) { return static_cast<int32>(std::count_if(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& One) { return One.Kind == Part::Floor && One.Position.Z == 0.0; })); };
+	const auto LaidUnder = [this, Tiles] {
+		const FTransform& Site = Play->Current.Site;
+		const FVector Corner = Site.GetLocation() / 100.0;
+		int32 Count = 0;
+		for (const LocalFloor& One : LocalFloors({Corner.X, Corner.Y, Site.Rotator().Yaw}, NearbyFloors(*GetWorld(), Site.GetLocation(), 10000.0)))
+		{
+			Count += One.X >= 0 && One.X < Tiles().X && One.Y >= 0 && One.Y < Tiles().Y && FMath::IsNearlyEqual(One.Top, Corner.Z, 0.05) ? 1 : 0;
+		}
+		return Count;
+	};
+	const auto State = [this] { return Play->HudState().Reason.ToString() + TEXT(" / ") + Play->HudState().Snap.ToString(); };
+	const auto Stands = [this, State](const FString& Name) {
+		Expect(Play->HudState().Placing == EPlacing::Ready && Play->Spot.Snap == APlayActor::ESnap::Floor && FMath::IsNearlyEqual(Play->Current.Site.GetLocation().Z, Plate.Z + Top, 1.0), FString::Printf(TEXT("%s: %s, %.0f cm off the floor"), *Name, *State(), Play->Current.Site.GetLocation().Z - Plate.Z - Top));
+	};
+
+	Then(0.0, [this, Middle, CornerOf, Choose] {
+		Ground(Middle - FVector(0.0, 0.0, 100.0), FVector(30000.0, 40000.0, 200.0));
+		Ground(Middle + FVector(-6500.0, 0.0, Shelf / 2.0), FVector(7000.0, 40000.0, Shelf));
+		Choose(false);
+		AimAt(CornerOf(0) + FVector(100.0, 1600.0, Shelf - Top));
+	});
+	Then(Settle, [this, CornerOf, Tiles, Lay] {
+		Expect(Play->Current.Problem.Contains(TEXT("높이 차")) && Play->Current.Problem.Contains(TEXT("토대를 깔고")), TEXT("machines on uneven ground: ") + Play->Current.Problem);
+		Lay(CornerOf(0) - FVector(0.0, Tile, 0.0), Tiles().X + 1, Tiles().Y + 2);
+		AimAt(CornerOf(0) + FVector(100.0, Tiles().Y * Tile / 2.0 + 30.0, 0.0));
+	});
+	Then(Settle, [this, Stands] {
+		Stands(TEXT("machines on a platform"));
+		Play->HandleKey(EKeys::Up, false);
+	});
+	Then(Settle, [this, State] {
+		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("machines 1 m along the platform: ") + State());
+		ClickBuild(TEXT("machines on a platform"));
+	});
+	Snap(TEXT("machines on a platform"), [this, CornerOf] { AimAt(CornerOf(0) + FVector(1500.0, 1600.0, 0.0), 5000.0); });
+	Then(0.0, [this, CornerOf, Choose, Tiles] {
+		Choose(false);
+		AimAt(CornerOf(0) + FVector(100.0, Tiles().Y * Tile / 2.0 + 30.0, 0.0));
+	});
+	Then(Settle, [this, CornerOf, Choose, Tiles, Lay] {
+		Expect(Play->Current.Problem.Contains(TEXT("겹칩니다")), TEXT("machines already on the platform: ") + Play->Current.Problem);
+		Play->HandleKey(EKeys::Escape, false);
+		Choose(true);
+		Lay(CornerOf(1), Tiles().X, Tiles().Y);
+		AimAt(CornerOf(1) + FVector(100.0, Tiles().Y * Tile / 2.0 + 30.0, 0.0));
+	});
+	Then(Settle, [this, Stands, State, Tiles, FloorsIn] {
+		Stands(TEXT("building on a platform"));
+		const int32 Whole = FloorsIn(std::get<Plan>(Play->Result));
+		Expect(Whole == Tiles().X * Tiles().Y && static_cast<int32>(Play->Current.CoveredFloors.size()) == Whole && FloorsIn(Play->ChosenPlan()) == 0 && Play->Current.Pillars.IsEmpty(), FString::Printf(TEXT("platform saves %d of %d floors, %d pillars"), static_cast<int32>(Play->Current.CoveredFloors.size()), Whole, Play->Current.Pillars.Num()));
+		Play->HandleKey(EKeys::Up, false);
+		Expect(Play->Current.Problem.Contains(TEXT("겹칩니다")), TEXT("building 1 m off the platform: ") + Play->Current.Problem);
+		Play->HandleKey(EKeys::Down, false);
+		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("building back on the platform: ") + State());
+	});
+	Then(Settle, [this, LaidUnder, Tiles] {
+		ClickBuild(TEXT("building on a platform"));
+		Expect(LaidUnder() == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors under the building of %d"), LaidUnder(), Tiles().X * Tiles().Y));
+	});
+	Snap(TEXT("building on a platform"), [this, CornerOf] { AimAt(CornerOf(1) + FVector(1500.0, 1600.0, 0.0), 6000.0); });
+	Then(0.0, [this, CornerOf, Choose, Tiles, Lay] {
+		Choose(true);
+		Lay(CornerOf(2), 2, Tiles().Y);
+		AimAt(CornerOf(2) + FVector(100.0, Tiles().Y * Tile / 2.0 + 30.0, 0.0));
+	});
+	Then(Settle, [this, Stands, Tiles, FloorsIn, LaidUnder] {
+		Stands(TEXT("building over a part of a platform"));
+		const int32 Wanted = (Tiles().X - 2) * Tiles().Y;
+		Expect(FloorsIn(Play->ChosenPlan()) == Wanted, FString::Printf(TEXT("lays %d of %d missing floors"), FloorsIn(Play->ChosenPlan()), Wanted));
+		CheckPillars(TEXT("beside a platform"));
+		ClickBuild(TEXT("building over a part of a platform"));
+		Expect(LaidUnder() == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors under the building of %d"), LaidUnder(), Tiles().X * Tiles().Y));
+	});
+	Snap(TEXT("building over a part of a platform"), [this, CornerOf] { AimAt(CornerOf(2) + FVector(1500.0, 1600.0, 0.0), 6000.0); });
+}
+
 void ACheckActor::CheckHeights()
 {
 	using namespace PlayCheck;
@@ -1521,6 +1622,7 @@ void ACheckActor::StartPlay()
 			CheckPlacing();
 			CheckForecourt();
 			CheckYard();
+			CheckPlatform();
 			CheckHeights();
 			SnapFrom(TEXT("power built"), Plate + FVector(-3000.0, -21000.0, 4000.0), Plate + FVector(3000.0, -15000.0, 800.0));
 			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock, EMenuPage::Mine, EMenuPage::Plan})
