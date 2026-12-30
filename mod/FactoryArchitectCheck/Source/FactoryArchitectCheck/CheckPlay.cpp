@@ -4,7 +4,7 @@
 #include "Core/Entrance.h"
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
-#include "Buildables/FGBuildablePipelineFlowIndicator.h"
+#include "FGBuildablePipelineFlowIndicator.h"
 #include "FGBuildableSubsystem.h"
 #include "FGCentralStorageSubsystem.h"
 #include "FGCharacterPlayer.h"
