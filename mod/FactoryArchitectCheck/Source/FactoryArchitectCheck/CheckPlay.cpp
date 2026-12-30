@@ -4,6 +4,7 @@
 #include "Core/Entrance.h"
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
+#include "Buildables/FGBuildablePipelineFlowIndicator.h"
 #include "FGBuildableSubsystem.h"
 #include "FGCentralStorageSubsystem.h"
 #include "FGCharacterPlayer.h"
@@ -254,7 +255,8 @@ void ACheckActor::ClickBuild(const FString& Name)
 	int32 Unbound = 0;
 	for (AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
 	{
-		if (!Old.Contains(One) && One->GetBlueprintProxy() == nullptr)
+		// 유량 표시기는 게임이 파이프마다 스스로 세운다.
+		if (!Old.Contains(One) && One->GetBlueprintProxy() == nullptr && !One->IsA<AFGBuildablePipelineFlowIndicator>())
 		{
 			++Unbound;
 			Report(FString::Printf(TEXT("%s is out of the bundle"), *One->GetClass()->GetName()));
