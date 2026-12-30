@@ -471,6 +471,7 @@ TEST_CASE("TC#552 야적장은 외벽과 겹치지 않고, 막히거나 모자�
 		CHECK(std::count_if(plan.Beams.begin(), plan.Beams.end(), [](const BeamLine& beam) { return beam.Kind != Part::YellowLine; }) == static_cast<std::ptrdiff_t>(plain.Beams.size()));
 	});
 	const Request request = Ask(Product::IronPlate, 2);
+	CHECK(Count(Make(request, Yard), Part::Container) > Count(Make(request, Forecourt), Part::Container));
 	const auto isBare = [](const Plan& plan) {
 		return Count(plan, Part::Container) == 0 && Count(plan, Part::ForecourtFloor) == plan.WidthTiles && plan.Beams.empty() && Count(plan, Part::Gate) == 1 && StateOf(plan, Decor::PortSigns) == DecorState::Placed;
 	};
