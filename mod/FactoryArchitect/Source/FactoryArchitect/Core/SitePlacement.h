@@ -59,6 +59,12 @@ std::optional<FloorTile> FloorUnder(const std::vector<FloorTile>& floors, double
 // 앞면 가운데에서 가장 가까운 바닥의 칸과 방향에 맞춘다.
 SitePose AlignToFloor(const SitePose& pose, const SiteSize& size, const FloorTile& floor);
 
+// 토대의 윗면을 가리켰을 때만 그 칸과 높이에 맞춘다.
+std::optional<FloorSnap> StandOnFloor(const SitePose& pose, const SiteSize& size, const std::vector<FloorTile>& floors, const Vector& aim);
+
+// 칸의 경계도 덮은 것으로 본다. 높이는 보지 않는다.
+bool IsCovered(const std::vector<FloorTile>& floors, double x, double y);
+
 SitePose MoveAhead(const SitePose& pose, double meters);
 
 // 칸이나 방향이 어긋난 바닥은 뺀다.
@@ -94,6 +100,9 @@ std::vector<double> PillarOffsets(double length);
 
 // 땅을 찾지 못하면 ground 가 없다.
 bool NeedsSteps(double floor, std::optional<double> ground);
+
+// 이미 깔린 바닥과 자리와 높이가 같은 1층 바닥. level 은 1층 바닥 윗면의 높이다.
+std::vector<std::size_t> CoveredFloors(const Plan& plan, const std::vector<LocalFloor>& floors, double level);
 
 Plan WithoutPlacements(const Plan& plan, const std::vector<std::size_t>& dropped);
 }

@@ -40,7 +40,7 @@ constexpr double DoorDistance = 200.0;
 constexpr double PillarHeight = PillarMeters * 100.0;
 constexpr double PillarInset = PillarInsetMeters * 100.0;
 constexpr double SettleSeconds = 4.0;
-constexpr double FloorScanMargin = 2000.0;
+constexpr double FloorScanMargin = 3000.0;
 constexpr double FloorScanSeconds = 0.5;
 // 맞닿은 건물의 벽은 경계에서 0.25 m 까지 넘어온다.
 constexpr double EdgeInset = 30.0;
@@ -825,14 +825,62 @@ bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVe
 	return false;
 }
 
-bool AArchitectActor::IsYardBlocked(const FTransform& Site, const Plan& Chosen) const
+void AArchitectActor::ScanFloors(const FVector& At)
 {
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	if (Now >= NextFloorScan || FVector::Dist(At, FloorsAt) > FloorScanMargin / 2.0)
+	{
+		const SiteSize Size = SizeOfSite();
+		NextFloorScan = Now + FloorScanSeconds;
+		FloorsAt = At;
+		Floors = NearbyFloors(*GetWorld(), At, FMath::Sqrt(FMath::Square(Size.Depth) + FMath::Square(Size.Width)) * 100.0 + FloorScanMargin);
+	}
+}
+
+bool AArchitectActor::IsOnFloor(const FSiteCheck& Check, const FVector& Point)
+{
+	// 토대의 모서리가 깎여 있어, 이음새로 내려간 선은 토대 아래에 닿는다.
+	return !Check.Standing.empty() && Point.Z / 100.0 <= Check.Standing.front().Top + JoinTolerance && IsCovered(Check.Standing, Point.X / 100.0, Point.Y / 100.0);
+}
+
+bool AArchitectActor::IsUnderfootBlocked(const FSiteCheck& Check, const FVector2D& Low, const FVector2D& High, double Bottom) const
+{
+	const FVector Corner = Check.Site.GetLocation() / 100.0;
+	const std::vector<LocalFloor> Covered = LocalFloors({Corner.X, Corner.Y, Check.Site.Rotator().Yaw}, Check.Standing);
+	const auto HasTile = [&](int32 X, int32 Y) { return std::any_of(Covered.begin(), Covered.end(), [&](const LocalFloor& One) { return One.X == X && One.Y == Y; }); };
+	const int32 FromY = FMath::FloorToInt(Low.Y / SiteTile);
+	const int32 ToY = FMath::CeilToInt(High.Y / SiteTile);
+	for (int32 X = FMath::FloorToInt(Low.X / SiteTile); X < FMath::CeilToInt(High.X / SiteTile); ++X)
+	{
+		for (int32 Y = FromY; Y < ToY; ++Y)
+		{
+			if (HasTile(X, Y))
+			{
+				continue;
+			}
+			// 상자를 줄여서 보므로 이어진 빈 칸까지 늘려 그 사이에 틈을 남기지 않는다.
+			const double Behind = X * SiteTile + SiteTile < High.X && !HasTile(X + 1, Y) ? EdgeInset * 2.0 : 0.0;
+			const double Beside = Y + 1 < ToY && !HasTile(X, Y + 1) ? EdgeInset * 2.0 : 0.0;
+			const auto Hits = [&](double MoreX, double MoreY) { return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(X * SiteTile, Y * SiteTile, Bottom), FVector((X + 1) * SiteTile + MoreX, (Y + 1) * SiteTile + MoreY, 0.0))); };
+			if (Hits(Behind, 0.0) || (Beside > 0.0 && Hits(0.0, Beside)))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool AArchitectActor::IsYardBlocked(const FSiteCheck& Check, const Plan& Chosen) const
+{
+	const FTransform& Site = Check.Site;
 	constexpr double Deepest = 400.0;
 	const double Width = Chosen.WidthTiles * SiteTile;
 	const ContainerSpace Space = ContainerSpaceOf(Chosen);
 	const FVector Low(-ContainerStackMeters * 100.0, Width, 0.0);
 	const FVector High(Space.Back * 100.0, Width + Space.Across * 100.0, Space.High * 100.0);
-	if (OverlapsBuilding(*GetWorld(), Site, FBox(Low - FVector(0.0, 0.0, FloorThickness), High)))
+	const bool bStands = !Check.Standing.empty();
+	if (OverlapsBuilding(*GetWorld(), Site, FBox(Low - FVector(0.0, 0.0, bStands ? 0.0 : FloorThickness), High)) || (bStands && IsUnderfootBlocked(Check, FVector2D(Low), FVector2D(High), -FloorThickness)))
 	{
 		return true;
 	}
@@ -846,7 +894,12 @@ bool AArchitectActor::IsYardBlocked(const FTransform& Site, const Plan& Chosen) 
 			const FVector Point = Site.TransformPosition(FVector(FMath::Lerp(Low.X + EavesInset, High.X - EavesInset, static_cast<double>(Row) / Rows), FMath::Lerp(Low.Y + EavesInset, High.Y - EavesInset, static_cast<double>(Line) / Across), 0.0));
 			FVector Hit;
 			ESurface Surface = ESurface::Ground;
-			if (!TraceSurface(Point + FVector(0, 0, GroundSearch), Point - FVector(0, 0, GroundSearch), Hit, Surface) || Hit.Z > Point.Z || Hit.Z < Point.Z - FloorThickness - Deepest)
+			const bool bFound = TraceSurface(Point + FVector(0, 0, GroundSearch), Point - FVector(0, 0, GroundSearch), Hit, Surface);
+			if (bFound && IsOnFloor(Check, Hit))
+			{
+				continue;
+			}
+			if (!bFound || Hit.Z > Point.Z || Hit.Z < Point.Z - FloorThickness - Deepest)
 			{
 				return true;
 			}
@@ -864,6 +917,11 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	FSiteCheck Check;
 	Check.bHasSite = true;
 	Check.Site = FTransform(FRotator(0.0, At.Pose.Yaw, 0.0), FVector(At.Pose.X * 100.0, At.Pose.Y * 100.0, At.NearZ));
+	if (At.Height.Fixed)
+	{
+		ScanFloors(Check.Site.TransformPosition(FVector(Front, Width / 2.0, 0.0)));
+		std::copy_if(Floors.begin(), Floors.end(), std::back_inserter(Check.Standing), [&](const FloorTile& One) { return FMath::Abs(One.Top - *At.Height.Fixed) <= JoinTolerance && (!HasFloor(Chosen) || !LocalFloors(At.Pose, {One}).empty()); });
+	}
 
 	bool bBuildingBelow = false;
 	const auto GroundAt = [&](double X, double Y, double& OutZ) {
@@ -874,8 +932,10 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		{
 			return false;
 		}
-		bBuildingBelow |= Surface == ESurface::Building;
-		OutZ = Hit.Z;
+		const bool bOnFloor = IsOnFloor(Check, Hit);
+		bBuildingBelow |= Surface == ESurface::Building && !bOnFloor;
+		// 잰 높이의 작은 오차로 땅이 바닥보다 높다고 보지 않는다.
+		OutZ = bOnFloor ? *At.Height.Fixed * 100.0 : Hit.Z;
 		return true;
 	};
 
@@ -928,7 +988,10 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	constexpr double Eaves = EavesInset - EdgeInset;
 	const double Allowed = MaxDropMeters(HasFloor(Chosen), bHasPillars) * 100.0;
 	const double Underside = bHasPillars ? FMath::Min(0.0, Lowest - Origin.Z) : 0.0;
-	if (bBuildingBelow || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Eaves, Eaves, Underside), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen)))) || (Front < 0.0 && OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Front + Eaves, Eaves, Underside), FVector(Eaves, Width - Eaves, OpeningHeight)))))
+	const bool bStands = !Check.Standing.empty();
+	const double Bottom = bStands ? 0.0 : Underside;
+	if (bBuildingBelow || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Eaves, Eaves, Bottom), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen)))) || (Front < 0.0 && OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Front + Eaves, Eaves, Bottom), FVector(Eaves, Width - Eaves, OpeningHeight))))
+		|| (bStands && Underside < 0.0 && IsUnderfootBlocked(Check, FVector2D(Front, 0.0), FVector2D(Depth, Width), Underside)))
 	{
 		Check.Problem = TEXT("다른 건물과 겹칩니다.");
 	}
@@ -942,7 +1005,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	}
 	else if (Origin.Z - Clearance - Lowest > Allowed)
 	{
-		Check.Problem = FString::Printf(TEXT("바닥과 땅의 높이 차가 %.1fm 입니다. %.0fm 까지 지을 수 있습니다."), (Origin.Z - Clearance - Lowest) / 100.0, Allowed / 100.0);
+		Check.Problem = FString::Printf(TEXT("바닥과 땅의 높이 차가 %.1fm 입니다. %.0fm 까지 지을 수 있습니다."), (Origin.Z - Clearance - Lowest) / 100.0, Allowed / 100.0) + (HasFloor(Chosen) ? TEXT("") : TEXT(" 토대를 깔고 그 위를 가리키거나 건물을 포함해 보세요."));
 	}
 
 	const auto IsStripBlocked = [&](double FromX, double ToX) {
@@ -975,7 +1038,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	{
 		Check.BlockedDecor.push_back(Decor::Canopy);
 	}
-	if (Front < 0.0 && IsYardBlocked(Check.Site, Chosen))
+	if (Front < 0.0 && IsYardBlocked(Check, Chosen))
 	{
 		Check.BlockedDecor.push_back(Decor::Containers);
 	}
@@ -1009,7 +1072,15 @@ SiteSize AArchitectActor::SizeOfSite() const
 
 Plan AArchitectActor::ChosenPlan() const
 {
-	return Decorate(WithoutPlacements(std::get<Plan>(Result), Current.CoveredWalls), Request, Game.Catalog, Owned(), Current.Pillars.Num(), Current.BlockedDecor);
+	std::vector<std::size_t> Covered = Current.CoveredWalls;
+	Covered.insert(Covered.end(), Current.CoveredFloors.begin(), Current.CoveredFloors.end());
+	const Plan Decorated = Decorate(WithoutPlacements(std::get<Plan>(Result), Covered), Request, Game.Catalog, Owned(), Current.Pillars.Num(), Current.BlockedDecor);
+	return WithoutPlacements(Decorated, FloorsCoveredIn(Decorated));
+}
+
+std::vector<std::size_t> AArchitectActor::FloorsCoveredIn(const Plan& Chosen) const
+{
+	return Current.Standing.empty() ? std::vector<std::size_t>() : CoveredFloors(Chosen, LocalFloors(Spot.Pose, Current.Standing), *Spot.Height.Fixed);
 }
 
 void AArchitectActor::MoveTo(const FSpot& Next)
@@ -1017,6 +1088,7 @@ void AArchitectActor::MoveTo(const FSpot& Next)
 	Spot = Next;
 	Current = CheckSite(Spot);
 	Current.CoveredWalls = CoveredWalls(*GetWorld(), Game, std::get<Plan>(Result), Current.Site);
+	Current.CoveredFloors = FloorsCoveredIn(std::get<Plan>(Result));
 }
 
 AArchitectActor::FSpot AArchitectActor::FindSpot(const FVector& Aim)
@@ -1026,21 +1098,17 @@ AArchitectActor::FSpot AArchitectActor::FindSpot(const FVector& Aim)
 	FSpot Found;
 	Found.NearZ = Aim.Z;
 	Found.Pose = PoseFromFront(Aim.X / 100.0, Aim.Y / 100.0, BaseYaw + Turns * 90.0, Size);
+	ScanFloors(Aim);
+	const std::optional<FloorSnap> Under = StandOnFloor(Found.Pose, Size, Floors, {Aim.X / 100.0, Aim.Y / 100.0, Aim.Z / 100.0});
 	if (FSlateApplication::Get().GetModifierKeys().IsControlDown())
 	{
 		Found.Pose = MoveAhead(SnapToGrid(Found.Pose), Forecourt);
+		Found.Height.Fixed = Under ? std::optional<double>(Under->Top) : std::nullopt;
 		Found.Snap = ESnap::Grid;
 		return Found;
 	}
 	if (HasFloor(std::get<Plan>(Result)))
 	{
-		const double Now = GetWorld()->GetRealTimeSeconds();
-		if (Now >= NextFloorScan || FVector::Dist(Aim, FloorsAt) > FloorScanMargin / 2.0)
-		{
-			NextFloorScan = Now + FloorScanSeconds;
-			FloorsAt = Aim;
-			Floors = NearbyFloors(*GetWorld(), Aim, FMath::Sqrt(FMath::Square(Size.Depth) + FMath::Square(Size.Width)) * 100.0 + FloorScanMargin);
-		}
 		if (const std::optional<FloorSnap> Snapped = SnapToFloors(Found.Pose, Aim.Z / 100.0, Size, Floors))
 		{
 			Found.Pose = MoveAhead(Snapped->Pose, Forecourt);
@@ -1048,6 +1116,13 @@ AArchitectActor::FSpot AArchitectActor::FindSpot(const FVector& Aim)
 			Found.Snap = ESnap::Floor;
 			return Found;
 		}
+	}
+	if (Under)
+	{
+		Found.Pose = MoveAhead(Under->Pose, Forecourt);
+		Found.Height.Fixed = Under->Top;
+		Found.Snap = ESnap::Floor;
+		return Found;
 	}
 	Found.Pose = MoveAhead(PoseFromFront(FMath::GridSnap(Aim.X, 100.0) / 100.0, FMath::GridSnap(Aim.Y, 100.0) / 100.0, Found.Pose.Yaw, Size), Forecourt);
 	return Found;
@@ -1098,6 +1173,7 @@ void AArchitectActor::UpdatePreview()
 bool AArchitectActor::RefreshPreview()
 {
 	Replan();
+	NextFloorScan = 0.0;
 	if (!CanPlace())
 	{
 		StopPreview();

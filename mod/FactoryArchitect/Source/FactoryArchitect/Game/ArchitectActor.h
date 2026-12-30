@@ -88,6 +88,9 @@ private:
 		FTransform Site = FTransform::Identity;
 		TArray<FVector> Pillars;
 		std::vector<std::size_t> CoveredWalls;
+		std::vector<std::size_t> CoveredFloors;
+		// 받침으로 쓰는, 이미 깔린 토대.
+		std::vector<FactoryArchitect::FloorTile> Standing;
 		// 부지에서 가장 높은 땅.
 		TOptional<double> Ground;
 		FString Problem;
@@ -300,6 +303,7 @@ private:
 	void NudgeBy(double Forward, double Right);
 	void RaiseBy(double Up);
 	FactoryArchitect::Plan ChosenPlan() const;
+	std::vector<std::size_t> FloorsCoveredIn(const FactoryArchitect::Plan& Chosen) const;
 	void DrawPreview();
 	void BuildHere();
 	void Replan();
@@ -318,7 +322,11 @@ private:
 	std::vector<FactoryArchitect::ItemAmount> Owned() const;
 	bool CanPlace() const;
 	FSiteCheck CheckSite(const FSpot& At);
-	bool IsYardBlocked(const FTransform& Site, const FactoryArchitect::Plan& Chosen) const;
+	bool IsYardBlocked(const FSiteCheck& Check, const FactoryArchitect::Plan& Chosen) const;
+	void ScanFloors(const FVector& At);
+	static bool IsOnFloor(const FSiteCheck& Check, const FVector& Point);
+	// 이미 깔린 토대가 없는 칸의 바닥 아래에 건물이 있다. Low 와 High 는 칸의 경계다.
+	bool IsUnderfootBlocked(const FSiteCheck& Check, const FVector2D& Low, const FVector2D& High, double Bottom) const;
 	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings = false) const;
 	ESurface Classify(const FHitResult& Hit) const;
 

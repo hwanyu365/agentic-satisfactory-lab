@@ -137,6 +137,23 @@ SitePose AlignToFloor(const SitePose& pose, const SiteSize& size, const FloorTil
 	return {facing.X + shift.X, facing.Y + shift.Y, facing.Yaw};
 }
 
+std::optional<FloorSnap> StandOnFloor(const SitePose& pose, const SiteSize& size, const std::vector<FloorTile>& floors, const Vector& aim)
+{
+	std::vector<FloorTile> level;
+	std::copy_if(floors.begin(), floors.end(), std::back_inserter(level), [&](const FloorTile& floor) { return std::abs(floor.Top - aim.Z) <= JoinTolerance; });
+	const std::optional<FloorTile> floor = FloorUnder(level, aim.X, aim.Y, aim.Z);
+	return floor ? std::optional<FloorSnap>({AlignToFloor(pose, size, *floor), floor->Top}) : std::nullopt;
+}
+
+bool IsCovered(const std::vector<FloorTile>& floors, double x, double y)
+{
+	constexpr double Reach = HalfFloor + JoinTolerance;
+	return std::any_of(floors.begin(), floors.end(), [&](const FloorTile& floor) {
+		const Point local = Rotate({x - floor.X, y - floor.Y}, -floor.Yaw);
+		return std::abs(local.X) <= Reach && std::abs(local.Y) <= Reach;
+	});
+}
+
 SitePose MoveAhead(const SitePose& pose, double meters)
 {
 	const Point step = Rotate({meters, 0.0}, pose.Yaw);
@@ -221,6 +238,25 @@ std::vector<double> PillarOffsets(double length)
 }
 
 bool NeedsSteps(double floor, std::optional<double> ground) { return !ground || floor - *ground > WalkableStep; }
+
+std::vector<std::size_t> CoveredFloors(const Plan& plan, const std::vector<LocalFloor>& floors, double level)
+{
+	std::vector<std::size_t> covered;
+	for (std::size_t index = 0; index < plan.Placements.size(); ++index)
+	{
+		const Placement& item = plan.Placements[index];
+		if ((item.Kind != Part::Floor && item.Kind != Part::ForecourtFloor) || item.Position.Z != 0.0)
+		{
+			continue;
+		}
+		const auto isSame = [&](const LocalFloor& floor) { return floor.X == std::floor(item.Position.X / TileMeters) && floor.Y == std::floor(item.Position.Y / TileMeters) && std::abs(floor.Top - level) <= JoinTolerance; };
+		if (std::any_of(floors.begin(), floors.end(), isSame))
+		{
+			covered.push_back(index);
+		}
+	}
+	return covered;
+}
 
 Plan WithoutPlacements(const Plan& plan, const std::vector<std::size_t>& dropped)
 {

@@ -193,3 +193,45 @@ TEST_CASE("TC#71 입구가 걸어 오르기 어렵게 높을 때만 계단이 �
 	CHECK(!NeedsSteps(10.0, 12.0));
 	CHECK(NeedsSteps(10.0, std::nullopt));
 }
+
+TEST_CASE("TC#554 조준한 토대의 위에 맞춘다")
+{
+	const std::vector<FloorTile> floors = Square(6);
+	const auto on = StandOnFloor(PoseFromFront(1.0, 17.0, 0.0, Size), Size, floors, {1.0, 17.0, 5.0});
+	CHECK(on && SamePose(on->Pose, 4.0, 4.0, 0.0) && Close(on->Top, 5.0));
+	const auto turned = StandOnFloor(PoseFromFront(17.0, 1.0, 80.0, Size), Size, floors, {17.0, 1.0, 5.0});
+	CHECK(turned && Close(turned->Pose.Yaw, 90.0) && LocalFloors(turned->Pose, floors).size() == floors.size());
+	CHECK(!StandOnFloor(PoseFromFront(-4.0, 17.0, 0.0, Size), Size, floors, {-4.0, 17.0, 4.5}));
+	CHECK(!StandOnFloor(PoseFromFront(1.0, 17.0, 0.0, Size), Size, floors, {1.0, 17.0, 6.0}));
+	CHECK(!StandOnFloor(PoseFromFront(-6.0, 17.0, 0.0, Size), Size, floors, {-6.0, 17.0, 5.0}));
+
+	const std::vector<FloorTile> slanted = {{100.0, 200.0, 5.0, 30.0}};
+	const auto found = StandOnFloor(PoseFromFront(100.0, 200.0, 20.0, Size), Size, slanted, {100.0, 200.0, 5.0});
+	CHECK(found && Close(found->Pose.Yaw, 30.0) && LocalFloors(found->Pose, slanted).size() == 1);
+
+	CHECK(IsCovered(slanted, 100.0, 200.0) && !IsCovered(slanted, 105.0, 200.0) && !IsCovered({}, 0.0, 0.0));
+	CHECK(IsCovered(floors, 4.0, 4.0) && IsCovered({floors.front()}, 4.0 + 1e-9, 0.0) && !IsCovered({floors.front()}, 4.2, 0.0));
+
+	const std::vector<FloorTile> stacked = {{0.0, 0.0, 4.0, 0.0}, {0.0, 0.0, 5.0, 0.0}};
+	const auto upper = StandOnFloor(PoseFromFront(0.0, 0.0, 0.0, Size), Size, stacked, {0.0, 0.0, 5.0});
+	CHECK(upper && Close(upper->Top, 5.0));
+}
+
+TEST_CASE("TC#555 이미 깔린 1층 토대만 빠진다")
+{
+	const auto tile = [](double x, double y, double z, Part kind = Part::Floor) {
+		Placement one;
+		one.Kind = kind;
+		one.Position = {x, y, z};
+		return one;
+	};
+	Plan plan;
+	plan.Placements = {tile(4.0, 4.0, 0.0), tile(4.0, 4.0, 0.0, Part::Constructor), tile(12.0, 4.0, 0.0), tile(4.0, 4.0, 12.0), tile(-4.0, 4.0, 0.0, Part::ForecourtFloor)};
+	const auto covered = [&](const std::vector<LocalFloor>& floors) { return CoveredFloors(plan, floors, 5.0); };
+	CHECK(covered({}).empty());
+	CHECK((covered({{0, 0, 5.0}}) == std::vector<std::size_t>{0}));
+	CHECK((covered({{0, 0, 5.0}, {1, 0, 5.0}, {-1, 0, 5.0}, {7, 7, 5.0}}) == std::vector<std::size_t>{0, 2, 4}));
+	CHECK(covered({{0, 0, 4.0}, {1, 0, 5.2}}).empty());
+	CHECK((covered({{0, 0, 17.0}}).empty()));
+	CHECK(covered(LocalFloors({0.0, 0.0, 0.0}, {{5.0, 4.0, 5.0, 0.0}})).empty());
+}
