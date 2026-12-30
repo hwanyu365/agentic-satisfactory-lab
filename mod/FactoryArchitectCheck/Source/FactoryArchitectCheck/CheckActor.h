@@ -362,6 +362,7 @@ private:
 	void CheckOrder(const FString& Name, const std::vector<FactoryArchitect::ItemAmount>& Cost, bool bBagFirst, int32 Bag, int32 Stored);
 	void CheckPlacing();
 	void CheckForecourt();
+	void CheckYard();
 	void CheckWorldGrid(const FVector& Aim);
 	void Give(int32 Each);
 	void Expect(bool bGood, const FString& Line);

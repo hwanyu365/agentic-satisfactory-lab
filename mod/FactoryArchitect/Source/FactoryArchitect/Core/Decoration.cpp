@@ -356,6 +356,11 @@ public:
 		Add(Decor::Containers, Part::Container, mPlan.ForecourtMeters > 0.0, [&](Plan& plan, std::size_t style) {
 			place(plan, ContainersOf(plan), style);
 			place(plan, ContainerFloorOf(plan), 0);
+			if (mCatalog.Unlocked[SlotOf(0, Part::YellowLine)])
+			{
+				const std::vector<BeamLine> lines = YardLinesOf(plan);
+				plan.Beams.insert(plan.Beams.end(), lines.begin(), lines.end());
+			}
 		});
 		const std::vector<Placement> signs = PortSignsOf(mPlan, mRequest, mCatalog);
 		if (!signs.empty())

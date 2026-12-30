@@ -1,6 +1,7 @@
 #include "Camera/CameraActor.h"
 #include "CheckActor.h"
 #include "Components/BoxComponent.h"
+#include "Core/Entrance.h"
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
 #include "FGBuildableSubsystem.h"
@@ -643,6 +644,69 @@ void ACheckActor::CheckForecourt()
 		Play->OpenMenu();
 		PlayInput::Actions().PickEntrance(0);
 		Expect(Play->MenuState().Entrance == 0, TEXT("plain entrance again"));
+		Play->HandleKey(EKeys::Escape, false);
+	});
+}
+
+void ACheckActor::CheckYard()
+{
+	using namespace PlayCheck;
+	const FVector Middle = Plate + FVector(0.0, -100000.0, 0.0);
+	const FVector Half(10000.0, 15000.0, 100.0);
+	const FVector At = Middle + FVector(-4000.0, -11000.0, 0.0);
+	const auto IsBlocked = [this] { return std::find(Play->Current.BlockedDecor.begin(), Play->Current.BlockedDecor.end(), Decor::Containers) != Play->Current.BlockedDecor.end(); };
+	const auto State = [this, IsBlocked] { return FString::Printf(TEXT("yard blocked %d, %s%s"), IsBlocked() ? 1 : 0, *Play->HudState().Reason.ToString(), *Play->HudState().Advice.ToString()); };
+	const auto Built = [this] {
+		const UClass* Kind = Play->Game.Parts[static_cast<int32>(SlotOf(0, Part::Container))].Class;
+		int32 Count = 0;
+		for (const AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
+		{
+			Count += One->GetClass() == Kind ? 1 : 0;
+		}
+		return Count;
+	};
+	const auto Choose = [this](const FVector& Target) {
+		Give(FullBag);
+		Play->OpenMenu();
+		PlayInput::Actions().PickEntrance(2);
+		PlayInput::Actions().Place();
+		AimAt(Target);
+	};
+	Then(0.0, [this, Middle, Half, At, Choose] {
+		Ground(Middle - FVector(0.0, 0.0, Half.Z), Half * 2.0);
+		Choose(At);
+	});
+	Then(Settle, [this, Middle, Half, At, IsBlocked, State] {
+		Expect(Play->HudState().Placing == EPlacing::Ready && !IsBlocked(), TEXT("open yard: ") + State());
+		const FVector Out = Play->Current.Site.TransformVectorNoScale(FVector::YAxisVector);
+		const FVector Edge = Play->Current.Site.TransformPosition(FVector(0.0, Play->SizeOfSite().Width * 100.0 + 1600.0, 0.0));
+		const double Reach = FMath::Abs(Out.X) * Half.X + FMath::Abs(Out.Y) * Half.Y;
+		AimAt(At + Out * (Reach + 500.0 - FVector::DotProduct(Edge - Middle, Out)));
+	});
+	Then(Settle, [this, At, IsBlocked, State] {
+		Expect(Play->HudState().Placing == EPlacing::Ready && IsBlocked(), TEXT("yard over the edge of the ground: ") + State());
+		AimAt(At);
+	});
+	Then(Settle, [this, IsBlocked, State] {
+		Expect(Play->HudState().Placing == EPlacing::Ready && !IsBlocked(), TEXT("yard back on the ground: ") + State());
+		Play->HandleKey(EKeys::H, false);
+		PutFloor(Play->Current.Site.TransformPosition(FVector(Play->SizeOfSite().Depth * 100.0 - 1200.0, Play->SizeOfSite().Width * 100.0 + 1200.0, 600.0)));
+	});
+	Then(Settle, [this, Middle, IsBlocked, State, Built, Choose] {
+		Expect(Play->HudState().Placing == EPlacing::Ready && IsBlocked(), TEXT("floor at the back of the yard: ") + State());
+		const int32 Before = Built();
+		ClickBuild(TEXT("factory without its yard"));
+		Expect(Built() == Before, FString::Printf(TEXT("blocked yard built %d containers"), Built() - Before));
+		Choose(Middle + FVector(-4000.0, 3000.0, 0.0));
+	});
+	Then(Settle, [this, IsBlocked, State, Built] {
+		Expect(Play->HudState().Placing == EPlacing::Ready && !IsBlocked(), TEXT("second yard: ") + State());
+		const int32 Before = Built();
+		const int32 Wanted = static_cast<int32>(ContainersOf(Play->ChosenPlan()).size());
+		ClickBuild(TEXT("factory with a yard"));
+		Expect(Wanted > 2 && Built() - Before == Wanted, FString::Printf(TEXT("yard built %d of %d containers"), Built() - Before, Wanted));
+		Play->OpenMenu();
+		PlayInput::Actions().PickEntrance(0);
 		Play->HandleKey(EKeys::Escape, false);
 	});
 }
@@ -1456,6 +1520,7 @@ void ACheckActor::StartPlay()
 			CheckMenu();
 			CheckPlacing();
 			CheckForecourt();
+			CheckYard();
 			CheckHeights();
 			SnapFrom(TEXT("power built"), Plate + FVector(-3000.0, -21000.0, 4000.0), Plate + FVector(3000.0, -15000.0, 800.0));
 			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock, EMenuPage::Mine, EMenuPage::Plan})

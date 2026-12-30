@@ -24,6 +24,7 @@ constexpr ItemId Base = 6000;
 constexpr ItemId Fuels = 10000;
 constexpr std::size_t Plain = 0;
 constexpr std::size_t Forecourt = 1;
+constexpr std::size_t Yard = 2;
 const Part Parts[] = {Part::ForecourtFloor, Part::Gate, Part::Container, Part::InletSign, Part::OutletSign};
 const Decor Decors[] = {Decor::Gate, Decor::Containers, Decor::PortSigns};
 
@@ -151,7 +152,7 @@ std::optional<Solid> BodyOf(const Placement& p)
 
 TEST_CASE("TC#525 앞면 전체에 앞마당이 깔리고 문 자리에 자동문이, 문 옆 모퉁이에 컨테이너가 있다")
 {
-	CHECK(Entrances().size() == 2 && !Entrances()[Plain].HasForecourt && Entrances()[Forecourt].HasForecourt);
+	CHECK(Entrances().size() == 3 && !Entrances()[Plain].HasForecourt && Entrances()[Forecourt].HasForecourt);
 	ForEveryRequest([](const Request& request) {
 		const Plan plain = Make(request, Plain);
 		const Plan plan = Make(request, Forecourt);
@@ -386,6 +387,103 @@ TEST_CASE("TC#529 해제하지 않았거나 재료가 모자란 부품이 드는
 		return Decorate(std::get<Plan>(MakePlan(wanted, Full(), Plenty())), wanted, Full(), Plenty(), 0, {Decor::Containers});
 	}();
 	CHECK(StateOf(blocked, Decor::Containers) == DecorState::Blocked && Count(blocked, Part::ForecourtFloor) == blocked.WidthTiles && Count(blocked, Part::Gate) == 1);
+}
+
+TEST_CASE("TC#551 야적장은 문 쪽 옆면을 따라 바닥을 깔고 컨테이너를 높낮이를 달리해 쌓는다")
+{
+	CHECK(Entrances()[Yard].HasForecourt && Entrances()[Yard].HasYard && !Entrances()[Forecourt].HasYard);
+	// 게임에서 잰 폭과 길이.
+	constexpr double HalfWide = 3.0;
+	constexpr double HalfLong = 5.5;
+	ForEveryRequest([&](const Request& request) {
+		const Plan before = Make(request, Forecourt);
+		const Plan plan = Make(request, Yard);
+		const double width = WidthOf(plan);
+		const double depth = DepthOf(plan);
+		CHECK(StateOf(plan, Decor::Containers) == DecorState::Placed);
+		CHECK(plan.WidthTiles == before.WidthTiles && plan.DepthTiles == before.DepthTiles && Near(plan.ForecourtMeters, before.ForecourtMeters) && Near(plan.MaxPerMinute, before.MaxPerMinute));
+		const auto rest = [](const Plan& one) {
+			std::vector<Placement> parts;
+			std::copy_if(one.Placements.begin(), one.Placements.end(), std::back_inserter(parts), [&](const Placement& p) { return p.Kind != Part::Container && !(p.Kind == Part::ForecourtFloor && p.Position.Y > WidthOf(one)); });
+			return parts;
+		};
+		const std::vector<Placement> a = rest(before);
+		const std::vector<Placement> b = rest(plan);
+		CHECK(std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const Placement& p, const Placement& q) { return p.Kind == q.Kind && p.Facing == q.Facing && SameSpot(p.Position, q.Position); }));
+
+		const std::vector<Placement> floors = Of(plan, Part::ForecourtFloor);
+		CHECK(static_cast<int>(floors.size()) == plan.WidthTiles + 2 * (plan.DepthTiles + 1));
+		for (int x = -1; x < plan.DepthTiles; ++x)
+		{
+			for (int y = 0; y < 2; ++y)
+			{
+				CHECK(std::any_of(floors.begin(), floors.end(), [&](const Placement& p) { return SameSpot(p.Position, {x * 8.0 + 4.0, width + y * 8.0 + 4.0, 0.0}); }));
+			}
+		}
+
+		const ContainerSpace space = ContainerSpaceOf(plan);
+		CHECK(Near(space.Back, depth) && Near(space.Across, 16.0));
+		const std::vector<Placement> containers = Of(plan, Part::Container);
+		std::vector<std::pair<double, int>> stacks;
+		for (const Placement& container : containers)
+		{
+			CHECK(container.Position.X - HalfLong >= -ContainerStackMeters && container.Position.X + HalfLong <= depth);
+			// 벽과 컨테이너 사이에 지나다닐 길이 있다.
+			CHECK(container.Position.Y - HalfWide >= width + 8.0 && container.Position.Y + HalfWide <= width + space.Across && container.Position.Z + 4.0 <= space.High);
+			if (stacks.empty() || !Near(stacks.back().first, container.Position.X))
+			{
+				CHECK(stacks.empty() || container.Position.X - stacks.back().first >= 2 * HalfLong);
+				stacks.push_back({container.Position.X, 0});
+			}
+			CHECK(Near(container.Position.Z, 4.0 * stacks.back().second));
+			++stacks.back().second;
+		}
+		CHECK(!stacks.empty() && depth - stacks.back().first < 12.0 + HalfLong);
+		CHECK(stacks.size() < 2 || std::any_of(stacks.begin(), stacks.end(), [&](const auto& one) { return one.second != stacks.front().second; }));
+
+		int lines = 0;
+		for (const BeamLine& beam : plan.Beams)
+		{
+			if (beam.Kind == Part::YellowLine)
+			{
+				++lines;
+				CHECK(Near(beam.From.Y, beam.To.Y) && beam.From.Y > width + 3.0 && beam.From.Y + 0.5 <= width + 12.0 - HalfWide && std::min(beam.From.X, beam.To.X) >= -8.0 && std::max(beam.From.X, beam.To.X) <= depth);
+				CHECK(Near(beam.From.Z, beam.To.Z) && beam.From.Z + 0.5 > 0.0 && beam.From.Z + 0.5 < 0.05);
+			}
+		}
+		CHECK(lines >= 2);
+	});
+}
+
+TEST_CASE("TC#552 야적장은 외벽과 겹치지 않고, 막히거나 모자라면 야적장만 빠진다")
+{
+	int turn = 0;
+	ForEveryRequest([&](Request request) {
+		request.Facade = static_cast<std::size_t>(turn++) % Facades().size();
+		const Plan plan = Make(request, Yard);
+		const Plan plain = Make(request, Forecourt);
+		for (const Placement& container : Of(plan, Part::Container))
+		{
+			const Solid body = *BodyOf(container);
+			CHECK(std::none_of(plan.Beams.begin(), plan.Beams.end(), [&](const BeamLine& beam) { return beam.Kind != Part::YellowLine && Clash(body, Between(beam.From, beam.To, 0.5)); }));
+			CHECK(std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) { return p.Kind == Part::Floodlight && Clash(body, *BodyOf(p)); }));
+		}
+		CHECK(std::count_if(plan.Beams.begin(), plan.Beams.end(), [](const BeamLine& beam) { return beam.Kind != Part::YellowLine; }) == static_cast<std::ptrdiff_t>(plain.Beams.size()));
+	});
+	const Request request = Ask(Product::IronPlate, 2);
+	const auto isBare = [](const Plan& plan) {
+		return Count(plan, Part::Container) == 0 && Count(plan, Part::ForecourtFloor) == plan.WidthTiles && plan.Beams.empty() && Count(plan, Part::Gate) == 1 && StateOf(plan, Decor::PortSigns) == DecorState::Placed;
+	};
+	Request wanted = request;
+	wanted.Entrance = Yard;
+	const Plan blocked = Decorate(std::get<Plan>(MakePlan(wanted, Full(), Plenty())), wanted, Full(), Plenty(), 0, {Decor::Containers});
+	CHECK(isBare(blocked) && StateOf(blocked, Decor::Containers) == DecorState::Blocked);
+	const Plan poor = Make(request, Yard, Full(), Plenty(Part::Container));
+	CHECK(isBare(poor) && StateOf(poor, Decor::Containers) == DecorState::Short);
+	Catalog locked = Full();
+	locked.Unlocked[SlotOf(0, Part::YellowLine)] = false;
+	const Plan unpainted = Make(request, Yard, locked);
+	CHECK(unpainted.Beams.empty() && Count(unpainted, Part::Container) == Count(Make(request, Yard), Part::Container) && StateOf(unpainted, Decor::Containers) == DecorState::Placed);
 }
 
 int main(int argc, char** argv)

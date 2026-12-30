@@ -8,6 +8,7 @@
 #include "Buildables/FGBuildableWidgetSign.h"
 #include "Buildables/FGBuildableWire.h"
 #include "CheckActor.h"
+#include "Core/Entrance.h"
 #include "Core/Facade.h"
 #include "Core/RailPlan.h"
 #include "Core/RoadDeck.h"
@@ -259,7 +260,7 @@ void ACheckActor::AskReload()
 		One.Storeys = Storeys;
 		One.Facade = static_cast<std::size_t>(Factories.Num()) % Facades().size();
 		One.Interior = static_cast<std::size_t>(Factories.Num() / 2) % 2;
-		One.Entrance = static_cast<std::size_t>(Factories.Num()) % 2;
+		One.Entrance = static_cast<std::size_t>(Factories.Num()) % Entrances().size();
 		Add(Name, One);
 	};
 	Ask(TEXT("three-storeys"), Product::IronPlate, 6, 0, 0, 3);

@@ -825,20 +825,25 @@ bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVe
 	return false;
 }
 
-bool AArchitectActor::IsYardBlocked(const FTransform& Site, double Width) const
+bool AArchitectActor::IsYardBlocked(const FTransform& Site, const Plan& Chosen) const
 {
 	constexpr double Deepest = 400.0;
+	const double Width = Chosen.WidthTiles * SiteTile;
+	const ContainerSpace Space = ContainerSpaceOf(Chosen);
 	const FVector Low(-ContainerStackMeters * 100.0, Width, 0.0);
-	const FVector High(ContainerStackMeters * 100.0, Width + ContainerReachMeters * 100.0, ContainersHigh * 100.0);
+	const FVector High(Space.Back * 100.0, Width + Space.Across * 100.0, Space.High * 100.0);
 	if (OverlapsBuilding(*GetWorld(), Site, FBox(Low - FVector(0.0, 0.0, FloorThickness), High)))
 	{
 		return true;
 	}
-	for (double X = Low.X + EavesInset; X < High.X; X += (High.X - Low.X) / 2.0 - EavesInset)
+	// 토대 한 칸보다 넓은 틈을 남기지 않는다.
+	const int32 Rows = FMath::CeilToInt((High.X - Low.X) / SiteTile);
+	const int32 Across = FMath::Max(2, FMath::CeilToInt((High.Y - Low.Y) / SiteTile));
+	for (int32 Row = 0; Row <= Rows; ++Row)
 	{
-		for (double Y = Low.Y + EavesInset; Y < High.Y; Y += (High.Y - Low.Y) / 2.0 - EavesInset)
+		for (int32 Line = 0; Line <= Across; ++Line)
 		{
-			const FVector Point = Site.TransformPosition(FVector(X, Y, 0.0));
+			const FVector Point = Site.TransformPosition(FVector(FMath::Lerp(Low.X + EavesInset, High.X - EavesInset, static_cast<double>(Row) / Rows), FMath::Lerp(Low.Y + EavesInset, High.Y - EavesInset, static_cast<double>(Line) / Across), 0.0));
 			FVector Hit;
 			ESurface Surface = ESurface::Ground;
 			if (!TraceSurface(Point + FVector(0, 0, GroundSearch), Point - FVector(0, 0, GroundSearch), Hit, Surface) || Hit.Z > Point.Z || Hit.Z < Point.Z - FloorThickness - Deepest)
@@ -970,7 +975,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	{
 		Check.BlockedDecor.push_back(Decor::Canopy);
 	}
-	if (Front < 0.0 && IsYardBlocked(Check.Site, Width))
+	if (Front < 0.0 && IsYardBlocked(Check.Site, Chosen))
 	{
 		Check.BlockedDecor.push_back(Decor::Containers);
 	}
@@ -1108,6 +1113,7 @@ bool AArchitectActor::RefreshPreview()
 	bHasCanopy = Has(Chosen, Decor::Canopy);
 	bHasContainers = Has(Chosen, Decor::Containers);
 	FacadeBeams = Chosen.Beams;
+	std::erase_if(FacadeBeams, [](const BeamLine& Beam) { return Beam.Kind == Part::YellowLine; });
 	return true;
 }
 
@@ -1160,7 +1166,8 @@ void AArchitectActor::DrawPreview()
 	}
 	if (bHasContainers && std::find(Blocked.begin(), Blocked.end(), Decor::Containers) == Blocked.end())
 	{
-		Outline(FVector(-ContainerStackMeters * 100.0, Size.Y, 0.0), FVector(ContainerStackMeters * 100.0, Size.Y + ContainerReachMeters * 100.0, ContainersHigh * 100.0));
+		const ContainerSpace Space = ContainerSpaceOf(Chosen);
+		Outline(FVector(-ContainerStackMeters * 100.0, Size.Y, 0.0), FVector(Space.Back * 100.0, Size.Y + Space.Across * 100.0, Space.High * 100.0));
 	}
 	for (const BeamLine& Beam : FacadeBeams)
 	{

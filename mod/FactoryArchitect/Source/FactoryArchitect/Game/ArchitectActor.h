@@ -318,7 +318,7 @@ private:
 	std::vector<FactoryArchitect::ItemAmount> Owned() const;
 	bool CanPlace() const;
 	FSiteCheck CheckSite(const FSpot& At);
-	bool IsYardBlocked(const FTransform& Site, double Width) const;
+	bool IsYardBlocked(const FTransform& Site, const FactoryArchitect::Plan& Chosen) const;
 	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings = false) const;
 	ESurface Classify(const FHitResult& Hit) const;
 
