@@ -209,6 +209,9 @@ TEST_CASE("TC#554 조준한 토대의 위에 맞춘다")
 	const auto found = StandOnFloor(PoseFromFront(100.0, 200.0, 20.0, Size), Size, slanted, {100.0, 200.0, 5.0});
 	CHECK(found && Close(found->Pose.Yaw, 30.0) && LocalFloors(found->Pose, slanted).size() == 1);
 
+	CHECK(IsCovered(slanted, 100.0, 200.0) && !IsCovered(slanted, 105.0, 200.0) && !IsCovered({}, 0.0, 0.0));
+	CHECK(IsCovered(floors, 4.0, 4.0) && IsCovered({floors.front()}, 4.0 + 1e-9, 0.0) && !IsCovered({floors.front()}, 4.2, 0.0));
+
 	const std::vector<FloorTile> stacked = {{0.0, 0.0, 4.0, 0.0}, {0.0, 0.0, 5.0, 0.0}};
 	const auto upper = StandOnFloor(PoseFromFront(0.0, 0.0, 0.0, Size), Size, stacked, {0.0, 0.0, 5.0});
 	CHECK(upper && Close(upper->Top, 5.0));

@@ -62,6 +62,9 @@ SitePose AlignToFloor(const SitePose& pose, const SiteSize& size, const FloorTil
 // 토대의 윗면을 가리켰을 때만 그 칸과 높이에 맞춘다.
 std::optional<FloorSnap> StandOnFloor(const SitePose& pose, const SiteSize& size, const std::vector<FloorTile>& floors, const Vector& aim);
 
+// 칸의 경계도 덮은 것으로 본다. 높이는 보지 않는다.
+bool IsCovered(const std::vector<FloorTile>& floors, double x, double y);
+
 SitePose MoveAhead(const SitePose& pose, double meters);
 
 // 칸이나 방향이 어긋난 바닥은 뺀다.

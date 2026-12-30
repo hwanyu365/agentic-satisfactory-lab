@@ -254,7 +254,11 @@ void ACheckActor::ClickBuild(const FString& Name)
 	int32 Unbound = 0;
 	for (AFGBuildable* One : AFGBuildableSubsystem::Get(GetWorld())->GetAllBuildablesRef())
 	{
-		Unbound += !Old.Contains(One) && One->GetBlueprintProxy() == nullptr ? 1 : 0;
+		if (!Old.Contains(One) && One->GetBlueprintProxy() == nullptr)
+		{
+			++Unbound;
+			Report(FString::Printf(TEXT("%s is out of the bundle"), *One->GetClass()->GetName()));
+		}
 		Inside += Old.Contains(One) ? 0 : ShardsIn(*One, Play->Game);
 		const int32 Slot = Old.Contains(One) ? INDEX_NONE : Play->Game.Parts.IndexOfByPredicate([&](const FPart& Part) { return Part.Class == One->GetClass(); });
 		if (Slot == INDEX_NONE)
@@ -736,8 +740,7 @@ void ACheckActor::CheckPlatform()
 		}
 	};
 	const auto FloorsIn = [](const Plan& Chosen) { return static_cast<int32>(std::count_if(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& One) { return One.Kind == Part::Floor && One.Position.Z == 0.0; })); };
-	const auto LaidUnder = [this, Tiles] {
-		const FTransform& Site = Play->Current.Site;
+	const auto LaidUnder = [this, Tiles](const FTransform& Site) {
 		const FVector Corner = Site.GetLocation() / 100.0;
 		int32 Count = 0;
 		for (const LocalFloor& One : LocalFloors({Corner.X, Corner.Y, Site.Rotator().Yaw}, NearbyFloors(*GetWorld(), Site.GetLocation(), 10000.0)))
@@ -754,6 +757,8 @@ void ACheckActor::CheckPlatform()
 	Then(0.0, [this, Middle, CornerOf, Choose] {
 		Ground(Middle - FVector(0.0, 0.0, 100.0), FVector(30000.0, 40000.0, 200.0));
 		Ground(Middle + FVector(-6500.0, 0.0, Shelf / 2.0), FVector(7000.0, 40000.0, Shelf));
+		Play->OpenMenu();
+		PlayInput::Actions().PickProduct(static_cast<int32>(Product::IronPlate));
 		Choose(false);
 		AimAt(CornerOf(0) + FVector(100.0, 1600.0, Shelf - Top));
 	});
@@ -792,8 +797,9 @@ void ACheckActor::CheckPlatform()
 		Expect(Play->HudState().Placing == EPlacing::Ready, TEXT("building back on the platform: ") + State());
 	});
 	Then(Settle, [this, LaidUnder, Tiles] {
+		const FTransform Site = Play->Current.Site;
 		ClickBuild(TEXT("building on a platform"));
-		Expect(LaidUnder() == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors under the building of %d"), LaidUnder(), Tiles().X * Tiles().Y));
+		Expect(LaidUnder(Site) == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors under the building of %d"), LaidUnder(Site), Tiles().X * Tiles().Y));
 	});
 	Snap(TEXT("building on a platform"), [this, CornerOf] { AimAt(CornerOf(1) + FVector(1500.0, 1600.0, 0.0), 6000.0); });
 	Then(0.0, [this, CornerOf, Choose, Tiles, Lay] {
@@ -806,8 +812,9 @@ void ACheckActor::CheckPlatform()
 		const int32 Wanted = (Tiles().X - 2) * Tiles().Y;
 		Expect(FloorsIn(Play->ChosenPlan()) == Wanted, FString::Printf(TEXT("lays %d of %d missing floors"), FloorsIn(Play->ChosenPlan()), Wanted));
 		CheckPillars(TEXT("beside a platform"));
+		const FTransform Site = Play->Current.Site;
 		ClickBuild(TEXT("building over a part of a platform"));
-		Expect(LaidUnder() == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors under the building of %d"), LaidUnder(), Tiles().X * Tiles().Y));
+		Expect(LaidUnder(Site) == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors under the building of %d"), LaidUnder(Site), Tiles().X * Tiles().Y));
 	});
 	Snap(TEXT("building over a part of a platform"), [this, CornerOf] { AimAt(CornerOf(2) + FVector(1500.0, 1600.0, 0.0), 6000.0); });
 }
@@ -997,6 +1004,7 @@ void ACheckActor::CheckHeights()
 	Then(Settle, [this] {
 		ClickBuild(TEXT("planned"));
 		CheckPlanned();
+		CheckPlatform();
 	});
 }
 
@@ -1622,7 +1630,6 @@ void ACheckActor::StartPlay()
 			CheckPlacing();
 			CheckForecourt();
 			CheckYard();
-			CheckPlatform();
 			CheckHeights();
 			SnapFrom(TEXT("power built"), Plate + FVector(-3000.0, -21000.0, 4000.0), Plate + FVector(3000.0, -15000.0, 800.0));
 			for (const EMenuPage Page : {EMenuPage::Factory, EMenuPage::Road, EMenuPage::Rail, EMenuPage::Dock, EMenuPage::Mine, EMenuPage::Plan})

@@ -145,6 +145,15 @@ std::optional<FloorSnap> StandOnFloor(const SitePose& pose, const SiteSize& size
 	return floor ? std::optional<FloorSnap>({AlignToFloor(pose, size, *floor), floor->Top}) : std::nullopt;
 }
 
+bool IsCovered(const std::vector<FloorTile>& floors, double x, double y)
+{
+	constexpr double Reach = HalfFloor + JoinTolerance;
+	return std::any_of(floors.begin(), floors.end(), [&](const FloorTile& floor) {
+		const Point local = Rotate({x - floor.X, y - floor.Y}, -floor.Yaw);
+		return std::abs(local.X) <= Reach && std::abs(local.Y) <= Reach;
+	});
+}
+
 SitePose MoveAhead(const SitePose& pose, double meters)
 {
 	const Point step = Rotate({meters, 0.0}, pose.Yaw);

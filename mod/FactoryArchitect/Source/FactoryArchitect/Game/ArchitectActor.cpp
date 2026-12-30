@@ -839,28 +839,28 @@ void AArchitectActor::ScanFloors(const FVector& At)
 
 bool AArchitectActor::IsOnFloor(const FSiteCheck& Check, const FVector& Point)
 {
-	const std::optional<FloorTile> Floor = FloorUnder(Check.Standing, Point.X / 100.0, Point.Y / 100.0, Point.Z / 100.0);
-	return Floor && FMath::Abs(Floor->Top - Point.Z / 100.0) <= JoinTolerance;
+	// 토대의 모서리가 깎여 있어, 이음새로 내려간 선은 토대 아래에 닿는다.
+	return !Check.Standing.empty() && Point.Z / 100.0 <= Check.Standing.front().Top + JoinTolerance && IsCovered(Check.Standing, Point.X / 100.0, Point.Y / 100.0);
 }
 
 bool AArchitectActor::IsUnderfootBlocked(const FSiteCheck& Check, const FVector2D& Low, const FVector2D& High, double Bottom) const
 {
 	const FVector Corner = Check.Site.GetLocation() / 100.0;
 	const std::vector<LocalFloor> Covered = LocalFloors({Corner.X, Corner.Y, Check.Site.Rotator().Yaw}, Check.Standing);
-	const auto IsCovered = [&](int32 X, int32 Y) { return std::any_of(Covered.begin(), Covered.end(), [&](const LocalFloor& One) { return One.X == X && One.Y == Y; }); };
+	const auto HasTile = [&](int32 X, int32 Y) { return std::any_of(Covered.begin(), Covered.end(), [&](const LocalFloor& One) { return One.X == X && One.Y == Y; }); };
 	const int32 FromY = FMath::FloorToInt(Low.Y / SiteTile);
 	const int32 ToY = FMath::CeilToInt(High.Y / SiteTile);
 	for (int32 X = FMath::FloorToInt(Low.X / SiteTile); X < FMath::CeilToInt(High.X / SiteTile); ++X)
 	{
 		for (int32 Y = FromY; Y < ToY; ++Y)
 		{
-			if (IsCovered(X, Y))
+			if (HasTile(X, Y))
 			{
 				continue;
 			}
 			// 상자를 줄여서 보므로 이어진 빈 칸까지 늘려 그 사이에 틈을 남기지 않는다.
-			const double Behind = X * SiteTile + SiteTile < High.X && !IsCovered(X + 1, Y) ? EdgeInset * 2.0 : 0.0;
-			const double Beside = Y + 1 < ToY && !IsCovered(X, Y + 1) ? EdgeInset * 2.0 : 0.0;
+			const double Behind = X * SiteTile + SiteTile < High.X && !HasTile(X + 1, Y) ? EdgeInset * 2.0 : 0.0;
+			const double Beside = Y + 1 < ToY && !HasTile(X, Y + 1) ? EdgeInset * 2.0 : 0.0;
 			const auto Hits = [&](double MoreX, double MoreY) { return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(X * SiteTile, Y * SiteTile, Bottom), FVector((X + 1) * SiteTile + MoreX, (Y + 1) * SiteTile + MoreY, 0.0))); };
 			if (Hits(Behind, 0.0) || (Beside > 0.0 && Hits(0.0, Beside)))
 			{
@@ -895,7 +895,7 @@ bool AArchitectActor::IsYardBlocked(const FSiteCheck& Check, const Plan& Chosen)
 			FVector Hit;
 			ESurface Surface = ESurface::Ground;
 			const bool bFound = TraceSurface(Point + FVector(0, 0, GroundSearch), Point - FVector(0, 0, GroundSearch), Hit, Surface);
-			if (bFound && Surface == ESurface::Building && IsOnFloor(Check, Hit))
+			if (bFound && IsOnFloor(Check, Hit))
 			{
 				continue;
 			}
@@ -932,7 +932,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		{
 			return false;
 		}
-		const bool bOnFloor = Surface == ESurface::Building && IsOnFloor(Check, Hit);
+		const bool bOnFloor = IsOnFloor(Check, Hit);
 		bBuildingBelow |= Surface == ESurface::Building && !bOnFloor;
 		// 잰 높이의 작은 오차로 땅이 바닥보다 높다고 보지 않는다.
 		OutZ = bOnFloor ? *At.Height.Fixed * 100.0 : Hit.Z;
