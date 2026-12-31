@@ -171,7 +171,7 @@ struct FRawNeed
 };
 
 // 제작기는 이 발전소의 전기로 돈다 → 모두 멈춘 뒤에는 스스로 다시 돌지 못한다.
-FString FirstFuelAdvice() { return TEXT("처음 켤 때와 연료가 떨어졌을 때는 연소기마다 이파리나 나무를 조금 직접 넣어 주세요. 그 전기로 제작기가 돌아 연료를 이어 만듭니다."); }
+FString FirstFuelAdvice() { return TEXT("처음 켤 때와 연료가 떨어졌을 때는 연소기마다 이파리 100개나 나무 15개를 직접 넣어 주세요. 그 전기로 제작기가 돌아 연료를 이어 만듭니다."); }
 
 // 한 줄의 입구마다 하나씩 왼쪽부터.
 TArray<FRawNeed> InletNeeds(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)

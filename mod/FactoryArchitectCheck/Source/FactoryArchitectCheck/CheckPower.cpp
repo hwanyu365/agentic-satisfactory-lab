@@ -12,6 +12,8 @@
 #include "FGPowerInfoComponent.h"
 #include "Core/RecipeChoice.h"
 
+#include <algorithm>
+
 using namespace FactoryArchitect;
 using namespace ArchitectGame;
 
@@ -24,9 +26,17 @@ constexpr double SampleSeconds = 5.0;
 constexpr double WarmSeconds = 240.0;
 constexpr double MeasureSeconds = 240.0;
 constexpr double RemoveSeconds = 20.0;
+// 안내가 이르는 이파리의 수.
 constexpr int32 FirstFuel = 100;
+constexpr double LightSeconds = 120.0;
 // 정격을 넘으면 차단기가 내려간다.
 constexpr double FullLoad = 0.99;
+
+// 계획의 전력에는 조명도 들어 있다.
+double MakersMegawatts(const Plan& Chosen, const Catalog& Parts)
+{
+	return Parts.ConstructorMegawatts * std::count_if(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& One) { return One.Kind == Part::Constructor; });
+}
 
 TArray<AFGBuildableGeneratorFuel*> BurnersIn(const TArray<FBuiltPart>& Built)
 {
@@ -104,6 +114,8 @@ void ACheckActor::StartPower()
 	Ask(Product::BiomassPower, MaxLinesOf({Product::BiomassPower}), RecipeKind::SolidBiofuelPower);
 	// 이파리 제작기 한 줄이 연소기 세 대를 대는 것이 가장 빠듯하다.
 	Ask(Product::BiomassPower, 3, RecipeKind::BiomassPower, true);
+	// 처음에 한 대가 맡는 전력이 가장 크다.
+	Ask(Product::BiomassPower, 1, RecipeKind::SolidBiofuelPower, true);
 	Ask(Product::BiomassPower, MaxLinesOf({Product::BiomassPower}), RecipeKind::SolidBiofuelPower, true);
 	// 외벽 조명은 밤에만 전력을 쓴다.
 	bNight = true;
@@ -114,11 +126,10 @@ void ACheckActor::StartPower()
 			// 연소기는 쓰는 전력만큼만 태운다. 미리 넣으면 벨트가 끊겨도 줄지 않아 알 수 없다.
 			if (Factory.Request.Item == Product::BiomassPower)
 			{
-				// 제작기가 이 발전소의 전기로 돈다 → 연소기 한 대에 조금만 넣고, 다 탄 뒤에도 도는지 본다.
-				const TArray<AFGBuildableGeneratorFuel*> Burners = PowerCheck::BurnersIn(Factory.Built);
-				if (Factory.Request.MakesParts && !Burners.IsEmpty())
+				// 제작기가 이 발전소의 전기로 돈다 → 안내대로 연소기마다 넣고, 그것이 없어진 뒤에도 도는지 본다.
+				for (const AFGBuildableGeneratorFuel* Burner : Factory.Request.MakesParts ? PowerCheck::BurnersIn(Factory.Built) : TArray<AFGBuildableGeneratorFuel*>())
 				{
-					Burners[0]->GetFuelInventory()->AddStack(FInventoryStack(PowerCheck::FirstFuel, Game.RawsOf(Factory.Request)[0]), true);
+					Burner->GetFuelInventory()->AddStack(FInventoryStack(PowerCheck::FirstFuel, Game.RawsOf(Factory.Request)[0]), true);
 				}
 				continue;
 			}
@@ -140,6 +151,7 @@ void ACheckActor::StartPower()
 					{
 						Factory.IdleSamples += Burner->IsProducing() ? 0 : 1;
 					}
+					BurnFirstFuel(Factory);
 				}
 			});
 		}
@@ -149,6 +161,10 @@ void ACheckActor::StartPower()
 	Then(0.0, [this] {
 		for (FFactory& Factory : Factories)
 		{
+			if (Factory.Request.MakesParts)
+			{
+				Expect(Factory.IdleSamples == 0, FString::Printf(TEXT("%s keeps running from the first fuel on, idle samples %d"), *Factory.Name, Factory.IdleSamples));
+			}
 			Factory.WaterUsed = 0.0;
 			Factory.MadeBefore = MadeBy(Factory);
 			Factory.IdleSamples = 0;
@@ -190,6 +206,26 @@ void ACheckActor::StartPower()
 	});
 }
 
+// 벨트의 연료가 닿을 때가 지나면, 처음에 직접 넣은 것이 다 탄 것처럼 비운다.
+void ACheckActor::BurnFirstFuel(FFactory& Factory)
+{
+	Factory.LitAfter += PowerCheck::SampleSeconds;
+	if (!Factory.Request.MakesParts || Factory.LitAfter != PowerCheck::LightSeconds)
+	{
+		return;
+	}
+	const TSubclassOf<UFGItemDescriptor> Raw = Game.RawsOf(Factory.Request)[0];
+	int32 Left = 0;
+	for (const AFGBuildableGeneratorFuel* Burner : PowerCheck::BurnersIn(Factory.Built))
+	{
+		UFGInventoryComponent* Held = Burner->GetFuelInventory();
+		const int32 Kept = Held->GetNumItems(Raw);
+		Left += Kept;
+		Held->Remove(Raw, Kept);
+	}
+	Report(FString::Printf(TEXT("  %s keeps %d first %s after %.0f s, idle samples %d"), *Factory.Name, Left, *Raw->GetName(), Factory.LitAfter, Factory.IdleSamples));
+}
+
 // 조명 하나가 발전소의 남는 전력을 모두 쓰게 한다.
 void ACheckActor::LoadFully(FFactory& Factory)
 {
@@ -217,7 +253,7 @@ void ACheckActor::LoadFully(FFactory& Factory)
 	}
 	if (Factory.Load.IsValid())
 	{
-		const float Extra = Factory.Plan.MaxPerMinute * PowerCheck::FullLoad - Others - Factory.Plan.MaxMegawatts;
+		const float Extra = Factory.Plan.MaxPerMinute * PowerCheck::FullLoad - Others - PowerCheck::MakersMegawatts(Factory.Plan, Game.Catalog);
 		Factory.Load->SetMaximumTargetConsumption(Extra);
 		Factory.Load->SetTargetConsumption(Extra);
 	}
@@ -237,7 +273,7 @@ void ACheckActor::MeasureFullLoad(const FFactory& Factory)
 	const PlanResult Fed = MakePlan(Brought, Game.Catalog, {});
 	const Plan* Burning = std::get_if<Plan>(&Fed);
 	// 제작기는 쉬는 동안 전기를 쓰지 않는다.
-	const double Least = Factory.Plan.MaxPerMinute * 0.98 - Factory.Plan.MaxMegawatts;
+	const double Least = Factory.Plan.MaxPerMinute * 0.98 - PowerCheck::MakersMegawatts(Factory.Plan, Game.Catalog);
 	const double Burned = (Burning != nullptr ? Burning->OrePerMinute : 0.0) * PowerCheck::FullLoad * PowerCheck::MeasureSeconds / 2.0 / 60.0;
 	const FString Line = FString::Printf(TEXT("%s full load %.1f of %.1f MW, fuel short %d then %d, %.0f planned to burn between"), *Factory.Name, Produced, Factory.Plan.MaxPerMinute, Factory.ShortHalfway, Short, Burned);
 	// 앞 절반에는 뒤쪽 연소기까지 가는 벨트가 채워지느라 준다. 뒤 절반에는 태우기 시작한 것이 한 대에 하나씩 어긋난다.

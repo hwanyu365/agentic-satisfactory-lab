@@ -74,6 +74,7 @@ private:
 		// 벨트로만 받은 연료가 가장 적은 발전기의 양.
 		int32 LeastFuel = 0;
 		int32 ShortHalfway = 0;
+		double LitAfter = 0.0;
 		TWeakObjectPtr<UFGPowerInfoComponent> Load;
 	};
 
@@ -179,6 +180,7 @@ private:
 	void MeasurePower(const FFactory& Factory);
 	void LoadFully(FFactory& Factory);
 	void MeasureFullLoad(const FFactory& Factory);
+	void BurnFirstFuel(FFactory& Factory);
 	// 연소기가 태우는 것. 발전소 안에서 만들면 밖에서 받는 원료와 다르다.
 	TSubclassOf<UFGItemDescriptor> BurnedBy(const FFactory& Factory) const;
 	void DescribeFlow(const FFactory& Factory);
