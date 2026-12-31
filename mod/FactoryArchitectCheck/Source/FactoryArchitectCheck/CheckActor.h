@@ -179,6 +179,8 @@ private:
 	void MeasurePower(const FFactory& Factory);
 	void LoadFully(FFactory& Factory);
 	void MeasureFullLoad(const FFactory& Factory);
+	// 연소기가 태우는 것. 발전소 안에서 만들면 밖에서 받는 원료와 다르다.
+	TSubclassOf<UFGItemDescriptor> BurnedBy(const FFactory& Factory) const;
 	void DescribeFlow(const FFactory& Factory);
 	void PourWater(FFactory& Factory, double DeltaSeconds);
 	void DrainFluid(FFactory& Factory, double DeltaSeconds);
@@ -338,6 +340,8 @@ private:
 	int32 SplitTracks = 0;
 	void StartBundles();
 	void StartBundlesReloaded();
+	// 모드의 "해체" 단추로 해체 도구를 꺼낸다.
+	void PickDismantle(const FString& Name);
 	TMap<UClass*, int32> PartsBefore;
 	// 저장한 뒤 모드가 없는 게임이 이어서 돌렸는가.
 	bool RanWithoutMods() const { return Scenario.StartsWith(TEXT("nomod")); }
@@ -401,6 +405,7 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<APlayActor> Play;
+	TWeakObjectPtr<UClass> FirstMode;
 
 	int32 Frames = 0;
 	double StartedAt = 0.0;

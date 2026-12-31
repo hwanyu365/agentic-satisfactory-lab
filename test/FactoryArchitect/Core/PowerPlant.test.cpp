@@ -1,6 +1,9 @@
 #include "Decoration.h"
 #include "Facade.h"
+#include "Entrance.h"
 #include "FactoryPlan.h"
+#include "Interior.h"
+#include "PlanChecks.h"
 #include "ProductionBoost.h"
 #include "RecipeChoice.h"
 #include "SavedChoice.h"
@@ -1403,6 +1406,219 @@ TEST_CASE("TC#510 고른 연료를 저장하고 연료가 없는 저장은 바�
 	CHECK(static_cast<int>(Product::BiomassPower) == static_cast<int>(Product::AlienDnaCapsule) + 1);
 	CHECK(static_cast<int>(RecipeKind::BiomassPower) == static_cast<int>(RecipeKind::PetroleumCokePower) + 1);
 	CHECK(static_cast<int>(RecipeKind::SolidBiofuelPower) == static_cast<int>(RecipeKind::PetroleumCokePower) + 2);
+}
+
+namespace
+{
+// 원료 하나를 받는 제작기 한 줄이 기본 벨트로 대는 연소기의 수와 한 대의 분당 원료.
+struct Maker
+{
+	RecipeKind Raw;
+	RecipeKind Fuel;
+	int Burners;
+	double RawPerBurner;
+};
+
+constexpr Maker Makers[] = {
+	{RecipeKind::Biomass, RecipeKind::BiomassPower, 3, 20.0},
+	{RecipeKind::WoodBiomass, RecipeKind::BiomassPower, 6, 2.0},
+	{RecipeKind::MyceliaBiomass, RecipeKind::BiomassPower, 6, 1.0},
+	{RecipeKind::ProteinBiomass, RecipeKind::BiomassPower, 6, 0.1},
+	{RecipeKind::Biomass, RecipeKind::SolidBiofuelPower, 3, 16.0},
+	{RecipeKind::WoodBiomass, RecipeKind::SolidBiofuelPower, 6, 1.6},
+};
+
+Catalog MakerCatalog()
+{
+	Catalog catalog = BurnerCatalog();
+	const auto set = [&](RecipeKind kind, double seconds, double in, double out) { catalog.Recipes[static_cast<std::size_t>(kind)] = ProductionRecipe{seconds, in, out}; };
+	set(RecipeKind::Biomass, 5.0, 10.0, 5.0);
+	set(RecipeKind::WoodBiomass, 4.0, 4.0, 20.0);
+	set(RecipeKind::MyceliaBiomass, 4.0, 1.0, 10.0);
+	set(RecipeKind::ProteinBiomass, 4.0, 1.0, 100.0);
+	set(RecipeKind::SolidBiofuel, 4.0, 8.0, 4.0);
+	catalog.ConstructorMegawatts = 4.0;
+	catalog.LightMegawatts = 2.0;
+	return catalog;
+}
+
+Request MakerRequest(const Maker& maker, int burners, std::size_t style = 0, std::size_t shape = 0)
+{
+	Request request = WithRecipe(BurnerRequest(burners, maker.Fuel, style, shape), maker.Raw);
+	request.MakesParts = true;
+	return request;
+}
+
+int StagesOf(const Maker& maker) { return maker.Fuel == RecipeKind::SolidBiofuelPower ? 2 : 1; }
+int ChainsFor(const Maker& maker, int burners) { return (burners + maker.Burners - 1) / maker.Burners; }
+}
+
+TEST_CASE("TC#557 바이오매스 발전소가 손으로 모은 재료로 연료를 만들어 태운다")
+{
+	for (const Maker& maker : Makers)
+	{
+		for (int burners = 1; burners <= 6; ++burners)
+		{
+			const Request request = MakerRequest(maker, burners);
+			const Plan plan = FuelPlan(request, MakerCatalog());
+			const int chains = ChainsFor(maker, burners);
+			CHECK(Count(plan, Part::BiomassGenerator) == burners && Count(plan, Part::Constructor) == chains * StagesOf(maker));
+			CHECK(Near(plan.MaxPerMinute, burners * BurnerMegawatts) && Near(plan.MaxMegawatts, chains * StagesOf(maker) * 4.0));
+			CHECK(plan.Raws.size() == 1 && plan.Raws.front().Recipe == maker.Raw && plan.Raws.front().Input == 0 && Near(plan.OrePerMinute, burners * maker.RawPerBurner));
+			CHECK(OutsideBeltsOf(plan).Ore == chains && OutsideBeltsOf(plan).Product == 0 && plan.BeltGrade == 0 && plan.OrePerMinute / chains <= 60.0);
+			CHECK(plan.WidthTiles == burners + 1 && plan.DepthTiles == 4 + 2 * StagesOf(maker));
+			CHECK(InletsOf(ProductionOf(request)).size() == 1 && InletsOf(ProductionOf(request)).front().Recipe == maker.Raw && RecipeOf(request) == maker.Fuel);
+		}
+	}
+	CHECK(CanChooseParts(BurnerRequest(1)));
+	Request received = BurnerRequest(2);
+	CHECK(!received.MakesParts && Count(FuelPlan(received, MakerCatalog()), Part::Constructor) == 0);
+	const std::vector<RecipeStep> steps = RecipeStepsOf(MakerRequest(Makers[1], 1), MakerCatalog());
+	CHECK(steps.size() == 2 && steps[0].Chosen == RecipeKind::WoodBiomass && steps[0].Choices.size() == 4 && steps[1].Chosen == RecipeKind::BiomassPower && steps[1].Choices.size() == 2);
+	Catalog boosting = MakerCatalog();
+	boosting.Boosts[static_cast<std::size_t>(Part::Constructor)].Shards = 1;
+	CHECK(BoostStepsOf(MakerRequest(Makers[0], 1), boosting).empty());
+	CHECK(ReadChoice(WriteChoice(MakerRequest(Makers[5], 2)), {}).MakesParts);
+}
+
+TEST_CASE("TC#558 연료를 만드는 제작기가 연소기마다 이어지고 건물이나 다른 설비와 겹치지 않는다")
+{
+	const Catalog catalog = MakerCatalog();
+	for (const Maker& maker : Makers)
+	{
+		for (int burners = 1; burners <= 6; ++burners)
+		{
+			const Plan plan = FuelPlan(MakerRequest(maker, burners), catalog);
+			std::map<std::size_t, int> fed;
+			for (const Connection& link : plan.Connections)
+			{
+				if (link.Kind != Part::Belt)
+				{
+					continue;
+				}
+				CHECK(std::abs(link.From.Position.Y - link.To.Position.Y) < 1e-9 ? link.To.Position.X > link.From.Position.X : Near(link.From.Position.X, link.To.Position.X));
+				const auto fits = [&](const Endpoint& end, bool output) {
+					if (!end.Placement)
+					{
+						return true;
+					}
+					const Placement& part = plan.Placements[*end.Placement];
+					const std::vector<PlanChecks::PortSpec> ports = PlanChecks::PortsOf(part);
+					const PlanChecks::PortSpec* port = PlanChecks::FindPort(ports, end.Position);
+					return part.Kind == Part::BiomassGenerator || (port != nullptr && port->Output == output);
+				};
+				CHECK(fits(link.From, true) && fits(link.To, false));
+				++fed[*link.To.Placement];
+			}
+			const std::set<std::size_t> reached = ReachedFromOutside(plan, Part::Belt);
+			for (std::size_t index = 0; index < plan.Placements.size(); ++index)
+			{
+				const Part kind = plan.Placements[index].Kind;
+				CHECK((kind != Part::BiomassGenerator && kind != Part::Constructor) || (reached.count(index) == 1 && fed[index] == 1));
+			}
+		}
+	}
+	for (const Maker& maker : {Makers[0], Makers[4], Makers[5]})
+	{
+		for (std::size_t shape = 0; shape < Shapes().size(); ++shape)
+		{
+			for (std::size_t interior = 0; interior < Interiors().size(); ++interior)
+			{
+				for (int burners = 1; burners <= 6; ++burners)
+				{
+					Request request = MakerRequest(maker, burners, shape % Styles().size(), shape);
+					request.Interior = interior;
+					request.Entrance = (shape + interior) % Entrances().size();
+					request.Facade = shape % Facades().size();
+					const std::vector<ItemAmount> plenty = PlanChecks::Plenty();
+					const Plan plan = Decorate(FuelPlan(request, catalog), request, catalog, plenty, 0);
+					CHECK(plan.HasRoof && Count(plan, Part::CeilingLight) > 0 && plan.MaxMegawatts < plan.MaxPerMinute);
+					std::vector<std::pair<Part, PlanChecks::Solid>> solids;
+					for (const Placement& part : plan.Placements)
+					{
+						const Box burner = BurnerOf(part.Position);
+						const std::optional<PlanChecks::Solid> solid = part.Kind == Part::BiomassGenerator ? PlanChecks::Solid{burner.FromX, burner.ToX, burner.FromY, burner.ToY, burner.FromZ, burner.ToZ} : PlanChecks::SolidOf(part);
+						if (solid)
+						{
+							solids.push_back({part.Kind, *solid});
+						}
+					}
+					for (std::size_t one = 0; one < solids.size(); ++one)
+					{
+						const Part kind = solids[one].first;
+						if (kind != Part::Constructor && kind != Part::Splitter && kind != Part::PowerPole)
+						{
+							continue;
+						}
+						CHECK(solids[one].second.MinX >= 0.5 && solids[one].second.MinY >= 0.5 && solids[one].second.MaxX <= plan.DepthTiles * TileMeters - 0.5 && solids[one].second.MaxY <= plan.WidthTiles * TileMeters - 0.5);
+						for (std::size_t other = 0; other < solids.size(); ++other)
+						{
+							CHECK(one == other || !PlanChecks::Clash(solids[one].second, solids[other].second));
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#559 연료를 만드는 제작기가 발전소의 전력망에 이어진다")
+{
+	const Catalog catalog = MakerCatalog();
+	for (const Maker& maker : Makers)
+	{
+		for (int burners = 1; burners <= 6; ++burners)
+		{
+			const Request request = MakerRequest(maker, burners);
+			const Plan plan = Decorate(FuelPlan(request, catalog), request, catalog, {}, 0);
+			std::vector<Connection> lines = plan.LightWires;
+			std::copy_if(plan.Connections.begin(), plan.Connections.end(), std::back_inserter(lines), [](const Connection& link) { return link.Kind == Part::PowerLine; });
+			std::map<std::size_t, int> wires;
+			for (const Connection& wire : lines)
+			{
+				++wires[*wire.From.Placement];
+				++wires[*wire.To.Placement];
+			}
+			std::set<std::size_t> joined = {plan.ExternalPowerPole};
+			for (std::size_t before = 0; before != joined.size();)
+			{
+				before = joined.size();
+				for (const Connection& wire : lines)
+				{
+					if (joined.count(*wire.From.Placement) + joined.count(*wire.To.Placement) > 0)
+					{
+						joined.insert({*wire.From.Placement, *wire.To.Placement});
+					}
+				}
+			}
+			CHECK(wires[plan.ExternalPowerPole] < 4);
+			for (std::size_t index = 0; index < plan.Placements.size(); ++index)
+			{
+				const Part kind = plan.Placements[index].Kind;
+				CHECK(kind != Part::PowerPole || (joined.count(index) == 1 && wires[index] <= 4));
+				CHECK((kind != Part::BiomassGenerator && kind != Part::Constructor) || (joined.count(index) == 1 && wires[index] == 1));
+			}
+		}
+	}
+}
+
+TEST_CASE("TC#560 연료를 만들 때 드는 것을 해제하지 않았으면 알린다")
+{
+	const auto told = [](const Request& request, const Catalog& catalog) {
+		const PlanResult result = MakePlan(request, catalog, {});
+		const Locked* locked = std::get_if<Locked>(&result);
+		return locked != nullptr && locked->Rest.empty() ? std::optional<LockedKind>(locked->Missing) : std::nullopt;
+	};
+	Catalog catalog = MakerCatalog();
+	catalog.Unlocked[SlotOf(0, Part::Constructor)] = false;
+	CHECK(told(MakerRequest(Makers[0], 1), catalog) == LockedKind(Part::Constructor));
+	CHECK(std::holds_alternative<Plan>(MakePlan(BurnerRequest(1), catalog, {})));
+	for (const RecipeKind recipe : {RecipeKind::Biomass, RecipeKind::SolidBiofuel, RecipeKind::SolidBiofuelPower})
+	{
+		Catalog some = MakerCatalog();
+		some.Recipes[static_cast<std::size_t>(recipe)].reset();
+		CHECK(told(MakerRequest(Makers[4], 2), some) == LockedKind(recipe));
+	}
 }
 
 int main(int argc, char** argv)

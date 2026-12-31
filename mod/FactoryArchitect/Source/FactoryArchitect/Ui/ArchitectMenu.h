@@ -199,6 +199,8 @@ struct FMenuState
 	bool bNuclearPower = false;
 	// 바이오매스 발전은 물 없이 벨트 하나만 받는다.
 	bool bBiomassPower = false;
+	// 연료를 발전소 안에서 만든다.
+	bool bMakesFuel = false;
 	// 물건을 쌓아 둔다. 생산량의 단위가 줄이다.
 	bool bStore = false;
 	bool bWithBuilding = true;
@@ -332,6 +334,7 @@ struct FMenuActions
 	TFunction<void(bool)> SetPlanParts;
 	TFunction<void()> UnpinPlanned;
 	TFunction<void()> Place;
+	TFunction<void()> Dismantle;
 	TFunction<void()> Close;
 };
 

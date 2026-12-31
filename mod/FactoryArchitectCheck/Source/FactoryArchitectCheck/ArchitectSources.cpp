@@ -32,4 +32,5 @@
 #include "Game/PipeFinder.cpp"
 #include "Game/RailFork.cpp"
 #include "Game/UnlockGuide.cpp"
+#include "Game/WholeDismantle.cpp"
 #include "Game/WireFinder.cpp"

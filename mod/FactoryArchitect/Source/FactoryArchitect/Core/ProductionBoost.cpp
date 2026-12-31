@@ -22,7 +22,9 @@ Request WithBoost(Request request, RecipeKind recipe, bool on)
 std::vector<RecipeKind> BoostStepsOf(const Request& request, const Catalog& catalog)
 {
 	std::vector<RecipeKind> steps;
-	const std::vector<RecipeKind> recipes = RecipesIn(ProductionOf(request));
+	Production production = ProductionOf(request);
+	production.Fuel.clear();
+	const std::vector<RecipeKind> recipes = RecipesIn(production);
 	for (auto recipe = recipes.rbegin(); recipe != recipes.rend(); ++recipe)
 	{
 		if (catalog.Boosts[static_cast<std::size_t>(FactsOf(*recipe).Machine)].Shards > 0 && std::find(steps.begin(), steps.end(), *recipe) == steps.end())

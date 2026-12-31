@@ -48,11 +48,13 @@ struct Production
 	std::vector<std::vector<RecipeKind>> Lanes;
 	// 첫째는 레인 둘을 모으고, 그다음은 앞 조립의 제품과 다음 레인을 모은다.
 	std::vector<RecipeKind> Assemblies;
+	// 발전기가 태울 것을 만드는 단계. 원료를 받는 단계부터다.
+	std::vector<RecipeKind> Fuel;
 };
 
 // 고른 대체 레시피 가운데 이 품목의 단계가 아닌 것은 쓰지 않는다.
 Production ProductionOf(const Request& request);
-// 두 부품을 밖에서 받을지 앞 레인에서 만들지 고를 수 있다.
+// 두 부품이나 연료를 밖에서 받을지 안에서 만들지 고를 수 있다.
 bool CanChooseParts(const Request& request);
 std::vector<RecipeKind> RecipesIn(const Production& production);
 // 모든 레인이 같은 원료 하나로 시작하면 입구 하나를 나눠 쓴다.

@@ -514,7 +514,7 @@ struct Request
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
 	std::int32_t Storeys = 1;
-	// 밖에서 받을 수 있는 두 부품을 앞 레인에서 만든다.
+	// 밖에서 받을 수 있는 두 부품을 앞 레인에서, 연료를 연소기 앞에서 만든다.
 	bool MakesParts = false;
 	// 고른 대체 레시피. 품목마다 하나까지다.
 	std::vector<RecipeKind> Recipes;

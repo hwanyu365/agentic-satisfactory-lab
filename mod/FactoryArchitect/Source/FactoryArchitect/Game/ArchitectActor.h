@@ -10,6 +10,7 @@
 #include "FactorySpawner.h"
 #include "MineFinder.h"
 #include "PipeFinder.h"
+#include "WholeDismantle.h"
 #include "WireFinder.h"
 #include "GameFramework/Actor.h"
 #include "ArchitectActor.generated.h"
@@ -292,6 +293,7 @@ private:
 
 	bool Prepare();
 	void CloseMenu();
+	void StartDismantle();
 	void StartPreview();
 	void StopPreview();
 	void UpdatePreview();
@@ -404,6 +406,7 @@ private:
 	// 재료를 누르기 직전에 고른 공장들. 마지막 것으로 돌아간다.
 	TArray<FactoryArchitect::Request> Users;
 	EMode Mode = EMode::Idle;
+	ArchitectGame::FWholeDismantle Dismantling;
 	bool bReady = false;
 	bool bAiming = false;
 	FString ShortageText;
