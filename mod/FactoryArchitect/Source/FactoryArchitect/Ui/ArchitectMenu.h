@@ -3,8 +3,10 @@
 #include "../Core/RailPlan.h"
 #include "../Core/StationPlan.h"
 #include "ArchitectShapes.h"
+#include "Framework/Text/TextLayout.h"
 #include "Widgets/SCompoundWidget.h"
 
+class SScrollBox;
 class SUniformGridPanel;
 class SVerticalBox;
 class UTexture2D;
@@ -13,6 +15,16 @@ namespace ArchitectUi
 {
 // 도로 화면이 재료를 어림해 보이는 길이.
 constexpr int32 RoadSampleSlices = 12;
+
+constexpr float PanelWidth = 1160.0f;
+constexpr float ChoicesWidth = 640.0f;
+// 화면 배율이 0.67 배여도 한 픽셀이 남는 굵기.
+constexpr float Hairline = 1.5f;
+constexpr float NearEdge = 28.0f;
+constexpr float FarEdge = 24.0f;
+// 고르는 쪽과 결과 쪽에서 글이 쓰는 폭.
+constexpr float ChoiceTextWidth = ChoicesWidth - NearEdge - FarEdge;
+constexpr float ResultTextWidth = PanelWidth - ChoicesWidth - Hairline - NearEdge - FarEdge;
 
 enum class EMenuPage
 {
@@ -373,6 +385,10 @@ public:
 
 private:
 	TSharedRef<SWidget> Label(const TAttribute<FText>& Text, int32 Size, const FLinearColor& Tint, EWeight Weight = EWeight::Regular) const;
+	// 자동 줄바꿈은 한 번 그린 뒤에야 폭을 안다 → 새로 만드는 글은 폭을 주어 첫 프레임부터 접는다.
+	TSharedRef<SWidget> Paragraph(const TAttribute<FText>& Text, int32 Size, const FLinearColor& Tint, float Width, ETextJustify::Type Justify = ETextJustify::Left) const;
+	// 막대가 생겨도 글의 폭이 바뀌지 않게 막대를 여백 위에 얹는다.
+	TSharedRef<SWidget> Scrolled(const FMargin& Padding, const TSharedRef<SWidget>& Body, TSharedPtr<SScrollBox>* Box = nullptr) const;
 	TSharedRef<SWidget> Section(const TAttribute<FText>& Title, const TSharedRef<SWidget>& Aside, const TSharedRef<SWidget>& Body) const;
 	TSharedRef<SWidget> Card(TFunction<bool()> IsChosen, TAttribute<bool> IsEnabled, TFunction<void()> Pick, const TSharedRef<SWidget>& Body) const;
 	TSharedRef<SWidget> MakeProducts();
@@ -415,7 +431,7 @@ private:
 	void FillFeeders();
 	void FillUnlocks();
 	void FillRecipes();
-	void AddRecipeRow(SVerticalBox& Box, const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast);
+	void AddRecipeRow(SVerticalBox& Box, const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast, float Width);
 	void FillBoosts();
 	TSharedRef<SWidget> MakePlanChoices();
 	TSharedRef<SWidget> MakePlanResult();
@@ -442,6 +458,8 @@ private:
 	TSharedPtr<SVerticalBox> MineMaterials;
 	TSharedPtr<SVerticalBox> Miners;
 	TSharedPtr<SVerticalBox> Notes;
+	TSharedPtr<SScrollBox> Result;
+	TSharedPtr<SScrollBox> PlanResult;
 	TSharedPtr<SVerticalBox> Supplies;
 	TSharedPtr<SVerticalBox> Feeders;
 	TSharedPtr<SVerticalBox> Recipes;

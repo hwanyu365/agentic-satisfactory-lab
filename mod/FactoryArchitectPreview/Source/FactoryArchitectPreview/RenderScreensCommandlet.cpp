@@ -269,9 +269,21 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		FSlateApplication::Get().InitializeRenderer(Renderer);
 	}
 
+	FString Only;
+	FParse::Value(*Params, TEXT("Only="), Only, false);
+	TArray<FString> Wanted;
+	Only.ParseIntoArray(Wanted, TEXT(","));
+	const auto IsWanted = [&](const FString& Name) { return Wanted.IsEmpty() || Wanted.ContainsByPredicate([&](const FString& Part) { return Name.Contains(Part); }); };
+
 	int32 Failures = 0;
+	int32 Drawn = 0;
 	const TSharedRef<FTheme> Theme = MakeShared<FTheme>();
 	const auto Save = [&](const FString& Name, const TSharedRef<SWidget>& Widget, FIntPoint Size) {
+		if (!IsWanted(Name))
+		{
+			return;
+		}
+		++Drawn;
 		const float Scale = GetDefault<UUserInterfaceSettings>()->GetDPIScaleBasedOnSize(Size);
 		const TSharedRef<SWidget> Scene = SNew(SOverlay)
 			// 게임 화면 대신 밝은 들판과 비슷한 색을 깐다.
@@ -301,6 +313,63 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 
 	FMenuActions Actions;
 	const auto Menu = [&](const FMenuState& State) { return SNew(SArchitectMenu, Theme, State, Actions); };
+	// 고른 것을 바꾼 바로 다음 프레임이 자리잡은 뒤와 다르면 화면이 깜빡인다.
+	const auto Change = [&](const FString& Name, const FMenuState& From, const FMenuState& To) {
+		if (!IsWanted(Name))
+		{
+			return;
+		}
+		++Drawn;
+		const FIntPoint Size(1920, 1080);
+		const TSharedRef<SArchitectMenu> Widget = SNew(SArchitectMenu, Theme, From, Actions);
+		const TSharedRef<SWidget> Scene = SNew(SOverlay)
+			+ SOverlay::Slot()[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Rgb(0x8C9A7A))]
+			+ SOverlay::Slot()[Widget];
+		UTextureRenderTarget2D* Target = NewObject<UTextureRenderTarget2D>();
+		Target->AddToRoot();
+		Target->InitCustomFormat(Size.X, Size.Y, PF_B8G8R8A8, true);
+		Target->UpdateResourceImmediate(true);
+		FWidgetRenderer* Renderer = new FWidgetRenderer(true);
+		const auto Draw = [&](int32 Passes) {
+			for (int32 Pass = 0; Pass < Passes; ++Pass)
+			{
+				Renderer->DrawWidget(Target, Scene, 1.0f, FVector2D(Size), 0.1f);
+				FlushRenderingCommands();
+			}
+			FImage Image;
+			FImageUtils::GetRenderTargetImage(Target, Image);
+			Image.GammaSpace = EGammaSpace::sRGB;
+			return Image;
+		};
+		// 글꼴은 처음 쓰일 때 채워진다 → 다음 화면의 글자를 미리 한 번 그린다.
+		Widget->Show(To);
+		Draw(3);
+		Widget->Show(From);
+		Draw(3);
+		Widget->Show(To);
+		const FImage First = Draw(1);
+		const FImage Settled = Draw(3);
+		// 엔진은 내용의 길이를 그리는 중에 재므로 스크롤 막대만 한 프레임 늦다 → 두 막대의 자리는 비교하지 않는다.
+		const auto IsBar = [&Size](int64 X) {
+			const float FromPanel = X - (Size.X - ArchitectUi::PanelWidth) / 2;
+			const auto IsNear = [FromPanel](float Edge) { return FromPanel >= Edge - 16.0f && FromPanel < Edge - 4.0f; };
+			return IsNear(ArchitectUi::ChoicesWidth) || IsNear(ArchitectUi::PanelWidth);
+		};
+		int64 Moved = 0;
+		const TArrayView64<const FColor> Before = First.AsBGRA8();
+		const TArrayView64<const FColor> After = Settled.AsBGRA8();
+		for (int64 Index = 0; Index < FMath::Min(Before.Num(), After.Num()); ++Index)
+		{
+			Moved += Before[Index] == After[Index] || IsBar(Index % Size.X) ? 0 : 1;
+		}
+		const bool bSteady = Before.Num() == int64(Size.X) * Size.Y && Before.Num() == After.Num() && Moved == 0;
+		FImageUtils::SaveImageByExtension(*(Folder / Name + TEXT("_first.png")), First);
+		FImageUtils::SaveImageByExtension(*(Folder / Name + TEXT("_settled.png")), Settled);
+		UE_LOG(LogArchitectPreview, Display, TEXT("PREVIEW %s moves %lld pixels after the first frame %s"), *Name, Moved, bSteady ? TEXT("OK") : TEXT("FAILED"));
+		Failures += bSteady ? 0 : 1;
+		BeginCleanup(Renderer);
+		Target->RemoveFromRoot();
+	};
 	const FIntPoint Full(1920, 1080);
 	const FMenuState Sample = SampleMenu();
 	Save(TEXT("menu_ready"), Menu(Sample), Full);
@@ -331,6 +400,29 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Save(TEXT("menu_short"), Menu(Short), Full);
 	Save(TEXT("menu_short_720"), Menu(Short), FIntPoint(1280, 720));
 
+	FMenuState Fresh = Sample;
+	Fresh.Lines = 2;
+	Fresh.PerMinute = Fresh.MaxPerMinute = 40;
+	Fresh.OrePerMinute = 60;
+	Fresh.Style = 1;
+	Fresh.Shape = 1;
+	Fresh.Interior = Fresh.Entrance = 1;
+	Fresh.LockedRecipes = 6;
+	Fresh.StyleLocked = {true, true, true, true, true};
+	Fresh.bPiers = Fresh.bCanopy = Fresh.bSign = false;
+	Fresh.Boosts = {{1, FText::FromString(TEXT("철판")), nullptr, false, FText::GetEmpty(), FText::GetEmpty()}};
+	Fresh.bBoostLocked = true;
+	Fresh.Supplies = {SupplyRow(TEXT("철 광석"), {{2, 1, 1}, {1, 1, 1}, {1, 1, 1}})};
+	Fresh.Materials = {{FText::FromString(TEXT("철봉")), nullptr, 16, 0}, {FText::FromString(TEXT("철판")), nullptr, 120, 0}, {FText::FromString(TEXT("케이블")), nullptr, 20, 0}, {FText::FromString(TEXT("전선")), nullptr, 32, 0}, {FText::FromString(TEXT("콘크리트")), nullptr, 100, 0}};
+	Fresh.Notes = {FText::FromString(TEXT("해제하지 않아 창고 부품으로 대신합니다: 기본 벽 (4m) (AWESOME 상점: 금속 벽 자재)")), FText::FromString(TEXT("해제하지 않아 빠지는 건물 부품: 토대 (1m), 단일 창문, 컨베이어 벽 x1, 지붕 (1m) (AWESOME 상점: 콘크리트 토대 자재, 창문 벽, 컨베이어 벽, FICSIT 지붕)")), FText::FromString(TEXT("해제하지 않아 빠지는 장식: 앞뒤 기둥, 입구 지붕, 품목 간판, 천장 조명, 외벽, 통로 바닥, 난간, 2층 통로, 자동문, 컨테이너, 입출구 간판 (AWESOME 상점: 금속 기둥 세트, FICSIT 지붕, 디스플레이 표지판 모음, 실내 조명, 구조물용 빔 팩, 아스팔트 토대 자재, 현대식 난간, 현대식 캣워크, 게이트, 콘크리트 토대 자재, 라벨 표지판 모음)"))};
+	Save(TEXT("menu_early"), Menu(Fresh), Full);
+	Save(TEXT("menu_early_720"), Menu(Fresh), FIntPoint(1280, 720));
+	FMenuState Restyled = Fresh;
+	Restyled.Style = 2;
+	Restyled.Shape = 3;
+	Change(TEXT("change_style"), Fresh, Restyled);
+	Change(TEXT("change_notes"), Short, Fresh);
+
 	FMenuState Recipes = Sample;
 	const auto Card = [](int32 Recipe, const TCHAR* Name, const TCHAR* Rate, const TCHAR* Raw) { return FRecipeCard{Recipe, FText::FromString(Name), FText::FromString(Rate), FText::FromString(Raw)}; };
 	Recipes.LockedRecipes = 3;
@@ -356,6 +448,11 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Boost.bBoostLocked = true;
 	Boost.Notes.Reset();
 	Save(TEXT("menu_boost_locked"), Menu(Boost), Full);
+
+	FMenuState Swapped = Recipes;
+	Swapped.Recipes[1].Chosen = 4;
+	Swapped.Notes = Fresh.Notes;
+	Change(TEXT("change_recipe"), Recipes, Swapped);
 
 	FMenuState Locked = Sample;
 	Locked.Product = 1;
@@ -396,6 +493,10 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Road.bBarrierLocked = true;
 	Road.RoadBlocked = FText::FromString(TEXT("먼저 해제해야 합니다: 토대 (1m) (AWESOME 상점: 아스팔트 토대 자재)"));
 	Save(TEXT("menu_road_locked_720"), Menu(Road), FIntPoint(1280, 720));
+	FMenuState Paved = Sample;
+	Paved.Page = EMenuPage::Road;
+	Paved.RoadMaterials = Road.RoadMaterials;
+	Change(TEXT("change_road"), Paved, Road);
 
 	FMenuState Rail = Sample;
 	Rail.Page = EMenuPage::Rail;
@@ -522,6 +623,10 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Planned.Plan.Recipes = Recipes.Recipes;
 	Save(TEXT("menu_plan_picked"), Menu(Planned), Full);
 	Save(TEXT("menu_plan_picked_720"), Menu(Planned), FIntPoint(1280, 720));
+	FMenuState Unpicked = Planned;
+	Unpicked.Plan.Picked = INDEX_NONE;
+	Change(TEXT("change_plan"), Unpicked, Planned);
+	Change(TEXT("change_page"), Sample, Planned);
 
 	FMenuState Concrete = Sample;
 	Concrete.Product = 6;
@@ -1151,5 +1256,10 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Wired.Advice = FText::FromString(TEXT("전봇대 2개를 세웁니다. 모든 기계가 돌면 전력이 62.5 MW 모자라 차단기가 내려갑니다. 차단기가 내려간 전력망입니다. 이은 뒤 차단기를 올려 주세요."));
 	Save(TEXT("hud_wire_720"), Hud(Wired, {}, 0), FIntPoint(1280, 720));
 	FlushRenderingCommands();
+	if (Drawn == 0)
+	{
+		UE_LOG(LogArchitectPreview, Error, TEXT("PREVIEW no screen is named %s"), *Only);
+		return 1;
+	}
 	return Failures;
 }

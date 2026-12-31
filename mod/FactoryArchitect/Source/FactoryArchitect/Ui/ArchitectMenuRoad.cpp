@@ -220,7 +220,7 @@ void SArchitectMenu::FillMiners()
 	Miners->AddSlot().AutoHeight()[Section(Text(TEXT("광맥 하나에서 나오는 양")), SNullWidget::NullWidget, Rows)];
 	Miners->AddSlot().AutoHeight()
 	[
-		SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).AutoWrapText(true)
+		SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).AutoWrapText(true).WrapTextAt(ChoiceTextWidth)
 		.Text(Text(TEXT("필요한 양을 채우는 가장 느린 채굴기와 벨트로 짓습니다. 광맥의 양이 남으면 같은 원료의 이웃한 입구에도 분배기로 나눕니다. 공장의 출구와 파이프는 입구 하나에 잇습니다. 이미 이어진 출구와 입구를 고르면 벨트 중간에 분배기나 병합기를 끼웁니다.")))
 	];
 }
@@ -281,7 +281,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 			[
 				SNew(SBox).WidthOverride(28).HAlign(HAlign_Left)[Label(Text(Key), 14, Color::Accent, EWeight::Strong)]
 			]
-			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[SNew(STextBlock).Text(What).Font(Theme->Font(13)).ColorAndOpacity(Color::Ink).AutoWrapText(true)];
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Paragraph(What, 13, Color::Ink, ResultTextWidth - 28.0f)];
 	};
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 20, 28, 16)
@@ -296,7 +296,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeWayResult(EMenuPage Page, TSharedPtr<SVe
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 20)[Guide(TEXT("3"), Step(2))]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 16)
 		[
-			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Warning).AutoWrapText(true)
+			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Warning).AutoWrapText(true).WrapTextAt(ResultTextWidth)
 			.Text_Lambda([this] { return State.DesignNote; })
 			.Visibility_Lambda([this] { return State.DesignNote.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
 		]

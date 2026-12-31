@@ -15,6 +15,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Layout/SScrollBar.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SUniformGridPanel.h"
 #include "Widgets/Layout/SWidgetSwitcher.h"
@@ -28,11 +29,7 @@ namespace ArchitectUi
 {
 namespace
 {
-constexpr float PanelWidth = 1160.0f;
 constexpr float PanelHeight = 936.0f;
-// 화면 배율이 0.67 배여도 한 픽셀이 남는 굵기.
-constexpr float Hairline = 1.5f;
-constexpr float ChoicesWidth = 640.0f;
 constexpr int32 CardsPerRow = 5;
 
 FText Say(const FString& Text) { return FText::FromString(Text); }
@@ -110,9 +107,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 						[
 							SNew(SBox).WidthOverride(ChoicesWidth)
 							[
-								SNew(SScrollBox).Style(&Theme->Scroll).ScrollBarStyle(&Theme->ScrollBar)
-								+ SScrollBox::Slot().Padding(28, 14, 24, 4)
-								[
+								Scrolled(FMargin(NearEdge, 14, FarEdge, 4),
 									SNew(SVerticalBox)
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Road))[MakeRoadChoices()]]
 									+ SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility(OnPage(EMenuPage::Rail))[MakeRailChoices()]]
@@ -127,8 +122,7 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 									+ SVerticalBox::Slot().AutoHeight()[MakeStyles(FactoryLook())]
 									+ SVerticalBox::Slot().AutoHeight()[MakeShapes(FactoryLook())]
 									+ SVerticalBox::Slot().AutoHeight()[MakeFacades(FactoryLook())]
-									+ SVerticalBox::Slot().AutoHeight()[MakeInteriors()]]]
-								]
+									+ SVerticalBox::Slot().AutoHeight()[MakeInteriors()]]])
 							]
 						]
 						+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(Hairline)[SNew(SImage).Image(&Theme->Solid).ColorAndOpacity(Color::Line)]]
@@ -160,7 +154,19 @@ void SArchitectMenu::Show(const FMenuState& InState)
 	{
 		OpenGroup(GroupOf(static_cast<Product>(InState.Product)));
 	}
+	if (InState.Product != State.Product || InState.Page != State.Page)
+	{
+		Result->SetScrollOffset(0.0f);
+	}
+	const FPlanRow* const Before = PickedRow();
+	const int32 LastPicked = Before != nullptr ? Before->Product : INDEX_NONE;
+	const bool bSamePage = InState.Page == State.Page;
 	State = InState;
+	const FPlanRow* const Now = PickedRow();
+	if (!bSamePage || (Now != nullptr ? Now->Product : INDEX_NONE) != LastPicked)
+	{
+		PlanResult->SetScrollOffset(0.0f);
+	}
 	FillRecipes();
 	FillBoosts();
 	FillMaterials();
@@ -170,6 +176,22 @@ void SArchitectMenu::Show(const FMenuState& InState)
 TSharedRef<SWidget> SArchitectMenu::Label(const TAttribute<FText>& Text, int32 Size, const FLinearColor& Tint, EWeight Weight) const
 {
 	return SNew(STextBlock).Text(Text).Font(Theme->Font(Size, Weight)).ColorAndOpacity(Tint);
+}
+
+TSharedRef<SWidget> SArchitectMenu::Paragraph(const TAttribute<FText>& Text, int32 Size, const FLinearColor& Tint, float Width, ETextJustify::Type Justify) const
+{
+	return SNew(STextBlock).Text(Text).Font(Theme->Font(Size)).ColorAndOpacity(Tint).Justification(Justify).AutoWrapText(true).WrapTextAt(Width);
+}
+
+TSharedRef<SWidget> SArchitectMenu::Scrolled(const FMargin& Padding, const TSharedRef<SWidget>& Body, TSharedPtr<SScrollBox>* Box) const
+{
+	const TSharedRef<SScrollBar> Bar = SNew(SScrollBar).Style(&Theme->ScrollBar).Orientation(Orient_Vertical).Thickness(FVector2D(8, 8)).Padding(0);
+	const TSharedRef<SScrollBox> Scroll = SNew(SScrollBox).Style(&Theme->Scroll).ExternalScrollbar(Bar) + SScrollBox::Slot().Padding(Padding)[Body];
+	if (Box != nullptr)
+	{
+		*Box = Scroll;
+	}
+	return SNew(SOverlay) + SOverlay::Slot()[Scroll] + SOverlay::Slot().HAlign(HAlign_Right).Padding(0, 0, 6, 0)[Bar];
 }
 
 TAttribute<EVisibility> SArchitectMenu::OnPage(EMenuPage Page) const
@@ -354,25 +376,26 @@ void SArchitectMenu::FillRecipes()
 	const bool bHasHint = State.LockedRecipes > 0 && (State.Recipes.IsEmpty() || State.bPower);
 	if (!State.Parts.Cards.IsEmpty())
 	{
-		AddRecipeRow(*Recipes, State.Parts, [this](int32 Choice) { Actions.SetParts(Choice == 1); }, State.Recipes.IsEmpty() && !bHasHint);
+		AddRecipeRow(*Recipes, State.Parts, [this](int32 Choice) { Actions.SetParts(Choice == 1); }, State.Recipes.IsEmpty() && !bHasHint, ChoiceTextWidth);
 	}
 	for (int32 Index = 0; Index < State.Recipes.Num(); ++Index)
 	{
-		AddRecipeRow(*Recipes, State.Recipes[Index], Actions.PickRecipe, Index + 1 == State.Recipes.Num() && !bHasHint);
+		AddRecipeRow(*Recipes, State.Recipes[Index], Actions.PickRecipe, Index + 1 == State.Recipes.Num() && !bHasHint, ChoiceTextWidth);
 	}
 	if (bHasHint)
 	{
 		Recipes->AddSlot().AutoHeight()
 		[
-			SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
-			.Text(State.bPower ? State.LockedFuels : Say(FString::Printf(TEXT("기본 레시피로 만듭니다. 추락 지점의 하드 드라이브를 MAM 에서 분석하면 이 공장에 쓸 대체 레시피 %d개를 해제할 수 있습니다."), State.LockedRecipes)))
+			Paragraph(State.bPower ? State.LockedFuels : Say(FString::Printf(TEXT("기본 레시피로 만듭니다. 추락 지점의 하드 드라이브를 MAM 에서 분석하면 이 공장에 쓸 대체 레시피 %d개를 해제할 수 있습니다."), State.LockedRecipes)), 12, Color::Ink, ChoiceTextWidth)
 		];
 	}
 }
 
-void SArchitectMenu::AddRecipeRow(SVerticalBox& Box, const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast)
+void SArchitectMenu::AddRecipeRow(SVerticalBox& Box, const FRecipeRow& Row, const TFunction<void(int32)>& Pick, bool bLast, float Width)
 {
 	constexpr int32 PerRow = 2;
+	// 두 카드 사이의 간격과 카드 안쪽의 여백을 뺀다.
+	const float CardTextWidth = (Width - 8.0f) / PerRow - 20.0f;
 	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
 	for (int32 Slot = 0; Slot < Row.Cards.Num(); ++Slot)
 	{
@@ -383,7 +406,7 @@ void SArchitectMenu::AddRecipeRow(SVerticalBox& Box, const FRecipeRow& Row, cons
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Fit(One.Name, 13, Color::Ink)]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)[Fit(One.Rate, 11, Color::Muted)]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(One.Raw).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted).AutoWrapText(true)])
+				+ SVerticalBox::Slot().AutoHeight()[Paragraph(One.Raw, 11, Color::Muted, CardTextWidth)])
 		];
 	}
 	const TSharedRef<SHorizontalBox> Head = SNew(SHorizontalBox);
@@ -402,7 +425,11 @@ void SArchitectMenu::AddRecipeRow(SVerticalBox& Box, const FRecipeRow& Row, cons
 
 TSharedRef<SWidget> SArchitectMenu::Fit(const FText& Text, int32 Size, const FLinearColor& Tint) const
 {
-	return SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)[SNew(SBox).Padding(0, 0, 4, 0)[Label(Text, Size, Tint)]];
+	// 줄인 높이는 한 프레임 늦게 정해진다 → 빈 줄로 높이를 잡아 둔다.
+	// 글꼴의 크기는 정수로 맞춰져 줄인 폭보다 조금 넓게 그려질 수 있다 → 오른쪽을 비운다.
+	return SNew(SOverlay)
+		+ SOverlay::Slot()[Label(Say(TEXT(" ")), Size, Tint)]
+		+ SOverlay::Slot().VAlign(VAlign_Center)[SNew(SScaleBox).Stretch(EStretch::ScaleToFitX).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)[SNew(SBox).Padding(0, 0, 12, 0)[Label(Text, Size, Tint)]]];
 }
 
 TSharedRef<SWidget> SArchitectMenu::MakeBoosts()
@@ -420,8 +447,7 @@ void SArchitectMenu::FillBoosts()
 	constexpr int32 PerRow = 2;
 	if (State.bBoostLocked)
 	{
-		Boosts->SetContent(SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
-			.Text(Say(TEXT("MAM 에서 생산 증폭기를 연구하면, 기계에 소머슬룹을 넣어 같은 재료로 두 배를 만들 수 있습니다."))));
+		Boosts->SetContent(Paragraph(Say(TEXT("MAM 에서 생산 증폭기를 연구하면, 기계에 소머슬룹을 넣어 같은 재료로 두 배를 만들 수 있습니다.")), 12, Color::Ink, ChoiceTextWidth));
 		return;
 	}
 	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 8, 8));
@@ -828,28 +854,34 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[MakeFacts()]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Feeders, SVerticalBox)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Supplies, SVerticalBox)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 6)[SAssignNew(Notes, SVerticalBox)]
-		+ SVerticalBox::Slot().AutoHeight().Padding(24, 0, 28, 8)
+		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(0, 0, 0, 12)[Scrolled(FMargin(FarEdge, 0, NearEdge, 0), SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[SAssignNew(Feeders, SVerticalBox)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[SAssignNew(Supplies, SVerticalBox)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 		[
 			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.0f)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted)
 				.Text_Lambda([this] { return Say(State.Unlocks.IsEmpty() ? TEXT("재료") : TEXT("해제할 것")); })
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
+			[
+				SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(8, 3)).ToolTipText(Say(TEXT("재료 아래의 안내로 갑니다.")))
+				.Visibility_Lambda([this] { return CanPlace() && !State.Notes.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+				.OnClicked_Lambda([this] { Result->ScrollDescendantIntoView(Notes, true, EDescendantScrollDestination::TopOrLeft); return FReply::Handled(); })
+				[
+					SNew(STextBlock).Font(Theme->Font(11)).ColorAndOpacity(Color::Warning).Text_Lambda([this] { return Say(FString::Printf(TEXT("안내 %d건"), State.Notes.Num())); })
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted)
 				.Text_Lambda([this] { return !State.Unlocks.IsEmpty() ? Say(TEXT("해제하는 곳")) : !CanPlace() ? FText::GetEmpty() : State.bFree ? Say(TEXT("건설 비용 없음")) : Say(TEXT("보유 / 필요")); })
 			]
 		]
-		+ SVerticalBox::Slot().FillHeight(1.0f).Padding(24, 0, 28, 12)
-		[
-			SNew(SScrollBox).Style(&Theme->Scroll).ScrollBarStyle(&Theme->ScrollBar)
-			+ SScrollBox::Slot()[SAssignNew(Materials, SVerticalBox)]
-		];
+		+ SVerticalBox::Slot().AutoHeight()[SAssignNew(Materials, SVerticalBox)]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[SAssignNew(Notes, SVerticalBox)], &Result)];
 }
 
 int32 SArchitectMenu::ShortCount() const
@@ -899,16 +931,16 @@ void SArchitectMenu::FillUnlocks()
 {
 	for (const FUnlockRow& Row : State.Unlocks)
 	{
-		Materials->AddSlot().AutoHeight().Padding(0, 0, 10, 8)
+		Materials->AddSlot().AutoHeight().Padding(0, 0, 0, 8)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(0.45f).Padding(0, 0, 12, 0)
 			[
-				SNew(STextBlock).Text(Row.Name).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).AutoWrapText(true)
+				Paragraph(Row.Name, 12, Color::Ink, ResultTextWidth * 0.45f - 12.0f)
 			]
 			+ SHorizontalBox::Slot().FillWidth(0.55f)
 			[
-				SNew(STextBlock).Text(Row.Where).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).AutoWrapText(true).Justification(ETextJustify::Right)
+				Paragraph(Row.Where, 12, Color::Muted, ResultTextWidth * 0.55f, ETextJustify::Right)
 			]
 		];
 	}
@@ -923,7 +955,7 @@ void SArchitectMenu::FillSupplies()
 	}
 	if (!State.SupplyNote.IsEmpty())
 	{
-		Supplies->AddSlot().AutoHeight()[SNew(STextBlock).Text(State.SupplyNote).Font(Theme->Font(11)).ColorAndOpacity(Color::Muted).AutoWrapText(true)];
+		Supplies->AddSlot().AutoHeight()[Paragraph(State.SupplyNote, 11, Color::Muted, ResultTextWidth)];
 		return;
 	}
 	const auto AddRow = [this](const TSharedRef<SWidget>& Head, TFunctionRef<TSharedRef<SWidget>(int32)> Cell) {
@@ -1015,7 +1047,7 @@ void SArchitectMenu::FillMaterials()
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0, 1, 10, 0)[SNew(SGlyph).Glyph(EGlyph::Alert).Size(16).Color(Color::Warning)]
-				+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(STextBlock).Text(Note).Font(Theme->Font(11)).ColorAndOpacity(Color::Ink).AutoWrapText(true)]
+				+ SHorizontalBox::Slot().FillWidth(1.0f)[Paragraph(Note, 11, Color::Ink, ResultTextWidth - 50.0f)]
 			]
 		];
 	}
