@@ -1,5 +1,6 @@
 #include "Buildables/FGBuildable.h"
 #include "Buildables/FGBuildableConveyorBelt.h"
+#include "Buildables/FGBuildableManufacturer.h"
 #include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadSwitchControl.h"
 #include "Buildables/FGBuildableRailroadTrack.h"
@@ -17,7 +18,10 @@
 #include "FGLightweightBuildableSubsystem.h"
 #include "FGSaveSession.h"
 #include "Game/MineFinder.h"
+#include "FGUnlockSubsystem.h"
 #include "GameFramework/PlayerController.h"
+#include "Play/PlayActor.h"
+#include "PlayInput.h"
 
 using namespace FactoryArchitect;
 using namespace ArchitectGame;
@@ -200,6 +204,11 @@ void ACheckActor::StartBundles()
 	Ask(TEXT("bundle-pipes"), Product::CoalPower, 2, 3, 2, 1, {});
 	Ask(TEXT("bundle-pieces"), Product::IronPlate, 2, 0, 0, 1, {});
 	Ask(TEXT("bundle-undone"), Product::IronPlate, 2, 0, 0, 1, {});
+	Request Machines;
+	Machines.WithBuilding = false;
+	Machines.PerMinute = LineRateOf(Machines, Game.Catalog).value_or(0.0) * 2;
+	Add(TEXT("bundle-machines"), Machines);
+	Ask(TEXT("bundle-kept"), Product::IronPlate, 2, 0, 0, 1, {});
 	FStation& Station = Stations.AddDefaulted_GetRef();
 	Station.Name = TEXT("bundle-station");
 	Station.Cars = 2;
@@ -212,6 +221,16 @@ void ACheckActor::StartBundles()
 			Factory.Built = MoveTemp(Outcome.Built);
 			Expect(Outcome.bSucceeded, Factory.Name + TEXT(" built ") + Outcome.Problem);
 		}
+		// 설비 아래에 플레이어가 먼저 깔아 둔 토대.
+		Plan Slab;
+		for (int32 X = 0; X < Factories[4].Plan.DepthTiles; ++X)
+		{
+			for (int32 Y = 0; Y < Factories[4].Plan.WidthTiles; ++Y)
+			{
+				Slab.Placements.push_back({Part::Floor, {(X + 0.5) * TileMeters, (Y + 0.5) * TileMeters, 0.0}, Direction::Back});
+			}
+		}
+		Expect(Build(*GetWorld(), Game, Slab, Factories[4].Site, {}).bSucceeded, TEXT("floor under the machines is built"));
 		Stations[0].Rail = LayRail(Stations[0].Name + TEXT("-rail"), Stations[0].RailSite);
 		PutYard(TEXT("bundle-yard"), {{2, false, false, true, 1}, 20, 0.0, 64.0, 14.0, 2, false, {true, 1, 0, false, 2}});
 		AFGCharacterPlayer* Pioneer = BundleCheck::Pioneer(*GetWorld());
@@ -304,6 +323,16 @@ void ACheckActor::StartBundles()
 			Note(Factories[Index].Name, Factories[Index].Site, Factories[Index].Built.Num(), &Factories[Index].Plan);
 		}
 		Note(Factories[2].Name, Factories[2].Site, Left, nullptr);
+		const auto NoteAs = [this](const TCHAR* Word, const FFactory& One) {
+			const FVector At = One.Site.TransformPosition(FVector(300.0, 300.0, 250.0));
+			Report(FString::Printf(TEXT("%s %s %d %.0f %.0f %.0f"), Word, *One.Name, One.Built.Num(), At.X, At.Y, At.Z));
+		};
+		NoteAs(TEXT("kept"), Factories[5]);
+		NoteAs(TEXT("machines"), Factories[4]);
+		for (const ItemAmount& One : TotalCost(Factories[4].Plan, Game.Catalog, 0))
+		{
+			Report(FString::Printf(TEXT("paid %s %s %d"), *Factories[4].Name, *Game.Items[static_cast<int32>(One.Item)]->GetName(), One.Amount));
+		}
 		Note(Stations[0].Name, Stations[0].Site, Stations[0].Built.Num() - Stations[0].Cars - 1, &Stations[0].Plan);
 		Note(Yards[0].Name, Yards[0].Site, Yards[0].Built.Num(), &Yards[0].Plan);
 		const auto NoteWay = [this](const FRoad& Way, int32 Parts) {
@@ -337,6 +366,35 @@ void ACheckActor::StartBundles()
 	Then(10.0, [this] { Expect(bWasSaved, TEXT("game saved")); });
 }
 
+void ACheckActor::PickDismantle(const FString& Name)
+{
+	Then(0.0, [this] {
+		const AFGBuildGun* Gun = BundleCheck::Pioneer(*GetWorld())->GetBuildGun();
+		Report(FString::Printf(TEXT("  before the button: tool out %d, mode %s"), BundleCheck::Pioneer(*GetWorld())->IsBuildGunEquipped(), *GetNameSafe(Gun->GetCurrentBuildGunMode())));
+		Play->OpenMenu();
+		PlayInput::Actions().Dismantle();
+	});
+	Then(8.0, [this, Name] {
+		AFGBuildGun* Gun = BundleCheck::Pioneer(*GetWorld())->GetBuildGun();
+		const UFGBuildGunStateDismantle* State = Cast<UFGBuildGunStateDismantle>(Gun->GetCurrentState());
+		const FClassProperty* Mode = FindFProperty<FClassProperty>(UFGBuildGunStateDismantle::StaticClass(), TEXT("mBlueprintDismantleMode"));
+		const FClassProperty* Usual = FindFProperty<FClassProperty>(UFGBuildGunStateDismantle::StaticClass(), TEXT("mDefaultDismantleMode"));
+		Expect(State != nullptr && Mode != nullptr, TEXT("dismantle tool is out"));
+		if (State == nullptr || Mode == nullptr || Usual == nullptr)
+		{
+			return;
+		}
+		FirstMode = Cast<UClass>(Usual->GetObjectPropertyValue_InContainer(State));
+		TArray<TSubclassOf<UFGBuildGunModeDescriptor>> Modes;
+		State->GetSupportedBuildModes(Modes);
+		for (const TSubclassOf<UFGBuildGunModeDescriptor>& One : Modes)
+		{
+			Report(TEXT("  dismantle mode ") + GetNameSafe(One));
+		}
+		Expect(Gun->GetCurrentBuildGunMode() == Mode->GetObjectPropertyValue_InContainer(State), FString::Printf(TEXT("%s: the button picks %s"), *Name, *GetNameSafe(Gun->GetCurrentBuildGunMode())));
+	});
+}
+
 void ACheckActor::StartBundlesReloaded()
 {
 	struct FBundled
@@ -348,6 +406,8 @@ void ACheckActor::StartBundlesReloaded()
 	};
 	TArray<FBundled> Bundles;
 	TArray<FBundled> Ways;
+	TArray<FBundled> Bare;
+	TArray<FBundled> Kept;
 	const auto Read = [](const FString& Line, const TCHAR* Word, TArray<FBundled>& Found) {
 		TArray<FString> Words;
 		Line.ParseIntoArray(Words, TEXT(" "));
@@ -364,11 +424,18 @@ void ACheckActor::StartBundlesReloaded()
 	{
 		Read(Line, TEXT("bundle"), Bundles);
 		Read(Line, TEXT("way"), Ways);
+		Read(Line, TEXT("machines"), Bare);
+		Read(Line, TEXT("kept"), Kept);
 	}
 	Expect(Bundles.Num() == 5, FString::Printf(TEXT("%d bundles were saved"), Bundles.Num()));
 	Expect(Ways.Num() == 3, FString::Printf(TEXT("%d ways were saved"), Ways.Num()));
+	Expect(Bare.Num() == 1 && Kept.Num() == 1, TEXT("the machines without a building and the last factory were saved"));
 	Bundles.Append(Ways);
+	Bundles.Append(Bare);
 	Then(BundleCheck::SettleSeconds, [this, Bundles] {
+		const AFGUnlockSubsystem* Unlocks = AFGUnlockSubsystem::Get(GetWorld());
+		Expect(Unlocks != nullptr && !Unlocks->GetIsBlueprintsUnlocked(), TEXT("blueprints are still locked"));
+		Play = GetWorld()->SpawnActor<APlayActor>();
 		for (const FBundled& One : Bundles)
 		{
 			CheckBundle(One.Name, TEXT("reloaded"), One.Parts);
@@ -401,28 +468,27 @@ void ACheckActor::StartBundlesReloaded()
 			Pioneer->GetInventory()->Resize(1000);
 			Pioneer->TeleportTo(One.Stand, FRotator::ZeroRotator);
 			Pioneer->GetController()->SetControlRotation(FRotator(-70.0, 45.0, 0.0));
+			const AFGBlueprintProxy* Bundle = BundleCheck::Find(*GetWorld(), One.Name);
+			if (One.Name == TEXT("bundle-machines") && Bundle != nullptr)
+			{
+				for (const AFGBuildable* Machine : Bundle->GetBuildables())
+				{
+					if (Machine->IsA<AFGBuildableManufacturer>())
+					{
+						const FVector At = Machine->GetActorLocation() + FVector(0.0, 0.0, 200.0);
+						Pioneer->GetController()->SetControlRotation((At - Pioneer->GetActorLocation() - FVector(0.0, 0.0, 60.0)).Rotation());
+						break;
+					}
+				}
+			}
 		});
 		Then(2.0, [this] {
 			AFGCharacterPlayer* Pioneer = BundleCheck::Pioneer(*GetWorld());
 			// 해체 도구는 화면의 시점에서 겨눈다.
 			Camera->SetActorLocationAndRotation(Pioneer->GetActorLocation() + FVector(0.0, 0.0, 60.0), Pioneer->GetControlRotation());
-			if (!Pioneer->IsBuildGunEquipped())
-			{
-				Pioneer->ToggleBuildGun();
-			}
 		});
-		Then(3.0, [this] { BundleCheck::Pioneer(*GetWorld())->GetBuildGun()->GotoDismantleState(); });
-		Then(1.0, [this] {
-			AFGBuildGun* Gun = BundleCheck::Pioneer(*GetWorld())->GetBuildGun();
-			UFGBuildGunStateDismantle* State = Cast<UFGBuildGunStateDismantle>(Gun->GetCurrentState());
-			const FClassProperty* Mode = FindFProperty<FClassProperty>(UFGBuildGunStateDismantle::StaticClass(), TEXT("mBlueprintDismantleMode"));
-			Expect(State != nullptr && Mode != nullptr, TEXT("dismantle tool is out"));
-			if (State != nullptr && Mode != nullptr)
-			{
-				Gun->SetCurrentBuildGunMode(Cast<UClass>(Mode->GetObjectPropertyValue_InContainer(State)));
-			}
-		});
-		Then(1.0, [this, One] {
+		PickDismantle(One.Name);
+		Then(0.0, [this, One] {
 			AFGBuildGun* Gun = BundleCheck::Pioneer(*GetWorld())->GetBuildGun();
 			const UFGBuildGunStateDismantle* State = Cast<UFGBuildGunStateDismantle>(Gun->GetCurrentState());
 			const AActor* Aimed = State != nullptr ? State->GetSelectedActor() : nullptr;
@@ -468,4 +534,34 @@ void ACheckActor::StartBundlesReloaded()
 			Expect(Off == 0 && !Got.IsEmpty() && (One.Paid.IsEmpty() || Got.Num() == One.Paid.Num()), FString::Printf(TEXT("%s: bag got %d kinds of %d, %d differ"), *One.Name, Got.Num(), One.Paid.Num(), Off));
 		});
 	}
+	// 도구를 넣었다가 다시 꺼내면 한 조각씩 해체하는 처음 방식이다.
+	Then(0.0, [this, Kept] {
+		AFGCharacterPlayer* Pioneer = BundleCheck::Pioneer(*GetWorld());
+		Pioneer->ToggleBuildGun();
+		if (!Kept.IsEmpty())
+		{
+			Pioneer->TeleportTo(Kept[0].Stand, FRotator::ZeroRotator);
+			Pioneer->GetController()->SetControlRotation(FRotator(-70.0, 45.0, 0.0));
+		}
+	});
+	Then(3.0, [this] {
+		AFGCharacterPlayer* Pioneer = BundleCheck::Pioneer(*GetWorld());
+		Camera->SetActorLocationAndRotation(Pioneer->GetActorLocation() + FVector(0.0, 0.0, 60.0), Pioneer->GetControlRotation());
+		Expect(!Pioneer->IsBuildGunEquipped(), TEXT("dismantle tool is put away"));
+		Pioneer->ToggleBuildGun();
+	});
+	Then(3.0, [this] { BundleCheck::Pioneer(*GetWorld())->GetBuildGun()->GotoDismantleState(); });
+	Then(2.0, [this] {
+		AFGBuildGun* Gun = BundleCheck::Pioneer(*GetWorld())->GetBuildGun();
+		Expect(Gun->IsInState(EBuildGunState::BGS_DISMANTLE) && Gun->GetCurrentBuildGunMode() == FirstMode.Get(), FString::Printf(TEXT("dismantle tool comes back as %s, first %s"), *GetNameSafe(Gun->GetCurrentBuildGunMode()), *GetNameSafe(FirstMode.Get())));
+		Gun->OnPrimaryFirePressed();
+	});
+	Then(BundleCheck::HoldSeconds, [this] { BundleCheck::Pioneer(*GetWorld())->GetBuildGun()->OnPrimaryFireReleased(); });
+	Then(0.0, [this] { BundleCheck::Pioneer(*GetWorld())->ToggleBuildGun(); });
+	Then(BundleCheck::SettleSeconds, [this, Kept] {
+		if (!Kept.IsEmpty())
+		{
+			CheckBundle(Kept[0].Name, TEXT("one piece dismantled"), Kept[0].Parts - 1);
+		}
+	});
 }

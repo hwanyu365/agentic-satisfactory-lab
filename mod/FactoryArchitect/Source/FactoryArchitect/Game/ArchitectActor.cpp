@@ -170,6 +170,9 @@ struct FRawNeed
 	bool bFluid = false;
 };
 
+// 제작기는 이 발전소의 전기로 돈다 → 모두 멈춘 뒤에는 스스로 다시 돌지 못한다.
+FString FirstFuelAdvice() { return TEXT("처음 켤 때와 연료가 떨어졌을 때는 연소기마다 이파리 100개나 나무 15개를 직접 넣어 주세요. 그 전기로 제작기가 돌아 연료를 이어 만듭니다."); }
+
 // 한 줄의 입구마다 하나씩 왼쪽부터.
 TArray<FRawNeed> InletNeeds(const FGameParts& Game, const Request& Wanted, const Plan& Chosen)
 {
@@ -440,6 +443,15 @@ void AArchitectActor::Tick(float DeltaSeconds)
 	{
 		OpenMenu();
 	}
+	if (AFGCharacterPlayer* Character = GetCharacter())
+	{
+		switch (Dismantling.Tick(*Character, GetWorld()->GetRealTimeSeconds()))
+		{
+		case FWholeDismantle::EResult::Ready: Notify(NoticeKind::Success, TEXT("건물을 통째로 해체합니다"), TEXT("해체할 건물을 가리키고 왼쪽 버튼을 길게 눌러 주세요. 해체 도구를 넣으면 끝납니다.")); break;
+		case FWholeDismantle::EResult::Failed: Notify(NoticeKind::Warning, TEXT("해체 도구를 꺼내지 못했습니다"), TEXT("걷거나 서 있을 때 다시 눌러 주세요.")); break;
+		default: break;
+		}
+	}
 	if (Mode == EMode::Preview)
 	{
 		UpdatePreview();
@@ -614,6 +626,12 @@ void AArchitectActor::CloseMenu()
 		Controller->SetShowMouseCursor(false);
 	}
 	Mode = EMode::Idle;
+}
+
+void AArchitectActor::StartDismantle()
+{
+	CloseMenu();
+	Dismantling.Start(GetWorld()->GetRealTimeSeconds());
 }
 
 void AArchitectActor::StartPreview()
@@ -1290,6 +1308,11 @@ void AArchitectActor::BuildHere()
 		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 파이프(분당 %s m³)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute)));
 		return;
 	}
+	if (Request.Item == Product::BiomassPower && Request.MakesParts)
+	{
+		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트 %d개(최대 분당 %s개)를 연결해 주세요. %s"), *Game.RawNameOf(Request).ToString(), Belts.Ore, *Tidy(Chosen.OrePerMinute), *FirstFuelAdvice()));
+		return;
+	}
 	if (Request.Item == Product::BiomassPower)
 	{
 		Notify(NoticeKind::Success, TEXT("발전소를 지었습니다"), FString::Printf(TEXT("%s 벨트(최대 분당 %s개)를 연결해 주세요. 전기는 건물 안 전봇대에서 가져갑니다."), *Game.RawNameOf(Request).ToString(), *Tidy(Chosen.OrePerMinute)));
@@ -1399,8 +1422,14 @@ void AArchitectActor::SetProduct(Product Item)
 	Users.Empty();
 	Request.Item = Item;
 	Request.Boosted.clear();
-	Request.MakesParts = false;
+	// 손에 든 것은 연료가 아니라 이파리와 나무라 만드는 쪽을 먼저 보인다.
+	Request.MakesParts = Item == Product::BiomassPower;
 	Replan();
+	if (Request.MakesParts && std::holds_alternative<Locked>(Result))
+	{
+		Request.MakesParts = false;
+		Replan();
+	}
 	Request.PerMinute = LineRate * 2.0 * StoreysToBuild();
 	RefreshMenu();
 }
@@ -1477,12 +1506,13 @@ int32 AArchitectActor::AddRecipeRows(const FactoryArchitect::Request& Wanted, FR
 {
 	if (CanChooseParts(Wanted))
 	{
-		PartsRow = {FText::FromString(TEXT("부품")), nullptr, Wanted.MakesParts ? 1 : 0};
+		const bool bPower = MakesPower(Wanted.Item);
+		PartsRow = {FText::FromString(bPower ? TEXT("연료") : TEXT("부품")), nullptr, Wanted.MakesParts ? 1 : 0};
 		for (const bool bMade : {false, true})
 		{
 			FactoryArchitect::Request One = Wanted;
 			One.MakesParts = bMade;
-			PartsRow.Cards.Add(CardOf(One, bMade ? 1 : 0, FText::FromString(bMade ? TEXT("이 공장에서 만들기") : TEXT("밖에서 받기"))));
+			PartsRow.Cards.Add(CardOf(One, bMade ? 1 : 0, FText::FromString(!bMade ? TEXT("밖에서 받기") : bPower ? TEXT("이 발전소에서 만들기") : TEXT("이 공장에서 만들기"))));
 		}
 	}
 	int32 Hidden = 0;
@@ -1620,6 +1650,7 @@ FMenuState AArchitectActor::MenuState() const
 	State.bFuelPower = Request.Item == Product::FuelPower;
 	State.bNuclearPower = Request.Item == Product::NuclearPower;
 	State.bBiomassPower = Request.Item == Product::BiomassPower;
+	State.bMakesFuel = State.bBiomassPower && Request.MakesParts;
 	State.StoreyMeters = StoreyMetersOf(Request);
 	State.TopMeters = TopMetersOf(Request);
 	State.Style = Request.Style;
@@ -1714,6 +1745,10 @@ FMenuState AArchitectActor::MenuState() const
 		else if (State.bBiomassPower)
 		{
 			Note(TEXT("쓰는 전력만큼만 연료를 태웁니다. 물은 필요 없습니다."));
+			if (Request.MakesParts)
+			{
+				Note(FirstFuelAdvice());
+			}
 			if (Request.WithBuilding && Facades()[Request.Facade].HasLights)
 			{
 				Note(TEXT("외벽 조명은 전력을 많이 써서 달지 않습니다."));
@@ -1953,6 +1988,12 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 				return;
 			}
 			Page == EMenuPage::Factory ? Self->StartPreview() : Self->StartRoad();
+		}
+	};
+	Actions.Dismantle = [Self] {
+		if (Self.IsValid())
+		{
+			Self->StartDismantle();
 		}
 	};
 	Actions.Close = [Self] {

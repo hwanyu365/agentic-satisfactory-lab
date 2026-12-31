@@ -504,9 +504,18 @@ bool IsAlternate(RecipeKind recipe) { return FactsOf(recipe).Base != recipe; }
 Production ProductionOf(const Request& request)
 {
 	const RecipeKind last = Picked(BaseOf(request.Item), request.Recipes);
+	if (request.MakesParts && request.Item == Product::BiomassPower)
+	{
+		Production production{{std::vector<RecipeKind>{last}}, {}, {Picked(RecipeKind::Biomass, request.Recipes)}};
+		if (last == RecipeKind::SolidBiofuelPower)
+		{
+			production.Fuel.push_back(RecipeKind::SolidBiofuel);
+		}
+		return production;
+	}
 	if (!AlwaysMakesParts(last) && !(request.MakesParts && PartsOf(last)))
 	{
-		return {{ChainOf(last, request.Recipes)}, {}};
+		return {{ChainOf(last, request.Recipes)}, {}, {}};
 	}
 	// 조립기로 모으는 레인에는 정제소와 혼합기의 자리가 없다.
 	std::vector<RecipeKind> dry = request.Recipes;
@@ -519,12 +528,12 @@ Production ProductionOf(const Request& request)
 bool CanChooseParts(const Request& request)
 {
 	const RecipeKind last = Picked(BaseOf(request.Item), request.Recipes);
-	return PartsOf(last) && !AlwaysMakesParts(last);
+	return request.Item == Product::BiomassPower || (PartsOf(last) && !AlwaysMakesParts(last));
 }
 
 std::vector<RecipeKind> RecipesIn(const Production& production)
 {
-	std::vector<RecipeKind> recipes;
+	std::vector<RecipeKind> recipes = production.Fuel;
 	for (const std::vector<RecipeKind>& lane : production.Lanes)
 	{
 		recipes.insert(recipes.end(), lane.begin(), lane.end());
@@ -566,6 +575,10 @@ bool IsFluid(const RawFlow& raw) { return static_cast<int>(raw.Input) >= FactsOf
 
 std::vector<RawInlet> InletsOf(const Production& production)
 {
+	if (!production.Fuel.empty())
+	{
+		return {{production.Fuel.front(), 0}};
+	}
 	std::vector<RawInlet> inlets;
 	for (std::size_t lane = 0; lane < (SharesInlets(production) ? 1 : production.Lanes.size()); ++lane)
 	{

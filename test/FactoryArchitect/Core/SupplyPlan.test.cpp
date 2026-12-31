@@ -618,6 +618,29 @@ TEST_CASE("TC#511 a biomass plant goal goes down to what is gathered by hand")
 	CHECK(blocked.Factories.empty() && blocked.Outside.size() == 1 && blocked.Outside.front().Why == OutsideReason::Locked && blocked.Outside.front().Maker == Product::BiomassPower);
 }
 
+TEST_CASE("TC#561 a biomass plant that makes its own fuel asks only for what is gathered by hand")
+{
+	const Catalog catalog = PowerCatalog();
+	SupplyRequest wanted;
+	wanted.Power = {{Product::BiomassPower, 180.0}};
+	PinParts(wanted, Product::BiomassPower, true);
+	PinRecipe(wanted, Product::BiomassPower, RecipeKind::WoodBiomass);
+	for (const bool saves : {false, true})
+	{
+		wanted.SavesRaw = saves;
+		const SupplyPlan plan = PlanSupply(ReadSupply(WriteSupply(wanted)), Bare(), catalog);
+		const SupplyFactory* plant = Find(plan, Product::BiomassPower);
+		CHECK(plant && plan.Factories.size() == 1 && plant->Wanted.MakesParts && Near(plant->MaxPerMinute, 180.0) && Near(plant->Megawatts, 4.0) && Near(plan.GeneratedMegawatts, 180.0));
+		CHECK(Near(OutsideOf(plan, "Wood", OutsideReason::Unmade), 12.0));
+	}
+	Request made{Product::BiomassPower, 60.0};
+	made.MakesParts = true;
+	SupplyRequest added;
+	AddGoal(added, made);
+	const SupplyPlan plan = PlanSupply(added, Bare(), catalog);
+	CHECK(plan.Factories.size() == 1 && Near(OutsideOf(plan, "Leaves", OutsideReason::Unmade), 40.0));
+}
+
 TEST_CASE("TC#455 nuclear waste is given, and feeds the factories that use it")
 {
 	const Catalog catalog = PowerCatalog();

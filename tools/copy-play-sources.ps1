@@ -36,7 +36,7 @@ foreach ($name in 'ArchitectActor.h', 'ArchitectActor.cpp', 'ArchitectRoad.cpp',
         $text = $text.Replace($pair[0], $pair[1])
     }
     $text = $text.Replace('AArchitectActor', 'APlayActor').Replace('"ArchitectActor.', '"PlayActor.').Replace('"../', '"')
-    foreach ($header in 'RailFork.h', 'FactorySpawner.h', 'MineFinder.h', 'PipeFinder.h', 'WireFinder.h') { $text = $text.Replace("`"$header`"", "`"Game/$header`"") }
+    foreach ($header in 'RailFork.h', 'FactorySpawner.h', 'MineFinder.h', 'PipeFinder.h', 'WholeDismantle.h', 'WireFinder.h') { $text = $text.Replace("`"$header`"", "`"Game/$header`"") }
     if ($name -eq 'ArchitectActor.h') { $text = $text.Replace('#include "CoreMinimal.h"', "#include `"Buildables/FGBuildable.h`"`r`n#include `"CoreMinimal.h`"") }
     if ($name -like '*.cpp') { $text = $text.Replace('#include "PlayActor.h"', "#include `"PlayActor.h`"`r`n#include `"../PlayInput.h`"") }
     $path = Join-Path $to $name.Replace('ArchitectActor', 'PlayActor')

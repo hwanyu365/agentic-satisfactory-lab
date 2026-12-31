@@ -118,6 +118,11 @@ constexpr double BurnerPoleSide = -5.0;
 // 연소기 뒤의 자리 → 조명으로 가는 전선이 연소기 위를 지나지 않는다.
 constexpr double BurnerCornerX = 28.0;
 constexpr std::int32_t BurnerDepthTiles = 4;
+// 연료를 만드는 제작기가 한 단계마다 쓰는 깊이.
+constexpr std::int32_t FuelStageTiles = 2;
+constexpr double FuelMakerX = 8.0;
+// 두 제작기의 사이.
+constexpr double FuelPoleX = 15.0;
 // 가장 느린 벨트 하나가 바이오매스를 대는 수.
 constexpr std::int32_t MaxBurners = 6;
 
@@ -259,7 +264,7 @@ std::int32_t DepthTilesOf(const Production& production)
 	constexpr std::int32_t Depths[] = {4, 5, 7};
 	if (MakesPower(production))
 	{
-		return SplitsAtoms(production) ? ReactorDepthTiles : BurnsBiomass(production) ? BurnerDepthTiles : PowerDepthTiles;
+		return SplitsAtoms(production) ? ReactorDepthTiles : BurnsBiomass(production) ? BurnerDepthTiles + FuelStageTiles * static_cast<std::int32_t>(production.Fuel.size()) : PowerDepthTiles;
 	}
 	if (Manufactures(production))
 	{
@@ -335,6 +340,19 @@ LineRates LaneRates(const std::vector<RecipeKind>& stages, const Catalog& catalo
 	return rates;
 }
 
+double FuelPerMinute(RecipeKind power, const Catalog& catalog)
+{
+	const ProductionRecipe& recipe = *catalog.Recipes[Index(power)];
+	return 60.0 / recipe.DurationSeconds * recipe.InputPerCycle;
+}
+
+// 기본 벨트로 원료를 받는 연료 제작기 한 줄이 대는 연소기의 수.
+std::size_t BurnersPerMaker(const Production& production, const Catalog& catalog)
+{
+	const double made = LaneRates(production.Fuel, catalog, catalog.BeltPerMinute).Product;
+	return static_cast<std::size_t>(std::max(1.0, std::floor(made / FuelPerMinute(production.Lanes.front().front(), catalog) + 1e-9)));
+}
+
 LineRates RatesOf(const Production& production, const Catalog& catalog, double beltPerMinute)
 {
 	if (MakesPower(production))
@@ -346,6 +364,11 @@ LineRates RatesOf(const Production& production, const Catalog& catalog, double b
 		if (FactsOf(kind).OutsideInputs > 1)
 		{
 			rates.Raws.push_back({kind, 1, cycles * recipe.SecondInputPerCycle});
+		}
+		if (!production.Fuel.empty())
+		{
+			const LineRates maker = LaneRates(production.Fuel, catalog, catalog.BeltPerMinute);
+			rates.Raws = {{production.Fuel.front(), 0, rates.Raws.front().PerMinute * maker.Raws.front().PerMinute / maker.Product}};
 		}
 		return rates;
 	}
@@ -441,13 +464,14 @@ class Builder
 {
 public:
 	Builder(Plan& plan, const Catalog& catalog, const Production& production, const Request& request)
-		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mHasForecourt(Entrances()[request.Entrance].HasForecourt), mHasYard(Entrances()[request.Entrance].HasYard), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
+		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mHasForecourt(Entrances()[request.Entrance].HasForecourt), mHasYard(Entrances()[request.Entrance].HasYard), mFuelMeters(FuelStageTiles * TileMeters * static_cast<double>(production.Fuel.size())), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
 	{
 	}
 
-	void AddPowerPlant(double fuelPerLine)
+	void AddPowerPlant()
 	{
 		const RecipeKind recipe = mProduction.Lanes.front().front();
+		const double fuelPerLine = FuelPerMinute(recipe, mCatalog);
 		const GeneratorLayout& layout = GeneratorOf(MachineOf(recipe));
 		if (SplitsAtoms(mProduction))
 		{
@@ -558,20 +582,59 @@ private:
 		std::vector<std::vector<std::size_t>> burners;
 		for (std::int32_t line = 0; line < mPlan.Lines; ++line)
 		{
-			burners.push_back({Place(Part::BiomassGenerator, {layout.X, CenterY(line) + BurnerAside, 0.0}, Direction::Back, recipe)});
+			burners.push_back({Place(Part::BiomassGenerator, {layout.X + mFuelMeters, CenterY(line) + BurnerAside, 0.0}, Direction::Back, recipe)});
 		}
-		AddSolidFuel(burners, LinesPerBelt(Part::Splitter, fuelPerLine), BurnerIn, 0.0);
+		const std::size_t perBelt = LinesPerBelt(Part::Splitter, fuelPerLine);
+		const std::size_t groupSize = mProduction.Fuel.empty() ? perBelt : std::min(perBelt, BurnersPerMaker(mProduction, mCatalog));
+		AddSolidFuel(burners, groupSize, BurnerIn, 0.0);
 		const double cornerY = mPlan.Placements[burners.front().front()].Position.Y + BurnerPoleSide;
-		std::size_t previous = Place(Part::PowerPole, {BurnerCornerX, cornerY, 0.0});
+		std::size_t previous = Place(Part::PowerPole, {BurnerCornerX + mFuelMeters, cornerY, 0.0});
 		mPlan.LightPoles.push_back(previous);
 		for (const std::vector<std::size_t>& burner : burners)
 		{
-			const std::size_t pole = Place(Part::PowerPole, {BurnerPoleX, mPlan.Placements[burner.front()].Position.Y + BurnerPoleSide, 0.0});
+			const std::size_t pole = Place(Part::PowerPole, {BurnerPoleX + mFuelMeters, mPlan.Placements[burner.front()].Position.Y + BurnerPoleSide, 0.0});
 			Wire(Top(pole), At(burner.front(), layout.Power.X, layout.Power.Y, layout.Power.Z));
 			Wire(Top(previous), Top(pole));
 			previous = pole;
+			const auto maker = std::find_if(mFuelMakers.begin(), mFuelMakers.end(), [&](const std::vector<std::size_t>& one) { return mPlan.Placements[one.front()].Position.Y == mPlan.Placements[burner.front()].Position.Y; });
+			if (maker == mFuelMakers.end())
+			{
+				continue;
+			}
+			const std::size_t feeder = Place(Part::PowerPole, {FuelPoleX, mPlan.Placements[pole].Position.Y, 0.0});
+			Wire(Top(pole), Top(feeder));
+			for (const std::size_t machine : *maker)
+			{
+				Wire(Top(feeder), PowerOf(machine));
+			}
 		}
 		mPlan.ExternalPowerPole = previous;
+	}
+
+	// 연료를 안에서 만들면 원료를 제작기로 받고, 다 만든 연료를 넘긴다.
+	void BringFuel(double y, const Endpoint& to)
+	{
+		if (mProduction.Fuel.empty())
+		{
+			BringIn(y, to);
+			return;
+		}
+		std::vector<std::size_t> makers;
+		for (const RecipeKind recipe : mProduction.Fuel)
+		{
+			const std::size_t maker = Place(MachineOf(recipe), {FuelMakerX + static_cast<double>(makers.size()) * StageMeters, y, 0.0}, Direction::Back, recipe);
+			if (makers.empty())
+			{
+				BringIn(y, Into(maker));
+			}
+			else
+			{
+				Belt(OutOf(makers.back()), Into(maker));
+			}
+			makers.push_back(maker);
+		}
+		Belt(OutOf(makers.back()), to);
+		mFuelMakers.push_back(std::move(makers));
 	}
 
 	void AddAccelerator()
@@ -751,14 +814,14 @@ private:
 			const double y = mPlan.Placements[generator].Position.Y + side;
 			if (generators.size() == 1)
 			{
-				BringIn(y, in(generator));
+				BringFuel(y, in(generator));
 				return;
 			}
 			const bool isFirst = line % groupSize == 0;
-			const std::size_t splitter = Place(Part::Splitter, {SplitterX, y, BeltZ}, isFirst ? Direction::Back : Direction::Right);
+			const std::size_t splitter = Place(Part::Splitter, {SplitterX + mFuelMeters, y, BeltZ}, isFirst ? Direction::Back : Direction::Right);
 			if (isFirst)
 			{
-				BringIn(y, At(splitter, -JunctionPort, 0.0, 0.0));
+				BringFuel(y, At(splitter, -JunctionPort, 0.0, 0.0));
 			}
 			else
 			{
@@ -1297,10 +1360,12 @@ private:
 	bool mWithBuilding;
 	bool mHasForecourt;
 	bool mHasYard;
+	double mFuelMeters;
 	Shell mShell;
 	Vector mOrigin;
 	std::vector<std::size_t> mTrunk;
 	std::vector<AssemblerSpot> mAssemblers;
+	std::vector<std::vector<std::size_t>> mFuelMakers;
 	std::vector<double> mInletYs;
 	std::vector<double> mOutletYs;
 };
@@ -1497,7 +1562,9 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	plan.SecondOrePerMinute = plan.Raws.size() > 1 ? plan.Raws[1].PerMinute : 0.0;
 	for (const RecipeKind recipe : recipes)
 	{
-		plan.MaxMegawatts += lines * MegawattsOf(recipe, catalog) * boostOf(recipe).Power;
+		const bool isFuel = std::find(production.Fuel.begin(), production.Fuel.end(), recipe) != production.Fuel.end();
+		const double machines = isFuel ? std::ceil(lines / static_cast<double>(BurnersPerMaker(production, catalog))) : lines;
+		plan.MaxMegawatts += machines * MegawattsOf(recipe, catalog) * boostOf(recipe).Power;
 	}
 	const bool isStacked = storeys > 1;
 	plan.WidthTiles = static_cast<std::int32_t>(linesPerStorey) * TilesPerLine(production) + (isStacked ? 2 : 1);
@@ -1506,7 +1573,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	Builder builder(plan, catalog, production, request);
 	if (MakesPower(request.Item))
 	{
-		builder.AddPowerPlant(rates.Raws[0].PerMinute);
+		builder.AddPowerPlant();
 	}
 	else
 	{

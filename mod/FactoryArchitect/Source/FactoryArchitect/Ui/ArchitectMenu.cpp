@@ -85,6 +85,14 @@ void SArchitectMenu::Construct(const FArguments&, const TSharedRef<FTheme>& InTh
 								SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).Text_Lambda([this] { return Say(FString::Printf(TEXT("돌아가기 · %s"), *State.FeederOf.ToString())); })
 							]
 						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
+						[
+							SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(12, 8)).ToolTipText(Say(TEXT("지은 건물 하나를 통째로 해체합니다. 재료는 돌려받습니다.")))
+							.OnClicked_Lambda([this] { Actions.Dismantle(); return FReply::Handled(); })
+							[
+								SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).Text(Say(TEXT("해체")))
+							]
+						]
 						+ SHorizontalBox::Slot().AutoWidth()
 						[
 							SNew(SButton).ButtonStyle(&Theme->Quiet).ContentPadding(FMargin(11)).HAlign(HAlign_Center).VAlign(VAlign_Center).ToolTipText(Say(TEXT("닫기")))
@@ -754,9 +762,9 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 	const TSharedRef<SUniformGridPanel> Facts = SNew(SUniformGridPanel).SlotPadding(FMargin(0, 0, 12, 10));
 	Facts->AddSlot(0, 0)[MakeFact(Title([this] { return State.bStore ? FString(TEXT("컨테이너")) : State.bPower ? FString(TEXT("최대 발전")) : CanPlace() ? FString::Printf(TEXT("최대 생산 · %s %d개"), GivesFluid() ? TEXT("파이프") : TEXT("벨트"), GivesFluid() ? State.Belts.FluidOut : State.Belts.Product) : FString(TEXT("최대 생산")); }), [this] { return State.bStore ? Say(FString::Printf(TEXT("%d대"), State.Lines)) : AmountText(State.MaxPerMinute); })];
 	Facts->AddSlot(1, 0)[MakeFact(Title(OreTitle), [this] { return Say(State.bStore ? FString::Printf(TEXT("벨트 %d개씩"), State.Belts.Ore) : State.RawKinds == 0 ? FString(TEXT("없음")) : State.FluidKinds > 0 && State.RawKinds == State.FluidKinds ? FString::Printf(TEXT("분당 %s m³"), *Tidy(State.FluidsPerMinute)) : TakesFluid() ? FString::Printf(TEXT("분당 %s개, %s m³"), *Tidy(State.RawsPerMinute), *Tidy(State.FluidsPerMinute)) : State.RawKinds > 2 ? FString::Printf(TEXT("합계 분당 %s개"), *Tidy(State.RawsPerMinute)) : State.SecondOrePerMinute > 0.0 && !State.bPower ? FString::Printf(TEXT("분당 %s, %s개"), *Tidy(State.OrePerMinute), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute))); })];
-	Facts->AddSlot(2, 0)[MakeFact(Title([this] { return !State.bPower ? FString(TEXT("최대 전력")) : State.bFuelPower || State.bBiomassPower ? FString(TEXT("한 대의 발전")) : CanPlace() ? FString::Printf(TEXT("%s · 파이프 %d개"), *State.SecondRaw.ToString(), State.Belts.Water) : FString::Printf(TEXT("필요한 %s"), *State.SecondRaw.ToString()); }),
-		[this] { return Say(State.bFuelPower || State.bBiomassPower ? FString::Printf(TEXT("%s MW"), *Tidy(State.PerLine)) : State.bPower ? FString::Printf(TEXT("분당 %s m³"), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
-	Facts->AddSlot(0, 1)[MakeFact(Title([this] { return State.bStore ? FString(TEXT("보관 칸")) : State.bNuclearPower && CanPlace() && State.WastePerMinute > 0.0 ? FString::Printf(TEXT("폐기물 · 벨트 %d개"), State.Belts.Product) : FString(State.bNuclearPower ? TEXT("폐기물") : State.bFuelPower ? TEXT("연료 발전기") : State.bBiomassPower ? TEXT("바이오매스 연소기") : State.bPower ? TEXT("석탄 발전기") : State.Foundries > 0 && State.Smelters > 0 ? TEXT("제련 · 주조 · 제작") : State.Foundries > 0 ? TEXT("주조소 · 제작기") : TEXT("제련기 · 제작기")); }), [this] {
+	Facts->AddSlot(2, 0)[MakeFact(Title([this] { return !State.bPower ? FString(TEXT("최대 전력")) : State.bMakesFuel ? FString(TEXT("쓸 수 있는 전력")) : State.bFuelPower || State.bBiomassPower ? FString(TEXT("한 대의 발전")) : CanPlace() ? FString::Printf(TEXT("%s · 파이프 %d개"), *State.SecondRaw.ToString(), State.Belts.Water) : FString::Printf(TEXT("필요한 %s"), *State.SecondRaw.ToString()); }),
+		[this] { return Say(State.bMakesFuel ? FString::Printf(TEXT("%s MW"), *Tidy(State.MaxPerMinute - State.Megawatts)) : State.bFuelPower || State.bBiomassPower ? FString::Printf(TEXT("%s MW"), *Tidy(State.PerLine)) : State.bPower ? FString::Printf(TEXT("분당 %s m³"), *Tidy(State.SecondOrePerMinute)) : FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts))); })];
+	Facts->AddSlot(0, 1)[MakeFact(Title([this] { return State.bStore ? FString(TEXT("보관 칸")) : State.bNuclearPower && CanPlace() && State.WastePerMinute > 0.0 ? FString::Printf(TEXT("폐기물 · 벨트 %d개"), State.Belts.Product) : FString(State.bNuclearPower ? TEXT("폐기물") : State.bFuelPower ? TEXT("연료 발전기") : State.bMakesFuel ? TEXT("연소기 · 제작기") : State.bBiomassPower ? TEXT("바이오매스 연소기") : State.bPower ? TEXT("석탄 발전기") : State.Foundries > 0 && State.Smelters > 0 ? TEXT("제련 · 주조 · 제작") : State.Foundries > 0 ? TEXT("주조소 · 제작기") : TEXT("제련기 · 제작기")); }), [this] {
 		if (State.bStore)
 		{
 			return Say(FString::Printf(TEXT("%d칸"), State.Slots));
@@ -764,6 +772,10 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 		if (State.bNuclearPower)
 		{
 			return Say(State.WastePerMinute > 0.0 ? FString::Printf(TEXT("분당 %s개"), *Tidy(State.WastePerMinute)) : FString(TEXT("없음")));
+		}
+		if (State.bMakesFuel)
+		{
+			return Say(FString::Printf(TEXT("%d대 · %d대"), State.Generators, State.Constructors));
 		}
 		if (State.bPower)
 		{
@@ -775,7 +787,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeFacts() const
 		}
 		return Say(State.Foundries + State.Smelters + State.Constructors == 0 ? FString(TEXT("쓰지 않음")) : FString::Printf(TEXT("%d대 · %d대"), State.Foundries > 0 ? State.Foundries : State.Smelters, State.Constructors));
 	})];
-	Facts->AddSlot(1, 1)[MakeFact(Title([this] { return FString(State.bStore ? TEXT("벨트 속도") : State.bFuelPower || State.bBiomassPower ? TEXT("한 대의 연료") : BigMachine().Key); }), [this] { return Say(State.bStore ? FString::Printf(TEXT("분당 %s개"), *Tidy(State.BeltPerMinute)) : State.bFuelPower ? FString::Printf(TEXT("분당 %s m³"), *Tidy(State.FluidsPerMinute / FMath::Max(1, State.Generators))) : State.bBiomassPower ? FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute / FMath::Max(1, State.Generators))) : FString::Printf(TEXT("%d대"), BigMachine().Value)); })];
+	Facts->AddSlot(1, 1)[MakeFact(Title([this] { return FString(State.bStore ? TEXT("벨트 속도") : State.bMakesFuel ? TEXT("건물이 쓰는 전력") : State.bFuelPower || State.bBiomassPower ? TEXT("한 대의 연료") : BigMachine().Key); }), [this] { return Say(State.bStore ? FString::Printf(TEXT("분당 %s개"), *Tidy(State.BeltPerMinute)) : State.bMakesFuel ? FString::Printf(TEXT("%s MW"), *Tidy(State.Megawatts)) : State.bFuelPower ? FString::Printf(TEXT("분당 %s m³"), *Tidy(State.FluidsPerMinute / FMath::Max(1, State.Generators))) : State.bBiomassPower ? FString::Printf(TEXT("분당 %s개"), *Tidy(State.OrePerMinute / FMath::Max(1, State.Generators))) : FString::Printf(TEXT("%d대"), BigMachine().Value)); })];
 	Facts->AddSlot(2, 1)[MakeFact(Title([this] { return FString(State.HeightMeters > 0.0 ? TEXT("폭 × 깊이 × 높이") : TEXT("폭 × 깊이")); }), [this] {
 		const FString Ground = FString::Printf(TEXT("%.0f × %.0f"), State.WidthTiles * TileMeters, State.DepthTiles * TileMeters + State.ForecourtMeters);
 		return Say(State.HeightMeters > 0.0 ? FString::Printf(TEXT("%s × %.0f m"), *Ground, State.HeightMeters) : Ground + TEXT(" m"));
