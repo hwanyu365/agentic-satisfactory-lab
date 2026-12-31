@@ -104,7 +104,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanChoices()
 						+ SVerticalBox::Slot().AutoHeight()[SAssignNew(PlanGoals, SVerticalBox)]
 						+ SVerticalBox::Slot().AutoHeight()
 						[
-							SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Warning).AutoWrapText(true)
+							SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Warning).AutoWrapText(true).WrapTextAt(ChoiceTextWidth)
 							.Visibility_Lambda([this] { return State.Plan.PowerNote.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
 							.Text_Lambda([this] { return State.Plan.PowerNote; })
 						])
@@ -174,7 +174,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanResult()
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 10)
 			[
-				SNew(STextBlock).Font(Theme->Font(12)).ColorAndOpacity(Color::Muted).AutoWrapText(true).Text_Lambda([this] { return State.Plan.PickedFacts; })
+				Paragraph(TAttribute<FText>::CreateLambda([this] { return State.Plan.PickedFacts; }), 12, Color::Muted, ResultTextWidth - 32.0f)
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
@@ -209,9 +209,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanResult()
 	const auto Filled = [this](TFunction<bool()> IsShown, const TSharedRef<SWidget>& Body) {
 		return SNew(SBox).Visibility_Lambda([IsShown] { return IsShown() ? EVisibility::Visible : EVisibility::Collapsed; }).Padding(FMargin(0, 16, 0, 0))[Body];
 	};
-	return SNew(SScrollBox).Style(&Theme->Scroll).ScrollBarStyle(&Theme->ScrollBar)
-		+ SScrollBox::Slot().Padding(24, 20, 28, 12)
-		[
+	return Scrolled(FMargin(FarEdge, 20, NearEdge, 12),
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[Picked]
 			+ SVerticalBox::Slot().AutoHeight()
@@ -237,8 +235,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanResult()
 						Heading(Text(TEXT("모두 지을 때의 재료")), Label(TAttribute<FText>::CreateLambda([this] { return Text(State.bFree ? TEXT("건설 비용 없음") : TEXT("보유 / 필요")); }), 12, Color::Muted))
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SAssignNew(PlanMaterials, SVerticalBox)])
-			]
-		];
+			]);
 }
 
 void SArchitectMenu::AddFlows(SVerticalBox& Box, const TArray<FPlanFlow>& Flows)
@@ -250,13 +247,17 @@ void SArchitectMenu::AddFlows(SVerticalBox& Box, const TArray<FPlanFlow>& Flows)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(28).HeightOverride(28)[SNew(SImage).Image(IconOf(Flow.Icon))]]
-			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10, 0)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10, 0, 0, 0)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(Flow.Name).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
-				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(Flow.Detail).Font(Theme->Font(10)).ColorAndOpacity(Flow.bLocked ? Color::Warning : Color::Muted).AutoWrapText(true)]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(STextBlock).Text(Flow.Name).Font(Theme->Font(12)).ColorAndOpacity(Color::Ink).OverflowPolicy(ETextOverflowPolicy::Ellipsis)]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(10, 0, 0, 0)[Label(Flow.Amount, 12, Color::Ink, EWeight::Strong)]
+				]
+				+ SVerticalBox::Slot().AutoHeight()[Paragraph(Flow.Detail, 10, Flow.bLocked ? Color::Warning : Color::Muted, ResultTextWidth - 38.0f)]
 			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Flow.Amount, 12, Color::Ink, EWeight::Strong)]
 		];
 	}
 }
@@ -316,11 +317,11 @@ void SArchitectMenu::FillPlan()
 	PlanRecipes->ClearChildren();
 	if (!Plan.Parts.Cards.IsEmpty())
 	{
-		AddRecipeRow(*PlanRecipes, Plan.Parts, [this](int32 Choice) { Actions.SetPlanParts(Choice == 1); }, Plan.Recipes.IsEmpty());
+		AddRecipeRow(*PlanRecipes, Plan.Parts, [this](int32 Choice) { Actions.SetPlanParts(Choice == 1); }, Plan.Recipes.IsEmpty(), ResultTextWidth - 32.0f);
 	}
 	for (int32 Index = 0; Index < Plan.Recipes.Num(); ++Index)
 	{
-		AddRecipeRow(*PlanRecipes, Plan.Recipes[Index], Actions.PickPlanRecipe, Index + 1 == Plan.Recipes.Num());
+		AddRecipeRow(*PlanRecipes, Plan.Recipes[Index], Actions.PickPlanRecipe, Index + 1 == Plan.Recipes.Num(), ResultTextWidth - 32.0f);
 	}
 	AddFlows(*PlanOutside, Plan.Outside);
 	AddFlows(*PlanByproducts, Plan.Byproducts);
