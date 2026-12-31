@@ -350,7 +350,11 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		const FImage First = Draw(1);
 		const FImage Settled = Draw(3);
 		// 엔진은 내용의 길이를 그리는 중에 재므로 스크롤 막대만 한 프레임 늦다 → 두 막대의 자리는 비교하지 않는다.
-		const auto IsBar = [](int64 X) { return (X >= 1004 && X < 1016) || (X >= 1524 && X < 1536); };
+		const auto IsBar = [&Size](int64 X) {
+			const float FromPanel = X - (Size.X - ArchitectUi::PanelWidth) / 2;
+			const auto IsNear = [FromPanel](float Edge) { return FromPanel >= Edge - 16.0f && FromPanel < Edge - 4.0f; };
+			return IsNear(ArchitectUi::ChoicesWidth) || IsNear(ArchitectUi::PanelWidth);
+		};
 		int64 Moved = 0;
 		const TArrayView64<const FColor> Before = First.AsBGRA8();
 		const TArrayView64<const FColor> After = Settled.AsBGRA8();

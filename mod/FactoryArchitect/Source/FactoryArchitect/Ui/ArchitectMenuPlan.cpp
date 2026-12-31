@@ -235,7 +235,7 @@ TSharedRef<SWidget> SArchitectMenu::MakePlanResult()
 						Heading(Text(TEXT("모두 지을 때의 재료")), Label(TAttribute<FText>::CreateLambda([this] { return Text(State.bFree ? TEXT("건설 비용 없음") : TEXT("보유 / 필요")); }), 12, Color::Muted))
 					]
 					+ SVerticalBox::Slot().AutoHeight()[SAssignNew(PlanMaterials, SVerticalBox)])
-			]);
+			], &PlanResult);
 }
 
 void SArchitectMenu::AddFlows(SVerticalBox& Box, const TArray<FPlanFlow>& Flows)

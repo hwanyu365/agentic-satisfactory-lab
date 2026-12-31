@@ -158,7 +158,15 @@ void SArchitectMenu::Show(const FMenuState& InState)
 	{
 		Result->SetScrollOffset(0.0f);
 	}
+	const FPlanRow* const Before = PickedRow();
+	const int32 LastPicked = Before != nullptr ? Before->Product : INDEX_NONE;
+	const bool bSamePage = InState.Page == State.Page;
 	State = InState;
+	const FPlanRow* const Now = PickedRow();
+	if (!bSamePage || (Now != nullptr ? Now->Product : INDEX_NONE) != LastPicked)
+	{
+		PlanResult->SetScrollOffset(0.0f);
+	}
 	FillRecipes();
 	FillBoosts();
 	FillMaterials();

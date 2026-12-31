@@ -459,6 +459,7 @@ private:
 	TSharedPtr<SVerticalBox> Miners;
 	TSharedPtr<SVerticalBox> Notes;
 	TSharedPtr<SScrollBox> Result;
+	TSharedPtr<SScrollBox> PlanResult;
 	TSharedPtr<SVerticalBox> Supplies;
 	TSharedPtr<SVerticalBox> Feeders;
 	TSharedPtr<SVerticalBox> Recipes;
