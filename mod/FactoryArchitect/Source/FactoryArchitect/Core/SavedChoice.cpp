@@ -80,6 +80,7 @@ std::string WriteChoice(const Request& request)
 	AddLine(text, "interior", request.Interior);
 	AddLine(text, "entrance", request.Entrance);
 	AddLine(text, "parts", request.MakesParts ? 1 : 0);
+	AddLine(text, "inside", request.InsideSteps);
 	AddRecipes(text, "recipes", request.Recipes);
 	AddRecipes(text, "boosted", request.Boosted);
 	return text;
@@ -130,6 +131,10 @@ Request ReadChoice(std::string_view text, const Request& fallback)
 		else if (name == "parts")
 		{
 			request.MakesParts = IndexIn(value, 2) == std::size_t{1};
+		}
+		else if (name == "inside")
+		{
+			request.InsideSteps = std::max(0, NumberIn<std::int32_t>(value).value_or(0));
 		}
 		else if (name == "style")
 		{

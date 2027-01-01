@@ -2,9 +2,11 @@
 #include "Entrance.h"
 
 #include "BuildingShell.h"
+#include "FlowTree.h"
 #include "ProductionBoost.h"
 #include "RawSupply.h"
 #include "RecipeChoice.h"
+#include "StackLayout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -549,6 +551,16 @@ public:
 		{
 			mPlan.ExternalPowerPole = mTrunk.front();
 		}
+	}
+
+	void AddStack(const StackLayout& layout)
+	{
+		mPlan.Placements = layout.Placements;
+		mPlan.Connections = layout.Connections;
+		mPlan.LightPoles = layout.StoreyPoles;
+		mPlan.ExternalPowerPole = layout.StoreyPoles.front();
+		std::transform(layout.Inlets.begin(), layout.Inlets.end(), std::back_inserter(mInletYs), [](const StackInlet& inlet) { return inlet.Y; });
+		mOutletYs = layout.OutletYs;
 	}
 
 	// 토대는 이음이 가리키지 않는 맨 뒤의 부품이라 빼도 번호가 어긋나지 않는다.
@@ -1429,6 +1441,10 @@ std::int32_t MinutesToMake(std::int32_t amount, double perMinute) { return stati
 
 double StoreyMetersOf(const Request& request)
 {
+	if (BuildsInside(request))
+	{
+		return StackStoreyMeters;
+	}
 	const Production production = ProductionOf(request);
 	if (Manufactures(production))
 	{
@@ -1448,6 +1464,10 @@ double StoreyMetersOf(const Request& request)
 
 double TopMetersOf(const Request& request)
 {
+	if (BuildsInside(request))
+	{
+		return StackStoreyMeters;
+	}
 	const Production production = ProductionOf(request);
 	if (const PipedMachine* layout = PipedMachineOf(MachineOf(production.Lanes.front().front())))
 	{
@@ -1468,6 +1488,10 @@ std::int32_t MaxLinesOf(const Request& request)
 	const Production production = ProductionOf(request);
 	return BurnsBiomass(production) ? MaxBurners : MaxLanes / TilesPerLine(production);
 }
+
+std::int32_t MaxLinesOf(const Request& request, const Catalog& catalog) { return BuildsInside(request) ? MostInsideLines(request, catalog) : MaxLinesOf(request); }
+
+std::int32_t RepeatedStoreysOf(const Request& request) { return BuildsInside(request) ? 1 : StoreysOf(request); }
 
 bool OwnsPart(std::size_t style, Part part)
 {
@@ -1504,12 +1528,99 @@ std::variant<Plan, Locked> AlsoNeeds(const std::vector<Part>& parts, const Catal
 
 namespace
 {
+void Enclose(Builder& builder, Plan& plan, const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned)
+{
+	const std::size_t equipment = plan.Placements.size();
+	builder.AddShell(true);
+	const auto window = std::find_if(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return p.Kind == Part::WindowWall; });
+	if (window != plan.Placements.end())
+	{
+		const std::vector<ItemAmount> shortage = Shortage(TotalCost(plan, catalog, 0), owned);
+		const std::vector<ItemAmount>& windowCost = catalog.Cost[SlotOf(window->Style, Part::WindowWall)];
+		const std::vector<ItemAmount>& wallCost = catalog.Cost[SlotOf(*UsableStyle(catalog, request.Style, Part::Wall), Part::Wall)];
+		const auto isShort = [&](const ItemAmount& item) { return AmountOf(shortage, item.Item) > 0; };
+		if (std::any_of(windowCost.begin(), windowCost.end(), isShort)
+			&& std::none_of(wallCost.begin(), wallCost.end(), [&](const ItemAmount& item) { return isShort(item) && AmountOf(windowCost, item.Item) > 0; }))
+		{
+			plan.Placements.resize(equipment);
+			builder.AddShell(false);
+			plan.WindowsReplaced = true;
+		}
+	}
+}
+
+std::vector<LockedKind> MissingInside(const Request& request, const Catalog& catalog)
+{
+	const std::vector<RecipeKind> recipes = FlowRecipesOf(request, request.InsideSteps, catalog);
+	std::vector<LockedKind> missing;
+	for (const Part part : {Part::Smelter, Part::Constructor, Part::Assembler, Part::Foundry, Part::Splitter, Part::Merger, Part::Belt, Part::PowerPole, Part::PowerLine, Part::Lift, Part::Floor})
+	{
+		const bool isMachine = part == Part::Smelter || part == Part::Constructor || part == Part::Assembler || part == Part::Foundry;
+		const bool isNeeded = isMachine ? std::any_of(recipes.begin(), recipes.end(), [&](RecipeKind recipe) { return MachineOf(recipe) == part; }) : part != Part::Floor || StoreysOf(request) > 1 || (request.Deck && !request.WithBuilding && !request.OwnGround);
+		if (isNeeded && !catalog.Unlocked[Index(part)])
+		{
+			missing.push_back(part);
+		}
+	}
+	std::copy_if(recipes.begin(), recipes.end(), std::back_inserter(missing), [&](RecipeKind recipe) { return !catalog.Recipes[Index(recipe)]; });
+	return missing;
+}
+
+PlanResult PlanInside(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned)
+{
+	if (const std::optional<Locked> locked = LockedAmong(MissingInside(request, catalog)))
+	{
+		return *locked;
+	}
+	const std::variant<StackPick, TooLarge> picked = PickStack(request, catalog);
+	if (const TooLarge* large = std::get_if<TooLarge>(&picked))
+	{
+		return *large;
+	}
+	const StackPick& pick = std::get<StackPick>(picked);
+	Plan plan;
+	plan.Lines = pick.Tree.Steps.front().Machines * pick.Tree.Copies;
+	plan.Storeys = pick.Storeys;
+	plan.BeltGrade = pick.BeltGrade;
+	plan.StoreyMeters = StackStoreyMeters;
+	plan.TopMeters = StackStoreyMeters;
+	plan.MaxPerMinute = request.PerMinute * pick.Scale;
+	plan.WidthTiles = pick.Layout.WidthTiles;
+	plan.DepthTiles = pick.Layout.DepthTiles;
+	for (const StackInlet& inlet : pick.Layout.Inlets)
+	{
+		plan.Raws.push_back({inlet.Recipe, inlet.Input, inlet.PerMinute * pick.Scale});
+	}
+	plan.OrePerMinute = plan.Raws.front().PerMinute;
+	plan.SecondOrePerMinute = plan.Raws.size() > 1 ? plan.Raws[1].PerMinute : 0.0;
+	for (const FlowStep& step : pick.Tree.Steps)
+	{
+		plan.MaxMegawatts += step.Machines * pick.Tree.Copies * MegawattsOf(step.Recipe, catalog);
+	}
+	const Production production = ProductionOf(request);
+	Builder builder(plan, catalog, production, request);
+	builder.AddStack(pick.Layout);
+	if (request.WithBuilding)
+	{
+		Enclose(builder, plan, request, catalog, owned);
+	}
+	else if (request.Deck && !(request.OwnGround && plan.Storeys == 1))
+	{
+		builder.AddDeck(request.OwnGround);
+	}
+	return plan;
+}
+
 // boosted 의 단계는 증폭한 레시피로 계산한다.
 PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::vector<ItemAmount>& owned, const std::vector<RecipeKind>& boosted)
 {
 	if (!std::isfinite(request.PerMinute) || request.PerMinute <= 0.0)
 	{
 		return InvalidRate{};
+	}
+	if (BuildsInside(request))
+	{
+		return PlanInside(request, catalog, owned);
 	}
 	const Production production = ProductionOf(request);
 	const std::vector<RecipeKind> recipes = RecipesIn(production);
@@ -1591,6 +1702,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	Plan plan;
 	plan.Lines = static_cast<std::int32_t>(lines);
 	plan.Storeys = storeys;
+	plan.RepeatedStoreys = storeys;
 	plan.BeltGrade = MakesPower(request.Item) && !IsFluid(rates.Raws.front()) ? SlowestBelt(rates.Raws.front().PerMinute * lines, catalog) : beltGrade;
 	plan.StoreyMeters = StoreyMetersOf(request);
 	plan.TopMeters = TopMetersOf(request);
@@ -1638,23 +1750,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		return plan;
 	}
 
-	const std::size_t equipment = plan.Placements.size();
-	builder.AddShell(true);
-	const auto window = std::find_if(plan.Placements.begin(), plan.Placements.end(), [](const Placement& p) { return p.Kind == Part::WindowWall; });
-	if (window != plan.Placements.end())
-	{
-		const std::vector<ItemAmount> shortage = Shortage(TotalCost(plan, catalog, 0), owned);
-		const std::vector<ItemAmount>& windowCost = catalog.Cost[SlotOf(window->Style, Part::WindowWall)];
-		const std::vector<ItemAmount>& wallCost = catalog.Cost[SlotOf(*UsableStyle(catalog, request.Style, Part::Wall), Part::Wall)];
-		const auto isShort = [&](const ItemAmount& item) { return AmountOf(shortage, item.Item) > 0; };
-		if (std::any_of(windowCost.begin(), windowCost.end(), isShort)
-			&& std::none_of(wallCost.begin(), wallCost.end(), [&](const ItemAmount& item) { return isShort(item) && AmountOf(windowCost, item.Item) > 0; }))
-		{
-			plan.Placements.resize(equipment);
-			builder.AddShell(false);
-			plan.WindowsReplaced = true;
-		}
-	}
+	Enclose(builder, plan, request, catalog, owned);
 	return plan;
 }
 
@@ -1777,6 +1873,10 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 
 std::optional<double> LineRateOf(const Request& request, const Catalog& catalog)
 {
+	if (BuildsInside(request))
+	{
+		return MissingInside(request, catalog).empty() ? std::optional(MachineRateOf(RecipeOf(request), catalog)) : std::nullopt;
+	}
 	constexpr double smallest = 0.001;
 	Request one{request.Item, smallest, false};
 	one.MakesParts = request.MakesParts;
@@ -1800,8 +1900,7 @@ double WholeRate(const Request& request)
 double LimitedRate(const Request& request, const Catalog& catalog)
 {
 	const std::optional<double> line = LineRateOf(request, catalog);
-	const std::int32_t storeys = StoreysOf(request);
-	return line ? std::min(WholeRate(request), *line * MaxLinesOf(request) * storeys) : WholeRate(request);
+	return line ? std::min(WholeRate(request), *line * MaxLinesOf(request, catalog) * RepeatedStoreysOf(request)) : WholeRate(request);
 }
 
 double EavesOf(const Plan& plan) { return (plan.Storeys - 1) * plan.StoreyMeters + plan.TopMeters; }

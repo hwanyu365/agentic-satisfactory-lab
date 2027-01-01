@@ -62,6 +62,15 @@ double LowestRoof(const std::vector<RoofColumn>& columns, double fromY, double t
 	return eaves + lowest;
 }
 
+// 승강기가 이 자리의 천장을 뚫고 올라가는가.
+bool IsPierced(const Plan& plan, const Vector& ceiling)
+{
+	constexpr double Reach = 3.0;
+	return std::any_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) {
+		return p.Kind == Part::Lift && std::abs(p.Position.X - ceiling.X) < Reach && std::abs(p.Position.Y - ceiling.Y) < Reach && std::min(p.Position.Z, p.Position.Z + p.Rise) < ceiling.Z && std::max(p.Position.Z, p.Position.Z + p.Rise) > ceiling.Z;
+	});
+}
+
 class Decorator
 {
 public:
@@ -231,6 +240,10 @@ public:
 					double x = xOf(isFromBack ? rows - 1 - step : step);
 					const double y = width * (column + 0.5) / across;
 					const double z = isTop ? roofAt(y, false) : (storey + 1) * plan.StoreyMeters - CeilingThickness;
+					if (!isTop && IsPierced(plan, {x, y, z}))
+					{
+						continue;
+					}
 					if (const std::optional<Vector> spot = relayTo({x, y + LightPortY, z + LightPortZ}, false))
 					{
 						// 먼 끝부터 이으면 전선이 기계 위를 비스듬히 지난다.

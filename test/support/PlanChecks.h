@@ -284,7 +284,7 @@ inline std::vector<PortSpec> PortsOf(const Placement& p)
 	case Part::Packager: return {port(-3, 0, 1, false), port(3, 0, 1, true)};
 	case Part::SmallStorage:
 	case Part::LargeStorage: return {port(-4, 0, 1, false), port(4, 0, 1, true)};
-	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, flow, true}};
+	case Part::Lift: return {{p.Position, {-flow.X, -flow.Y, 0}, false}, {{p.Position.X, p.Position.Y, p.Position.Z + p.Rise}, Unit(p.Leaves.value_or(p.Facing)), true}};
 	case Part::Splitter: return {port(-1, 0, 0, false), port(1, 0, 0, true), port(0, 1, 0, true), port(0, -1, 0, true)};
 	case Part::Merger: return {port(-1, 0, 0, false), port(0, 1, 0, false), port(0, -1, 0, false), port(1, 0, 0, true)};
 	default: return {};
@@ -338,7 +338,7 @@ inline std::optional<Solid> SolidOf(const Placement& p)
 	case Part::Splitter:
 	case Part::Merger: return around(2.0, 2.0, 2.0, 1.0, 1.0);
 	case Part::PowerPole: return around(0.4, 0.4, 0.4, 0.0, 7.6);
-	case Part::Lift: return around(2.0, 2.0, 1.0, std::max(0.0, -p.Rise) + 1.0, std::max(0.0, p.Rise) + 1.0);
+	case Part::Lift: return around(p.Leaves || Unit(p.Facing).X != 0.0 ? 2.0 : 1.0, p.Leaves || Unit(p.Facing).X != 0.0 ? 2.0 : 1.0, p.Leaves || Unit(p.Facing).Y != 0.0 ? 2.0 : 1.0, std::max(0.0, -p.Rise) + 1.0, std::max(0.0, p.Rise) + 1.0);
 	case Part::Ramp: return around(4.0, 4.0, 4.0, 2.0, 2.0);
 	default: return std::nullopt;
 	}

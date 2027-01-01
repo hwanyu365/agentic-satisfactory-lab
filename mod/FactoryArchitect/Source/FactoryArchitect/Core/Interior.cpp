@@ -9,6 +9,9 @@ namespace
 {
 constexpr double PieceMeters = 4.0;
 constexpr double GalleryZ = 4.0;
+// 이보다 낮은 벨트는 통로 아래로 지난다.
+constexpr double UnderGallery = 2.0;
+constexpr double JunctionHalf = 2.0;
 // 벽의 절반 두께만큼 안으로 들인 통로의 가운데.
 constexpr double GalleryInset = PieceMeters / 2.0 + 0.25;
 // 앞뒤 벽의 기둥은 1 m 안까지 들어온다.
@@ -70,8 +73,11 @@ bool IsBackFree(const Plan& plan)
 	const double from = DepthOf(plan) - BackInset - PieceMeters / 2.0;
 	return std::none_of(plan.Placements.begin(), plan.Placements.end(), [&](const Placement& p) {
 		const std::optional<double> reach = BackReach(p.Kind);
-		return Generates(p.Kind) || (reach && p.Position.X + *reach > from);
-	}) && std::none_of(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& link) { return link.Kind == Part::Pipe && std::max(link.From.Position.X, link.To.Position.X) > from; });
+		const bool isRaised = p.Kind == Part::Lift || ((p.Kind == Part::Merger || p.Kind == Part::Splitter) && p.Position.Z > UnderGallery);
+		return Generates(p.Kind) || (reach && p.Position.X + *reach > from) || (isRaised && p.Position.X + JunctionHalf > from);
+	}) && std::none_of(plan.Connections.begin(), plan.Connections.end(), [&](const Connection& link) {
+		return (link.Kind == Part::Pipe || (link.Kind == Part::Belt && link.From.Position.Z > UnderGallery)) && std::max(link.From.Position.X, link.To.Position.X) > from;
+	});
 }
 }
 

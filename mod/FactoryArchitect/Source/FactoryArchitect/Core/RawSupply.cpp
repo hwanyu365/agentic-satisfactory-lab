@@ -92,6 +92,7 @@ Feeder FeederFor(Product item, double perMinute, const Request& user, const Cata
 	made.Item = item;
 	made.Boosted.clear();
 	made.MakesParts = false;
+	made.InsideSteps = 0;
 	return SizedFor(made, perMinute, catalog);
 }
 
