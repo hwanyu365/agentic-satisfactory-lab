@@ -827,11 +827,13 @@ void ACheckActor::CheckPlatform()
 	Then(0.0, [this, CornerOf] {
 		Give(FullBag);
 		Play->OpenMenu();
+		PlayInput::Actions().PickPage(EMenuPage::Factory);
+		PlayInput::Actions().PickProduct(static_cast<int32>(Product::IronPlate));
 		PlayInput::Actions().SetDeck(true);
 		PlayInput::Actions().PickStoreys(3);
 		PlayInput::Actions().SetRate(Play->LineRate * 12.0);
 		PlayInput::Actions().Place();
-		AimAt(CornerOf(3) + FVector(100.0, 1600.0, Shelf - Top));
+		AimAt(CornerOf(3) + FVector(100.0, 3200.0, Shelf - Top));
 	});
 	Then(Settle, [this, State, FloorsIn, LaidUnder, Tiles] {
 		const Plan Chosen = Play->ChosenPlan();
@@ -842,8 +844,8 @@ void ACheckActor::CheckPlatform()
 		ClickBuild(TEXT("floors only"));
 		Expect(LaidUnder(Site) == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors on the ground storey of %d"), LaidUnder(Site), Tiles().X * Tiles().Y));
 	});
-	SnapFrom(TEXT("floors only front"), CornerOf(3) + FVector(-3500.0, -2500.0, 3500.0), CornerOf(3) + FVector(2400.0, 2400.0, 1200.0));
-	SnapFrom(TEXT("floors only back"), CornerOf(3) + FVector(8500.0, 7500.0, 3200.0), CornerOf(3) + FVector(2400.0, 2400.0, 1200.0));
+	SnapFrom(TEXT("floors only front"), CornerOf(3) + FVector(-3500.0, -2500.0, 3500.0), CornerOf(3) + FVector(2400.0, 3200.0, 1200.0));
+	SnapFrom(TEXT("floors only back"), CornerOf(3) + FVector(8500.0, 7500.0, 3200.0), CornerOf(3) + FVector(2400.0, 3200.0, 1200.0));
 	Then(0.0, [this] {
 		Play->OpenMenu();
 		PlayInput::Actions().PickStoreys(1);

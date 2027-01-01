@@ -1115,8 +1115,9 @@ void ACheckActor::CheckPower(const FFactory& Factory)
 		}
 	}
 	const FString Line = FString::Printf(TEXT("%s lights %d dark %d"), *Factory.Name, Lights, Dark);
-	const bool bHasFloor = std::any_of(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [](const Placement& One) { return One.Kind == Part::Floor; });
-	if ((Lights == 0 && bHasFloor) || Dark > 0)
+	const auto Has = [&Factory](Part Kind) { return std::any_of(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [Kind](const Placement& One) { return One.Kind == Kind; }); };
+	const bool bDeck = Has(Part::Floor) && !Has(Part::Wall) && !Has(Part::WindowWall);
+	if ((Lights == 0 && Has(Part::Floor) && !bDeck) || (Lights > 0 && bDeck) || Dark > 0)
 	{
 		Fail(Line);
 	}
