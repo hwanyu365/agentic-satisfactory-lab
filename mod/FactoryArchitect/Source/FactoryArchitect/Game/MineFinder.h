@@ -155,6 +155,15 @@ FBox MinerBox();
 // 상자 안을 다른 벨트나 파이프가 지나는가.
 bool HitsBelt(const UWorld& World, const TArray<FBeltBox>& Boxes);
 
+struct FBeltCrossing
+{
+	const AActor* Belt = nullptr;
+	FVector At = FVector::ZeroVector;
+};
+
+// 벨트나 파이프의 가운데가 상자 안을 처음 지나는 자리.
+TOptional<FBeltCrossing> BeltThrough(const UWorld& World, const FTransform& Site, const FBox& Local);
+
 // 길 둘레에 놓인 벨트와 파이프를 따라 촘촘히 잰 자리. Mine 의 것은 뺀다.
 std::vector<FactoryArchitect::Vector> HurdlesNear(const UWorld& World, const FactoryArchitect::LinkRoute& Route, const TArray<FBeltBox>& Mine);
 

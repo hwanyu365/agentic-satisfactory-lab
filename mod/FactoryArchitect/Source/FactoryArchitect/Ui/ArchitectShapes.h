@@ -123,8 +123,10 @@ struct FBuildingLook
 	bool bSpires = false;
 	double TopMeters = FactoryArchitect::EavesMeters;
 	std::size_t Facade = 0;
-	// 토대만 깔 때의 폭. 깔지 않으면 0 이다.
+	// 건물 없이 층을 쌓거나 토대를 깔 때의 폭. 아니면 0 이다.
 	int32 DeckTiles = 0;
+	// 1층에도 토대를 깐다.
+	bool bGroundSlab = true;
 };
 
 // 건물을 앞에서 본 그림. 형태 정의의 높이를 그대로 그린다.

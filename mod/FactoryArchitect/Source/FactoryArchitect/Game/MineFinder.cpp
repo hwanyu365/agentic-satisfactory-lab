@@ -707,6 +707,21 @@ bool HitsBelt(const UWorld& World, const TArray<FBeltBox>& Boxes)
 	});
 }
 
+TOptional<FBeltCrossing> BeltThrough(const UWorld& World, const FTransform& Site, const FBox& Local)
+{
+	TOptional<FBeltCrossing> Found;
+	AlongBelts(World, Local.TransformBy(Site), [&](const AActor& Belt, const FVector& At) {
+		const FVector Inside = Site.InverseTransformPosition(At);
+		if (Local.IsInside(Inside))
+		{
+			Found = FBeltCrossing{&Belt, At};
+			return -1.0;
+		}
+		return FMath::Sqrt(Local.ComputeSquaredDistanceToPoint(Inside));
+	});
+	return Found;
+}
+
 std::vector<Vector> HurdlesNear(const UWorld& World, const LinkRoute& Route, const TArray<FBeltBox>& Mine)
 {
 	constexpr double Beside = CrossingBeside * Centimeters;

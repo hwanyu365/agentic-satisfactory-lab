@@ -197,6 +197,7 @@ private:
 	AActor* Ground(const FVector& Center, const FVector& Size, const FRotator& Turn = FRotator::ZeroRotator);
 	void AimAt(const FVector& Target, double Behind = 600.0);
 	void PutFloor(const FVector& At);
+	void PutBelt(const FVector& From, const FVector& To);
 	void ClickBuild(const FString& Name);
 	void Stock(int32 Each);
 	void Hold(bool bShift, bool bControl);
@@ -272,6 +273,7 @@ private:
 	void PutBarrier(const FVector& Center);
 	void GiveShards(int32 Count);
 	void CheckPlatform();
+	void CheckClearance();
 	void CheckHeights();
 	void StartWays();
 	void LooseRail(const FVector& At);

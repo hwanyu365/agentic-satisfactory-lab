@@ -146,7 +146,7 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 				Box(Left + 1.2f, Left + 6.8f, Base, Base + 5.0f, 0x6D7884);
 				Box(Left + 2.4f, Left + 4.0f, Base + 5.0f, Base + MachineTop, 0x56606B);
 			}
-			if (bDeck)
+			if (bDeck && (Storey > 0 || Now.bGroundSlab))
 			{
 				Box(0.0f, WidthMeters, Base - Slab, Base, 0xA9ABA6);
 			}

@@ -551,11 +551,16 @@ public:
 		}
 	}
 
-	void AddDeck()
+	// 토대는 이음이 가리키지 않는 맨 뒤의 부품이라 빼도 번호가 어긋나지 않는다.
+	void AddDeck(bool ownGround)
 	{
 		if (mShell.Use(Part::Floor))
 		{
 			AddFloors();
+		}
+		if (ownGround)
+		{
+			std::erase_if(mPlan.Placements, [](const Placement& p) { return p.Kind == Part::Floor && p.Position.Z == 0.0; });
 		}
 		mPlan.HeightMeters = OccupiedHeightMeters(mPlan);
 	}
@@ -1509,7 +1514,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	const Production production = ProductionOf(request);
 	const std::vector<RecipeKind> recipes = RecipesIn(production);
 	const std::int32_t storeys = StoreysOf(request);
-	const bool isDeck = request.Deck && !request.WithBuilding;
+	const bool isDeck = request.Deck && !request.WithBuilding && !(request.OwnGround && storeys == 1);
 	const auto needs = [&](Part part) {
 		if (part == Part::Lift || part == Part::Floor)
 		{
@@ -1628,7 +1633,7 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	{
 		if (isDeck)
 		{
-			builder.AddDeck();
+			builder.AddDeck(request.OwnGround);
 		}
 		return plan;
 	}

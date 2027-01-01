@@ -525,6 +525,8 @@ struct Request
 	std::size_t Entrance = 0;
 	// 벽과 지붕 없이 층마다 토대만 깐다. 건물을 짓지 않을 때만 쓴다.
 	bool Deck = false;
+	// 1층은 이미 있는 바닥이나 땅을 쓴다. Deck 과 함께 쓴다.
+	bool OwnGround = false;
 };
 
 // 증폭용 아이템을 가득 넣은 기계 한 대.
