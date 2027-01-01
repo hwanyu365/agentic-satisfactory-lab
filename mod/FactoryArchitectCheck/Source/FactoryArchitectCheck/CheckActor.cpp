@@ -1315,13 +1315,15 @@ void ACheckActor::Photograph(const FFactory& Factory)
 	const double Door = CanopyY(Factory.Plan.WidthTiles);
 	Look(Factory, TEXT("door"), FVector(-11.0, Door, 2.0), FVector(2.0, Door, 4.0));
 	Look(Factory, TEXT("inside"), FVector(3.0, Width - 3.0, 2.5), FVector(Depth - 4.0, 4.0, 6.0));
-	Look(Factory, TEXT("inside-back"), FVector(Depth - 3.0, 3.0, 2.5), FVector(4.0, Width - 4.0, 6.0));
+	// 통합 공장은 왼쪽까지 설비가 차 있어 뒤쪽 사진도 문과 경사로가 있는 오른쪽 통로에서 찍는다.
+	const double Back = Factory.Request.InsideSteps > 0 ? Width - 3.0 : 3.0;
+	Look(Factory, TEXT("inside-back"), FVector(Depth - 3.0, Back, 2.5), FVector(4.0, Width - Back, 6.0));
 	// 통합 공장의 위층 설비는 바닥의 눈높이에서 보이지 않는다.
 	for (int32 Storey = 1; Factory.Request.InsideSteps > 0 && Storey < Factory.Plan.Storeys; ++Storey)
 	{
 		const double Floor = Storey * Factory.Plan.StoreyMeters;
 		Look(Factory, FString::Printf(TEXT("inside-%df"), Storey + 1), FVector(3.0, Width - 3.0, Floor + 2.5), FVector(Depth - 4.0, 4.0, Floor + 6.0));
-		Look(Factory, FString::Printf(TEXT("inside-back-%df"), Storey + 1), FVector(Depth - 3.0, 3.0, Floor + 2.5), FVector(4.0, Width - 4.0, Floor + 6.0));
+		Look(Factory, FString::Printf(TEXT("inside-back-%df"), Storey + 1), FVector(Depth - 3.0, Back, Floor + 2.5), FVector(4.0, Width - Back, Floor + 6.0));
 	}
 	if (Factory.Request.Entrance != 0)
 	{
