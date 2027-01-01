@@ -186,6 +186,8 @@ struct FMenuState
 	TArray<FProductCard> Storages;
 	int32 Product = 0;
 	const FProductCard& CardOf(int32 Item) const { return FactoryArchitect::Stores(static_cast<FactoryArchitect::Product>(Item)) ? Storages[Item - static_cast<int32>(FactoryArchitect::Product::SmallStorage)] : Products[Item]; }
+	// 넣는 재료를 고르는 선택. 번호는 안에서 만드는 단계의 수이고 0 은 기존 배치다.
+	FRecipeRow Inside;
 	// 두 부품을 밖에서 받거나(0) 만드는(1) 선택. 고를 수 없으면 카드가 없다.
 	FRecipeRow Parts;
 	TArray<FRecipeRow> Recipes;
@@ -203,6 +205,8 @@ struct FMenuState
 	// 한 층의 최대.
 	int32 MaxLines = 0;
 	int32 Storeys = 1;
+	// 고른 것보다 낮게 지으면 그 층수. 정하지 못했으면 0 이다.
+	int32 BuiltStoreys = 0;
 	int32 MaxStoreys = FactoryArchitect::MaxStoreys;
 	// 물건 대신 전력을 만든다. 생산량의 단위가 MW 이고, 아래에 따로 적은 것이 아니면 둘째 원료가 물(m³)이다.
 	bool bPower = false;
@@ -321,6 +325,7 @@ struct FMenuActions
 	TFunction<void()> LeaveFeeder;
 	TFunction<void(int32)> PickRecipe;
 	TFunction<void(bool)> SetParts;
+	TFunction<void(int32)> SetInside;
 	TFunction<void(int32)> ToggleBoost;
 	TFunction<void(double)> SetRate;
 	TFunction<void(bool)> SetBuilding;
@@ -453,7 +458,10 @@ private:
 	bool CanPlace() const { return State.Blocked.IsEmpty(); }
 	const FText& WhyNot() const { return State.Page == EMenuPage::Plan ? State.Plan.Blocked : State.Page != EMenuPage::Factory ? State.RoadBlocked : State.Blocked; }
 	// 생산량을 한 단계 바꾸면 층마다 한 줄씩 늘고 준다.
-	double RatePerStep() const { return State.PerLine * State.Storeys; }
+	double RatePerStep() const { return State.PerLine * Repeated(); }
+	bool IsInside() const { return State.Inside.Chosen > 0; }
+	// 같은 줄을 되풀이하는 층의 수.
+	int32 Repeated() const { return IsInside() ? 1 : FMath::Max(1, State.Storeys); }
 
 	TSharedPtr<FTheme> Theme;
 	FMenuState State;

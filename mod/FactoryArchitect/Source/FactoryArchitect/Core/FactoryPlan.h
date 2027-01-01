@@ -527,6 +527,8 @@ struct Request
 	bool Deck = false;
 	// 1층은 이미 있는 바닥이나 땅을 쓴다. Deck 과 함께 쓴다.
 	bool OwnGround = false;
+	// 완제품에서 몇 단계까지 한 건물에서 만드는가. 0 이면 품목마다 정해진 배치다.
+	std::int32_t InsideSteps = 0;
 };
 
 // 증폭용 아이템을 가득 넣은 기계 한 대.
@@ -628,6 +630,8 @@ struct Placement
 	ItemId Shows = NoItem;
 	// Facing 에서 오른쪽으로 더 돌린 각도(도).
 	double Turn = 0.0;
+	// 승강기에서 물건이 나가는 쪽. 비어 있으면 들어온 쪽 그대로다.
+	std::optional<Direction> Leaves;
 };
 
 struct Endpoint
@@ -751,6 +755,8 @@ struct Plan
 	// 모든 층의 합.
 	std::int32_t Lines = 0;
 	std::int32_t Storeys = 1;
+	// 같은 줄과 입구를 되풀이한 층의 수. 한 줄이 여러 층에 걸치면 1 이다.
+	std::int32_t RepeatedStoreys = 1;
 	// 0 은 기본 벨트, n 은 FasterBelts 의 n 번째.
 	std::size_t BeltGrade = 0;
 	// 증폭하지 못했으면 증폭 없는 계획이고, 그 이유다.
@@ -848,6 +854,10 @@ std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor);
 
 // 한 층에 놓을 수 있는 줄 수.
 std::int32_t MaxLinesOf(const Request& request);
+// 통합 공장은 해제한 레시피와 벨트에 따라 달라진다.
+std::int32_t MaxLinesOf(const Request& request, const Catalog& catalog);
+// 층마다 같은 줄을 되풀이하면 층수, 통합 공장처럼 한 줄이 여러 층에 걸치면 1.
+std::int32_t RepeatedStoreysOf(const Request& request);
 
 // 벽이 아주 높으면 창문을 여러 단으로 나눈다.
 constexpr double WindowStepMeters(double topMeters) { return topMeters > 36.0 ? 20.0 : topMeters > 20.0 ? 12.0 : topMeters; }
@@ -896,7 +906,7 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 double OccupiedHeightMeters(const Plan& plan);
 
 std::int32_t CostUnits(double meters, double metersPerCost);
-// 게임은 벨트, 선로, 파이프, 전선을 반올림해 센다.
+// 게임은 벨트, 승강기, 선로, 파이프, 전선을 반올림해 센다.
 std::int32_t RoundedUnits(double meters, double metersPerCost);
 std::int32_t BeamUnits(double meters, double metersPerCost);
 // 게임이 빔 하나에 허락하는 길이로 나눈다.

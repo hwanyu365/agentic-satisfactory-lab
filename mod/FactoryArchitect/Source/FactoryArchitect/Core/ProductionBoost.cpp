@@ -1,5 +1,6 @@
 #include "ProductionBoost.h"
 
+#include "FlowTree.h"
 #include "RecipeChoice.h"
 
 #include <algorithm>
@@ -22,6 +23,10 @@ Request WithBoost(Request request, RecipeKind recipe, bool on)
 std::vector<RecipeKind> BoostStepsOf(const Request& request, const Catalog& catalog)
 {
 	std::vector<RecipeKind> steps;
+	if (BuildsInside(request))
+	{
+		return steps;
+	}
 	Production production = ProductionOf(request);
 	production.Fuel.clear();
 	const std::vector<RecipeKind> recipes = RecipesIn(production);

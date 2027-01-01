@@ -4,6 +4,7 @@
 #include "PipeFinder.h"
 #include "WireFinder.h"
 #include "../Core/RoadDeck.h"
+#include "../Core/StackLayout.h"
 
 #include "AbstractInstanceManager.h"
 #include "Algo/AnyOf.h"
@@ -766,7 +767,13 @@ public:
 			return nullptr;
 		}
 
-		return Lay(What, Start, End - Start, End - Start, End - Start, Out, In, Into);
+		// 게임은 잰 길이를 반올림해 세는데 긴 벨트는 조금 짧게 잰다 → 반올림 경계에 걸리면 끝을 1 mm 늘려 계획과 같게 센다.
+		FVector Span = End - Start;
+		if (const double PerCost = Game.Catalog.BeltMetersPerCost * Meter; PerCost > 0.0 && FMath::Abs(FMath::Frac(Span.Size() / PerCost) - 0.5) < 0.001)
+		{
+			Span += Span.GetSafeNormal() * 0.1;
+		}
+		return Lay(What, Start, Span, Span, Span, Out, In, Into);
 	}
 
 	// Leave 와 Arrive 는 양 끝에서 곡선이 나아가는 방향이다.
@@ -865,8 +872,8 @@ public:
 		return Pipe.IsConnected() && Port.IsConnected() ? true : Fail(TEXT("pipe connection did not hold"));
 	}
 
-	// Start 는 물건이 들어오는 끝이고, 물건은 부지의 +X 쪽으로 흐른다.
-	AFGBuildableConveyorLift* Lift(const FPart& What, const FVector& Start, double Rise, TArray<FBuiltPart>& Into, double Yaw = 0.0)
+	// Start 는 물건이 들어오는 끝이고, 물건은 부지에서 Yaw 쪽으로 들어와 Turn 만큼 돌아 나간다.
+	AFGBuildableConveyorLift* Lift(const FPart& What, const FVector& Start, double Rise, TArray<FBuiltPart>& Into, double Yaw = 0.0, double Turn = 0.0)
 	{
 		const FTransform Transform = WorldTransform(Start, Yaw + 180.0);
 		AFGBuildableConveyorLift* Line = Cast<AFGBuildableConveyorLift>(Begin(What.Class, Transform));
@@ -878,7 +885,7 @@ public:
 		Line->SetBuiltWithRecipe(What.Recipe);
 		Into.Add({Line, What.Class, What.Recipe, Transform});
 		const FLiftFields Fields(What.Class.Get());
-		*Fields.Top->ContainerPtrToValuePtr<FTransform>(Line) = FTransform(FRotator(0.0, 180.0, 0.0), FVector(0.0, 0.0, Rise));
+		*Fields.Top->ContainerPtrToValuePtr<FTransform>(Line) = FTransform(FRotator(0.0, 180.0 + Turn, 0.0), FVector(0.0, 0.0, Rise));
 		// 게임은 위아래 끝에 하나씩 자리가 있다고 보고 읽는다.
 		FScriptArrayHelper Holes(Fields.Snapped, Fields.Snapped->ContainerPtrToValuePtr<void>(Line));
 		if (Holes.Num() < 2)
@@ -1353,8 +1360,8 @@ bool FGameParts::Load(UWorld& World)
 			LoadInto(Style, Source.Kind, Source.Recipe);
 		}
 	}
-	// 조립 레시피의 재료 순서는 레인 순서와 다를 수 있어 품목으로 맞춘다.
-	const auto InputsOf = [this](RecipeKind Kind, const TArray<FItemAmount>& In) -> TArray<double> {
+	// 조립 레시피의 재료 순서는 레인 순서와 다를 수 있어 품목으로 맞추고, 재료와 양의 짝이 어긋나지 않게 재료도 같은 순서로 놓는다.
+	const auto InputsOf = [this](RecipeKind Kind, TArray<FItemAmount>& In) -> TArray<double> {
 		const auto AmountMadeBy = [&](RecipeKind Maker) {
 			const TSubclassOf<UFGItemDescriptor> Item = Made[static_cast<std::size_t>(Maker)];
 			const FItemAmount* Found = In.FindByPredicate([&](const FItemAmount& Each) { return Item && Each.ItemClass == Item; });
@@ -1368,7 +1375,15 @@ bool FGameParts::Load(UWorld& World)
 			{
 				const auto [Before, Side] = IngredientsOf(Making, static_cast<std::size_t>(Assembly - Making.Assemblies.begin()));
 				const TArray<double> Amounts = {AmountMadeBy(Before), AmountMadeBy(Side)};
-				return In.Num() == 2 && Amounts[0] > 0.0 && Amounts[1] > 0.0 ? Amounts : TArray<double>();
+				if (In.Num() != 2 || Amounts[0] <= 0.0 || Amounts[1] <= 0.0)
+				{
+					return {};
+				}
+				if (In[0].ItemClass != Made[static_cast<std::size_t>(Before)])
+				{
+					In.Swap(0, 1);
+				}
+				return Amounts;
 			}
 		}
 		TArray<double> Amounts;
@@ -1424,7 +1439,7 @@ bool FGameParts::Load(UWorld& World)
 		}
 		Made[Index] = Out[0].ItemClass;
 		Used[Index] = In.IsEmpty() ? nullptr : In[0].ItemClass;
-		if (Facts.OutsideInputs > 1)
+		if (In.Num() > 1)
 		{
 			UsedSecond[Index] = In[1].ItemClass;
 		}
@@ -2058,13 +2073,27 @@ FText FGameParts::SecondRawNameOf(const Request& Wanted) const
 TArray<TSubclassOf<UFGItemDescriptor>> FGameParts::RawsOf(const Request& Wanted) const
 {
 	TArray<TSubclassOf<UFGItemDescriptor>> Raws;
+	if (BuildsInside(Wanted))
+	{
+		const std::optional<StackPick> Flow = FlowFor(Wanted, Catalog);
+		for (const ItemFlow& Raw : Flow ? Flow->Tree.Outside : std::vector<ItemFlow>())
+		{
+			Raws.Add(Items[static_cast<int32>(Raw.Item)]);
+		}
+		return Raws;
+	}
 	for (const RawInlet& Inlet : InletsOf(ProductionOf(Wanted)))
 	{
-		const std::size_t Recipe = static_cast<std::size_t>(Inlet.Recipe);
-		const int32 More = static_cast<int32>(Inlet.Input) - 2;
-		Raws.Add(Inlet.Input == 0 ? Used[Recipe] : Inlet.Input == 1 ? UsedSecond[Recipe] : UsedMore[Recipe].IsValidIndex(More) ? UsedMore[Recipe][More] : nullptr);
+		Raws.Add(InputOf(Inlet.Recipe, Inlet.Input));
 	}
 	return Raws;
+}
+
+TSubclassOf<UFGItemDescriptor> FGameParts::InputOf(RecipeKind Kind, std::size_t Input) const
+{
+	const std::size_t Recipe = static_cast<std::size_t>(Kind);
+	const int32 More = static_cast<int32>(Input) - 2;
+	return Input == 0 ? Used[Recipe] : Input == 1 ? UsedSecond[Recipe] : UsedMore[Recipe].IsValidIndex(More) ? UsedMore[Recipe][More] : nullptr;
 }
 
 TSubclassOf<UFGItemDescriptor> FGameParts::ByproductOf(const Request& Wanted) const { return Byproducts[static_cast<std::size_t>(RecipeOf(Wanted))]; }
@@ -2575,7 +2604,7 @@ FBuildOutcome Build(UWorld& World, const FGameParts& Game, const Plan& Plan, con
 			{
 				continue;
 			}
-			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(Game.LiftOf(Plan.BeltGrade), ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built) : IsPlatform(Item.Kind) ? Spawner.Platform(Game.PartOf(Item.Kind), LocalTransform(Item) * Site, Item.Facing == Direction::Right, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built, AimAtWall);
+			AFGBuildable* Building = Item.Kind == Part::Lift ? Spawner.Lift(Game.LiftOf(Plan.BeltGrade), ToLocal(Item.Position), Item.Rise * Meter, Outcome.Built, YawOf(Item.Facing), YawOf(Item.Leaves.value_or(Item.Facing)) - YawOf(Item.Facing)) : IsPlatform(Item.Kind) ? Spawner.Platform(Game.PartOf(Item.Kind), LocalTransform(Item) * Site, Item.Facing == Direction::Right, Outcome.Built) : Spawner.Spawn(Game.PartOf(Item.Kind, Item.Style), LocalTransform(Item) * Site, Outcome.Built, AimAtWall);
 			if (Building == nullptr)
 			{
 				return false;

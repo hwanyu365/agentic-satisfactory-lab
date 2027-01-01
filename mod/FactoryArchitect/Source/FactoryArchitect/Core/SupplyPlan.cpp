@@ -287,6 +287,7 @@ private:
 		start.Boosted.clear();
 		start.Recipes.clear();
 		start.MakesParts = false;
+		start.InsideSteps = 0;
 		if (const SupplyPin* pin = PinOf(mWanted, item))
 		{
 			start.MakesParts = pin->MakesParts.value_or(false);

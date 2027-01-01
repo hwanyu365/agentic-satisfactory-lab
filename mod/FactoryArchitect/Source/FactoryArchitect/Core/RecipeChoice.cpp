@@ -1,5 +1,7 @@
 #include "RecipeChoice.h"
 
+#include "FlowTree.h"
+
 #include <algorithm>
 #include <iterator>
 #include <utility>
@@ -615,8 +617,9 @@ void DropLockedRecipes(Request& request, const Catalog& catalog)
 
 std::vector<RecipeStep> RecipeStepsOf(const Request& request, const Catalog& catalog)
 {
+	const auto usedBy = [&](const Request& one) { return BuildsInside(one) ? FlowRecipesOf(one, one.InsideSteps, catalog) : RecipesIn(ProductionOf(one)); };
 	std::vector<RecipeStep> steps;
-	for (const RecipeKind chosen : RecipesIn(ProductionOf(request)))
+	for (const RecipeKind chosen : usedBy(request))
 	{
 		if (std::any_of(steps.begin(), steps.end(), [&](const RecipeStep& step) { return step.Chosen == chosen; }))
 		{
@@ -625,7 +628,7 @@ std::vector<RecipeStep> RecipeStepsOf(const Request& request, const Catalog& cat
 		RecipeStep step{chosen, {FactsOf(chosen).Base}};
 		for (const RecipeFacts& facts : RecipeTable)
 		{
-			if (facts.Base != FactsOf(chosen).Base || !IsAlternate(facts.Kind) || !Contains(RecipesIn(ProductionOf(WithRecipe(request, facts.Kind))), facts.Kind))
+			if (facts.Base != FactsOf(chosen).Base || !IsAlternate(facts.Kind) || !Contains(usedBy(WithRecipe(request, facts.Kind)), facts.Kind))
 			{
 				continue;
 			}

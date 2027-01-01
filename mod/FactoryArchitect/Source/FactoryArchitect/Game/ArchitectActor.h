@@ -6,6 +6,7 @@
 #include "../Core/StationPlan.h"
 #include "../Core/SupplyPlan.h"
 #include "RailFork.h"
+#include "Async/Future.h"
 #include "CoreMinimal.h"
 #include "FactorySpawner.h"
 #include "MineFinder.h"
@@ -310,6 +311,8 @@ private:
 	void DrawPreview();
 	void BuildHere();
 	void Replan();
+	// 통합 공장의 자리를 모르면 다른 스레드에서 찾기 시작한다.
+	bool KnowsLayout();
 	void Notify(FactoryArchitect::NoticeKind Kind, const FString& Title, const FString& Body = FString());
 	void UndoBuild(const ArchitectGame::FBuildOutcome& Outcome);
 
@@ -339,6 +342,11 @@ private:
 	void LeaveFeeder();
 	void PickRecipe(FactoryArchitect::RecipeKind Recipe);
 	void SetParts(bool bMade);
+	void SetInside(int32 Steps);
+	// 넣는 재료마다 카드 하나. 고를 수 없는 품목이면 카드가 없다.
+	ArchitectUi::FRecipeRow InsideRow() const;
+	// 통합 공장의 기계 수와 밖에서 받는 양.
+	ArchitectUi::FRecipeCard InsideCardOf(const FactoryArchitect::Request& One, int32 Choice, const FText& Name) const;
 	// 줄의 수를 되도록 그대로 두고 만드는 방법을 바꾼다.
 	void Remake(const FactoryArchitect::Request& Wanted);
 	void ToggleBoost(FactoryArchitect::RecipeKind Recipe);
@@ -366,6 +374,8 @@ private:
 	// 월드를 다시 불러와도 마지막에 고른 값을 기억한다.
 	static FactoryArchitect::Request Request;
 	FactoryArchitect::PlanResult Result;
+	bool bFinding = false;
+	TFuture<void> Finding;
 	FSiteCheck Current;
 	FSpot Spot;
 	bool bLocked = false;

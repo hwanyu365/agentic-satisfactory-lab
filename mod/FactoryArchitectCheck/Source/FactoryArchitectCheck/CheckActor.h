@@ -71,6 +71,7 @@ private:
 		double FluidTaken = 0.0;
 		int32 IdleSamples = 0;
 		int32 MadeBefore = 0;
+		int32 Drained = 0;
 		// 벨트로만 받은 연료가 가장 적은 발전기의 양.
 		int32 LeastFuel = 0;
 		int32 ShortHalfway = 0;
@@ -215,6 +216,10 @@ private:
 	void CheckPipedRaws();
 	void CheckMixedRaws();
 	void CheckParts();
+	// 선택 화면에서 넣는 재료와 층수를 골라 통합 공장을 짓는다.
+	void StartInsideMenu();
+	// 자리를 다 찾은 뒤에 이어 가고, 그동안 가장 길었던 프레임을 잰다.
+	void WhenFound(const TCHAR* Name, TFunction<void()> Run);
 	void CheckFeeders();
 	void CheckPlanning();
 	void CheckPlanned();

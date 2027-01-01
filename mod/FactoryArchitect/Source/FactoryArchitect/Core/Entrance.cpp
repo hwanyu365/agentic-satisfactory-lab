@@ -144,7 +144,7 @@ std::vector<Placement> PortSignsOf(const Plan& plan, const Request& request, con
 		const std::vector<ItemId> raws = RawItems(plan, catalog, isPipe);
 		for (std::size_t order = 0; order < inlets.size() && !raws.empty(); ++order)
 		{
-			add(Part::InletSign, inlets[order]->From.Position, inlets[order]->To.Position, isPipe, raws[order / static_cast<std::size_t>(plan.Storeys) % raws.size()]);
+			add(Part::InletSign, inlets[order]->From.Position, inlets[order]->To.Position, isPipe, raws[order / static_cast<std::size_t>(plan.RepeatedStoreys) % raws.size()]);
 		}
 	}
 	return signs;
