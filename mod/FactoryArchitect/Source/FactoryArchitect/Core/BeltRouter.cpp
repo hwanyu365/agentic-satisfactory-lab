@@ -694,6 +694,7 @@ bool BeltRouter::Emit(std::vector<Placement>& placements, std::vector<Connection
 			return Endpoint{static_cast<std::size_t>(placed[index]), at};
 		};
 		// 첫 자리에서 way 쪽으로 곧게 가다가 다음 설비나 연결구에서 끝난다.
+		bool isWhole = true;
 		const auto run = [&](Endpoint start, std::int32_t first, Direction way) {
 			std::vector<std::int32_t> straight;
 			for (std::int32_t index = first;;)
@@ -719,10 +720,16 @@ bool BeltRouter::Emit(std::vector<Placement>& placements, std::vector<Connection
 				{
 					const auto joint = std::find_if(straight.rbegin(), straight.rend(), [&](std::int32_t one) {
 						const Vector at = positionOf(net[static_cast<std::size_t>(one)].At);
+						// 지나온 자리를 다시 고르면 병합기를 끝없이 놓는다.
+						if (placed[static_cast<std::size_t>(one)] >= 0 || std::abs(at.X - end->Position.X) + std::abs(at.Y - end->Position.Y) >= lengthTo(end->Position))
+						{
+							return false;
+						}
 						return lengthTo(at) <= LongestBelt && lengthTo(at) >= 2.0 * GridMeters && std::abs(at.X - end->Position.X) + std::abs(at.Y - end->Position.Y) >= 2.0 * GridMeters && lengthTo(at) < lengthTo(end->Position) && FitsOnBelt(net[static_cast<std::size_t>(one)].At, way);
 					});
 					if (joint == straight.rend())
 					{
+						isWhole = false;
 						break;
 					}
 					placed[static_cast<std::size_t>(*joint)] = static_cast<std::int32_t>(placements.size());
@@ -761,6 +768,11 @@ bool BeltRouter::Emit(std::vector<Placement>& placements, std::vector<Connection
 			{
 				connections.push_back({Part::Belt, endOf(index, node.Sink->Flow, 1.0), node.Sink->Port});
 			}
+		}
+		// 나눌 자리가 없는 긴 벨트는 게임이 짓지 못한다.
+		if (!isWhole)
+		{
+			return false;
 		}
 	}
 	return true;

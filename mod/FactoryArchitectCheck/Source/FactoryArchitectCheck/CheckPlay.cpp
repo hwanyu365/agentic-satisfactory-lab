@@ -1817,7 +1817,7 @@ void ACheckActor::StartInsideMenu()
 		Play->RefreshMenu();
 		const FMenuActions& Do = PlayInput::Actions();
 		Do.PickProduct(static_cast<int32>(Product::Computer));
-		Expect(Play->MenuState().Inside.Cards.IsEmpty(), TEXT("computers have no raw to choose"));
+		Expect(!Play->MenuState().Inside.Cards.IsEmpty(), TEXT("computers have raws to choose"));
 		Do.PickProduct(static_cast<int32>(Product::SmartPlating));
 		Do.SetRate(3.0);
 		const FMenuState Before = Play->MenuState();

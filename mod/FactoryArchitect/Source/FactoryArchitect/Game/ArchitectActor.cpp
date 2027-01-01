@@ -1845,6 +1845,10 @@ FMenuState AArchitectActor::MenuState() const
 	State.bMakesFuel = State.bBiomassPower && Request.MakesParts;
 	State.StoreyMeters = StoreyMetersOf(Request);
 	State.TopMeters = TopMetersOf(Request);
+	if (BuildsInside(Request))
+	{
+		State.StoreyMeters = State.TopMeters = StackStoreyMetersOf(FlowRecipesOf(Request, Request.InsideSteps, Game.Catalog));
+	}
 	State.Style = Request.Style;
 	State.Shape = Request.Shape;
 	State.Facade = Request.Facade;

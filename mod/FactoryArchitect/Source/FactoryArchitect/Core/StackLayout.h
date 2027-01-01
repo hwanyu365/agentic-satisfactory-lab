@@ -12,6 +12,10 @@
 namespace FactoryArchitect
 {
 constexpr double StackStoreyMeters = 16.0;
+// 제조기는 16 의 조명 높이에 닿는다.
+constexpr double ManufacturerStackStoreyMeters = 20.0;
+// 안에서 만드는 레시피로 통합 공장의 층 높이를 정한다.
+double StackStoreyMetersOf(const std::vector<RecipeKind>& recipes);
 
 struct StackInlet
 {

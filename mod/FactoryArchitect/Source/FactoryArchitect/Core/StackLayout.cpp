@@ -61,6 +61,16 @@ struct MachineShape
 	double Deep;
 };
 
+// 투입구가 줄 가운데에서 옆으로 떨어진 거리. 투입구보다 재료가 적으면 앞의 것을 비운다.
+double InOffsetOf(Part machine, std::size_t inputs, std::size_t input)
+{
+	if (machine == Part::Manufacturer)
+	{
+		return -6.0 + 4.0 * static_cast<double>(4 - inputs + input);
+	}
+	return inputs > 1 ? (input == 0 ? -2.0 : 2.0) : 0.0;
+}
+
 MachineShape ShapeOf(Part machine)
 {
 	switch (machine)
@@ -68,6 +78,7 @@ MachineShape ShapeOf(Part machine)
 	case Part::Smelter: return {8.0, 5.0, 5.0, 2.5, 9.0, 3.0, 2.0, 0.0, 6.0, 16.0};
 	case Part::Foundry: return {8.0, 5.5, 4.5, 5.0, 9.0, 3.0, 2.0, 2.0, 10.0, 16.0};
 	case Part::Assembler: return {10.5, 8.5, 7.5, 4.5, 10.75, 6.0, 5.0, 0.0, 10.0, 20.0};
+	case Part::Manufacturer: return {13.0, 11.0, 9.0, 9.0, 14.6, 8.75, 8.0, 0.0, 18.0, 24.0};
 	default: return {8.0, 5.0, 5.0, 4.0, 8.0, 3.0, 3.0, 0.0, 8.0, 16.0};
 	}
 }
@@ -96,11 +107,21 @@ struct Column
 
 std::int32_t CopiesPerOutlet(const FlowTree& tree, double beltPerMinute);
 
+std::vector<RecipeKind> RecipesOf(const FlowTree& tree)
+{
+	std::vector<RecipeKind> recipes;
+	for (const FlowStep& step : tree.Steps)
+	{
+		recipes.push_back(step.Recipe);
+	}
+	return recipes;
+}
+
 class Stacker
 {
 public:
 	Stacker(const FlowTree& tree, std::int32_t storeys, bool hasAisle, double beltPerMinute, std::int32_t mostTiles)
-		: mTree(tree), mStoreys(storeys), mHasAisle(hasAisle), mBeltPerMinute(beltPerMinute), mMostTiles(mostTiles), mLevels(tree.Steps.size(), 0)
+		: mTree(tree), mStoreyMeters(StackStoreyMetersOf(RecipesOf(tree))), mStoreys(storeys), mHasAisle(hasAisle), mBeltPerMinute(beltPerMinute), mMostTiles(mostTiles), mLevels(tree.Steps.size(), 0)
 	{
 		for (std::size_t step = tree.Steps.size(); step-- > 0;)
 		{
@@ -128,7 +149,7 @@ public:
 		};
 		const std::int32_t aisle = mHasAisle ? 1 : 0;
 		// 계단은 1 m 마다 오르막이 있는 네 칸이고, 앞뒤로 설 자리가 있어야 한다.
-		const std::int32_t leastDepth = mStoreys > 1 ? 6 : 3;
+		const std::int32_t leastDepth = mStoreys > 1 ? 2 + static_cast<std::int32_t>(mStoreyMeters / 4.0) : 3;
 		std::vector<Size> sizes;
 		for (std::int32_t depth = leastDepth; depth <= MostDepthTiles; ++depth)
 		{
@@ -277,9 +298,9 @@ private:
 	GridPort InOf(const Unit& unit, std::size_t input) const
 	{
 		const MachineShape shape = ShapeOfUnit(unit);
-		const double y = unit.Y + (StepOf(unit).Inputs.size() > 1 ? (input == 0 ? -2.0 : 2.0) : 0.0);
+		const double y = unit.Y + InOffsetOf(FactsOf(StepOf(unit).Recipe).Machine, StepOf(unit).Inputs.size(), input);
 		const double edge = std::floor((unit.X - shape.Front - 1.0) / BeltRouter::GridMeters) * BeltRouter::GridMeters;
-		return {GridAt(edge, y, unit.Storey), Direction::Back, {unit.Placement, {unit.X - shape.In, y, unit.Storey * StackStoreyMeters + PortZ}}};
+		return {GridAt(edge, y, unit.Storey), Direction::Back, {unit.Placement, {unit.X - shape.In, y, unit.Storey * mStoreyMeters + PortZ}}};
 	}
 
 	GridPort OutOf(const Unit& unit) const
@@ -287,7 +308,7 @@ private:
 		const MachineShape shape = ShapeOfUnit(unit);
 		const double y = unit.Y + shape.OutSide;
 		const double edge = std::ceil((unit.X + shape.Back + 1.0) / BeltRouter::GridMeters) * BeltRouter::GridMeters;
-		return {GridAt(edge, y, unit.Storey), Direction::Back, {unit.Placement, {unit.X + shape.Out, y, unit.Storey * StackStoreyMeters + PortZ}}};
+		return {GridAt(edge, y, unit.Storey), Direction::Back, {unit.Placement, {unit.X + shape.Out, y, unit.Storey * mStoreyMeters + PortZ}}};
 	}
 
 	std::vector<GridPort> Outside(double x, double end, std::int32_t widthTiles) const
@@ -369,13 +390,13 @@ private:
 		for (Unit& unit : mUnits)
 		{
 			const MachineShape shape = ShapeOfUnit(unit);
-			const double z = unit.Storey * StackStoreyMeters;
+			const double z = unit.Storey * mStoreyMeters;
 			unit.Placement = base.Placements.size();
 			base.Placements.push_back({FactsOf(StepOf(unit).Recipe).Machine, {unit.X, unit.Y, z}, Direction::Back, StepOf(unit).Recipe});
 			bodies.push_back({unit.X - shape.Front, unit.X + shape.Back, unit.Y - shape.Side, unit.Y + shape.Side, z, z + shape.Height});
 		}
 		AddPower(base, bodies, width);
-		const double high = mStoreys * StackStoreyMeters;
+		const double high = mStoreys * mStoreyMeters;
 		constexpr double Thick = 4.0;
 		bodies.push_back({-Thick, 0.0, -Thick, width + Thick, 0.0, high});
 		bodies.push_back({depth, depth + Thick, -Thick, width + Thick, 0.0, high});
@@ -393,7 +414,7 @@ private:
 		std::int32_t hopeless = 0;
 		for (std::int32_t round = 0; round < orders && hopeless < MostHopeless; ++round)
 		{
-			BeltRouter router(depth, width, mStoreys, StackStoreyMeters);
+			BeltRouter router(depth, width, mStoreys, mStoreyMeters);
 			for (const RouteBox& body : bodies)
 			{
 				router.Block(body);
@@ -484,7 +505,7 @@ private:
 		};
 		for (std::int32_t storey = 0; storey < mStoreys; ++storey)
 		{
-			const double z = storey * StackStoreyMeters;
+			const double z = storey * mStoreyMeters;
 			previous = storey > 0 ? std::optional(layout.StoreyPoles.back()) : std::nullopt;
 			layout.StoreyPoles.push_back(add(PoleHalf + 0.1, width - PoleHalf - 0.1, z));
 			bool isUpward = false;
@@ -508,11 +529,19 @@ private:
 				{
 					const Unit& first = mUnits[group.front()];
 					const MachineShape shape = ShapeOfUnit(first);
-					const std::size_t pole = add(first.X + shape.Back + PoleHalf, std::min(first.Y + shape.Side, width - PoleHalf - 0.1), z);
+					double back = 0.0;
+					for (const std::size_t index : group)
+					{
+						back = std::max(back, mUnits[index].X + ShapeOfUnit(mUnits[index]).Back);
+					}
+					const std::size_t pole = add(back + PoleHalf, std::min(first.Y + shape.Side, width - PoleHalf - 0.1), z);
 					for (const std::size_t index : group)
 					{
 						const Unit& unit = mUnits[index];
-						layout.Connections.push_back({Part::PowerLine, top(pole), {unit.Placement, {unit.X, unit.Y, z + PowerZ}}});
+						// 제조기의 전력 연결구는 한쪽 옆에 있다.
+						const bool isManufacturer = FactsOf(StepOf(unit).Recipe).Machine == Part::Manufacturer;
+						const Vector socket = isManufacturer ? Vector{unit.X + 4.95, unit.Y - 8.4, z + 10.15} : Vector{unit.X, unit.Y, z + PowerZ};
+						layout.Connections.push_back({Part::PowerLine, top(pole), {unit.Placement, socket}});
 					}
 				}
 			}
@@ -520,6 +549,7 @@ private:
 	}
 
 	const FlowTree& mTree;
+	double mStoreyMeters;
 	std::int32_t mStoreys;
 	bool mHasAisle;
 	double mBeltPerMinute;
@@ -604,6 +634,12 @@ KeptLayouts& Kept()
 	static KeptLayouts kept;
 	return kept;
 }
+}
+
+double StackStoreyMetersOf(const std::vector<RecipeKind>& recipes)
+{
+	const bool isManufacturing = std::any_of(recipes.begin(), recipes.end(), [](RecipeKind recipe) { return FactsOf(recipe).Machine == Part::Manufacturer; });
+	return isManufacturing ? ManufacturerStackStoreyMeters : StackStoreyMeters;
 }
 
 std::optional<StackLayout> StackLayoutOf(const FlowTree& tree, std::int32_t storeys, bool hasAisle, double beltPerMinute, std::int32_t mostTiles)
