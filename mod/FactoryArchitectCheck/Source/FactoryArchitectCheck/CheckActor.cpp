@@ -512,6 +512,23 @@ void ACheckActor::Start()
 		AskRate(Product::SteelBeam, 2, 0, 0, 1, {}, {RecipeKind::SteelIngot});
 		AskRate(Product::EncasedBeam, 2, 0, 0, 1, {}, {RecipeKind::EncasedBeam});
 		AskRate(Product::Rotor, 2, 0, 0, 1, {}, {RecipeKind::Rotor, RecipeKind::Screw});
+		const auto AskDeck = [&](const TCHAR* Name, Product Item, int32 LineCount, int32 Storeys) {
+			Request One{Item};
+			One.WithBuilding = false;
+			One.Deck = true;
+			One.Storeys = Storeys;
+			One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount;
+			if ((One.PerMinute < SlowPerMinute) == bSlow)
+			{
+				Add(Name, One);
+			}
+		};
+		AskDeck(TEXT("deck-concrete"), Product::Concrete, 4, 1);
+		AskDeck(TEXT("deck-plate"), Product::IronPlate, 12, 3);
+		AskDeck(TEXT("deck-screw"), Product::Screw, 4, 2);
+		AskDeck(TEXT("deck-reinforced"), Product::ReinforcedPlate, 4, 2);
+		AskDeck(TEXT("deck-computer"), Product::Computer, 3, 3);
+		AskDeck(TEXT("deck-rubber"), Product::Rubber, 2, 1);
 		StartMeasuring(bSlow ? SlowWarmSeconds : WarmSeconds, bSlow ? SlowMeasureSeconds : MeasureSeconds);
 		return;
 	}
@@ -1098,8 +1115,9 @@ void ACheckActor::CheckPower(const FFactory& Factory)
 		}
 	}
 	const FString Line = FString::Printf(TEXT("%s lights %d dark %d"), *Factory.Name, Lights, Dark);
-	const bool bHasFloor = std::any_of(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [](const Placement& One) { return One.Kind == Part::Floor; });
-	if ((Lights == 0 && bHasFloor) || Dark > 0)
+	const auto Has = [&Factory](Part Kind) { return std::any_of(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [Kind](const Placement& One) { return One.Kind == Kind; }); };
+	const bool bDeck = Has(Part::Floor) && !Has(Part::Wall) && !Has(Part::WindowWall);
+	if ((Lights == 0 && Has(Part::Floor) && !bDeck) || (Lights > 0 && bDeck) || Dark > 0)
 	{
 		Fail(Line);
 	}

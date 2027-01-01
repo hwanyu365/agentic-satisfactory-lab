@@ -1134,6 +1134,14 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Free.Style = 2;
 	Save(TEXT("menu_free"), Menu(Free), Full);
 
+	FMenuState Deck = Stacked;
+	Deck.bWithBuilding = false;
+	Deck.bDeck = true;
+	Deck.bPiers = Deck.bCanopy = Deck.bSign = Deck.bFacade = false;
+	Deck.HeightMeters = (Deck.Storeys - 1) * Deck.StoreyMeters + 9.0;
+	Save(TEXT("menu_deck"), Menu(Deck), Full);
+	Save(TEXT("menu_deck_720"), Menu(Deck), FIntPoint(1280, 720));
+
 	const auto Hud = [&](const FHudState& State, const std::vector<Notice>& Notices, double Now) {
 		const TSharedRef<SArchitectHud> Widget = SNew(SArchitectHud, Theme);
 		Widget->Show(State);

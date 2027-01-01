@@ -108,7 +108,7 @@ Feeder SizedFor(const Request& wanted, double perMinute, const Catalog& catalog)
 	}
 	const auto timesOf = [](double need, double each) { return std::max(1, static_cast<std::int32_t>(std::ceil(need / each * (1.0 - Rounding)))); };
 	const double storey = *line * MaxLinesOf(made);
-	const std::int32_t storeys = made.WithBuilding ? MaxStoreysOf(made) : 1;
+	const std::int32_t storeys = HasStoreys(made) ? MaxStoreysOf(made) : 1;
 	feeder.Factories = timesOf(perMinute, storey * storeys);
 	const double each = std::min(perMinute, storey * storeys);
 	made.Storeys = std::min(storeys, timesOf(each, storey));
