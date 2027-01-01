@@ -2242,6 +2242,19 @@ FBlocker BlockerOf(const FHitResult& Hit)
 	return Describe(Hit.GetActor(), Hit.GetComponent(), Manager != nullptr && Manager->ResolveHit(Hit, Instance) ? &Instance : nullptr);
 }
 
+TOptional<FBlocker> FindBeltBlocker(const UWorld& World, const FTransform& Site, const FBox& Local)
+{
+	const TOptional<FBeltCrossing> Crossing = BeltThrough(World, Site, Local);
+	if (!Crossing)
+	{
+		return {};
+	}
+	constexpr double Around = 100.0;
+	FBlocker Found = Describe(Crossing->Belt, nullptr, nullptr);
+	Found.Bounds = FBox::BuildAABB(Crossing->At, FVector(Around));
+	return Found;
+}
+
 TOptional<FBlocker> FindBlocker(const UWorld& World, const FTransform& Site, const FBox& Local)
 {
 	const TArray<FOverlapResult> Overlaps = OverlapsIn(World, Site, Local);

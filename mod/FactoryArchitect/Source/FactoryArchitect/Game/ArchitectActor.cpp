@@ -1028,12 +1028,17 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	const double Underside = bHasPillars ? FMath::Min(0.0, Lowest - Origin.Z) : 0.0;
 	const bool bStands = !Check.Standing.empty();
 	const double Bottom = bStands ? 0.0 : Underside;
+	// 플레이어에게서 먼 벨트는 충돌 검사에 닿지 않는다 → 벨트의 자리로도 견준다.
+	const auto Blocks = [&](const FBox& Box) {
+		const TOptional<FBlocker> Found = FindBlocker(*GetWorld(), Check.Site, Box);
+		return Found ? Found : FindBeltBlocker(*GetWorld(), Check.Site, Box);
+	};
 	const TCHAR* Where = TEXT("본체");
-	Check.Blocker = FindBlocker(*GetWorld(), Check.Site, FBox(FVector(Eaves, Eaves, Bottom), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen))));
+	Check.Blocker = Blocks(FBox(FVector(Eaves, Eaves, Bottom), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen))));
 	if (!Check.Blocker && Front < 0.0)
 	{
 		Where = TEXT("앞마당");
-		Check.Blocker = FindBlocker(*GetWorld(), Check.Site, FBox(FVector(Front + Eaves, Eaves, Bottom), FVector(Eaves, Width - Eaves, OpeningHeight)));
+		Check.Blocker = Blocks(FBox(FVector(Front + Eaves, Eaves, Bottom), FVector(Eaves, Width - Eaves, OpeningHeight)));
 	}
 	if (!Check.Blocker && bStands && Underside < 0.0)
 	{
@@ -1117,7 +1122,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 			}
 			const double Near = bFront ? Front - BeltReach : Depth;
 			const FVector Middle(Near + BeltReach / 2.0, End.Y * 100.0, End.Z * 100.0);
-			if (const TOptional<FBlocker> Found = FindBlocker(*GetWorld(), Check.Site, FBox::BuildAABB(Middle, FVector(BeltReach / 2.0))))
+			if (const TOptional<FBlocker> Found = Blocks(FBox::BuildAABB(Middle, FVector(BeltReach / 2.0))))
 			{
 				Names.AddUnique(Found->Name);
 			}

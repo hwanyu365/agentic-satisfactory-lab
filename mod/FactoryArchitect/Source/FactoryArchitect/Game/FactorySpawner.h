@@ -197,6 +197,7 @@ struct FBlocker
 };
 
 FBlocker BlockerOf(const FHitResult& Hit);
+TOptional<FBlocker> FindBeltBlocker(const UWorld& World, const FTransform& Site, const FBox& Local);
 
 // 옆에 맞붙은 건물은 겹친 것으로 보지 않는다.
 TOptional<FBlocker> FindBlocker(const UWorld& World, const FTransform& Site, const FBox& Local);
