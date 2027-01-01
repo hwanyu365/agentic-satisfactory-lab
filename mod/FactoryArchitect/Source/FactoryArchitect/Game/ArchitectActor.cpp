@@ -921,6 +921,10 @@ bool AArchitectActor::IsYardBlocked(const FSiteCheck& Check, const Plan& Chosen)
 			const FVector Point = Site.TransformPosition(FVector(FMath::Lerp(Low.X + EavesInset, High.X - EavesInset, static_cast<double>(Row) / Rows), FMath::Lerp(Low.Y + EavesInset, High.Y - EavesInset, static_cast<double>(Line) / Across), 0.0));
 			FVector Hit;
 			ESurface Surface = ESurface::Ground;
+			if (TraceSurface(Point + FVector(0, 0, GroundSearch), Point, Hit, Surface, true) && Hit.Z > Point.Z && !IsOnFloor(Check, Hit))
+			{
+				return true;
+			}
 			const bool bFound = TraceSurface(Point + FVector(0, 0, High.Z + FloorThickness), Point - FVector(0, 0, GroundSearch), Hit, Surface);
 			if (bFound && IsOnFloor(Check, Hit))
 			{

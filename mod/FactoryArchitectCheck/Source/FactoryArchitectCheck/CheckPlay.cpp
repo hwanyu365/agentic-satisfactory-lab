@@ -715,6 +715,12 @@ void ACheckActor::CheckYard()
 		Expect(Play->HudState().Placing == EPlacing::Ready && IsBlocked(), TEXT("yard over the edge of the ground: ") + State());
 		AimAt(At);
 	});
+	const TSharedRef<TWeakObjectPtr<AActor>> Ledge = MakeShared<TWeakObjectPtr<AActor>>();
+	Then(Settle, [this, Ledge] { *Ledge = Ground(Play->Current.Site.TransformPosition(FVector(Play->SizeOfSite().Depth * 100.0 - 1200.0, Play->SizeOfSite().Width * 100.0 + 1200.0, 1500.0)), FVector(1600.0, 1000.0, 100.0)); });
+	Then(Settle, [this, Ledge, IsBlocked, State] {
+		Expect(Play->HudState().Placing == EPlacing::Ready && IsBlocked(), TEXT("ground over the yard: ") + State());
+		Ledge->Get()->Destroy();
+	});
 	Then(Settle, [this, IsBlocked, State] {
 		Expect(Play->HudState().Placing == EPlacing::Ready && !IsBlocked(), TEXT("yard back on the ground: ") + State());
 		Play->HandleKey(EKeys::H, false);
