@@ -8,9 +8,7 @@
 #include "TestRunner.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <functional>
 #include <map>
 #include <set>
@@ -364,7 +362,6 @@ void CheckBelts(const Sample& sample, const Catalog& catalog, const Plan& plan)
 	CHECK(plan.MaxPerMinute >= sample.Wanted.PerMinute - 1e-9);
 }
 
-int DiagClashes = 0;
 void CheckRoom(const Sample&, const Catalog&, const Plan& plan)
 {
 	struct Body
@@ -403,10 +400,7 @@ void CheckRoom(const Sample&, const Catalog&, const Plan& plan)
 		for (std::size_t other = one + 1; other < bodies.size(); ++other)
 		{
 			const bool isJoined = std::any_of(bodies[one].Ends.begin(), bodies[one].Ends.end(), [&](std::size_t end) { return bodies[other].Ends.contains(end); });
-			if (!isJoined && Clash(bodies[one].Box, bodies[other].Box) && DiagClashes++ == 0)
-			{
-				for (const Solid& b : {bodies[one].Box, bodies[other].Box}) std::printf(" [x %g..%g y %g..%g z %g..%g]", b.MinX, b.MaxX, b.MinY, b.MaxY, b.MinZ, b.MaxZ);
-			}
+			CHECK(isJoined || !Clash(bodies[one].Box, bodies[other].Box));
 		}
 	}
 	for (const Placement& p : plan.Placements)
@@ -712,24 +706,19 @@ TEST_CASE("TC#609 제조기 단계의 벨트는 맞는 재료를 나르고 겹�
 		samples.push_back({Inside(Product::Computer, RateOf(Product::Computer, catalog), steps), Fast});
 	}
 	samples.push_back({Inside(Product::CrystalOscillator, RateOf(Product::CrystalOscillator, catalog), 1, 2), Fast});
-	std::size_t planned = 0;
 	for (const Sample& sample : samples)
 	{
 		const PlanResult result = MakePlan(sample.Wanted, catalog, Plenty());
-		if (const Plan* plan = std::get_if<Plan>(&result))
+		const Plan* plan = std::get_if<Plan>(&result);
+		CHECK(plan != nullptr);
+		if (plan)
 		{
-			++planned;
 			CHECK(plan->StoreyMeters == 20.0 && plan->TopMeters == 20.0);
 			CHECK(std::any_of(plan->Placements.begin(), plan->Placements.end(), [](const Placement& p) { return p.Kind == Part::Manufacturer; }));
 			CheckBelts(sample, catalog, *plan);
 			CheckRoom(sample, catalog, *plan);
 		}
-		else
-		{
-			CHECK(std::holds_alternative<TooLarge>(result));
-		}
 	}
-	CHECK(planned >= 2);
 }
 
 TEST_CASE("TC#610 제조기가 없는 통합 공장은 그대로다")
