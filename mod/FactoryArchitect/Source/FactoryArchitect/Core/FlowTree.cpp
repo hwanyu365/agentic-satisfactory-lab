@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 
 namespace FactoryArchitect
@@ -16,10 +17,28 @@ constexpr std::size_t MostSteps = 64;
 
 double InputOf(const ProductionRecipe& recipe, std::size_t input) { return input == 0 ? recipe.InputPerCycle : input == 1 ? recipe.SecondInputPerCycle : recipe.MoreInputsPerCycle[input - 2]; }
 
+// 더 깊으면 어떤 생산량으로도 벨트의 길을 내지 못한다.
+std::int32_t MostDepthOf(Product item)
+{
+	switch (item)
+	{
+	case Product::AdaptiveControlUnit:
+	case Product::AssemblyDirector:
+	case Product::ThermalRocket:
+	case Product::BallisticWarpDrive:
+		return 3;
+	case Product::RadioControlUnit:
+	case Product::TurboMotor:
+		return 4;
+	default:
+		return std::numeric_limits<std::int32_t>::max();
+	}
+}
+
 bool IsBankable(RecipeKind recipe)
 {
 	const Part machine = FactsOf(recipe).Machine;
-	const bool isKnown = machine == Part::Smelter || machine == Part::Constructor || machine == Part::Foundry || machine == Part::Assembler;
+	const bool isKnown = machine == Part::Smelter || machine == Part::Constructor || machine == Part::Foundry || machine == Part::Assembler || machine == Part::Manufacturer;
 	return isKnown && FactsOf(recipe).Fluids == 0 && !FactsOf(recipe).MakesFluid && !FactsOf(recipe).GivesByproduct;
 }
 
@@ -54,11 +73,12 @@ public:
 		{
 			deepest = std::max(deepest, distance);
 		}
-		return deepest + 1;
+		return std::min(deepest + 1, MostDepthOf(mRequest.Item));
 	}
 
 	std::vector<RecipeKind> Within(std::int32_t depth) const
 	{
+		depth = std::min(depth, MostDepthOf(mRequest.Item));
 		std::vector<RecipeKind> recipes;
 		for (const RecipeKind recipe : mReached)
 		{
@@ -73,7 +93,7 @@ public:
 	std::optional<FlowTree> Build(std::int32_t depth, double perMinute) const
 	{
 		FlowTree tree;
-		if (!Add(tree, Last(), perMinute, depth))
+		if (!Add(tree, Last(), perMinute, std::min(depth, MostDepthOf(mRequest.Item))))
 		{
 			return std::nullopt;
 		}

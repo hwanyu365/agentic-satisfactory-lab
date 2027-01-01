@@ -416,7 +416,7 @@ void CheckRoom(const Sample&, const Catalog&, const Plan& plan)
 TEST_CASE("TC#591 넣을 수 있는 재료는 안에서 만드는 단계마다 하나씩이다")
 {
 	const Catalog catalog = WithBelt(Fast);
-	for (const Product item : {Product::Computer, Product::HeavyFrame, Product::Plastic, Product::CoalPower, Product::SmallStorage})
+	for (const Product item : {Product::Plastic, Product::CoalPower, Product::SmallStorage})
 	{
 		CHECK(MaxFlowDepth({item}, catalog) == 0);
 	}
@@ -600,7 +600,7 @@ TEST_CASE("TC#600 넣는 재료의 선택을 저장하고 읽는다")
 	// 지금 만들 수 있는 것보다 깊으면 가장 깊은 것과 같다.
 	const Catalog catalog = WithBelt(Fast);
 	CHECK(TilesOf(PlanOf(Inside(Product::SmartPlating, 4.0, 50), catalog)) == TilesOf(PlanOf(Inside(Product::SmartPlating, 4.0, 4), catalog)));
-	CHECK(PlanOf(Inside(Product::Computer, 2.5, 3), catalog).Placements.size() == PlanOf(Inside(Product::Computer, 2.5, 0), catalog).Placements.size());
+	CHECK(PlanOf(Inside(Product::Plastic, 20.0, 3), catalog).Placements.size() == PlanOf(Inside(Product::Plastic, 20.0, 0), catalog).Placements.size());
 }
 
 TEST_CASE("TC#601 넣는 재료의 선택은 다른 공장에 번지지 않는다")
@@ -680,3 +680,72 @@ TEST_CASE("TC#607 승강기의 재료는 길이를 반올림해 센다")
 }
 
 int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }
+
+TEST_CASE("TC#608 제조기 품목에도 넣을 재료가 있다")
+{
+	const Catalog catalog = WithBelt(Fast);
+	for (const Product item : {Product::Computer, Product::HeavyFrame})
+	{
+		const std::int32_t deepest = MaxFlowDepth({item}, catalog);
+		CHECK(deepest >= 1);
+		for (std::int32_t steps = 1; steps <= deepest; ++steps)
+		{
+			const std::optional<FlowTree> tree = FlowTreeOf(Inside(item, RateOf(item, catalog), steps), steps, catalog, Fast);
+			CHECK(tree && std::any_of(tree->Outside.begin(), tree->Outside.end(), [](const ItemFlow& one) { return one.Item == IdOf("Plastic"); }) == (item == Product::Computer));
+		}
+	}
+}
+
+TEST_CASE("TC#609 제조기 단계의 벨트는 맞는 재료를 나르고 겹치지 않는다")
+{
+	const Catalog catalog = WithBelt(Fast);
+	CHECK(MaxFlowDepth({Product::Computer}, catalog) == 4);
+	std::vector<Sample> samples;
+	for (std::int32_t steps = 1; steps <= MaxFlowDepth({Product::Computer}, catalog); ++steps)
+	{
+		samples.push_back({Inside(Product::Computer, RateOf(Product::Computer, catalog), steps), Fast});
+	}
+	samples.push_back({Inside(Product::CrystalOscillator, RateOf(Product::CrystalOscillator, catalog), 1, 2), Fast});
+	for (const Sample& sample : samples)
+	{
+		const PlanResult result = MakePlan(sample.Wanted, catalog, Plenty());
+		const Plan* plan = std::get_if<Plan>(&result);
+		CHECK(plan != nullptr);
+		if (plan)
+		{
+			CHECK(plan->StoreyMeters == 20.0 && plan->TopMeters == 20.0);
+			CHECK(std::any_of(plan->Placements.begin(), plan->Placements.end(), [](const Placement& p) { return p.Kind == Part::Manufacturer; }));
+			CheckBelts(sample, catalog, *plan);
+			CheckRoom(sample, catalog, *plan);
+		}
+	}
+}
+
+TEST_CASE("TC#610 제조기가 없는 통합 공장은 그대로다")
+{
+	for (const auto& [belt, tiles] : {std::pair{Slow, std::array{108, 63, 54}}, std::pair{Fast, std::array{84, 55, 35}}})
+	{
+		for (std::int32_t storeys = 1; storeys <= MaxStoreys; ++storeys)
+		{
+			const Plan plan = PlanOf(Inside(Product::SmartPlating, 4.0, 4, storeys), WithBelt(belt));
+			CHECK(plan.StoreyMeters == 16.0 && TilesOf(plan) == tiles[static_cast<std::size_t>(storeys - 1)]);
+		}
+	}
+	CHECK(PlanOf(Inside(Product::Motor, 5.0, 9, 3), WithBelt(270.0)).StoreyMeters == 16.0);
+}
+
+TEST_CASE("TC#612 길을 낼 수 없는 단계는 고를 수 없고 고를 수 있는 단계는 지을 수 있다")
+{
+	const Catalog catalog = WithBelt(Fast);
+	const std::pair<Product, std::int32_t> most[] = {{Product::AdaptiveControlUnit, 3}, {Product::AssemblyDirector, 3}, {Product::ThermalRocket, 3}, {Product::BallisticWarpDrive, 3}, {Product::RadioControlUnit, 4}, {Product::TurboMotor, 4}};
+	for (const auto& [item, depth] : most)
+	{
+		CHECK(MaxFlowDepth({item}, catalog) == depth);
+		for (std::int32_t steps = 1; steps <= depth; ++steps)
+		{
+			const PlanResult result = MakePlan(Inside(item, RateOf(item, catalog), steps), catalog, Plenty());
+			const TooLarge* large = std::get_if<TooLarge>(&result);
+			CHECK(std::holds_alternative<Plan>(result) || (large != nullptr && large->MaxPerMinute > 0.0));
+		}
+	}
+}

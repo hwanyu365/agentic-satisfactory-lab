@@ -567,6 +567,7 @@ void ACheckActor::Start()
 		AskInside(TEXT("motor-ore"), Product::Motor, 5.0, 9, 3);
 		AskInside(TEXT("beam-ore"), Product::EncasedBeam, 6.0, 9, 2);
 		AskInside(TEXT("plate-ore"), Product::IronPlate, 60.0, 2, 3);
+		AskInside(TEXT("computer-parts"), Product::Computer, 2.5, 1, 1);
 		for (const FFactory& Factory : Factories)
 		{
 			const auto Lifts = std::count_if(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [](const Placement& One) { return One.Kind == Part::Lift; });

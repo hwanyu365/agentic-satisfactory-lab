@@ -51,9 +51,14 @@ add_executable(stack_tests test/FactoryArchitect/Core/StackLayout.test.cpp)
 target_include_directories(stack_tests PRIVATE test/support)
 target_link_libraries(stack_tests PRIVATE factory_architect_core)
 
-foreach(number 591 592 593 594 595 596 597 598 599 600 601 602 604 607)
+foreach(number 591 592 593 594 595 596 597 598 599 600 601 602 604 607 608 609 610 612)
   add_test(NAME "TC#${number}" COMMAND stack_tests "TC#${number}")
 endforeach()
+
+add_executable(router_tests test/FactoryArchitect/Core/BeltRouter.test.cpp)
+target_include_directories(router_tests PRIVATE test/support)
+target_link_libraries(router_tests PRIVATE factory_architect_core)
+add_test(NAME "TC#613" COMMAND router_tests "TC#613")
 
 add_executable(group_tests test/FactoryArchitect/Core/ProductGroup.test.cpp)
 target_include_directories(group_tests PRIVATE test/support)

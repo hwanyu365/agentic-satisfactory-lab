@@ -1582,8 +1582,13 @@ PlanResult PlanInside(const Request& request, const Catalog& catalog, const std:
 	plan.Lines = pick.Tree.Steps.front().Machines * pick.Tree.Copies;
 	plan.Storeys = pick.Storeys;
 	plan.BeltGrade = pick.BeltGrade;
-	plan.StoreyMeters = StackStoreyMeters;
-	plan.TopMeters = StackStoreyMeters;
+	std::vector<RecipeKind> built;
+	for (const FlowStep& step : pick.Tree.Steps)
+	{
+		built.push_back(step.Recipe);
+	}
+	plan.StoreyMeters = StackStoreyMetersOf(built);
+	plan.TopMeters = plan.StoreyMeters;
 	plan.MaxPerMinute = request.PerMinute * pick.Scale;
 	plan.WidthTiles = pick.Layout.WidthTiles;
 	plan.DepthTiles = pick.Layout.DepthTiles;
