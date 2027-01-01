@@ -424,7 +424,12 @@ void ACheckActor::CheckMenu()
 	Do.SetRate(OneStorey * 3.0);
 	Do.SetBuilding(false);
 	Expect(Play->CanPlace() && Play->Request.PerMinute == OneStorey, FString::Printf(TEXT("no building lowers the rate to %.0f"), Play->Request.PerMinute));
+	Do.SetDeck(true);
+	Do.SetRate(OneStorey * 3.0);
+	const FMenuState Decked = Play->MenuState();
+	Expect(Play->CanPlace() && Decked.bDeck && !Decked.bWithBuilding && Decked.Storeys == 3 && Decked.HeightMeters > 2.0 * Decked.StoreyMeters, FString::Printf(TEXT("floors only keep three storeys at %.0f, %d x %d tiles, %.0f m high"), Play->Request.PerMinute, Decked.WidthTiles, Decked.DepthTiles, Decked.HeightMeters));
 	Do.SetBuilding(true);
+	Expect(Play->CanPlace() && !Play->MenuState().bDeck && Play->MenuState().Storeys == 3, TEXT("the building comes back with its storeys"));
 	Do.PickStoreys(1);
 	Do.PickProduct(static_cast<int32>(Product::IronPlate));
 }
@@ -819,6 +824,33 @@ void ACheckActor::CheckPlatform()
 		Expect(LaidUnder(Site) == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors under the building of %d"), LaidUnder(Site), Tiles().X * Tiles().Y));
 	});
 	Snap(TEXT("building over a part of a platform"), [this, CornerOf] { AimAt(CornerOf(2) + FVector(1500.0, 1600.0, 0.0), 6000.0); });
+	Then(0.0, [this, CornerOf] {
+		Give(FullBag);
+		Play->OpenMenu();
+		PlayInput::Actions().SetDeck(true);
+		PlayInput::Actions().PickStoreys(3);
+		PlayInput::Actions().SetRate(Play->LineRate * 12.0);
+		PlayInput::Actions().Place();
+		AimAt(CornerOf(3) + FVector(100.0, 1600.0, Shelf - Top));
+	});
+	Then(Settle, [this, State, FloorsIn, LaidUnder, Tiles] {
+		const Plan Chosen = Play->ChosenPlan();
+		const auto Walls = std::count_if(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& One) { return One.Kind == Part::Wall || One.Kind == Part::FlatRoof || One.Kind == Part::CeilingLight; });
+		Expect(Play->HudState().Placing == EPlacing::Ready && Chosen.Storeys == 3 && Walls == 0 && FloorsIn(Chosen) == Tiles().X * Tiles().Y, FString::Printf(TEXT("floors only on uneven ground: %s, %d storeys, %d walls"), *State(), Chosen.Storeys, static_cast<int32>(Walls)));
+		CheckPillars(TEXT("floors only"));
+		const FTransform Site = Play->Current.Site;
+		ClickBuild(TEXT("floors only"));
+		Expect(LaidUnder(Site) == Tiles().X * Tiles().Y, FString::Printf(TEXT("%d floors on the ground storey of %d"), LaidUnder(Site), Tiles().X * Tiles().Y));
+	});
+	SnapFrom(TEXT("floors only front"), CornerOf(3) + FVector(-3500.0, -2500.0, 3500.0), CornerOf(3) + FVector(2400.0, 2400.0, 1200.0));
+	SnapFrom(TEXT("floors only back"), CornerOf(3) + FVector(8500.0, 7500.0, 3200.0), CornerOf(3) + FVector(2400.0, 2400.0, 1200.0));
+	Then(0.0, [this] {
+		Play->OpenMenu();
+		PlayInput::Actions().PickStoreys(1);
+		PlayInput::Actions().SetBuilding(true);
+		PlayInput::Actions().SetRate(Play->LineRate * 2.0);
+		Play->HandleKey(EKeys::Escape, false);
+	});
 }
 
 void ACheckActor::CheckHeights()

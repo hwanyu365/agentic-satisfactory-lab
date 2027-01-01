@@ -512,6 +512,23 @@ void ACheckActor::Start()
 		AskRate(Product::SteelBeam, 2, 0, 0, 1, {}, {RecipeKind::SteelIngot});
 		AskRate(Product::EncasedBeam, 2, 0, 0, 1, {}, {RecipeKind::EncasedBeam});
 		AskRate(Product::Rotor, 2, 0, 0, 1, {}, {RecipeKind::Rotor, RecipeKind::Screw});
+		const auto AskDeck = [&](const TCHAR* Name, Product Item, int32 LineCount, int32 Storeys) {
+			Request One{Item};
+			One.WithBuilding = false;
+			One.Deck = true;
+			One.Storeys = Storeys;
+			One.PerMinute = LineRateOf(One, Game.Catalog).value_or(0.0) * LineCount;
+			if ((One.PerMinute < SlowPerMinute) == bSlow)
+			{
+				Add(Name, One);
+			}
+		};
+		AskDeck(TEXT("deck-concrete"), Product::Concrete, 4, 1);
+		AskDeck(TEXT("deck-plate"), Product::IronPlate, 12, 3);
+		AskDeck(TEXT("deck-screw"), Product::Screw, 4, 2);
+		AskDeck(TEXT("deck-reinforced"), Product::ReinforcedPlate, 4, 2);
+		AskDeck(TEXT("deck-computer"), Product::Computer, 3, 3);
+		AskDeck(TEXT("deck-rubber"), Product::Rubber, 2, 1);
 		StartMeasuring(bSlow ? SlowWarmSeconds : WarmSeconds, bSlow ? SlowMeasureSeconds : MeasureSeconds);
 		return;
 	}

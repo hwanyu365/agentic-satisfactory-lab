@@ -523,6 +523,8 @@ struct Request
 	std::size_t Facade = 0;
 	std::size_t Interior = 0;
 	std::size_t Entrance = 0;
+	// 벽과 지붕 없이 층마다 토대만 깐다. 건물을 짓지 않을 때만 쓴다.
+	bool Deck = false;
 };
 
 // 증폭용 아이템을 가득 넣은 기계 한 대.
@@ -837,6 +839,9 @@ bool MakesPower(Product product);
 bool Stores(Product product);
 bool Stores(Part machine);
 std::int32_t MaxStoreysOf(const Request& request);
+bool HasStoreys(const Request& request);
+// 실제로 짓는 층수.
+std::int32_t StoreysOf(const Request& request);
 std::int32_t ExtractorsFor(double waterPerMinute, double perExtractor);
 
 // 한 층에 놓을 수 있는 줄 수.

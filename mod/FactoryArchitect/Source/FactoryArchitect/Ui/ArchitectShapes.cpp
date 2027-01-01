@@ -119,8 +119,11 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	const float EavesHeight = TopStorey + static_cast<float>(Now.TopMeters);
 	const float Parapet = Shape.Parapet ? 1.0f : 0.0f;
 	const FVector2f Area = FVector2f(Geometry.GetLocalSize());
-	const float WidthMeters = Now.WidthTiles * TileMetersAcross;
-	const float HeightMeters = Now.bWithBuilding ? EavesHeight + Tallest + FMath::Max(Parapet, SpireTop) : 8.0f;
+	const bool bDeck = !Now.bWithBuilding && Now.DeckTiles > 0;
+	constexpr float MachineTop = 7.2f;
+	constexpr float Slab = 1.0f;
+	const float WidthMeters = (bDeck ? Now.DeckTiles : Now.WidthTiles) * TileMetersAcross;
+	const float HeightMeters = bDeck ? TopStorey + MachineTop + Slab : Now.bWithBuilding ? EavesHeight + Tallest + FMath::Max(Parapet, SpireTop) : 8.0f;
 	const float Reach = Now.bWithBuilding ? static_cast<float>(Facades()[Now.Facade].Reach) : 0.0f;
 	const float Scale = FMath::Min(Area.X / (WidthMeters + 4.0f + Reach * 2.0f), Area.Y / (HeightMeters + 2.0f));
 	const float OriginX = (Area.X - WidthMeters * Scale) / 2.0f;
@@ -130,11 +133,27 @@ int32 SBuildingView::OnPaint(const FPaintArgs&, const FGeometry& Geometry, const
 	Stroke(Out, Layer, Geometry, {FVector2f(0, Ground), FVector2f(Area.X, Ground)}, Color::Line.CopyWithNewOpacity(Fade), 1.5f);
 	if (!Now.bWithBuilding)
 	{
-		for (int32 Tile = 0; Tile < Now.WidthTiles; ++Tile)
+		const auto Box = [&](float Left, float Right, float Bottom, float Top, uint32 Hex) { Quad(Out, Layer + 1, Geometry, {At(Left, Top), At(Right, Top), At(Right, Bottom), At(Left, Bottom)}, Tint(Hex)); };
+		// 맨 오른쪽 칸은 경사로, 그 옆은 층마다 비켜선 승강기가 지나는 자리다.
+		const int32 Storeys = bDeck ? Now.Storeys : 1;
+		const int32 Tiles = !bDeck ? Now.WidthTiles : Storeys > 1 ? FMath::Max(1, Now.DeckTiles - 2) : Now.DeckTiles;
+		for (int32 Storey = 0; Storey < Storeys; ++Storey)
 		{
-			const float Left = Tile * TileMetersAcross;
-			Quad(Out, Layer + 1, Geometry, {At(Left + 1.2f, 5.0f), At(Left + 6.8f, 5.0f), At(Left + 6.8f, 0.0f), At(Left + 1.2f, 0.0f)}, Tint(0x6D7884));
-			Quad(Out, Layer + 1, Geometry, {At(Left + 2.4f, 7.2f), At(Left + 4.0f, 7.2f), At(Left + 4.0f, 5.0f), At(Left + 2.4f, 5.0f)}, Tint(0x56606B));
+			const float Base = Storey * static_cast<float>(Now.StoreyMeters) + (bDeck ? Slab : 0.0f);
+			for (int32 Tile = 0; Tile < Tiles; ++Tile)
+			{
+				const float Left = Tile * TileMetersAcross;
+				Box(Left + 1.2f, Left + 6.8f, Base, Base + 5.0f, 0x6D7884);
+				Box(Left + 2.4f, Left + 4.0f, Base + 5.0f, Base + MachineTop, 0x56606B);
+			}
+			if (bDeck)
+			{
+				Box(0.0f, WidthMeters, Base - Slab, Base, 0xA9ABA6);
+			}
+			if (Storey + 1 < Storeys)
+			{
+				Box(WidthMeters - TileMetersAcross + 0.6f, WidthMeters - 0.6f, Base, Base + static_cast<float>(Now.StoreyMeters) - Slab, 0x7F827D);
+			}
 		}
 		return Layer + 1;
 	}

@@ -216,6 +216,8 @@ struct FMenuState
 	// 물건을 쌓아 둔다. 생산량의 단위가 줄이다.
 	bool bStore = false;
 	bool bWithBuilding = true;
+	// 건물 없이 토대만 깐다.
+	bool bDeck = false;
 	std::size_t Style = 0;
 	std::size_t Shape = 0;
 	std::size_t Facade = 0;
@@ -322,6 +324,7 @@ struct FMenuActions
 	TFunction<void(int32)> ToggleBoost;
 	TFunction<void(double)> SetRate;
 	TFunction<void(bool)> SetBuilding;
+	TFunction<void(bool)> SetDeck;
 	TFunction<void(std::size_t)> PickStyle;
 	TFunction<void(std::size_t)> PickShape;
 	TFunction<void(std::size_t)> PickFacade;
@@ -363,6 +366,9 @@ struct FLookChoice
 	// 지붕만 덮는 선택지가 없으면 비워 둔다.
 	TFunction<bool()> IsOpen;
 	TFunction<void(bool)> SetOpen;
+	// 토대만 까는 선택지가 없으면 비워 둔다.
+	TFunction<bool()> IsDeck;
+	TFunction<void(bool)> SetDeck;
 	TFunction<std::size_t()> Facade;
 	TFunction<void(std::size_t)> PickFacade;
 	const TCHAR* Toggle = TEXT("");

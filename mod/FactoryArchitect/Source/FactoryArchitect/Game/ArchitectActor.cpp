@@ -1023,7 +1023,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	}
 	else if (Origin.Z - Clearance - Lowest > Allowed)
 	{
-		Check.Problem = FString::Printf(TEXT("바닥과 땅의 높이 차가 %.1fm 입니다. %.0fm 까지 지을 수 있습니다."), (Origin.Z - Clearance - Lowest) / 100.0, Allowed / 100.0) + (HasFloor(Chosen) ? TEXT("") : TEXT(" 토대를 깔고 그 위를 가리키거나 건물을 포함해 보세요."));
+		Check.Problem = FString::Printf(TEXT("바닥과 땅의 높이 차가 %.1fm 입니다. %.0fm 까지 지을 수 있습니다."), (Origin.Z - Clearance - Lowest) / 100.0, Allowed / 100.0) + (HasFloor(Chosen) ? TEXT("") : TEXT(" 토대를 깔고 그 위를 가리키거나 건물이나 토대를 포함해 보세요."));
 	}
 
 	const auto IsStripBlocked = [&](double FromX, double ToX) {
@@ -1061,7 +1061,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		Check.BlockedDecor.push_back(Decor::Containers);
 	}
 
-	if (HasFloor(Chosen))
+	if (HasFloor(Chosen) && Request.WithBuilding)
 	{
 		double Z = 0.0;
 		const std::optional<double> Door = GroundAt(Front - DoorDistance, Width - HalfTile, Z) ? std::optional<double>(Z / 100.0) : std::nullopt;
@@ -1238,7 +1238,7 @@ void AArchitectActor::DrawPreview()
 		const FVector Far = Near + FVector(End.X < 0.0 ? -500.0 : 500.0, 0, 0);
 		Lines->DrawDirectionalArrow(Site.TransformPosition(bInlet ? Far : Near), Site.TransformPosition(bInlet ? Near : Far), 120.0f, bInlet ? FLinearColor(1.0f, 0.5f, 0.0f) : FLinearColor::Green, Life, SDPG_World, Thick);
 	}
-	if (HasFloor(Chosen))
+	if (HasFloor(Chosen) && Request.WithBuilding)
 	{
 		const double Left = Size.Y - SiteTile;
 		const FVector Corners[] = {{0, Left, 0}, {0, Left, SiteTile}, {0, Size.Y, SiteTile}, {0, Size.Y, 0}};
@@ -1536,6 +1536,7 @@ int32 AArchitectActor::AddRecipeRows(const FactoryArchitect::Request& Wanted, FR
 FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice, const FText& Name) const
 {
 	One.WithBuilding = false;
+	One.Deck = false;
 	One.PerMinute = SmallestRate;
 	const PlanResult Line = MakePlan(One, Game.Catalog, EnoughShards(Game.Catalog));
 	FRecipeCard Card{Choice, Name};
@@ -1556,7 +1557,7 @@ FRecipeCard AArchitectActor::CardOf(FactoryArchitect::Request One, int32 Choice,
 	return Card;
 }
 
-int32 AArchitectActor::StoreysToBuild() const { return Request.WithBuilding ? FMath::Min(Request.Storeys, MaxStoreysOf(Request)) : 1; }
+int32 AArchitectActor::StoreysToBuild() const { return StoreysOf(Request); }
 
 void AArchitectActor::LimitRate() { Request.PerMinute = LimitedRate(Request, Game.Catalog); }
 
@@ -1643,6 +1644,7 @@ FMenuState AArchitectActor::MenuState() const
 	}
 	State.MaxLines = MaxLinesOf(Request);
 	State.bWithBuilding = Request.WithBuilding;
+	State.bDeck = Request.Deck && !Request.WithBuilding;
 	State.Storeys = StoreysToBuild();
 	State.MaxStoreys = MaxStoreysOf(Request);
 	State.bPower = MakesPower(Request.Item);
@@ -1964,6 +1966,12 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	});
 	Actions.SetBuilding = Change([](AArchitectActor& Actor, bool bBuilding) {
 		Actor.Request.WithBuilding = bBuilding;
+		Actor.Request.Deck = false;
+		Actor.LimitRate();
+	});
+	Actions.SetDeck = Change([](AArchitectActor& Actor, bool bDeck) {
+		Actor.Request.WithBuilding = false;
+		Actor.Request.Deck = bDeck;
 		Actor.LimitRate();
 	});
 	Actions.PickStyle = Change([](AArchitectActor& Actor, std::size_t Style) { Actor.Request.Style = Style; });

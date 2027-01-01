@@ -89,6 +89,10 @@ constexpr double AssemblyStoreyMeters = 16.0;
 constexpr double ManufacturerStoreyMeters = 20.0;
 constexpr double ManufacturerTopMeters = 16.0;
 constexpr double LiftX = TileMeters / 2.0;
+// 승강기와 분배기가 맞닿는 자리까지 설비를 당긴다.
+constexpr double DeckStackedX = 4.0;
+// 통로가 없는 공장의 맨 오른쪽 전봇대를 토대 안에 세운다.
+constexpr double PoleInset = 0.5;
 // 층마다 1층 벽의 다른 구멍을 쓰게 하는 간격이다.
 constexpr double StoreyAside[MaxStoreys] = {0.0, 2.0, 6.0};
 // 층의 전봇대가 가장 멀리 비켜난 자리와 겹치지 않는 값이다.
@@ -232,6 +236,13 @@ bool IsCrowded(RecipeKind recipe) { return MachineOf(recipe) == Part::ParticleAc
 
 bool UsesPipedMachine(const Production& production) { return PipedMachineOf(MachineOf(production.Lanes.front().front())) != nullptr; }
 
+// 이 기계들은 제 칸보다 오른쪽으로 나와 있다.
+bool NeedsAisle(Product product)
+{
+	const Part machine = MachineOf(RecipeOf({product}));
+	return MakesPower(product) || machine == Part::Blender || machine == Part::QuantumEncoder;
+}
+
 // 재료마다 벽 한 칸을 쓴다.
 std::int32_t TilesOf(const std::vector<RecipeKind>& lane)
 {
@@ -279,6 +290,15 @@ std::int32_t DepthTilesOf(const Production& production)
 		return layout->DepthTiles + 2 * static_cast<std::int32_t>(production.Lanes.front().size() - 1);
 	}
 	return !production.Assemblies.empty() ? AssemblyDepthTiles[production.Assemblies.size() - 1] : Depths[production.Lanes.front().size() - 1];
+}
+
+// 기계 하나로 끝나는 줄은 뒤의 한 칸이 빈다.
+std::int32_t DeckDepthTilesOf(const Production& production)
+{
+	constexpr std::int32_t ShortTiles = 3;
+	const bool isLaned = !MakesPower(production) && !Manufactures(production) && !Accelerates(production) && !UsesPipedMachine(production);
+	const bool isShort = isLaned && production.Assemblies.empty() && production.Lanes.front().size() == 1 && MachineOf(production.Lanes.front().front()) != Part::Assembler;
+	return isShort ? ShortTiles : DepthTilesOf(production);
 }
 
 struct LineRates
@@ -464,7 +484,7 @@ class Builder
 {
 public:
 	Builder(Plan& plan, const Catalog& catalog, const Production& production, const Request& request)
-		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mHasForecourt(Entrances()[request.Entrance].HasForecourt), mHasYard(Entrances()[request.Entrance].HasYard), mFuelMeters(FuelStageTiles * TileMeters * static_cast<double>(production.Fuel.size())), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
+		: mPlan(plan), mCatalog(catalog), mProduction(production), mWithBuilding(request.WithBuilding), mStackedX(request.WithBuilding ? TileMeters : DeckStackedX), mHasForecourt(Entrances()[request.Entrance].HasForecourt), mHasYard(Entrances()[request.Entrance].HasYard), mFuelMeters(FuelStageTiles * TileMeters * static_cast<double>(production.Fuel.size())), mShell(plan, catalog, request.Style, request.Shape, EavesOf(plan))
 	{
 	}
 
@@ -517,10 +537,10 @@ public:
 	{
 		for (std::int32_t storey = 0; storey < mPlan.Storeys; ++storey)
 		{
-			mOrigin = {mPlan.Storeys > 1 ? TileMeters : 0.0, StoreyAside[storey], storey * mPlan.StoreyMeters};
+			mOrigin = {mPlan.Storeys > 1 ? mStackedX : 0.0, StoreyAside[storey], storey * mPlan.StoreyMeters};
 			mAssemblers.clear();
 			AddStorey(orePerLine, productPerLine);
-			if (mPlan.Storeys > 1)
+			if (mPlan.Storeys > 1 && !mPlan.LightPoles.empty())
 			{
 				AddTrunk();
 			}
@@ -529,6 +549,15 @@ public:
 		{
 			mPlan.ExternalPowerPole = mTrunk.front();
 		}
+	}
+
+	void AddDeck()
+	{
+		if (mShell.Use(Part::Floor))
+		{
+			AddFloors();
+		}
+		mPlan.HeightMeters = OccupiedHeightMeters(mPlan);
 	}
 
 	void AddShell(bool withWindows)
@@ -1212,7 +1241,8 @@ private:
 
 	std::vector<PoleRow> PoleRowsOf(const std::vector<std::vector<std::size_t>>& machines) const
 	{
-		const auto rightOf = [this](std::size_t lane) { return static_cast<double>(LaneTile(lane) + 1) * TileMeters; };
+		const double rightmost = mPlan.WidthTiles * TileMeters - PoleInset;
+		const auto rightOf = [this, rightmost](std::size_t lane) { return std::min(static_cast<double>(LaneTile(lane) + 1) * TileMeters, rightmost); };
 		if (Manufactures(mProduction))
 		{
 			PoleRow row{ManufacturerPoleX, {}};
@@ -1358,6 +1388,7 @@ private:
 	const Catalog& mCatalog;
 	const Production& mProduction;
 	bool mWithBuilding;
+	double mStackedX;
 	bool mHasForecourt;
 	bool mHasYard;
 	double mFuelMeters;
@@ -1375,6 +1406,10 @@ bool MakesPower(Product product) { return product == Product::CoalPower || produ
 
 bool Stores(Product product) { return product == Product::SmallStorage || product == Product::LargeStorage; }
 bool Stores(Part machine) { return machine == Part::SmallStorage || machine == Part::LargeStorage; }
+
+bool HasStoreys(const Request& request) { return request.WithBuilding || request.Deck; }
+
+std::int32_t StoreysOf(const Request& request) { return HasStoreys(request) ? std::clamp(request.Storeys, 1, MaxStoreysOf(request)) : 1; }
 
 // 위층으로 올리는 유체에는 펌프가 든다.
 std::int32_t MaxStoreysOf(const Request& request)
@@ -1473,11 +1508,12 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	}
 	const Production production = ProductionOf(request);
 	const std::vector<RecipeKind> recipes = RecipesIn(production);
-	const std::int32_t storeys = request.WithBuilding ? std::clamp(request.Storeys, 1, MaxStoreysOf(request)) : 1;
+	const std::int32_t storeys = StoreysOf(request);
+	const bool isDeck = request.Deck && !request.WithBuilding;
 	const auto needs = [&](Part part) {
 		if (part == Part::Lift || part == Part::Floor)
 		{
-			return storeys > 1;
+			return storeys > 1 || (isDeck && part == Part::Floor);
 		}
 		if ((part == Part::PowerPole || part == Part::PowerLine) && Stores(production))
 		{
@@ -1567,8 +1603,11 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 		plan.MaxMegawatts += machines * MegawattsOf(recipe, catalog) * boostOf(recipe).Power;
 	}
 	const bool isStacked = storeys > 1;
-	plan.WidthTiles = static_cast<std::int32_t>(linesPerStorey) * TilesPerLine(production) + (isStacked ? 2 : 1);
-	plan.DepthTiles = DepthTilesOf(production) + (isStacked ? 2 : 0);
+	const bool hasAisle = !isDeck || isStacked || NeedsAisle(request.Item);
+	plan.WidthTiles = static_cast<std::int32_t>(linesPerStorey) * TilesPerLine(production) + (hasAisle ? 1 : 0) + (isStacked ? 1 : 0);
+	const std::int32_t landingTiles = FirstRampTile + static_cast<std::int32_t>(plan.StoreyMeters / WallMeters) + 1;
+	const std::int32_t deckTiles = DeckDepthTilesOf(production) + (isStacked ? 1 : 0);
+	plan.DepthTiles = !isDeck ? DepthTilesOf(production) + (isStacked ? 2 : 0) : isStacked ? std::max(deckTiles, landingTiles) : deckTiles;
 
 	Builder builder(plan, catalog, production, request);
 	if (MakesPower(request.Item))
@@ -1587,6 +1626,10 @@ PlanResult PlanWith(const Request& request, const Catalog& catalog, const std::v
 	plan.Boost = plan.Shards > 0 ? BoostState::Applied : BoostState::Unused;
 	if (!request.WithBuilding)
 	{
+		if (isDeck)
+		{
+			builder.AddDeck();
+		}
 		return plan;
 	}
 
@@ -1745,14 +1788,14 @@ double WholeRate(const Request& request)
 	{
 		return request.PerMinute;
 	}
-	const std::int32_t storeys = request.WithBuilding ? std::min(request.Storeys, MaxStoreysOf(request)) : 1;
+	const std::int32_t storeys = StoreysOf(request);
 	return std::ceil((request.PerMinute - ShownRateSlack) / storeys) * storeys;
 }
 
 double LimitedRate(const Request& request, const Catalog& catalog)
 {
 	const std::optional<double> line = LineRateOf(request, catalog);
-	const std::int32_t storeys = request.WithBuilding ? std::min(request.Storeys, MaxStoreysOf(request)) : 1;
+	const std::int32_t storeys = StoreysOf(request);
 	return line ? std::min(WholeRate(request), *line * MaxLinesOf(request) * storeys) : WholeRate(request);
 }
 
@@ -1765,23 +1808,23 @@ double OccupiedHeightMeters(const Plan& plan)
 	{
 		switch (placement.Kind)
 		{
-		case Part::SmallStorage: height = std::max(height, 4.0); break;
-		case Part::LargeStorage: height = std::max(height, 8.0); break;
+		case Part::SmallStorage: height = std::max(height, placement.Position.Z + 4.0); break;
+		case Part::LargeStorage: height = std::max(height, placement.Position.Z + 8.0); break;
 		case Part::Smelter:
 		case Part::Foundry:
-		case Part::Constructor: height = std::max(height, 9.0); break;
-		case Part::Assembler: height = std::max(height, 11.0); break;
-		case Part::Packager: height = std::max(height, 12.0); break;
+		case Part::Constructor: height = std::max(height, placement.Position.Z + 9.0); break;
+		case Part::Assembler: height = std::max(height, placement.Position.Z + 11.0); break;
+		case Part::Packager: height = std::max(height, placement.Position.Z + 12.0); break;
 		case Part::Blender:
 		case Part::QuantumEncoder:
-		case Part::Manufacturer: height = std::max(height, 15.0); break;
-		case Part::Converter: height = std::max(height, 18.0); break;
-		case Part::OilRefinery: height = std::max(height, 31.0); break;
-		case Part::ParticleAccelerator: height = std::max(height, 33.0); break;
+		case Part::Manufacturer: height = std::max(height, placement.Position.Z + 15.0); break;
+		case Part::Converter: height = std::max(height, placement.Position.Z + 18.0); break;
+		case Part::OilRefinery: height = std::max(height, placement.Position.Z + 31.0); break;
+		case Part::ParticleAccelerator: height = std::max(height, placement.Position.Z + 33.0); break;
 		case Part::CoalGenerator:
 		case Part::FuelGenerator:
 		case Part::NuclearGenerator:
-		case Part::BiomassGenerator: height = std::max(height, GeneratorOf(placement.Kind).ChimneyTop); break;
+		case Part::BiomassGenerator: height = std::max(height, placement.Position.Z + GeneratorOf(placement.Kind).ChimneyTop); break;
 		default: break;
 		}
 	}

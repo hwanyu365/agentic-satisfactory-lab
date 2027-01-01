@@ -135,6 +135,15 @@ foreach(number 180 181 182 183 184 185 186 187 188 189 193 354 355 356 357 358 3
   add_test(NAME "TC#${number}" COMMAND power_tests "TC#${number}")
 endforeach()
 
+add_executable(platform_tests test/FactoryArchitect/Core/Deck.test.cpp)
+target_include_directories(platform_tests PRIVATE test/support)
+target_link_libraries(platform_tests PRIVATE factory_architect_core)
+
+add_test(NAME "platform all" COMMAND platform_tests)
+foreach(number RANGE 568 579)
+  add_test(NAME "TC#${number}" COMMAND platform_tests "TC#${number}")
+endforeach()
+
 add_executable(storage_tests test/FactoryArchitect/Core/Storage.test.cpp)
 target_include_directories(storage_tests PRIVATE test/support)
 target_link_libraries(storage_tests PRIVATE factory_architect_core)

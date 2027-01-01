@@ -310,6 +310,7 @@ private:
 			constexpr double smallest = 0.001;
 			Request one = factory;
 			one.WithBuilding = false;
+			one.Deck = false;
 			one.PerMinute = smallest;
 			const PlanResult result = MakePlan(one, mCatalog, {});
 			if (const Plan* line = std::get_if<Plan>(&result))
@@ -572,9 +573,10 @@ private:
 			auto [feeder, result] = SizeFor(ChosenFor(item), rest);
 			if (!std::holds_alternative<Plan>(result))
 			{
-				// 건물의 부품을 해제하지 않았으면 설비만 짓는다.
+				// 건물이나 토대의 부품을 해제하지 않았으면 설비만 짓는다.
 				Request bare = ChosenFor(item);
 				bare.WithBuilding = false;
+				bare.Deck = false;
 				std::tie(feeder, result) = SizeFor(bare, rest);
 			}
 			if (const Plan* one = std::get_if<Plan>(&result))
