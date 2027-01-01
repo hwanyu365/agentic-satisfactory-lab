@@ -1141,6 +1141,9 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Deck.HeightMeters = (Deck.Storeys - 1) * Deck.StoreyMeters + 9.0;
 	Save(TEXT("menu_deck"), Menu(Deck), Full);
 	Save(TEXT("menu_deck_720"), Menu(Deck), FIntPoint(1280, 720));
+	Deck.bDeck = false;
+	Save(TEXT("menu_bare"), Menu(Deck), Full);
+	Save(TEXT("menu_bare_720"), Menu(Deck), FIntPoint(1280, 720));
 
 	const auto Hud = [&](const FHudState& State, const std::vector<Notice>& Notices, double Now) {
 		const TSharedRef<SArchitectHud> Widget = SNew(SArchitectHud, Theme);
@@ -1174,7 +1177,7 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 	Placing.Placing = EPlacing::Blocked;
 	Placing.bLocked = false;
 	Placing.Snap = FText::GetEmpty();
-	Placing.Reason = FText::FromString(TEXT("앞이나 뒤가 막혀 벨트를 이을 수 없습니다. 옮기거나 방향을 돌려 보세요."));
+	Placing.Reason = FText::FromString(TEXT("다른 건물과 겹칩니다: 토대(1m) (바닥 아래). 토대는 칸, 방향, 높이가 공장과 맞아야 합니다."));
 	Save(TEXT("hud_blocked"), Hud(Placing, {}, 0), Full);
 	Save(TEXT("hud_blocked_720"), Hud(Placing, Three, 4.0), FIntPoint(1280, 720));
 	Save(TEXT("hud_blocked_2160"), Hud(Placing, Three, 4.0), FIntPoint(3840, 2160));

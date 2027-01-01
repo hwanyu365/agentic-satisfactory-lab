@@ -90,7 +90,7 @@ void AArchitectActor::RefreshSupply()
 {
 	SupplyRequest Asked = SupplyWanted;
 	Asked.Built.clear();
-	const std::string Key = WriteSupply(Asked) + std::to_string(Request.WithBuilding) + std::to_string(Request.Deck) + "," + std::to_string(Request.Style) + "," + std::to_string(Request.Shape);
+	const std::string Key = WriteSupply(Asked) + std::to_string(Request.WithBuilding) + std::to_string(Request.Deck) + std::to_string(Request.OwnGround) + "," + std::to_string(Request.Style) + "," + std::to_string(Request.Shape);
 	if (Key != SuppliedFor)
 	{
 		Supplied = PlanSupply(Asked, Request, Game.Catalog);

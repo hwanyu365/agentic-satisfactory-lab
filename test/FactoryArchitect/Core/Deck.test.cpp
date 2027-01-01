@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <set>
 #include <vector>
@@ -356,6 +357,77 @@ TEST_CASE("TC#579 이어 고른 재료 공장과 생산 계획도 토대만 짓�
 	CHECK(decks.Factories == 1 && decks.Wanted.Deck && decks.Wanted.Storeys == 3);
 	const SupplyFactory machines = platesFrom(Without(Part::Floor));
 	CHECK(machines.Factories == 3 && !machines.Wanted.Deck);
+}
+
+TEST_CASE("TC#583 설비만 쌓으면 토대만 지은 공장에서 1층의 토대만 빠진다")
+{
+	ForEveryDeck([](const Plan& plan, const Request& request, int) {
+		Request bare = request;
+		bare.OwnGround = true;
+		const Plan stacked = Make(bare);
+		if (request.Storeys == 1)
+		{
+			bare.Deck = bare.OwnGround = false;
+			const Plan plain = Make(bare);
+			CHECK(stacked.WidthTiles == plain.WidthTiles && stacked.DepthTiles == plain.DepthTiles && stacked.Placements.size() == plain.Placements.size());
+			CHECK(Count(stacked, Part::Floor) == 0);
+			return;
+		}
+		const auto isGround = [](const Placement& p) { return p.Kind == Part::Floor && Near(p.Position.Z, 0.0); };
+		const auto isSame = [](const Placement& a, const Placement& b) { return a.Kind == b.Kind && Near(a.Position.X, b.Position.X) && Near(a.Position.Y, b.Position.Y) && Near(a.Position.Z, b.Position.Z); };
+		std::vector<Placement> kept;
+		std::copy_if(plan.Placements.begin(), plan.Placements.end(), std::back_inserter(kept), [&](const Placement& p) { return !isGround(p); });
+		CHECK(kept.size() < plan.Placements.size());
+		CHECK(std::equal(kept.begin(), kept.end(), stacked.Placements.begin(), stacked.Placements.end(), isSame));
+		CHECK(stacked.Connections.size() == plan.Connections.size() && stacked.ExternalPowerPole == plan.ExternalPowerPole);
+		const std::size_t size = stacked.Placements.size();
+		CHECK(std::all_of(stacked.Connections.begin(), stacked.Connections.end(), [&](const Connection& c) { return c.From.Placement.value_or(0) < size && c.To.Placement.value_or(0) < size; }));
+		CHECK(stacked.Storeys == request.Storeys && Near(stacked.HeightMeters, plan.HeightMeters) && Near(stacked.MaxPerMinute, plan.MaxPerMinute));
+	});
+}
+
+TEST_CASE("TC#584 설비만 쌓을 때 해제해야 하는 것은 위층에만 든다")
+{
+	for (const Part part : {Part::Floor, Part::Lift})
+	{
+		for (const int storeys : {1, 2})
+		{
+			Request bare = Ask(Product::IronPlate, 1.0, storeys);
+			bare.OwnGround = true;
+			const PlanResult result = MakePlan(bare, Without(part), Plenty());
+			const Locked* locked = std::get_if<Locked>(&result);
+			CHECK(storeys == 1 ? std::holds_alternative<Plan>(result) : locked != nullptr && locked->Missing == LockedKind(part));
+		}
+	}
+}
+
+TEST_CASE("TC#585 설비만 쌓은 선택을 저장하고 읽는다")
+{
+	const Request fallback{Product::IronPlate, 20.0};
+	Request chosen = Ask(Product::Screw, 40.0, 3);
+	chosen.OwnGround = true;
+	const Request read = ReadChoice(WriteChoice(chosen), fallback);
+	CHECK(read.Deck && read.OwnGround && !read.WithBuilding && read.Storeys == 3);
+	CHECK(!ReadChoice("building=0\ndeck=1\nstoreys=3\n", fallback).OwnGround);
+	for (const char* value : {"", "2", "-1", "true"})
+	{
+		CHECK(!ReadChoice(std::string("building=0\ndeck=1\nownground=") + value + "\n", fallback).OwnGround);
+	}
+}
+
+TEST_CASE("TC#586 설비만 쌓은 공장의 재료 공장과 생산 계획도 설비만 쌓는다")
+{
+	const Catalog catalog = FullCatalog();
+	const double storey = LineRateOf({Product::IronPlate}, catalog).value() * MaxLinesOf({Product::IronPlate});
+	Request bare = Ask(Product::ReinforcedPlate, 1.0, 2);
+	bare.OwnGround = true;
+	const Feeder feeder = FeederFor(Product::IronPlate, storey * 2.5, bare, catalog);
+	CHECK(feeder.Factories == 1 && feeder.Wanted.Deck && feeder.Wanted.OwnGround && feeder.Wanted.Storeys == 3);
+	SupplyRequest wanted;
+	wanted.Goals = {{Product::IronPlate, storey * 2.5}};
+	const SupplyPlan plan = PlanSupply(wanted, bare, catalog);
+	const auto found = std::find_if(plan.Factories.begin(), plan.Factories.end(), [](const SupplyFactory& one) { return one.Wanted.Item == Product::IronPlate; });
+	CHECK(found != plan.Factories.end() && found->Factories == 1 && found->Wanted.OwnGround && found->Wanted.Storeys == 3);
 }
 
 int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }

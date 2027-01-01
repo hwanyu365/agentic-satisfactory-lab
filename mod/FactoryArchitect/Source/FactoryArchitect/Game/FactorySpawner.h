@@ -187,6 +187,20 @@ void Rebundle(AFGBlueprintProxy* Owner, AFGBuildable* Line);
 
 bool IsBuilding(const AActor* Actor);
 
+// 자리를 막은 건물. Bounds 는 월드 좌표다.
+struct FBlocker
+{
+	FString Name;
+	FString Detail;
+	FBox Bounds = FBox(ForceInit);
+	bool bFoundation = false;
+};
+
+FBlocker BlockerOf(const FHitResult& Hit);
+
+// 옆에 맞붙은 건물은 겹친 것으로 보지 않는다.
+TOptional<FBlocker> FindBlocker(const UWorld& World, const FTransform& Site, const FBox& Local);
+
 // 옆에 맞붙은 건물은 겹친 것으로 보지 않는다.
 bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails = true, const AActor* Except = nullptr);
 

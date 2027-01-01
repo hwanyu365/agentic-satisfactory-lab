@@ -72,6 +72,7 @@ std::string WriteChoice(const Request& request)
 	AddLine(text, "rate", request.PerMinute);
 	AddLine(text, "building", request.WithBuilding ? 1 : 0);
 	AddLine(text, "deck", request.Deck ? 1 : 0);
+	AddLine(text, "ownground", request.OwnGround ? 1 : 0);
 	AddLine(text, "style", request.Style);
 	AddLine(text, "shape", request.Shape);
 	AddLine(text, "storeys", request.Storeys);
@@ -121,6 +122,10 @@ Request ReadChoice(std::string_view text, const Request& fallback)
 		else if (name == "deck")
 		{
 			request.Deck = IndexIn(value, 2) == std::size_t{1};
+		}
+		else if (name == "ownground")
+		{
+			request.OwnGround = IndexIn(value, 2) == std::size_t{1};
 		}
 		else if (name == "parts")
 		{

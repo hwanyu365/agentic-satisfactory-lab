@@ -2188,7 +2188,16 @@ bool IsBuilding(const AActor* Actor)
 	return Actor != nullptr && (Actor->IsA<AFGBuildable>() || Actor->IsA<AAbstractInstanceManager>() || Actor->IsA<AFGLightweightBuildableSubsystem>());
 }
 
-bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails, const AActor* Except)
+namespace
+{
+// 물체 종류로 찾으면 몸이 지나갈 수 있는 감지 영역도 나온다.
+bool IsSolid(const FOverlapResult& Overlap)
+{
+	const UPrimitiveComponent* Component = Overlap.GetComponent();
+	return Component == nullptr || Overlap.GetActor()->IsA<AAbstractInstanceManager>() || Component->GetCollisionResponseToChannel(ECC_Pawn) == ECR_Block || Component->GetCollisionResponseToChannel(ECC_WorldStatic) == ECR_Block;
+}
+
+TArray<FOverlapResult> OverlapsIn(const UWorld& World, const FTransform& Site, const FBox& Local)
 {
 	constexpr double TouchDepth = 30.0;
 	FCollisionObjectQueryParams Objects;
@@ -2196,7 +2205,58 @@ bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& L
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	TArray<FOverlapResult> Overlaps;
 	World.OverlapMultiByObjectType(Overlaps, Site.TransformPosition(Local.GetCenter()), Site.GetRotation(), Objects, FCollisionShape::MakeBox(Local.GetExtent() - FVector(TouchDepth)), FCollisionQueryParams(FName(TEXT("FactoryArchitect")), false));
-	return Overlaps.ContainsByPredicate([&](const FOverlapResult& Overlap) { return Overlap.GetActor() != Except && IsBuilding(Overlap.GetActor()) && (bCountsRails || !Overlap.GetActor()->IsA<AFGBuildableRailroadTrack>()); });
+	Overlaps.RemoveAll([](const FOverlapResult& Overlap) { return !IsBuilding(Overlap.GetActor()) || !IsSolid(Overlap); });
+	return Overlaps;
+}
+
+// 토대와 벽은 건물마다의 액터가 없고, 여러 건물이 충돌 부품 하나를 함께 쓴다.
+FBlocker Describe(const AActor* Actor, const UPrimitiveComponent* Component, const FInstanceHandle* Instance)
+{
+	FBlocker Found;
+	const AFGBuildable* Building = Cast<AFGBuildable>(Actor);
+	FLightweightBuildableInstanceRef Light;
+	if (Instance != nullptr)
+	{
+		Building = AFGLightweightBuildableSubsystem::ResolveLightweightInstance(*Instance, Light) && Light.GetBuildableClass() != nullptr ? Light.GetBuildableClass()->GetDefaultObject<AFGBuildable>() : Instance->GetOwner<AFGBuildable>();
+		const UInstancedStaticMeshComponent* Mesh = Instance->GetInstanceComponent();
+		if (Mesh != nullptr && Mesh->GetStaticMesh() != nullptr)
+		{
+			Found.Bounds = Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Instance->GetWorldTransform());
+		}
+	}
+	else if (Component != nullptr && Building != nullptr)
+	{
+		Found.Bounds = Component->Bounds.GetBox();
+	}
+	Found.Name = Building != nullptr && !Building->mDisplayName.IsEmpty() ? Building->mDisplayName.ToString() : FString(TEXT("건물"));
+	Found.bFoundation = Building != nullptr && Building->IsA<AFGBuildableFoundation>();
+	Found.Detail = FString::Printf(TEXT("%s class=%s component=%s profile=%s at=%s"), *Found.Name, *GetNameSafe(Building != nullptr ? Building->GetClass() : nullptr), *GetNameSafe(Component), Component != nullptr ? *Component->GetCollisionProfileName().ToString() : TEXT(""), *(Found.Bounds.IsValid ? Found.Bounds.GetCenter() : FVector::ZeroVector).ToCompactString());
+	return Found;
+}
+}
+
+FBlocker BlockerOf(const FHitResult& Hit)
+{
+	FInstanceHandle Instance;
+	AAbstractInstanceManager* Manager = Cast<AAbstractInstanceManager>(Hit.GetActor());
+	return Describe(Hit.GetActor(), Hit.GetComponent(), Manager != nullptr && Manager->ResolveHit(Hit, Instance) ? &Instance : nullptr);
+}
+
+TOptional<FBlocker> FindBlocker(const UWorld& World, const FTransform& Site, const FBox& Local)
+{
+	const TArray<FOverlapResult> Overlaps = OverlapsIn(World, Site, Local);
+	if (Overlaps.IsEmpty())
+	{
+		return {};
+	}
+	FInstanceHandle Instance;
+	AAbstractInstanceManager* Manager = Cast<AAbstractInstanceManager>(Overlaps[0].GetActor());
+	return Describe(Overlaps[0].GetActor(), Overlaps[0].GetComponent(), Manager != nullptr && Manager->ResolveOverlap(Overlaps[0], Instance) ? &Instance : nullptr);
+}
+
+bool OverlapsBuilding(const UWorld& World, const FTransform& Site, const FBox& Local, bool bCountsRails, const AActor* Except)
+{
+	return OverlapsIn(World, Site, Local).ContainsByPredicate([&](const FOverlapResult& Overlap) { return Overlap.GetActor() != Except && (bCountsRails || !Overlap.GetActor()->IsA<AFGBuildableRailroadTrack>()); });
 }
 
 bool RoadOverlaps(const UWorld& World, const FTransform& Site, const RoadLayout& Layout, double Headroom, double Structure)

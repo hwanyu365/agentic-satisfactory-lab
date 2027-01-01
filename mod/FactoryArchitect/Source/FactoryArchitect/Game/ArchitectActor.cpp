@@ -314,7 +314,7 @@ FString InletOrder(const TArray<FRawNeed>& Inlets, int32 Storeys)
 
 bool HasFloor(const Plan& Chosen)
 {
-	return std::any_of(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& Item) { return Item.Kind == Part::Floor; });
+	return std::any_of(Chosen.Placements.begin(), Chosen.Placements.end(), [](const Placement& Item) { return Item.Kind == Part::Floor && Item.Position.Z == 0.0; });
 }
 
 double HeightOf(const Plan& Chosen) { return OccupiedHeightMeters(Chosen) * 100.0; }
@@ -821,7 +821,7 @@ AArchitectActor::ESurface AArchitectActor::Classify(const FHitResult& Hit) const
 	return bIgnored ? ESurface::Ignored : ESurface::Ground;
 }
 
-bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings) const
+bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings, FBlocker* OutBlocker) const
 {
 	constexpr int32 MaxIgnored = 32;
 	FCollisionQueryParams Params(FName(TEXT("ArchitectActor")), false, GetCharacter());
@@ -836,6 +836,10 @@ bool AArchitectActor::TraceSurface(const FVector& Start, const FVector& End, FVe
 		if (OutSurface != ESurface::Ignored && !(bThroughBuildings && OutSurface == ESurface::Building))
 		{
 			OutPoint = Hit.ImpactPoint;
+			if (OutBlocker != nullptr && OutSurface == ESurface::Building)
+			{
+				*OutBlocker = BlockerOf(Hit);
+			}
 			return true;
 		}
 		Params.AddIgnoredComponent(Hit.GetComponent());
@@ -861,7 +865,7 @@ bool AArchitectActor::IsOnFloor(const FSiteCheck& Check, const FVector& Point)
 	return !Check.Standing.empty() && Point.Z / 100.0 <= Check.Standing.front().Top + JoinTolerance && IsCovered(Check.Standing, Point.X / 100.0, Point.Y / 100.0);
 }
 
-bool AArchitectActor::IsUnderfootBlocked(const FSiteCheck& Check, const FVector2D& Low, const FVector2D& High, double Bottom) const
+TOptional<FBlocker> AArchitectActor::UnderfootBlocker(const FSiteCheck& Check, const FVector2D& Low, const FVector2D& High, double Bottom) const
 {
 	const FVector Corner = Check.Site.GetLocation() / 100.0;
 	const std::vector<LocalFloor> Covered = LocalFloors({Corner.X, Corner.Y, Check.Site.Rotator().Yaw}, Check.Standing);
@@ -879,14 +883,19 @@ bool AArchitectActor::IsUnderfootBlocked(const FSiteCheck& Check, const FVector2
 			// 상자를 줄여서 보므로 이어진 빈 칸까지 늘려 그 사이에 틈을 남기지 않는다.
 			const double Behind = X * SiteTile + SiteTile < High.X && !HasTile(X + 1, Y) ? EdgeInset * 2.0 : 0.0;
 			const double Beside = Y + 1 < ToY && !HasTile(X, Y + 1) ? EdgeInset * 2.0 : 0.0;
-			const auto Hits = [&](double MoreX, double MoreY) { return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(X * SiteTile, Y * SiteTile, Bottom), FVector((X + 1) * SiteTile + MoreX, (Y + 1) * SiteTile + MoreY, 0.0))); };
-			if (Hits(Behind, 0.0) || (Beside > 0.0 && Hits(0.0, Beside)))
+			const auto Find = [&](double MoreX, double MoreY) { return FindBlocker(*GetWorld(), Check.Site, FBox(FVector(X * SiteTile, Y * SiteTile, Bottom), FVector((X + 1) * SiteTile + MoreX, (Y + 1) * SiteTile + MoreY, 0.0))); };
+			TOptional<FBlocker> Found = Find(Behind, 0.0);
+			if (!Found && Beside > 0.0)
 			{
-				return true;
+				Found = Find(0.0, Beside);
+			}
+			if (Found)
+			{
+				return Found;
 			}
 		}
 	}
-	return false;
+	return {};
 }
 
 bool AArchitectActor::IsYardBlocked(const FSiteCheck& Check, const Plan& Chosen) const
@@ -898,7 +907,7 @@ bool AArchitectActor::IsYardBlocked(const FSiteCheck& Check, const Plan& Chosen)
 	const FVector Low(-ContainerStackMeters * 100.0, Width, 0.0);
 	const FVector High(Space.Back * 100.0, Width + Space.Across * 100.0, Space.High * 100.0);
 	const bool bStands = !Check.Standing.empty();
-	if (OverlapsBuilding(*GetWorld(), Site, FBox(Low - FVector(0.0, 0.0, bStands ? 0.0 : FloorThickness), High)) || (bStands && IsUnderfootBlocked(Check, FVector2D(Low), FVector2D(High), -FloorThickness)))
+	if (OverlapsBuilding(*GetWorld(), Site, FBox(Low - FVector(0.0, 0.0, bStands ? 0.0 : FloorThickness), High)) || (bStands && UnderfootBlocker(Check, FVector2D(Low), FVector2D(High), -FloorThickness)))
 	{
 		return true;
 	}
@@ -912,7 +921,7 @@ bool AArchitectActor::IsYardBlocked(const FSiteCheck& Check, const Plan& Chosen)
 			const FVector Point = Site.TransformPosition(FVector(FMath::Lerp(Low.X + EavesInset, High.X - EavesInset, static_cast<double>(Row) / Rows), FMath::Lerp(Low.Y + EavesInset, High.Y - EavesInset, static_cast<double>(Line) / Across), 0.0));
 			FVector Hit;
 			ESurface Surface = ESurface::Ground;
-			const bool bFound = TraceSurface(Point + FVector(0, 0, GroundSearch), Point - FVector(0, 0, GroundSearch), Hit, Surface);
+			const bool bFound = TraceSurface(Point + FVector(0, 0, High.Z + FloorThickness), Point - FVector(0, 0, GroundSearch), Hit, Surface);
 			if (bFound && IsOnFloor(Check, Hit))
 			{
 				continue;
@@ -941,20 +950,31 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		std::copy_if(Floors.begin(), Floors.end(), std::back_inserter(Check.Standing), [&](const FloorTile& One) { return FMath::Abs(One.Top - *At.Height.Fixed) <= JoinTolerance && (!HasFloor(Chosen) || !LocalFloors(At.Pose, {One}).empty()); });
 	}
 
-	bool bBuildingBelow = false;
-	const auto GroundAt = [&](double X, double Y, double& OutZ) {
+	const auto SurfaceAt = [&](double X, double Y, bool bThroughBuildings, double& OutZ) {
 		const FVector Point = Check.Site.TransformPosition(FVector(X, Y, 0.0));
 		FVector Hit;
 		ESurface Surface = ESurface::Ground;
-		if (!TraceSurface(Point + FVector(0, 0, GroundSearch), Point - FVector(0, 0, GroundSearch), Hit, Surface))
+		if (!TraceSurface(Point + FVector(0, 0, GroundSearch), Point - FVector(0, 0, GroundSearch), Hit, Surface, bThroughBuildings))
 		{
 			return false;
 		}
-		const bool bOnFloor = IsOnFloor(Check, Hit);
-		bBuildingBelow |= Surface == ESurface::Building && !bOnFloor;
 		// 잰 높이의 작은 오차로 땅이 바닥보다 높다고 보지 않는다.
-		OutZ = bOnFloor ? *At.Height.Fixed * 100.0 : Hit.Z;
+		OutZ = IsOnFloor(Check, Hit) ? *At.Height.Fixed * 100.0 : Hit.Z;
 		return true;
+	};
+	const auto IsOverFloor = [&](const FVector& Point) { return !Check.Standing.empty() && IsCovered(Check.Standing, Point.X / 100.0, Point.Y / 100.0); };
+	// 위를 지나는 건물이 바닥의 높이를 끌어올리지 않게 땅만 잰다.
+	const auto GroundAt = [&](double X, double Y, double& OutZ) {
+		if (SurfaceAt(X, Y, true, OutZ) || SurfaceAt(X, Y, false, OutZ))
+		{
+			return true;
+		}
+		if (IsOverFloor(Check.Site.TransformPosition(FVector(X, Y, 0.0))))
+		{
+			OutZ = *At.Height.Fixed * 100.0;
+			return true;
+		}
+		return false;
 	};
 
 	constexpr double HalfTile = SiteTile / 2.0;
@@ -1008,14 +1028,37 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	const double Underside = bHasPillars ? FMath::Min(0.0, Lowest - Origin.Z) : 0.0;
 	const bool bStands = !Check.Standing.empty();
 	const double Bottom = bStands ? 0.0 : Underside;
-	if (bBuildingBelow || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Eaves, Eaves, Bottom), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen)))) || (Front < 0.0 && OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Front + Eaves, Eaves, Bottom), FVector(Eaves, Width - Eaves, OpeningHeight))))
-		|| (bStands && Underside < 0.0 && IsUnderfootBlocked(Check, FVector2D(Front, 0.0), FVector2D(Depth, Width), Underside)))
+	const TCHAR* Where = TEXT("본체");
+	Check.Blocker = FindBlocker(*GetWorld(), Check.Site, FBox(FVector(Eaves, Eaves, Bottom), FVector(Depth - Eaves, Width - Eaves, HeightOf(Chosen))));
+	if (!Check.Blocker && Front < 0.0)
 	{
-		Check.Problem = TEXT("다른 건물과 겹칩니다.");
+		Where = TEXT("앞마당");
+		Check.Blocker = FindBlocker(*GetWorld(), Check.Site, FBox(FVector(Front + Eaves, Eaves, Bottom), FVector(Eaves, Width - Eaves, OpeningHeight)));
 	}
-	else if (OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Front - BeltReach, 0.0, 0.0), FVector(Front, Width, OpeningHeight))) || OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(Depth, 0.0, 0.0), FVector(Depth + BeltReach, Width, OpeningHeight))))
+	if (!Check.Blocker && bStands && Underside < 0.0)
 	{
-		Check.Problem = TEXT("앞이나 뒤가 막혀 벨트를 이을 수 없습니다. 옮기거나 방향을 돌려 보세요.");
+		Where = TEXT("바닥 아래");
+		Check.Blocker = UnderfootBlocker(Check, FVector2D(Front, 0.0), FVector2D(Depth, Width), Underside);
+	}
+	// 겹침 검사는 상자를 줄여서 보므로, 바닥에 닿을 만큼 낮은 건물은 위에서 내려다보며 찾는다.
+	for (int32 Index = 0; !Check.Blocker && Index < Samples.Num(); ++Index)
+	{
+		const FVector Point = Check.Site.TransformPosition(FVector(Samples[Index].X, Samples[Index].Y, 0.0));
+		const double Low = IsOverFloor(Point) ? Origin.Z + JoinTolerance * 100.0 : Grounds[Index] - MachineClearance;
+		const double High = Origin.Z + (Samples[Index].X < 0.0 ? OpeningHeight : HeightOf(Chosen));
+		FVector Hit;
+		ESurface Surface = ESurface::Ground;
+		FBlocker Found;
+		if (Low < High && TraceSurface(FVector(Point.X, Point.Y, High), FVector(Point.X, Point.Y, Low), Hit, Surface, false, &Found) && Surface == ESurface::Building)
+		{
+			Where = Samples[Index].X < 0.0 ? TEXT("앞마당") : TEXT("본체");
+			Check.Blocker = Found;
+		}
+	}
+	if (Check.Blocker)
+	{
+		Where = Check.Blocker->Bounds.IsValid && Check.Blocker->Bounds.Max.Z <= Origin.Z + JoinTolerance * 100.0 ? TEXT("바닥 아래") : Where;
+		Check.Problem = FString::Printf(TEXT("다른 건물과 겹칩니다: %s (%s)."), *Check.Blocker->Name, Where) + (Check.Blocker->bFoundation && HasFloor(Chosen) ? TEXT(" 토대는 칸, 방향, 높이가 공장과 맞아야 합니다.") : TEXT(""));
 	}
 	else if (Highest > Origin.Z)
 	{
@@ -1027,7 +1070,7 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 	}
 
 	const auto IsStripBlocked = [&](double FromX, double ToX) {
-		return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(FromX, Eaves, OpeningHeight - EdgeInset * 2.0), FVector(ToX, Width - Eaves, HeightOf(Chosen))));
+		return OverlapsBuilding(*GetWorld(), Check.Site, FBox(FVector(FromX, Eaves, 0.0), FVector(ToX, Width - Eaves, HeightOf(Chosen))));
 	};
 	const bool bFrontBlocked = IsStripBlocked(-PierReach - EdgeInset, 0.0);
 	if (bFrontBlocked || IsStripBlocked(Depth, Depth + PierReach + EdgeInset))
@@ -1061,15 +1104,39 @@ AArchitectActor::FSiteCheck AArchitectActor::CheckSite(const FSpot& At)
 		Check.BlockedDecor.push_back(Decor::Containers);
 	}
 
+	TArray<FString> Advice;
+	for (const bool bFront : {true, false})
+	{
+		TArray<FString> Names;
+		for (const Connection& Link : Chosen.Connections)
+		{
+			const Vector& End = Link.From.Placement ? Link.To.Position : Link.From.Position;
+			if ((Link.Kind != Part::Belt && Link.Kind != Part::Pipe) || (Link.From.Placement && Link.To.Placement) || (End.X < 0.0) != bFront)
+			{
+				continue;
+			}
+			const double Near = bFront ? Front - BeltReach : Depth;
+			const FVector Middle(Near + BeltReach / 2.0, End.Y * 100.0, End.Z * 100.0);
+			if (const TOptional<FBlocker> Found = FindBlocker(*GetWorld(), Check.Site, FBox::BuildAABB(Middle, FVector(BeltReach / 2.0))))
+			{
+				Names.AddUnique(Found->Name);
+			}
+		}
+		if (!Names.IsEmpty())
+		{
+			Advice.Add(FString::Printf(TEXT("%s쪽 이을 자리에 걸린 것이 있습니다: %s"), bFront ? TEXT("앞") : TEXT("뒤"), *FString::Join(Names, TEXT(", "))));
+		}
+	}
 	if (HasFloor(Chosen) && Request.WithBuilding)
 	{
 		double Z = 0.0;
-		const std::optional<double> Door = GroundAt(Front - DoorDistance, Width - HalfTile, Z) ? std::optional<double>(Z / 100.0) : std::nullopt;
+		const std::optional<double> Door = SurfaceAt(Front - DoorDistance, Width - HalfTile, false, Z) ? std::optional<double>(Z / 100.0) : std::nullopt;
 		if (NeedsSteps(Origin.Z / 100.0, Door))
 		{
-			Check.Advice = Door ? FString::Printf(TEXT("입구 앞이 %.1fm 낮습니다. 계단이나 경사로가 필요합니다."), Origin.Z / 100.0 - *Door) : FString(TEXT("입구 앞에 땅이 없습니다. 계단이나 경사로가 필요합니다."));
+			Advice.Add(Door ? FString::Printf(TEXT("입구 앞이 %.1fm 낮습니다. 계단이나 경사로가 필요합니다."), Origin.Z / 100.0 - *Door) : FString(TEXT("입구 앞에 땅이 없습니다. 계단이나 경사로가 필요합니다.")));
 		}
 	}
+	Check.Advice = FString::Join(Advice, TEXT("\n"));
 
 	for (int32 Index = 0; Index < PillarSpots; ++Index)
 	{
@@ -1104,7 +1171,12 @@ std::vector<std::size_t> AArchitectActor::FloorsCoveredIn(const Plan& Chosen) co
 void AArchitectActor::MoveTo(const FSpot& Next)
 {
 	Spot = Next;
+	const FString Before = Current.Blocker ? Current.Blocker->Detail : FString();
 	Current = CheckSite(Spot);
+	if (Current.Blocker && Current.Blocker->Detail != Before)
+	{
+		Step(TEXT("site blocked by ") + Current.Blocker->Detail);
+	}
 	Current.CoveredWalls = CoveredWalls(*GetWorld(), Game, std::get<Plan>(Result), Current.Site);
 	Current.CoveredFloors = FloorsCoveredIn(std::get<Plan>(Result));
 }
@@ -1246,6 +1318,11 @@ void AArchitectActor::DrawPreview()
 		{
 			Lines->DrawLine(Site.TransformPosition(Corners[Index]), Site.TransformPosition(Corners[Index + 1]), FLinearColor::White, SDPG_World, Thick, Life);
 		}
+	}
+	if (Current.Blocker && Current.Blocker->Bounds.IsValid)
+	{
+		constexpr double Around = 10.0;
+		Lines->DrawBox(Current.Blocker->Bounds.GetCenter(), Current.Blocker->Bounds.GetExtent() + FVector(Around), FQuat::Identity, FLinearColor::Yellow, Life, SDPG_World, Thick);
 	}
 	const std::vector<Decor>& Blocked = Current.BlockedDecor;
 	if (bHasCanopy && std::find(Blocked.begin(), Blocked.end(), Decor::Canopy) == Blocked.end())
@@ -1644,7 +1721,7 @@ FMenuState AArchitectActor::MenuState() const
 	}
 	State.MaxLines = MaxLinesOf(Request);
 	State.bWithBuilding = Request.WithBuilding;
-	State.bDeck = Request.Deck && !Request.WithBuilding;
+	State.bDeck = Request.Deck && !Request.OwnGround && !Request.WithBuilding;
 	State.Storeys = StoreysToBuild();
 	State.MaxStoreys = MaxStoreysOf(Request);
 	State.bPower = MakesPower(Request.Item);
@@ -1811,7 +1888,7 @@ FMenuState AArchitectActor::MenuState() const
 	}
 	if (!Chosen->Missing.empty())
 	{
-		Note(FString::Printf(TEXT("%s: %s"), HasFloor(*Chosen) ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *Game.LockedText(Chosen->Missing)));
+		Note(FString::Printf(TEXT("%s: %s"), HasFloor(*Chosen) || Chosen->Storeys > 1 ? TEXT("해제하지 않아 빠지는 건물 부품") : TEXT("건물 없이 설비만 짓습니다. 해제하지 않은 부품"), *Game.LockedText(Chosen->Missing)));
 	}
 	for (const DecorState Why : {DecorState::Locked, DecorState::Short})
 	{
@@ -1967,11 +2044,13 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	Actions.SetBuilding = Change([](AArchitectActor& Actor, bool bBuilding) {
 		Actor.Request.WithBuilding = bBuilding;
 		Actor.Request.Deck = false;
+		Actor.Request.OwnGround = false;
 		Actor.LimitRate();
 	});
 	Actions.SetDeck = Change([](AArchitectActor& Actor, bool bDeck) {
 		Actor.Request.WithBuilding = false;
 		Actor.Request.Deck = bDeck;
+		Actor.Request.OwnGround = false;
 		Actor.LimitRate();
 	});
 	Actions.PickStyle = Change([](AArchitectActor& Actor, std::size_t Style) { Actor.Request.Style = Style; });
@@ -1981,6 +2060,10 @@ TSharedRef<SArchitectMenu> AArchitectActor::MakeMenu()
 	Actions.PickEntrance = Change([](AArchitectActor& Actor, std::size_t Entrance) { Actor.Request.Entrance = Entrance; });
 	Actions.PickStoreys = Change([](AArchitectActor& Actor, int32 Storeys) {
 		Actor.Request.Storeys = Storeys;
+		if (!Actor.Request.WithBuilding && (!Actor.Request.Deck || Actor.Request.OwnGround))
+		{
+			Actor.Request.Deck = Actor.Request.OwnGround = Storeys > 1;
+		}
 		Actor.LimitRate();
 	});
 	Actions.PickPage = Change([](AArchitectActor&, EMenuPage Wanted) { Page = Wanted; });

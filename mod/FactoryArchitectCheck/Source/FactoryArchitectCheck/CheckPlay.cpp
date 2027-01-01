@@ -1,3 +1,4 @@
+#include "Algo/AllOf.h"
 #include "Camera/CameraActor.h"
 #include "CheckActor.h"
 #include "Components/BoxComponent.h"
@@ -11,6 +12,7 @@
 #include "FGCircuitConnectionComponent.h"
 #include "FGInventoryComponent.h"
 #include "FGPlayerState.h"
+#include "FGPowerConnectionComponent.h"
 #include "FGRecipeManager.h"
 #include "GameFramework/PlayerController.h"
 #include "Hologram/FGHologram.h"
@@ -179,6 +181,21 @@ void ACheckActor::PutFloor(const FVector& At)
 	if (!Outcome.bSucceeded)
 	{
 		Fail(TEXT("floor in the way: ") + Outcome.Problem);
+	}
+}
+
+void ACheckActor::PutBelt(const FVector& From, const FVector& To)
+{
+	const auto Meters = [](const FVector& At) { return Vector{At.X / 100.0, At.Y / 100.0, At.Z / 100.0}; };
+	Plan One;
+	Connection Belt;
+	Belt.Kind = Part::Belt;
+	Belt.To.Position = Meters(To - From);
+	One.Connections.push_back(Belt);
+	const FBuildOutcome Outcome = Build(*GetWorld(), Play->Game, One, FTransform(From), {});
+	if (!Outcome.bSucceeded)
+	{
+		Fail(TEXT("belt in the way: ") + Outcome.Problem);
 	}
 }
 
@@ -855,6 +872,107 @@ void ACheckActor::CheckPlatform()
 	});
 }
 
+void ACheckActor::CheckClearance()
+{
+	using namespace PlayCheck;
+	constexpr double Tile = TileMeters * 100.0;
+	const FVector Middle = Plate + FVector(-50000.0, -150000.0, 0.0);
+	const FVector Corner = Middle + FVector(-5000.0, 4000.0, 40.0);
+	const auto At = [this](double X, double Y, double Z) { return Play->Current.Site.TransformPosition(FVector(X, Y, Z)); };
+	const auto InletY = [this] {
+		const Plan& Chosen = std::get<Plan>(Play->Result);
+		const auto Inlet = std::find_if(Chosen.Connections.begin(), Chosen.Connections.end(), [](const Connection& One) { return One.Kind == Part::Belt && !One.From.Placement; });
+		return Inlet->From.Position.Y * 100.0;
+	};
+	const auto Judged = [this](const FString& Name, bool bReady, const TArray<FString>& Words) {
+		const FHudState Hud = Play->HudState();
+		const FString Told = Hud.Reason.ToString() + TEXT(" / ") + Hud.Advice.ToString();
+		const bool bTold = Algo::AllOf(Words, [&](const FString& Word) { return Told.Contains(Word); });
+		Expect((Hud.Placing == EPlacing::Ready) == bReady && bTold && (!bReady || !Words.IsEmpty() || !Told.Contains(TEXT("걸린 것"))), Name + TEXT(": ") + Told);
+	};
+	const auto Choose = [this](int32 Storeys) {
+		Give(FullBag);
+		Play->OpenMenu();
+		PlayInput::Actions().PickPage(EMenuPage::Factory);
+		PlayInput::Actions().PickProduct(static_cast<int32>(Product::IronPlate));
+		PlayInput::Actions().SetBuilding(false);
+		PlayInput::Actions().PickStoreys(Storeys);
+		PlayInput::Actions().Place();
+	};
+
+	Then(0.0, [this, Middle, Choose] {
+		Ground(Middle - FVector(0.0, 0.0, 100.0), FVector(20000.0, 20000.0, 200.0));
+		Choose(1);
+		AimAt(Middle + FVector(-5000.0, -6000.0, 0.0));
+	});
+	Then(Settle, [this, Judged, At] {
+		Judged(TEXT("open ground"), true, {});
+		Play->HandleKey(EKeys::H, false);
+		const double High = OccupiedHeightMeters(std::get<Plan>(Play->Result)) * 100.0;
+		PutBelt(At(-600.0, 800.0, High + 300.0), At(1800.0, 800.0, High + 300.0));
+		PutFloor(At(400.0, 1200.0, High + 600.0));
+	});
+	Then(Settle, [this, Judged, At, InletY] {
+		Judged(TEXT("belt and floor over the machines"), true, {});
+		const UFGPowerConnectionComponent* Port = PutPole(At(-1500.0, InletY(), 0.0), 0.0, 0);
+		UBoxComponent* Zone = NewObject<UBoxComponent>(Port->GetOwner());
+		Zone->SetBoxExtent(FVector(300.0));
+		Zone->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Zone->SetCollisionObjectType(ECC_WorldDynamic);
+		Zone->SetCollisionResponseToAllChannels(ECR_Overlap);
+		Zone->RegisterComponent();
+		Zone->SetWorldLocation(At(600.0, 600.0, 400.0));
+	});
+	Then(Settle, [this, Judged, At, InletY] {
+		Judged(TEXT("zone without a body"), true, {});
+		PutPole(At(-100.0, InletY(), 0.0), 0.0, 0);
+	});
+	Then(Settle, [this, Judged, At, InletY] {
+		Judged(TEXT("pole at the inlet"), true, {TEXT("앞쪽"), Play->Game.PartOf(Part::PowerPole).Name.ToString()});
+		const double Back = Play->SizeOfSite().Depth * 100.0;
+		PutBelt(At(Back + 120.0, -200.0, 100.0), At(Back + 120.0, Play->SizeOfSite().Width * 100.0 + 200.0, 100.0));
+	});
+	Then(Settle, [this, Judged, At] {
+		Judged(TEXT("belt across the outlet"), true, {TEXT("앞쪽"), TEXT("뒤쪽"), Play->Game.BeltOf(0).Name.ToString()});
+		PutBelt(At(500.0, -300.0, 200.0), At(500.0, Play->SizeOfSite().Width * 100.0 + 300.0, 200.0));
+	});
+	Then(Settle, [this, Judged] {
+		Judged(TEXT("belt through the machines"), false, {TEXT("겹칩니다"), Play->Game.BeltOf(0).Name.ToString(), TEXT("본체")});
+		Expect(Play->Current.Blocker.IsSet() && Play->Current.Blocker->Bounds.IsValid, TEXT("the belt in the way is marked"));
+	});
+	SnapFrom(TEXT("belt through the machines"), Middle + FVector(-7500.0, -9000.0, 1800.0), Middle + FVector(-4000.0, -5500.0, 200.0));
+	Then(0.0, [this, Corner, Choose, Tile] {
+		Play->HandleKey(EKeys::Escape, false);
+		Choose(2);
+		const FMenuState Menu = Play->MenuState();
+		Expect(!Menu.bWithBuilding && !Menu.bDeck && Menu.Storeys == 2 && Menu.HeightMeters > Menu.StoreyMeters, FString::Printf(TEXT("machines only on %d storeys, %.0f m high"), Menu.Storeys, Menu.HeightMeters));
+		for (int32 X = 0; X < Play->SizeOfSite().Depth / TileMeters + 1; ++X)
+		{
+			for (int32 Y = 0; Y < Play->SizeOfSite().Width / TileMeters + 2; ++Y)
+			{
+				PutFloor(Corner + FVector((X + 0.5) * Tile, (Y - 0.5) * Tile, 0.0));
+			}
+		}
+		AimAt(Corner + FVector(100.0, Play->SizeOfSite().Width * 50.0 + 30.0, 0.0));
+	});
+	Then(Settle, [this] { Play->HandleKey(EKeys::Up, false); });
+	Then(Settle, [this, Judged, Corner] {
+		Judged(TEXT("two storeys 1 m along the platform"), true, {});
+		const Plan Chosen = Play->ChosenPlan();
+		const auto Floors = [&](bool bGround) { return std::count_if(Chosen.Placements.begin(), Chosen.Placements.end(), [&](const Placement& One) { return One.Kind == Part::Floor && (One.Position.Z == 0.0) == bGround; }); };
+		Expect(Floors(true) == 0 && Floors(false) > 0 && FMath::IsNearlyEqual(Play->Current.Site.GetLocation().Z, Corner.Z, 1.0), FString::Printf(TEXT("lays %d floors on the ground and %d above"), static_cast<int32>(Floors(true)), static_cast<int32>(Floors(false))));
+		ClickBuild(TEXT("machines only on two storeys"));
+	});
+	SnapFrom(TEXT("machines only on two storeys"), Corner + FVector(-3500.0, -2500.0, 2500.0), Corner + FVector(1600.0, 1600.0, 600.0));
+	Then(0.0, [this] {
+		Play->OpenMenu();
+		PlayInput::Actions().PickStoreys(1);
+		PlayInput::Actions().SetBuilding(true);
+		PlayInput::Actions().SetRate(Play->LineRate * 2.0);
+		Play->HandleKey(EKeys::Escape, false);
+	});
+}
+
 void ACheckActor::CheckHeights()
 {
 	using namespace PlayCheck;
@@ -1041,6 +1159,7 @@ void ACheckActor::CheckHeights()
 		ClickBuild(TEXT("planned"));
 		CheckPlanned();
 		CheckPlatform();
+		CheckClearance();
 	});
 }
 

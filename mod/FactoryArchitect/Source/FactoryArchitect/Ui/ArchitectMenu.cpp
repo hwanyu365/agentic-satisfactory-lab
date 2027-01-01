@@ -728,7 +728,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeStoreys() const
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 4, 0)[Label(Say(TEXT("층수")), 12, Color::Ink)];
 	for (int32 Storeys = 1; Storeys <= MaxStoreys; ++Storeys)
 	{
-		const TAttribute<bool> CanPick = TAttribute<bool>::CreateLambda([this, Storeys] { return (State.bWithBuilding || State.bDeck) && Storeys <= State.MaxStoreys; });
+		const TAttribute<bool> CanPick = TAttribute<bool>::CreateLambda([this, Storeys] { return Storeys <= State.MaxStoreys; });
 		Row->AddSlot().AutoWidth().Padding(6, 0, 0, 0)
 		[
 			SNew(SBox).WidthOverride(56)
@@ -851,7 +851,7 @@ TSharedRef<SWidget> SArchitectMenu::MakeResult()
 				+ SOverlay::Slot()
 				[
 					SNew(SBuildingView).bDetailed(true).DesiredSize(FVector2D(420, 150))
-					.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters, FMath::Max(4, State.DepthTiles), State.bSpires, State.TopMeters, State.bFacade || !CanPlace() ? State.Facade : 0, State.bDeck ? FMath::Max(1, State.WidthTiles) : 0}; })
+					.Look_Lambda([this] { return FBuildingLook{State.Style, State.Shape, FMath::Max(2, State.WidthTiles), State.bWithBuilding && (!CanPlace() || State.HeightMeters > 0.0), State.bPiers, State.bCanopy, State.bSign, State.Storeys, State.StoreyMeters, FMath::Max(4, State.DepthTiles), State.bSpires, State.TopMeters, State.bFacade || !CanPlace() ? State.Facade : 0, !State.bWithBuilding && (State.bDeck || State.Storeys > 1) ? FMath::Max(1, State.WidthTiles) : 0, State.bDeck}; })
 				]
 				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
 				[

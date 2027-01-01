@@ -94,6 +94,7 @@ private:
 		std::vector<FactoryArchitect::FloorTile> Standing;
 		// 부지에서 가장 높은 땅.
 		TOptional<double> Ground;
+		TOptional<ArchitectGame::FBlocker> Blocker;
 		FString Problem;
 		FString Advice;
 		std::vector<FactoryArchitect::Decor> BlockedDecor;
@@ -328,8 +329,8 @@ private:
 	void ScanFloors(const FVector& At);
 	static bool IsOnFloor(const FSiteCheck& Check, const FVector& Point);
 	// 이미 깔린 토대가 없는 칸의 바닥 아래에 건물이 있다. Low 와 High 는 칸의 경계다.
-	bool IsUnderfootBlocked(const FSiteCheck& Check, const FVector2D& Low, const FVector2D& High, double Bottom) const;
-	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings = false) const;
+	TOptional<ArchitectGame::FBlocker> UnderfootBlocker(const FSiteCheck& Check, const FVector2D& Low, const FVector2D& High, double Bottom) const;
+	bool TraceSurface(const FVector& Start, const FVector& End, FVector& OutPoint, ESurface& OutSurface, bool bThroughBuildings = false, ArchitectGame::FBlocker* OutBlocker = nullptr) const;
 	ESurface Classify(const FHitResult& Hit) const;
 
 	TSharedRef<ArchitectUi::SArchitectMenu> MakeMenu();
