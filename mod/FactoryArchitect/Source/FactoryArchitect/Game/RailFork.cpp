@@ -1,4 +1,5 @@
 #include "RailFork.h"
+#include "../Core/RailSignal.h"
 
 #include "Buildables/FGBuildableRailroadSignal.h"
 #include "Buildables/FGBuildableRailroadSwitchControl.h"

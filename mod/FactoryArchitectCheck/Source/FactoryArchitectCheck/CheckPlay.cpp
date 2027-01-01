@@ -1760,6 +1760,101 @@ void ACheckActor::CheckPillars(const FString& Name)
 }
 
 // 배포용 모드의 조작 코드를 그대로 움직인다.
+void ACheckActor::WhenFound(const TCHAR* Name, TFunction<void()> Run)
+{
+	struct FWatch
+	{
+		double Last = 0.0;
+		double Longest = 0.0;
+		int32 Frames = 0;
+	};
+	constexpr double Most = 30.0;
+	const TSharedRef<FWatch> Watch = MakeShared<FWatch>();
+	// 찾기는 실제 시간이 걸리는데, 화면을 그리지 않으면 게임 시간이 그보다 훨씬 빨리 흐른다.
+	const double Started = FPlatformTime::Seconds();
+	Until(Most * 120.0, [this, Watch, Started] {
+		const double Now = FPlatformTime::Seconds();
+		Watch->Longest = Watch->Last > 0.0 ? FMath::Max(Watch->Longest, Now - Watch->Last) : 0.0;
+		Watch->Last = Now;
+		++Watch->Frames;
+		return !Play->bFinding || Now - Started > Most;
+	}, [this, Watch, Name = FString(Name), Run = MoveTemp(Run)] {
+		constexpr double Frozen = 0.5;
+		Expect(!Play->bFinding && Watch->Longest < Frozen, FString::Printf(TEXT("%s: %d frames until the place is known, the longest %.0f ms"), *Name, Watch->Frames, Watch->Longest * 1000.0));
+		Run();
+	});
+}
+
+void ACheckActor::StartInsideMenu()
+{
+	using namespace PlayCheck;
+	static int32 LowTiles = 0;
+	static FVector At;
+	At = Plate;
+	Ground(Plate - FVector(0.0, 0.0, 100.0), FVector(PlateSize, PlateSize, 200.0));
+	APawn* Pawn = GetWorld()->GetFirstPlayerController()->GetPawn();
+	Pawn->SetCanBeDamaged(false);
+	Pawn->TeleportTo(Plate + FVector(-19000.0, 19000.0, 200.0), FRotator::ZeroRotator);
+	Play = GetWorld()->SpawnActor<APlayActor>();
+	Then(1.0, [this] {
+		Play->OpenMenu();
+		Expect(Play->Mode == APlayActor::EMode::Menu, TEXT("menu opens"));
+		AFGRecipeManager* Manager = AFGRecipeManager::Get(GetWorld());
+		for (const FPart& One : Play->Game.Parts)
+		{
+			if (One.IsValid())
+			{
+				Manager->AddAvailableRecipe(One.Recipe);
+			}
+		}
+		for (std::size_t Index = 0; Index < RecipeCount; ++Index)
+		{
+			if (Play->Game.Recipes[Index] && !IsAlternate(static_cast<RecipeKind>(Index)))
+			{
+				Manager->AddAvailableRecipe(Play->Game.Recipes[Index]);
+			}
+		}
+		Play->RefreshMenu();
+		const FMenuActions& Do = PlayInput::Actions();
+		Do.PickProduct(static_cast<int32>(Product::Computer));
+		Expect(Play->MenuState().Inside.Cards.IsEmpty(), TEXT("computers have no raw to choose"));
+		Do.PickProduct(static_cast<int32>(Product::SmartPlating));
+		Do.SetRate(3.0);
+		const FMenuState Before = Play->MenuState();
+		for (const FRecipeCard& Card : Before.Inside.Cards)
+		{
+			Report(FString::Printf(TEXT("  %s | %s | %s"), *Card.Name.ToString(), *Card.Rate.ToString(), *Card.Raw.ToString()));
+		}
+		Expect(Before.Inside.Cards.Num() == 5 && Before.Inside.Chosen == 0 && !Before.Parts.Cards.IsEmpty() == CanChooseParts(Play->Request), TEXT("five ways to bring the raw, the usual one first"));
+		Do.SetInside(4);
+		Expect(Play->bFinding && Play->MenuState().Blocked.ToString().Contains(TEXT("찾고")), TEXT("looking for the place: ") + Play->MenuState().Blocked.ToString());
+	});
+	WhenFound(TEXT("one storey"), [this] {
+		const FMenuState Low = Play->MenuState();
+		LowTiles = Low.WidthTiles * Low.DepthTiles;
+		Expect(Low.Blocked.IsEmpty() && Low.Inside.Chosen == 4 && Low.Parts.Cards.IsEmpty() && Low.PerMinute == 3.0 && Low.MaxPerMinute >= 3.0 && Low.RawKinds == 1, FString::Printf(TEXT("from ore: %d tiles, %.2f a minute, %s %s"), LowTiles, Low.MaxPerMinute, *Low.Raw.ToString(), *Low.Blocked.ToString()));
+		PlayInput::Actions().PickStoreys(3);
+	});
+	WhenFound(TEXT("three storeys"), [this] {
+		const FMenuState High = Play->MenuState();
+		const int32 Tiles = High.WidthTiles * High.DepthTiles;
+		Expect(High.Blocked.IsEmpty() && High.PerMinute == 3.0 && Tiles < LowTiles, FString::Printf(TEXT("three storeys take %d tiles of %d, built %d storeys"), Tiles, LowTiles, High.BuiltStoreys));
+		for (const FText& Note : High.Notes)
+		{
+			Report(TEXT("  ") + Note.ToString());
+		}
+		Give(FullBag);
+		GetWorld()->GetFirstPlayerController()->SetControlRotation(FRotator::ZeroRotator);
+		PlayInput::Actions().Place();
+		AimAt(At);
+	});
+	Then(Settle, [this] {
+		ClickBuild(TEXT("a factory from ore"));
+		Play->Destroy();
+		Play = nullptr;
+	});
+}
+
 void ACheckActor::StartPlay()
 {
 	using namespace PlayCheck;

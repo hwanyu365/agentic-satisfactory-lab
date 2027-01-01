@@ -51,7 +51,7 @@ add_executable(stack_tests test/FactoryArchitect/Core/StackLayout.test.cpp)
 target_include_directories(stack_tests PRIVATE test/support)
 target_link_libraries(stack_tests PRIVATE factory_architect_core)
 
-foreach(number RANGE 591 602)
+foreach(number 591 592 593 594 595 596 597 598 599 600 601 602 604 607)
   add_test(NAME "TC#${number}" COMMAND stack_tests "TC#${number}")
 endforeach()
 

@@ -57,6 +57,9 @@ constexpr double SlowPerMinute = 10.0;
 constexpr double SlowWarmSeconds = 2700.0;
 constexpr double SlowMeasureSeconds = 3600.0;
 // 재료가 두 배인 모듈식 프레임은 7분에 한 번 나온다.
+// 단계가 많아 앞 단계의 기계가 차례로 가득 차야 뒤가 쉬지 않는다.
+constexpr double InsideWarmSeconds = 14400.0;
+constexpr double InsideMeasureSeconds = 1800.0;
 constexpr double DearWarmSeconds = 7200.0;
 constexpr double DearMeasureSeconds = 1800.0;
 constexpr float SpeedUp = 4.0f;
@@ -154,6 +157,21 @@ void ACheckActor::Tick(float DeltaSeconds)
 		for (const FFactory& Factory : Factories)
 		{
 			Refill(Factory);
+		}
+		// 오래 데우면 출구의 상자가 차서 공장이 멈춘다.
+		if (Scenario == TEXT("inside"))
+		{
+			for (FFactory& Factory : Factories)
+			{
+				for (const TWeakObjectPtr<AFGBuildableStorage>& Box : Factory.Outlets)
+				{
+					if (Box.IsValid())
+					{
+						Factory.Drained += Box->GetStorageInventory()->GetNumItems(Game.ProductOf(Factory.Request.Item));
+						Box->GetStorageInventory()->Empty();
+					}
+				}
+			}
 		}
 		FFileHelper::SaveStringToFile(FString::Printf(TEXT("step %d of %d, %.0f s"), NextStep, Steps.Num(), Now), *(FPaths::ProjectSavedDir() / TEXT("FactoryArchitectCheck/heartbeat.txt")));
 	}
@@ -532,6 +550,44 @@ void ACheckActor::Start()
 		StartMeasuring(bSlow ? SlowWarmSeconds : WarmSeconds, bSlow ? SlowMeasureSeconds : MeasureSeconds);
 		return;
 	}
+	if (Scenario == TEXT("inside"))
+	{
+		const auto AskInside = [&](const TCHAR* Name, Product Item, double PerMinute, int32 Steps, int32 Storeys, std::size_t Interior = 0) {
+			Request One{Item, PerMinute};
+			One.InsideSteps = Steps;
+			One.Storeys = Storeys;
+			One.Interior = Interior;
+			Add(Name, One);
+		};
+		StartInsideMenu();
+		AskInside(TEXT("smart-ore-1f"), Product::SmartPlating, 4.0, 4, 1, 1);
+		AskInside(TEXT("smart-ore-2f"), Product::SmartPlating, 4.0, 4, 2);
+		AskInside(TEXT("smart-ore-3f"), Product::SmartPlating, 4.0, 4, 3);
+		// 재료가 둘, 주조소, 낮게 짓는 것.
+		AskInside(TEXT("motor-ore"), Product::Motor, 5.0, 9, 3);
+		AskInside(TEXT("beam-ore"), Product::EncasedBeam, 6.0, 9, 2);
+		AskInside(TEXT("plate-ore"), Product::IronPlate, 60.0, 2, 3);
+		for (const FFactory& Factory : Factories)
+		{
+			const auto Lifts = std::count_if(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [](const Placement& One) { return One.Kind == Part::Lift; });
+			const auto Turned = std::count_if(Factory.Plan.Placements.begin(), Factory.Plan.Placements.end(), [](const Placement& One) { return One.Leaves.has_value(); });
+			Report(FString::Printf(TEXT("%s storeys %d tiles %d (%d x %d) belt grade %d inlets %d lifts %d turned %d"), *Factory.Name, Factory.Plan.Storeys, Factory.Plan.DepthTiles * Factory.Plan.WidthTiles, Factory.Plan.DepthTiles, Factory.Plan.WidthTiles, static_cast<int32>(Factory.Plan.BeltGrade), static_cast<int32>(Factory.Plan.Raws.size()), static_cast<int32>(Lifts), static_cast<int32>(Turned)));
+		}
+		for (int32 Index = 1; Index < 3 && Factories.Num() > 2; ++Index)
+		{
+			const auto TilesOf = [&](int32 Order) { return Factories[Order].Plan.DepthTiles * Factories[Order].Plan.WidthTiles; };
+			Expect(TilesOf(Index) < TilesOf(Index - 1), FString::Printf(TEXT("%s takes less land than one storey lower"), *Factories[Index].Name));
+		}
+		StartMeasuring(InsideWarmSeconds, InsideMeasureSeconds);
+		Then(0.0, [this] {
+			for (const FFactory& Factory : Factories)
+			{
+				CheckRefunds(Factory);
+				Photograph(Factory);
+			}
+		});
+		return;
+	}
 	if (Scenario == TEXT("roads"))
 	{
 		StartRoads();
@@ -732,8 +788,9 @@ TSubclassOf<UFGItemDescriptor> ACheckActor::RawInto(const FFactory& Factory, con
 	const double Y = Factory.Site.InverseTransformPosition(Belt.GetConnection0()->GetComponentLocation()).Y / 100.0;
 	const auto Order = std::count_if(Inlets.begin(), Inlets.end(), [&](double Inlet) { return Inlet < Y - 0.5; });
 	// 유체는 재료의 맨 뒤에 있고 벨트로 오지 않는다.
-	const auto Solids = static_cast<int32>(std::count_if(Factory.Plan.Raws.begin(), Factory.Plan.Raws.end(), [](const RawFlow& Raw) { return !IsFluid(Raw); }));
-	return Game.RawsOf(Factory.Request)[static_cast<int32>(Order) / Factory.Plan.Storeys % Solids];
+	const auto Solids = std::count_if(Factory.Plan.Raws.begin(), Factory.Plan.Raws.end(), [](const RawFlow& Raw) { return !IsFluid(Raw); });
+	const RawFlow& Raw = Factory.Plan.Raws[static_cast<std::size_t>(Order / Factory.Plan.RepeatedStoreys % Solids)];
+	return Game.InputOf(Raw.Recipe, Raw.Input);
 }
 
 void ACheckActor::Supply(FFactory& Factory)
@@ -838,7 +895,7 @@ int32 ACheckActor::MadeBy(const FFactory& Factory) const
 	{
 		Made += Box.IsValid() ? Box->GetStorageInventory()->GetNumItems(Item) : 0;
 	}
-	return Made + PlatesEaten();
+	return Made + Factory.Drained + PlatesEaten();
 }
 
 void ACheckActor::StartMeasuring(double Warm, double Measure)

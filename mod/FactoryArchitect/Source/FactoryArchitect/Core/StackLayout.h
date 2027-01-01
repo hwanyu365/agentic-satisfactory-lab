@@ -53,6 +53,8 @@ struct StackPick
 
 // 고른 층수까지에서 땅이 가장 적은 것 가운데 가장 낮은 것이다. 레시피를 모두 해제했어야 한다.
 std::variant<StackPick, TooLarge> PickStack(const Request& request, const Catalog& catalog);
+// PickStack 이 새로 찾을 것 없이 바로 답하는가. 어느 스레드에서 찾았든 안다.
+bool IsStackKnown(const Request& request, const Catalog& catalog);
 
 // 통합 공장 하나에서 마지막 기계를 몇 대까지 두는가. 지을 자리를 찾는지는 보지 않는다.
 std::int32_t MostInsideLines(const Request& request, const Catalog& catalog);

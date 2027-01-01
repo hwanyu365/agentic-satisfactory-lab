@@ -8,6 +8,7 @@
 #include <deque>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <numeric>
 #include <utility>
 
@@ -42,7 +43,7 @@ constexpr double FirstHold = 8.0;
 constexpr double MoreHold = 3.0;
 // 이보다 크면 고른 것을 바꿀 때마다 기다리게 된다.
 constexpr std::int32_t MostMachines = 40;
-constexpr std::size_t MostKept = 64;
+constexpr std::size_t MostKept = 256;
 
 // 줄 앞의 분배기 자리를 0 으로 보고 잰 거리.
 struct MachineShape
@@ -552,10 +553,10 @@ double ScaleOf(const StackPick& pick, const Catalog& catalog)
 }
 }
 
-std::optional<StackLayout> StackLayoutOf(const FlowTree& tree, std::int32_t storeys, bool hasAisle, double beltPerMinute, std::int32_t mostTiles)
+namespace
 {
-	// 화면을 고칠 때마다 같은 것을 여러 번 묻고, 큰 공장은 한 번에 1초가 넘게 걸린다.
-	static thread_local std::deque<std::pair<std::vector<double>, std::optional<StackLayout>>> kept;
+std::vector<double> KeyOf(const FlowTree& tree, std::int32_t storeys, bool hasAisle, double beltPerMinute, std::int32_t mostTiles)
+{
 	std::vector<double> key{static_cast<double>(storeys), hasAisle ? 1.0 : 0.0, beltPerMinute, static_cast<double>(mostTiles), static_cast<double>(tree.Copies)};
 	for (const FlowStep& step : tree.Steps)
 	{
@@ -565,16 +566,56 @@ std::optional<StackLayout> StackLayoutOf(const FlowTree& tree, std::int32_t stor
 			key.insert(key.end(), {static_cast<double>(input.Item), input.PerMinute, static_cast<double>(input.Slot), input.Step ? static_cast<double>(*input.Step) : -1.0});
 		}
 	}
-	const auto known = std::find_if(kept.begin(), kept.end(), [&](const auto& one) { return one.first == key; });
-	if (known != kept.end())
+	return key;
+}
+// 화면을 고칠 때마다 같은 것을 여러 번 묻고, 큰 공장은 한 번에 1초가 넘게 걸린다.
+class KeptLayouts
+{
+public:
+	// 바깥이 비어 있으면 찾은 적이 없고, 안이 비어 있으면 찾았지만 자리가 없다.
+	std::optional<std::optional<StackLayout>> Find(const std::vector<double>& key)
 	{
-		return known->second;
+		const std::scoped_lock lock(mMutex);
+		const auto known = std::find_if(mLayouts.begin(), mLayouts.end(), [&](const auto& one) { return one.first == key; });
+		if (known == mLayouts.end())
+		{
+			return std::nullopt;
+		}
+		return std::optional<std::optional<StackLayout>>(std::in_place, known->second);
 	}
-	if (kept.size() >= MostKept)
+
+	void Add(std::vector<double> key, const std::optional<StackLayout>& layout)
 	{
-		kept.pop_front();
+		const std::scoped_lock lock(mMutex);
+		if (mLayouts.size() >= MostKept)
+		{
+			mLayouts.pop_front();
+		}
+		mLayouts.emplace_back(std::move(key), layout);
 	}
-	return kept.emplace_back(std::move(key), Stacker(tree, storeys, hasAisle, beltPerMinute, mostTiles).Run()).second;
+
+private:
+	std::mutex mMutex;
+	std::deque<std::pair<std::vector<double>, std::optional<StackLayout>>> mLayouts;
+};
+
+KeptLayouts& Kept()
+{
+	static KeptLayouts kept;
+	return kept;
+}
+}
+
+std::optional<StackLayout> StackLayoutOf(const FlowTree& tree, std::int32_t storeys, bool hasAisle, double beltPerMinute, std::int32_t mostTiles)
+{
+	std::vector<double> key = KeyOf(tree, storeys, hasAisle, beltPerMinute, mostTiles);
+	if (std::optional<std::optional<StackLayout>> known = Kept().Find(key))
+	{
+		return std::move(*known);
+	}
+	std::optional<StackLayout> layout = Stacker(tree, storeys, hasAisle, beltPerMinute, mostTiles).Run();
+	Kept().Add(std::move(key), layout);
+	return layout;
 }
 
 double MachineRateOf(RecipeKind recipe, const Catalog& catalog)
@@ -623,7 +664,10 @@ std::int32_t MostInsideLines(const Request& request, const Catalog& catalog)
 	return lines;
 }
 
-std::variant<StackPick, TooLarge> PickStack(const Request& request, const Catalog& catalog)
+namespace
+{
+// find 는 StackLayoutOf 와 같은 것을 받는다.
+std::variant<StackPick, TooLarge> PickWith(const Request& request, const Catalog& catalog, const auto& find)
 {
 	const auto pickAt = [&](double perMinute) {
 		Request one = request;
@@ -638,7 +682,7 @@ std::variant<StackPick, TooLarge> PickStack(const Request& request, const Catalo
 		// 높은 것부터 찾으면 낮은 것은 그보다 넓은 크기를 보지 않아도 된다.
 		for (std::int32_t storeys = StoreysOf(request); storeys >= 1; --storeys)
 		{
-			if (std::optional<StackLayout> layout = StackLayoutOf(pick->Tree, storeys, request.WithBuilding || storeys > 1, pick->BeltPerMinute, tiles))
+			if (std::optional<StackLayout> layout = find(pick->Tree, storeys, request.WithBuilding || storeys > 1, pick->BeltPerMinute, tiles))
 			{
 				pick->Storeys = storeys;
 				pick->Layout = std::move(*layout);
@@ -674,5 +718,19 @@ std::variant<StackPick, TooLarge> PickStack(const Request& request, const Catalo
 		}
 	}
 	return TooLarge{};
+}
+}
+
+std::variant<StackPick, TooLarge> PickStack(const Request& request, const Catalog& catalog) { return PickWith(request, catalog, StackLayoutOf); }
+
+bool IsStackKnown(const Request& request, const Catalog& catalog)
+{
+	bool isKnown = true;
+	PickWith(request, catalog, [&](const FlowTree& tree, std::int32_t storeys, bool hasAisle, double beltPerMinute, std::int32_t mostTiles) {
+		const std::optional<std::optional<StackLayout>> known = isKnown ? Kept().Find(KeyOf(tree, storeys, hasAisle, beltPerMinute, mostTiles)) : std::nullopt;
+		isKnown = known.has_value();
+		return known.value_or(std::nullopt);
+	});
+	return isKnown;
 }
 }

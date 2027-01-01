@@ -1968,12 +1968,5 @@ std::int32_t RoundedUnits(double meters, double metersPerCost)
 	return metersPerCost > 0.0 ? std::max(1, static_cast<std::int32_t>(std::lround(meters / metersPerCost))) : 1;
 }
 
-std::int32_t CostUnits(double meters, double metersPerCost)
-{
-	if (metersPerCost <= 0.0)
-	{
-		return 1;
-	}
-	return std::max(1, static_cast<std::int32_t>(std::ceil(meters / metersPerCost - 1e-6)));
-}
+std::int32_t CostUnits(double meters, double metersPerCost) { return RoundedUnits(meters, metersPerCost); }
 }

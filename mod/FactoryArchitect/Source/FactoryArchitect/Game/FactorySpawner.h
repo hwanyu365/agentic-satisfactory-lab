@@ -122,6 +122,7 @@ struct FGameParts
 	static bool IsMined(TSubclassOf<UFGItemDescriptor> Item);
 	// 한 줄의 입구마다 받는 재료. 왼쪽부터이고 같은 재료가 여러 번 나올 수 있다.
 	TArray<TSubclassOf<UFGItemDescriptor>> RawsOf(const FactoryArchitect::Request& Wanted) const;
+	TSubclassOf<UFGItemDescriptor> InputOf(FactoryArchitect::RecipeKind Kind, std::size_t Input) const;
 	// 제품과 함께 나오는 유체. 없으면 비어 있다.
 	TSubclassOf<UFGItemDescriptor> ByproductOf(const FactoryArchitect::Request& Wanted) const;
 	// 발전한 뒤 남는 폐기물. 없으면 비어 있다.

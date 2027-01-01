@@ -895,6 +895,39 @@ int32 URenderScreensCommandlet::Main(const FString& Params)
 		Parts.Recipes.Empty();
 		Parts.Parts = {FText::FromString(TEXT("부품")), nullptr, 1, {Card(0, TEXT("밖에서 받기"), TEXT("한 줄에 분당 5개"), TEXT("강철 파이프 15개, 전선 40개")), Card(1, TEXT("이 공장에서 만들기"), TEXT("한 줄에 분당 3.8개"), TEXT("철광석 16.9개, 석탄 16.9개, 구리 광석 15개"))}};
 		Save(TEXT("menu_parts_720"), Menu(Parts), FIntPoint(1280, 720));
+		FMenuState Inside = Mixed;
+		Inside.LockedRecipes = 0;
+		Inside.Recipes.Empty();
+		Inside.Inside = {FText::FromString(TEXT("재료")), nullptr, 0, {Card(0, TEXT("기본 배치"), TEXT("한 줄에 분당 2개"), TEXT("강화 철판 2개, 회전자 2개")), Card(1, TEXT("강화 철판, 회전자"), TEXT("기계 2대"), TEXT("분당 강화 철판 4개, 회전자 4개")),
+			Card(2, TEXT("철판, 나사, 철봉"), TEXT("기계 4대"), TEXT("분당 철판 24개, 나사 148개, 철봉 20개")), Card(3, TEXT("철 주괴"), TEXT("기계 16대"), TEXT("분당 철 주괴 93개")), Card(4, TEXT("철광석"), TEXT("기계 21대"), TEXT("분당 철광석 93개"))}};
+		Save(TEXT("menu_inside_usual"), Menu(Inside), Full);
+		Save(TEXT("menu_inside_usual_720"), Menu(Inside), FIntPoint(1280, 720));
+		Inside.Inside.Chosen = 4;
+		Inside.PerLine = 2.0;
+		Inside.PerMinute = 4.0;
+		Inside.MaxPerMinute = 4.2;
+		Inside.Lines = 2;
+		Inside.MaxLines = 7;
+		Inside.Storeys = 3;
+		Inside.BuiltStoreys = 2;
+		Inside.StoreyMeters = Inside.TopMeters = 16;
+		Inside.SecondRaw = FText::GetEmpty();
+		Inside.RawKinds = 1;
+		Inside.Raw = FText::FromString(TEXT("철광석"));
+		Inside.OrePerMinute = 93;
+		Inside.UnevenBelts = 0;
+		Inside.Belts.Ore = 5;
+		Inside.Notes = {FText::FromString(TEXT("앞에서 볼 때 왼쪽부터 입구마다 분당 철광석 30, 12, 15, 24, 12개를 이어 주세요.")), FText::FromString(TEXT("층을 더 올려도 땅이 줄지 않아 2층으로 짓습니다."))};
+		Save(TEXT("menu_inside"), Menu(Inside), Full);
+		Save(TEXT("menu_inside_720"), Menu(Inside), FIntPoint(1280, 720));
+		Inside.MaxLines = 36;
+		Save(TEXT("menu_inside_many_720"), Menu(Inside), FIntPoint(1280, 720));
+		Inside.Blocked = FText::FromString(TEXT("기계를 놓을 자리를 찾고 있습니다."));
+		Inside.WidthTiles = Inside.DepthTiles = Inside.Lines = Inside.BuiltStoreys = 0;
+		Inside.HeightMeters = 0;
+		Inside.Notes.Empty();
+		Inside.Materials.Empty();
+		Save(TEXT("menu_inside_finding_720"), Menu(Inside), FIntPoint(1280, 720));
 	}
 
 	FMenuState Power = Assembled;

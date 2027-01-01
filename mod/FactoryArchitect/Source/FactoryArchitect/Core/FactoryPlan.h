@@ -906,7 +906,7 @@ std::vector<ItemAmount> Shortage(const std::vector<ItemAmount>& needed, const st
 double OccupiedHeightMeters(const Plan& plan);
 
 std::int32_t CostUnits(double meters, double metersPerCost);
-// 게임은 벨트, 선로, 파이프, 전선을 반올림해 센다.
+// 게임은 벨트, 승강기, 선로, 파이프, 전선을 반올림해 센다.
 std::int32_t RoundedUnits(double meters, double metersPerCost);
 std::int32_t BeamUnits(double meters, double metersPerCost);
 // 게임이 빔 하나에 허락하는 길이로 나눈다.

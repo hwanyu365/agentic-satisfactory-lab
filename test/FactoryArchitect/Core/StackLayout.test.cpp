@@ -13,6 +13,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 
 using namespace FactoryArchitect;
 using namespace PlanChecks;
@@ -651,6 +652,31 @@ TEST_CASE("TC#602 통합 공장도 건물과 토대와 설비만으로 짓는다
 		const Plan bare = PlanOf(deck, catalog);
 		CHECK(floors(bare, 0.0) == floors(open, 1.0) && bare.Connections.size() == open.Connections.size());
 	}
+}
+
+TEST_CASE("TC#604 통합 공장의 자리를 찾은 뒤에는 어느 스레드에서 찾았든 안다")
+{
+	const Catalog catalog = WithBelt(Fast);
+	// 다른 시험이 찾아 두지 않는 생산량이어야 한다.
+	const Request wanted = Inside(Product::SmartPlating, 2.5, 3, 2);
+	CHECK(!IsStackKnown(wanted, catalog));
+	std::int32_t found = 0;
+	std::thread([&] { found = static_cast<std::int32_t>(std::get<StackPick>(PickStack(wanted, catalog)).Layout.Placements.size()); }).join();
+	CHECK(IsStackKnown(wanted, catalog));
+	CHECK(found > 0 && std::get<StackPick>(PickStack(wanted, catalog)).Layout.Placements.size() == static_cast<std::size_t>(found));
+	Request other = wanted;
+	other.Storeys = 3;
+	CHECK(!IsStackKnown(other, catalog));
+}
+
+TEST_CASE("TC#607 승강기의 재료는 길이를 반올림해 센다")
+{
+	CHECK(CostUnits(12.25, 2.0) == 6);
+	CHECK(CostUnits(10.75, 2.0) == 5);
+	CHECK(CostUnits(6.75, 2.0) == 3);
+	CHECK(CostUnits(5.25, 2.0) == 3);
+	CHECK(CostUnits(28.25, 2.0) == 14);
+	CHECK(CostUnits(16.0, 2.0) == 8);
 }
 
 int main(int argc, char** argv) { return TestRunner::Main(argc, argv); }
